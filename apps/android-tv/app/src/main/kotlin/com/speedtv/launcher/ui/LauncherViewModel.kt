@@ -294,7 +294,11 @@ class LauncherViewModel(
       if (snapshot.continueWatching.showsStaleContent()) add(LauncherContentSection.CONTINUE_WATCHING)
       if (snapshot.recommendations.showsStaleContent()) add(LauncherContentSection.RECOMMENDED)
     }
-    var updated = current.copy(content = updatedContent, staleContentSections = staleSections)
+    var updated = current.copy(
+      content = updatedContent,
+      staleContentSections = staleSections,
+      nowPlaying = (snapshot.nowPlaying as? com.speedtv.launcher.runtime.domain.AsyncValue.Success)?.value,
+    )
     val focus = updated.focusedId
     val invalidContentFocus = when (focus) {
       is FocusId.Input -> updatedContent.inputs.none { it.id == focus.id }

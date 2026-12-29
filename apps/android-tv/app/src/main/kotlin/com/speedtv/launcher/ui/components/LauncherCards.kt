@@ -1,7 +1,14 @@
 package com.speedtv.launcher.ui.components
 
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.LruCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -57,6 +65,45 @@ import com.speedtv.launcher.ui.theme.TextMuted
 import com.speedtv.launcher.ui.theme.TextPrimary
 import com.speedtv.launcher.ui.theme.TextSecondary
 import com.speedtv.launcher.ui.theme.WidgetSurface
+
+private object CardArtworkCache {
+  val images = LruCache<String, ImageBitmap>(24)
+}
+
+/** Loads TvProvider poster art from content/file/resource or http(s) URIs off the main thread. */
+@Composable
+private fun rememberCardArtwork(uri: String?): ImageBitmap? {
+  val context = LocalContext.current
+  val artwork by produceState<ImageBitmap?>(
+    initialValue = uri?.let { CardArtworkCache.images.get(it) },
+    key1 = uri,
+  ) {
+    if (uri.isNullOrBlank()) {
+      value = null
+      return@produceState
+    }
+    CardArtworkCache.images.get(uri)?.let {
+      value = it
+      return@produceState
+    }
+    value = withContext(Dispatchers.IO) {
+      runCatching {
+        val bitmap = if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) {
+          val connection = URL(uri).openConnection().apply {
+            connectTimeout = 4_000
+            readTimeout = 4_000
+            setRequestProperty("User-Agent", "SpeedTV/1.0")
+          }
+          connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+        } else {
+          context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+        }
+        bitmap?.asImageBitmap()?.also { CardArtworkCache.images.put(uri, it) }
+      }.getOrNull()
+    }
+  }
+  return artwork
+}
 
 @Composable
 fun SectionHeading(title: String, meta: String, modifier: Modifier = Modifier) {
@@ -183,7 +230,12 @@ fun MediaCard(
       .dottedFocusBorder(focused, TextPrimary, d.mediaRadius, dotDiameter = 3.dp * d.scale, inset = 2.dp * d.scale)
       .launcherFocus(id, "${item.title}, ${item.source}, ${item.remaining}, $progressLabel", onAction, { onAction(LauncherAction.ActivateMedia(item.id)) }),
   ) {
-    Image(painterResource(item.artworkRes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val poster = rememberCardArtwork(item.artworkUri)
+    if (poster != null) {
+      Image(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    } else {
+      Image(painterResource(item.artworkRes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .2f), Color.Black.copy(alpha = .94f)))))
     Text(
       item.source,

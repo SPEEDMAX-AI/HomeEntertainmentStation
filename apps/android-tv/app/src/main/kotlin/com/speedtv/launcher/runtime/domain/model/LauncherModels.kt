@@ -96,6 +96,7 @@ data class MediaItem(
   val sourceProviderId: String? = null,
   val sourcePackageName: String? = null,
   val artworkUri: String? = null,
+  val previewVideoUri: String? = null,
   val playbackIntentUri: String? = null,
   val kind: MediaKind = MediaKind.CONTINUE_WATCHING,
   val watchNextType: WatchNextType? = null,

@@ -79,7 +79,7 @@ class TvProviderContentProvider(
       sourceColorArgb = 0xFF9AA8FFL,
       sourceProviderId = SOURCE_ID,
       sourcePackageName = packageName,
-      artworkUri = localArtworkUri(posterArtUri),
+      artworkUri = posterArtworkUri(posterArtUri),
       playbackIntentUri = intentUri?.toString(),
       kind = MediaKind.CONTINUE_WATCHING,
       watchNextType = type,

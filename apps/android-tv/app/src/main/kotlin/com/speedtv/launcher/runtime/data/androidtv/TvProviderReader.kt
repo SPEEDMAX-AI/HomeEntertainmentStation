@@ -84,6 +84,9 @@ private class ProviderAccessException(
   val providerError: ProviderError,
 ) : Exception(providerError.diagnostic)
 
+/** Poster art can be content://, file:// or (with INTERNET) http(s)://. */
+internal fun posterArtworkUri(uri: Uri?): String? = uri?.toString()?.takeIf { it.isNotBlank() }
+
 internal fun localArtworkUri(uri: Uri?): String? = uri?.toString()?.takeUnless {
   it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
 }

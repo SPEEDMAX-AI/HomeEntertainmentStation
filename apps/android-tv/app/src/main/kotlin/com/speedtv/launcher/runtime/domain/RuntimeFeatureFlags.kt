@@ -26,6 +26,7 @@ data class RuntimeFeatureFlags(
       enableTvProviderContent = true,
       enableTvProviderRecommendations = true,
       enableTvInputs = true,
+      enableMediaSessions = true,
     )
   }
 }

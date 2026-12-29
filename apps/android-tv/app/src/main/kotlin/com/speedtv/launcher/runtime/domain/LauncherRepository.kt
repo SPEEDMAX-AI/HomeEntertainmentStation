@@ -4,6 +4,7 @@ import com.speedtv.launcher.runtime.domain.model.InputSource
 import com.speedtv.launcher.runtime.domain.model.LauncherApp
 import com.speedtv.launcher.runtime.domain.model.MediaItem
 import com.speedtv.launcher.runtime.domain.model.WidgetId
+import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import kotlinx.coroutines.flow.Flow
 
 data class LauncherSnapshot(
@@ -11,6 +12,7 @@ data class LauncherSnapshot(
   val inputs: AsyncValue<List<InputSource>> = AsyncValue.NotLoaded,
   val continueWatching: AsyncValue<List<MediaItem>> = AsyncValue.NotLoaded,
   val recommendations: AsyncValue<List<MediaItem>> = AsyncValue.NotLoaded,
+  val nowPlaying: AsyncValue<NowPlaying?> = AsyncValue.NotLoaded,
 )
 
 interface LauncherRepository {

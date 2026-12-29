@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ResolveInfo
+import android.app.usage.UsageStatsManager
 import android.os.Build
 import com.speedtv.launcher.R
 import com.speedtv.launcher.runtime.data.RuntimeDispatchers
@@ -77,10 +78,29 @@ class PackageManagerAppCatalog(
     }
   }
 
-  private fun queryApps(): List<LauncherApp> = appContext.packageManager.queryLeanbackActivities()
-    .mapNotNull { it.toLauncherApp() }
-    .distinctBy { it.id }
-    .sortedWith(compareBy<LauncherApp> { it.name.lowercase() }.thenBy { it.id })
+  private fun queryApps(): List<LauncherApp> {
+    // If the user granted Usage Access, surface recently used apps first in
+    // both Dock (first six) and the App Library; otherwise alphabetical.
+    val recent = recentUseOrder()
+    return appContext.packageManager.queryLeanbackActivities()
+      .mapNotNull { it.toLauncherApp() }
+      .distinctBy { it.id }
+      .sortedWith(
+        compareByDescending<LauncherApp> { app -> recent[app.packageName] ?: 0L }
+          .thenBy { it.name.lowercase() }
+          .thenBy { it.id },
+      )
+  }
+
+  private fun recentUseOrder(): Map<String, Long> = runCatching {
+    val manager = appContext.getSystemService(UsageStatsManager::class.java) ?: return emptyMap()
+    val end = System.currentTimeMillis()
+    manager.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, end - 7L * 24 * 60 * 60 * 1000, end)
+      .orEmpty()
+      .filter { it.lastTimeUsed > 0L }
+      .groupBy { it.packageName }
+      .mapValues { (_, stats) -> stats.maxOf { it.lastTimeUsed } }
+  }.getOrDefault(emptyMap())
 
   private fun ResolveInfo.toLauncherApp(): LauncherApp? {
     val activity = activityInfo ?: return null

@@ -32,3 +32,11 @@
 - TvProvider Watch Next empty/denied -> local Continue Watching cards
 - TV inputs empty/unavailable -> local HDMI preview cards
 - Command failures surface safe toasts instead of claiming success
+
+## Additional real integrations
+
+- TvProvider poster/artwork URIs are loaded asynchronously with an in-memory cache (content/file/resource/http(s)); INTERNET is used only for remote artwork/preview media.
+- PreviewProgram `previewVideoUri` is passed to a dedicated full-screen PreviewVideoActivity using Android VideoView with fallback error state.
+- MediaSessionManagerProvider reads real now-playing metadata and dispatches play/pause/skip through the user-enabled LauncherNotificationListener service. Denial is an explicit PERMISSION_DENIED and does not affect other sections. Toolbar shows a live now-playing chip when a session is exposed.
+- PackageManager app ordering uses UsageStatsManager only after user grants Usage Access (PACKAGE_USAGE_STATS); recently used apps move first into Dock and App Library. Without grant it remains alphabetical.
+- Physical TV ADB verification: GET_USAGE_STATS=allow; notification listener enabled in secure settings for SpeedTV.

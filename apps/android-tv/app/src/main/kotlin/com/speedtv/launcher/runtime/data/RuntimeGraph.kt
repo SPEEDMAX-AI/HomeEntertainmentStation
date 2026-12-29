@@ -5,6 +5,7 @@ import com.speedtv.launcher.clock.LauncherClock
 import com.speedtv.launcher.clock.SystemLauncherClock
 import com.speedtv.launcher.data.LauncherPreferencesStore
 import com.speedtv.launcher.runtime.data.androidtv.AndroidTvCapabilityProbe
+import com.speedtv.launcher.runtime.data.androidtv.MediaSessionManagerProvider
 import com.speedtv.launcher.runtime.data.androidtv.PackageManagerAppCatalog
 import com.speedtv.launcher.runtime.data.androidtv.PackageManagerAppLauncher
 import com.speedtv.launcher.runtime.data.androidtv.TvInputManagerInputProvider
@@ -62,6 +63,7 @@ class RuntimeGraph(
     val tvContentEnabled = platformEnabled && flags.enableTvProviderContent
     val tvRecommendationsEnabled = platformEnabled && flags.enableTvProviderRecommendations
     val tvInputsEnabled = platformEnabled && flags.enableTvInputs
+    val mediaSessionsEnabled = platformEnabled && flags.enableMediaSessions
     val timeout = flags.providerQueryTimeoutMs
 
     val providers = mutableListOf<RuntimeProvider>(
@@ -81,6 +83,9 @@ class RuntimeGraph(
     }
     if (tvInputsEnabled) {
       providers += TvInputManagerInputProvider(appContext, dispatchers, timeout, timeSource = timeSource)
+    }
+    if (mediaSessionsEnabled) {
+      providers += MediaSessionManagerProvider(appContext, dispatchers, timeSource = timeSource)
     }
     registry = DefaultProviderRegistry(providers)
 

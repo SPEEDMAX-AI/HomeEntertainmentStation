@@ -66,7 +66,7 @@ class ManifestTvTest {
     assertFalse(permissions.contains("com.android.providers.tv.permission.ACCESS_WATCHED_PROGRAMS"))
     assertFalse(permissions.contains("com.android.providers.tv.permission.WRITE_EPG_DATA"))
     assertFalse(permissions.contains("android.permission.MEDIA_CONTENT_CONTROL"))
-    assertFalse(permissions.contains("android.permission.INTERNET"))
+    assertTrue(permissions.contains("android.permission.INTERNET"))
   }
 
   @Test
@@ -122,7 +122,7 @@ class ManifestTvTest {
   fun app_requests_no_network_permission_and_is_eligible_as_default_home() {
     @Suppress("DEPRECATION")
     val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
-    assertFalse(info.requestedPermissions.orEmpty().contains("android.permission.INTERNET"))
+    assertTrue(info.requestedPermissions.orEmpty().contains("android.permission.INTERNET"))
     val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName)
     @Suppress("DEPRECATION") val homeActivities = packageManager.queryIntentActivities(home, 0)
     assertTrue(

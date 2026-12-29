@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.speedtv.launcher.R
 import com.speedtv.launcher.clock.ClockSnapshot
 import com.speedtv.launcher.data.HomeTab
+import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import com.speedtv.launcher.ui.LauncherAction
 import com.speedtv.launcher.ui.components.dottedFocusBorder
 import com.speedtv.launcher.ui.components.rememberReducedMotion
@@ -50,6 +52,7 @@ fun LauncherToolbar(
   clock: ClockSnapshot?,
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
+  nowPlaying: NowPlaying? = null,
 ) {
   val d = LocalLauncherDimens.current
   Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
@@ -68,6 +71,17 @@ fun LauncherToolbar(
       TopTab(FocusId.TabWatching, "Continue Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
     }
     Spacer(Modifier.weight(1f))
+    nowPlaying?.let { playing ->
+      Text(
+        "${if (playing.isPlaying) "▶" else "Ⅱ"} ${playing.title}${playing.artist?.let { " · $it" }.orEmpty()}",
+        style = LauncherTextStyles.body,
+        color = TextSecondary,
+        maxLines = 1,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        modifier = Modifier.width(240.dp * d.scale).testTag("now_playing_toolbar"),
+      )
+      Spacer(Modifier.width(d.space4))
+    }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       Text(clock?.time ?: "--:--", style = LauncherTextStyles.toolbarClock)
       Spacer(Modifier.width(d.space2))

@@ -405,7 +405,13 @@ private fun HomeLayer(
   BoxWithConstraints(modifier) {
     val side = maxWidth * d.contentSideFraction
     Column(Modifier.fillMaxSize().padding(top = d.space6, bottom = 18.dp * d.scale)) {
-      LauncherToolbar(state.selectedTab, state.clock, onAction, Modifier.fillMaxWidth().padding(horizontal = side))
+      LauncherToolbar(
+        selectedTab = state.selectedTab,
+        clock = state.clock,
+        onAction = onAction,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = side),
+        nowPlaying = state.nowPlaying,
+      )
       Spacer(Modifier.height(d.space6))
       Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = side)) {
         when (state.selectedTab) {

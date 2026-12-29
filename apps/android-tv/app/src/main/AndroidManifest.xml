@@ -11,6 +11,12 @@
     <!-- Optional Google TV Watch Next/Preview reader. If the device does not
          grant this signature/privileged permission, runtime falls back safely. -->
     <uses-permission android:name="com.android.providers.tv.permission.READ_TV_LISTINGS" />
+    <!-- Needed only for remote TvProvider poster/banner artwork and preview-video URIs. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional, user-granted Usage Access for Recently used app ordering. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- The reader must not inherit the TvProvider AAR's legacy/publisher permissions. -->
     <uses-permission
@@ -39,6 +45,20 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.SpeedTV">
+        <service
+            android:name=".LauncherNotificationListener"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <activity
+            android:name=".PreviewVideoActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.SpeedTV" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

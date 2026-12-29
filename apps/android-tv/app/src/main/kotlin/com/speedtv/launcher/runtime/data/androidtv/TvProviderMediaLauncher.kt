@@ -24,6 +24,17 @@ class TvProviderMediaLauncher(
   private val appContext = context.applicationContext
 
   override suspend fun open(media: MediaItem): ActionResult = withContext(dispatchers.io) {
+    media.previewVideoUri?.takeIf { it.isNotBlank() }?.let { previewUri ->
+      return@withContext try {
+        val preview = Intent(appContext, com.speedtv.launcher.PreviewVideoActivity::class.java)
+          .putExtra(com.speedtv.launcher.PreviewVideoActivity.EXTRA_VIDEO_URI, previewUri)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        appContext.startActivity(preview)
+        ActionResult.Success
+      } catch (error: Exception) {
+        ActionResult.Failure(error.toProviderError())
+      }
+    }
     val uri = media.playbackIntentUri ?: return@withContext unavailable("Media has no playback intent")
     try {
       val intent = Intent.parseUri(uri, Intent.URI_INTENT_SCHEME)

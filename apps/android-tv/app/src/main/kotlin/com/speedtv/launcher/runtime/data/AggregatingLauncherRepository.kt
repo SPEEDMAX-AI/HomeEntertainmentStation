@@ -25,6 +25,8 @@ import com.speedtv.launcher.runtime.domain.providers.AppLauncher
 import com.speedtv.launcher.runtime.domain.providers.ContentProvider
 import com.speedtv.launcher.runtime.domain.providers.InputProvider
 import com.speedtv.launcher.runtime.domain.providers.MediaLauncher
+import com.speedtv.launcher.runtime.domain.providers.MediaSessionProvider
+import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import com.speedtv.launcher.runtime.domain.providers.RecommendationProvider
 import com.speedtv.launcher.runtime.domain.toProviderError
 import java.util.Locale
@@ -80,8 +82,13 @@ class AggregatingLauncherRepository(
       id = { it.id },
       rank = { items -> rankRecommendations(items).take(4) },
     )
-    return combine(apps, inputs, watching, recommendations) { appValue, inputValue, watchingValue, recommendationValue ->
-      LauncherSnapshot(appValue, inputValue, watchingValue, recommendationValue)
+    val nowPlayingFlow: Flow<AsyncValue<NowPlaying?>> = registry.providers(MediaSessionProvider::class)
+      .firstOrNull()
+      ?.observeNowPlaying()
+      ?: flowOf(AsyncValue.Success(null, "none", timeSource()))
+    return combine(apps, inputs, watching, recommendations, nowPlayingFlow) {
+        appValue, inputValue, watchingValue, recommendationValue, nowPlayingValue ->
+      LauncherSnapshot(appValue, inputValue, watchingValue, recommendationValue, nowPlayingValue)
     }
   }
 

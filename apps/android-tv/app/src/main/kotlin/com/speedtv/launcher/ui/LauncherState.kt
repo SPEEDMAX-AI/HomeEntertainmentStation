@@ -8,6 +8,7 @@ import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
 import com.speedtv.launcher.runtime.domain.ProviderError
 import com.speedtv.launcher.runtime.domain.WidgetLayoutCapabilities
+import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.isDockFocus
 
@@ -24,6 +25,7 @@ data class LauncherUiState(
   val widgetMove: WidgetMoveSession? = null,
   val widgetLayoutSave: WidgetLayoutSaveUi = WidgetLayoutSaveUi(LayoutSaveStatus.IDLE),
   val clock: ClockSnapshot? = null,
+  val nowPlaying: NowPlaying? = null,
   val focusedId: FocusId = FocusId.Input("hdmi1"),
   val lastHomeContentFocus: FocusId = FocusId.Input("hdmi1"),
   val lastWatchingContentFocus: FocusId = FocusId.Media("dune"),
