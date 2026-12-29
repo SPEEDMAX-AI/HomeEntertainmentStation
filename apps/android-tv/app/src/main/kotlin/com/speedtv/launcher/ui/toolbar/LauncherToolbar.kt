@@ -1,0 +1,146 @@
+package com.speedtv.launcher.ui.toolbar
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.speedtv.launcher.R
+import com.speedtv.launcher.clock.ClockSnapshot
+import com.speedtv.launcher.data.HomeTab
+import com.speedtv.launcher.ui.LauncherAction
+import com.speedtv.launcher.ui.components.dottedFocusBorder
+import com.speedtv.launcher.ui.components.rememberReducedMotion
+import com.speedtv.launcher.ui.focus.FocusId
+import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
+import com.speedtv.launcher.ui.focus.launcherFocus
+import com.speedtv.launcher.ui.theme.FocusIvory
+import com.speedtv.launcher.ui.theme.LauncherTextStyles
+import com.speedtv.launcher.ui.theme.LocalLauncherDimens
+import com.speedtv.launcher.ui.theme.SpeedRed
+import com.speedtv.launcher.ui.theme.TextInverse
+import com.speedtv.launcher.ui.theme.TextPrimary
+import com.speedtv.launcher.ui.theme.TextSecondary
+
+@Composable
+fun LauncherToolbar(
+  selectedTab: HomeTab,
+  clock: ClockSnapshot?,
+  onAction: (LauncherAction) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val d = LocalLauncherDimens.current
+  Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Box(
+        Modifier.size(48.dp * d.scale).clip(RoundedCornerShape(d.controlRadius)).background(SpeedRed),
+        contentAlignment = Alignment.Center,
+      ) { Text("S", style = LauncherTextStyles.brand) }
+      Spacer(Modifier.width(d.space3))
+      Text("Speed TV", style = LauncherTextStyles.brand, maxLines = 1)
+      Spacer(Modifier.width(d.space6))
+      Box(Modifier.width(1.dp * d.scale).height(38.dp * d.scale).background(Color.White.copy(alpha = .16f)))
+      Spacer(Modifier.width(d.space4))
+      TopTab(FocusId.TabHome, "Home", selectedTab == HomeTab.HOME, onAction)
+      Spacer(Modifier.width(d.space2))
+      TopTab(FocusId.TabWatching, "Continue Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
+    }
+    Spacer(Modifier.weight(1f))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d.space2)) {
+      Text(clock?.time ?: "--:--", style = LauncherTextStyles.toolbarClock)
+      Spacer(Modifier.width(d.space2))
+      ToolbarButton(FocusId.ToolbarSearch, "Search apps", R.drawable.ic_search, onAction) { onAction(LauncherAction.SearchUnavailable) }
+      ToolbarButton(FocusId.ToolbarWidgets, "Add widgets", R.drawable.ic_widgets, onAction) { onAction(LauncherAction.OpenWidgetPanel) }
+      ToolbarButton(FocusId.ToolbarWallpaper, "Choose wallpaper", R.drawable.ic_wallpaper, onAction) { onAction(LauncherAction.OpenWallpaperPanel) }
+      Icon(
+        painterResource(R.drawable.ic_wifi),
+        contentDescription = "Wi-Fi connected",
+        tint = TextSecondary,
+        modifier = Modifier.padding(horizontal = d.space1).size(28.dp * d.scale),
+      )
+      ToolbarButton(FocusId.ToolbarSettings, "Launcher settings", R.drawable.ic_settings, onAction) { onAction(LauncherAction.SettingsUnavailable) }
+    }
+  }
+}
+
+@Composable
+private fun TopTab(
+  id: FocusId,
+  label: String,
+  selected: Boolean,
+  onAction: (LauncherAction) -> Unit,
+) {
+  val d = LocalLauncherDimens.current
+  val focused = LocalLauncherFocusedId.current == id
+  val reducedMotion = rememberReducedMotion()
+  val scale by animateFloatAsState(if (focused && !reducedMotion) 1.04f else 1f, tween(if (reducedMotion) 0 else 150), label = "tabScale")
+  Box(
+    Modifier
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(RoundedCornerShape(d.controlRadius))
+      .background(if (focused) Color.White.copy(alpha = .08f) else Color.Transparent)
+      .dottedFocusBorder(focused, TextPrimary, d.controlRadius, inset = 1.dp * d.scale)
+      .launcherFocus(
+        id = id,
+        label = label,
+        onAction = onAction,
+        role = Role.Tab,
+        onClick = { onAction(LauncherAction.SelectTab(if (id == FocusId.TabHome) HomeTab.HOME else HomeTab.CONTINUE_WATCHING, true)) },
+      )
+      .semantics { this.selected = selected }
+      .padding(horizontal = d.space4, vertical = d.space3),
+  ) {
+    Text(label, style = LauncherTextStyles.topTab, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
+    if (selected) {
+      Box(Modifier.align(Alignment.BottomCenter).padding(top = 31.dp * d.scale).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
+    }
+  }
+}
+
+@Composable
+private fun ToolbarButton(
+  id: FocusId,
+  label: String,
+  icon: Int,
+  onAction: (LauncherAction) -> Unit,
+  onClick: () -> Unit,
+) {
+  val d = LocalLauncherDimens.current
+  val focused = LocalLauncherFocusedId.current == id
+  val reducedMotion = rememberReducedMotion()
+  val scale by animateFloatAsState(if (focused && !reducedMotion) 1.08f else 1f, tween(if (reducedMotion) 0 else 150), label = "buttonScale")
+  Box(
+    Modifier
+      .size(d.toolbarButton)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(RoundedCornerShape(d.controlRadius))
+      .background(if (focused) FocusIvory else Color.Black.copy(alpha = .2f))
+      .dottedFocusBorder(focused, TextInverse, d.controlRadius, inset = 2.dp * d.scale)
+      .launcherFocus(id, label, onAction, onClick),
+    contentAlignment = Alignment.Center,
+  ) {
+    Icon(painterResource(icon), null, tint = if (focused) TextInverse else TextPrimary, modifier = Modifier.size(28.dp * d.scale))
+  }
+}

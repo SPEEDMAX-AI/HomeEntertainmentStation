@@ -1,0 +1,30 @@
+package com.speedtv.launcher.ui.components
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.speedtv.launcher.ui.theme.LauncherDimens
+import com.speedtv.launcher.ui.theme.LocalLauncherDimens
+
+@Composable
+fun ContentShell(
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  BoxWithConstraints(modifier.fillMaxSize()) {
+    // A unit-less design scale keeps proportions identical on 1080p and 4K panels,
+    // whether Android reports 1920x1080dp, 2880x1620dp, or another density bucket.
+    val scale = minOf(maxWidth.value / 1920f, maxHeight.value / 1080f).coerceAtLeast(.01f)
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+      LocalLauncherDimens provides LauncherDimens(scale),
+      LocalDensity provides Density(density.density, density.fontScale * scale),
+    ) {
+      content()
+    }
+  }
+}

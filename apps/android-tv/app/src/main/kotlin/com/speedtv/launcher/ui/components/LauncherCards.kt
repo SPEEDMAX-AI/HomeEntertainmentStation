@@ -1,0 +1,152 @@
+package com.speedtv.launcher.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.speedtv.launcher.R
+import com.speedtv.launcher.data.InputSource
+import com.speedtv.launcher.data.MediaItem
+import com.speedtv.launcher.ui.LauncherAction
+import com.speedtv.launcher.ui.focus.FocusId
+import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
+import com.speedtv.launcher.ui.focus.launcherFocus
+import com.speedtv.launcher.ui.theme.DisplayFontFamily
+import com.speedtv.launcher.ui.theme.LauncherTextStyles
+import com.speedtv.launcher.ui.theme.LocalLauncherDimens
+import com.speedtv.launcher.ui.theme.SpeedRed
+import com.speedtv.launcher.ui.theme.TextInverse
+import com.speedtv.launcher.ui.theme.TextMuted
+import com.speedtv.launcher.ui.theme.TextPrimary
+import com.speedtv.launcher.ui.theme.TextSecondary
+import com.speedtv.launcher.ui.theme.WidgetSurface
+
+@Composable
+fun SectionHeading(title: String, meta: String, modifier: Modifier = Modifier) {
+  val d = LocalLauncherDimens.current
+  Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+    Text(title, style = LauncherTextStyles.sectionTitle, maxLines = 1)
+    Spacer(Modifier.width(d.space4))
+    Text(meta.uppercase(), style = LauncherTextStyles.metadata, modifier = Modifier.padding(bottom = d.space1))
+  }
+}
+
+@Composable
+fun InputCard(
+  input: InputSource,
+  onAction: (LauncherAction) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val d = LocalLauncherDimens.current
+  val id = FocusId.Input(input.id)
+  val focused = LocalLauncherFocusedId.current == id
+  val reducedMotion = rememberReducedMotion()
+  val scale by animateFloatAsState(if (focused && !reducedMotion) 1.045f else 1f, tween(if (reducedMotion) 0 else 150), label = "inputScale")
+  val shape = RoundedCornerShape(d.mediaRadius)
+  Box(
+    modifier
+      .aspectRatio(16f / 9f)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .shadow(if (focused) 18.dp * d.scale else 5.dp * d.scale, shape, clip = false)
+      .clip(shape)
+      .background(WidgetSurface)
+      .dottedFocusBorder(focused, TextPrimary, d.mediaRadius, dotDiameter = 3.dp * d.scale, inset = 2.dp * d.scale)
+      .launcherFocus(id, "${input.name}, ${input.source}, ${input.status}", onAction, { onAction(LauncherAction.ActivateInput(input.id)) }),
+  ) {
+    Image(painterResource(input.artworkRes), null, Modifier.fillMaxSize().alpha(if (focused) 1f else .82f), contentScale = ContentScale.Crop)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .82f)))))
+    Row(Modifier.align(Alignment.TopStart).padding(d.space3), verticalAlignment = Alignment.CenterVertically) {
+      Box(Modifier.size(25.dp * d.scale).clip(CircleShape).background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
+        Icon(painterResource(input.iconRes), null, tint = TextPrimary, modifier = Modifier.size(15.dp * d.scale))
+      }
+      Spacer(Modifier.width(d.space2))
+      Text(input.status.uppercase(), style = LauncherTextStyles.metadata, color = TextPrimary)
+    }
+    Column(Modifier.align(Alignment.BottomStart).padding(d.space3)) {
+      Text(input.name, color = TextPrimary, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1)
+      Text(input.source, style = LauncherTextStyles.body, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+  }
+}
+
+@Composable
+fun MediaCard(
+  item: MediaItem,
+  onAction: (LauncherAction) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val d = LocalLauncherDimens.current
+  val id = FocusId.Media(item.id)
+  val focused = LocalLauncherFocusedId.current == id
+  val reducedMotion = rememberReducedMotion()
+  val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, tween(if (reducedMotion) 0 else 150), label = "mediaScale")
+  val shape = RoundedCornerShape(d.mediaRadius)
+  val progressLabel = "${(item.progress * 100).toInt()} percent watched"
+  Box(
+    modifier
+      .aspectRatio(16f / 9f)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .shadow(if (focused) 22.dp * d.scale else 5.dp * d.scale, shape, clip = false)
+      .clip(shape)
+      .background(WidgetSurface)
+      .dottedFocusBorder(focused, TextPrimary, d.mediaRadius, dotDiameter = 3.dp * d.scale, inset = 2.dp * d.scale)
+      .launcherFocus(id, "${item.title}, ${item.source}, ${item.remaining}, $progressLabel", onAction, { onAction(LauncherAction.ActivateMedia(item.id)) }),
+  ) {
+    Image(painterResource(item.artworkRes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .2f), Color.Black.copy(alpha = .94f)))))
+    Text(
+      item.source,
+      style = LauncherTextStyles.metadata,
+      color = TextInverse,
+      modifier = Modifier.align(Alignment.TopStart).padding(d.space3).clip(RoundedCornerShape(d.space1)).background(Color(item.sourceColorArgb)).padding(horizontal = d.space2, vertical = d.space1),
+    )
+    if (focused) {
+      Box(Modifier.align(Alignment.Center).size(54.dp * d.scale).clip(CircleShape).background(TextPrimary), contentAlignment = Alignment.Center) {
+        Icon(painterResource(R.drawable.ic_play), null, tint = SpeedRed, modifier = Modifier.size(27.dp * d.scale))
+      }
+    }
+    Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = d.space4).padding(bottom = d.space5)) {
+      Text(item.title, style = LauncherTextStyles.mediaTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      Spacer(Modifier.height(d.space1))
+      Row(horizontalArrangement = Arrangement.spacedBy(d.space2)) {
+        Text(item.remaining, style = LauncherTextStyles.metadata, color = TextPrimary, maxLines = 1)
+        Text("· ${item.detail}", style = LauncherTextStyles.metadata, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+    }
+    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp * d.scale).background(Color.Black.copy(alpha = .6f))) {
+      Box(Modifier.fillMaxWidth(item.progress).height(3.dp * d.scale).background(SpeedRed))
+    }
+  }
+}

@@ -1,0 +1,49 @@
+package com.speedtv.launcher.ui.home
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.speedtv.launcher.clock.ClockSnapshot
+import com.speedtv.launcher.data.InputSource
+import com.speedtv.launcher.data.WidgetDefinition
+import com.speedtv.launcher.ui.LauncherAction
+import com.speedtv.launcher.ui.components.SectionHeading
+import com.speedtv.launcher.ui.home.widgets.WidgetCard
+import com.speedtv.launcher.ui.home.widgets.WidgetGridLayout
+import com.speedtv.launcher.ui.home.widgets.WidgetGridPlanner
+import com.speedtv.launcher.ui.theme.LocalLauncherDimens
+
+@Composable
+fun HomeContent(
+  inputs: List<InputSource>,
+  widgets: List<WidgetDefinition>,
+  clock: ClockSnapshot?,
+  onAction: (LauncherAction) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val d = LocalLauncherDimens.current
+  BoxWithConstraints(modifier.verticalScroll(rememberScrollState()).padding(vertical = d.focusClearance).testTag("home_content")) {
+    val unit = (maxWidth - d.widgetHorizontalGap * 7) / 8
+    val inputsWidth = unit * 2 + d.widgetHorizontalGap
+    Column {
+      InputsSection(inputs, onAction, Modifier.width(inputsWidth))
+      if (widgets.isNotEmpty()) {
+        Spacer(Modifier.height(d.space6))
+        SectionHeading("Widgets", "%02d ACTIVE".format(widgets.size), Modifier.testTag("widgets_section"))
+        Spacer(Modifier.height(d.space4))
+        val plan = WidgetGridPlanner.plan(widgets.map { it.id })
+        WidgetGridLayout(plan.placements, Modifier.testTag("widget_board")) {
+          widgets.forEach { definition -> WidgetCard(definition, clock, onAction) }
+        }
+      }
+    }
+  }
+}
