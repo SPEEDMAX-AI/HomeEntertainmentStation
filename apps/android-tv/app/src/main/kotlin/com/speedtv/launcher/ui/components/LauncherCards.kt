@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -78,7 +79,13 @@ fun InputCard(
   Box(
     modifier
       .aspectRatio(16f / 9f)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        // Anchor focus growth at the left edge so the dotted border of the
+        // first card is never clipped by the content container.
+        transformOrigin = TransformOrigin(0f, 0.5f)
+      }
       .shadow(if (focused) 18.dp * d.scale else 5.dp * d.scale, shape, clip = false)
       .clip(shape)
       .background(WidgetSurface)
@@ -118,7 +125,13 @@ fun MediaCard(
   Box(
     modifier
       .aspectRatio(16f / 9f)
-      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+        // Anchor focus growth at the left edge so the dotted border of the
+        // first card is never clipped by the content container.
+        transformOrigin = TransformOrigin(0f, 0.5f)
+      }
       .shadow(if (focused) 22.dp * d.scale else 5.dp * d.scale, shape, clip = false)
       .clip(shape)
       .background(WidgetSurface)
