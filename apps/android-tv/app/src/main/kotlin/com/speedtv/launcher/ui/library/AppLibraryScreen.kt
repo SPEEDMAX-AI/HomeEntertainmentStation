@@ -58,7 +58,8 @@ fun AppLibraryScreen(
   BoxWithConstraints(
     modifier
       .fillMaxSize()
-      .background(LibraryBlack)
+      // Subtle translucency lets the live wallpaper show through the app grid.
+      .background(LibraryBlack.copy(alpha = .86f))
       .focusGroup()
       .semantics { paneTitle = "App library" }
       .testTag("app_library"),
@@ -91,10 +92,10 @@ fun AppLibraryScreen(
             modifier = Modifier.testTag("app_library_empty"),
           )
         }
-        apps.chunked(7).forEach { rowApps ->
-          Row(Modifier.fillMaxWidth().height(136.dp * d.scale), horizontalArrangement = Arrangement.spacedBy(d.space8)) {
+        apps.chunked(6).forEach { rowApps ->
+          Row(Modifier.fillMaxWidth().height(100.dp * d.scale), horizontalArrangement = Arrangement.spacedBy(d.space8)) {
             rowApps.forEach { app -> LibraryAppTile(app, onAction, Modifier.weight(1f)) }
-            repeat(7 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+            repeat(6 - rowApps.size) { Spacer(Modifier.weight(1f)) }
           }
         }
       }
@@ -134,7 +135,7 @@ private fun LibraryAppTile(
   val focused = LocalLauncherFocusedId.current == id
   Box(
     modifier
-      .height(136.dp * d.scale)
+      .height(100.dp * d.scale)
       .dottedFocusBorder(focused, TextPrimary, d.widgetRadius, inset = 1.dp * d.scale)
       .launcherFocus(id, "Open ${app.name}", onAction, { onAction(LauncherAction.ActivateApp(app.id)) })
       .padding(d.space1),
@@ -147,7 +148,13 @@ private fun LibraryAppTile(
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.Center,
     ) {
-      AppIcon(app, focused)
+      AppIcon(
+        app,
+        focused = false,
+        modifier = Modifier.size(58.dp * d.scale),
+        onLightSurface = focused,
+        showBackground = false,
+      )
       Spacer(Modifier.height(d.space2))
       Text(
         app.name,

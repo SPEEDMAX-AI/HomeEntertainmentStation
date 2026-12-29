@@ -39,9 +39,11 @@ import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
 import com.speedtv.launcher.ui.focus.launcherFocus
 import com.speedtv.launcher.ui.theme.DockSurface
+import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.LauncherTextStyles
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 import com.speedtv.launcher.ui.theme.SpeedRed
+import com.speedtv.launcher.ui.theme.TextInverse
 import com.speedtv.launcher.ui.theme.TextPrimary
 
 @Composable
@@ -54,11 +56,11 @@ fun LauncherDock(
   val d = LocalLauncherDimens.current
   val reducedMotion = rememberReducedMotion()
   val tileHeight by animateDpAsState(
-    targetValue = (if (expanded) 118 else 80).dp * d.scale,
+    targetValue = (if (expanded) 108 else 72).dp * d.scale,
     animationSpec = tween(if (reducedMotion) 0 else 180),
     label = "dockExpansion",
   )
-  Box(modifier.fillMaxWidth().height(118.dp * d.scale).testTag("dock"), contentAlignment = Alignment.BottomCenter) {
+  Box(modifier.fillMaxWidth().height(114.dp * d.scale).testTag("dock"), contentAlignment = Alignment.BottomCenter) {
     Row(
       Modifier
         .fillMaxWidth()
@@ -96,27 +98,47 @@ private fun DockTile(
   Box(
     modifier
       .fillMaxHeight()
+      // Inset the focus tile from the Dock shell so its white surface, dotted
+      // border and shadow have comfortable breathing room.
+      .padding(horizontal = 6.dp * d.scale, vertical = 3.dp * d.scale)
       .shadow(if (focused) 12.dp * d.scale else 0.dp, RoundedCornerShape(d.space4), clip = false)
       .clip(RoundedCornerShape(d.space4))
-      .background(if (focused) Color.White.copy(alpha = .045f) else Color.Transparent)
-      .dottedFocusBorder(focused, TextPrimary, d.space4, inset = 1.dp * d.scale)
+      .background(if (focused) FocusIvory else Color.Transparent)
+      .dottedFocusBorder(focused, if (focused) TextInverse else TextPrimary, d.space4, inset = 1.dp * d.scale)
       .launcherFocus(id, label, onAction, onClick),
   ) {
     Column(
-      Modifier.align(Alignment.Center).fillMaxHeight().padding(vertical = d.space1),
+      Modifier
+        .align(Alignment.Center)
+        .fillMaxHeight()
+        // Reserve a clear lane at the bottom for the red selection dot so it
+        // never touches the label text.
+        .padding(top = 2.dp * d.scale, bottom = if (expanded) 14.dp * d.scale else 6.dp * d.scale),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = if (expanded) Arrangement.Top else Arrangement.Center,
+      verticalArrangement = Arrangement.Center,
     ) {
-      AppIcon(app, focused)
+      AppIcon(
+        app,
+        focused = false,
+        modifier = Modifier.size((if (expanded) 58 else 54).dp * d.scale),
+        onLightSurface = focused,
+        showBackground = false,
+      )
       if (expanded) {
         Spacer(Modifier.height(d.space1))
         AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
-          Text(app.name, style = LauncherTextStyles.dockLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text(
+            app.name,
+            style = LauncherTextStyles.dockLabel,
+            color = if (focused) TextInverse else TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
     }
     if (focused) {
-      Box(Modifier.align(Alignment.BottomCenter).padding(bottom = d.space1).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
+      Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp * d.scale).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
     }
   }
 }

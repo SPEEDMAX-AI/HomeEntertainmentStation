@@ -17,7 +17,11 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      // Production launcher build: R8 removes debug/tooling overhead and
+      // shrinkResources keeps the installed APK small for TV storage.
+      isMinifyEnabled = true
+      isShrinkResources = true
+      signingConfig = signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

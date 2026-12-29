@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -339,14 +338,18 @@ internal fun LauncherContent(
       Box(Modifier.fillMaxSize()) {
         WallpaperLayer(state.wallpaperId)
         val homeEnabled = state.overlay == LauncherOverlay.None && !state.overlayClosing
-        val hasRightPanel = state.overlay is LauncherOverlay.WallpaperPanel || state.overlay is LauncherOverlay.WidgetPanel
         CompositionLocalProvider(LocalLauncherInteractionEnabled provides homeEnabled) {
           HomeLayer(
             state = state,
             onAction = onAction,
             modifier = Modifier
               .fillMaxSize()
-              .then(if (hasRightPanel && Build.VERSION.SDK_INT >= 31) Modifier.blur(7.dp * d.scale) else Modifier)
+              // The full-screen grid is an expansion of the Dock: hide the
+              // Home content (including its Dock) so only the live wallpaper
+              // shows through the translucent grid, never a duplicate Dock.
+              .graphicsLayer { alpha = if (state.overlay == LauncherOverlay.AppLibrary) 0f else 1f }
+              // Live full-screen blur was too expensive on TV GPUs; the opaque
+              // modal scrim provides the visual separation without jank.
               .then(if (!homeEnabled) Modifier.clearAndSetSemantics { } else Modifier),
           )
         }
@@ -375,8 +378,7 @@ private fun WallpaperLayer(wallpaperId: WallpaperId) {
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer { scaleX = 1.015f; scaleY = 1.015f }
-          .alpha(.96f)
-          .then(if (Build.VERSION.SDK_INT >= 31) Modifier.blur(2.dp * d.scale) else Modifier),
+          .alpha(.96f),
         contentScale = ContentScale.Crop,
         colorFilter = WallpaperBrightness,
       )

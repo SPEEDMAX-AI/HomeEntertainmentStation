@@ -32,14 +32,20 @@ fun AppIcon(
   app: LauncherApp,
   focused: Boolean,
   modifier: Modifier = Modifier,
+  onLightSurface: Boolean = false,
+  showBackground: Boolean = true,
 ) {
   val dimens = LocalLauncherDimens.current
-  val brand = Color(app.brandColorArgb)
+  val brand = if (onLightSurface) TextInverse else Color(app.brandColorArgb)
+  val background = if (onLightSurface || focused) FocusIvory else RaisedSurface
   Box(
     modifier = modifier
       .size(dimens.appIconBox)
-      .clip(RoundedCornerShape(dimens.space4))
-      .background(if (focused) FocusIvory else RaisedSurface),
+      .then(
+        if (showBackground) {
+          Modifier.clip(RoundedCornerShape(dimens.space4)).background(background)
+        } else Modifier,
+      ),
     contentAlignment = Alignment.Center,
   ) {
     when (val model = app.icon) {

@@ -74,7 +74,7 @@ class LauncherFocusNavigatorTest {
   }
 
   @Test
-  fun `library uses seven columns close button and nearest valid short row cell`() {
+  fun `library uses six wide columns close button and nearest valid short row cell`() {
     fun app(index: Int) = FocusId.LibraryApp(LauncherCatalog.libraryApps[index].id)
     fun libraryNext(index: Int, direction: LauncherDirection) = next(app(index), direction, LauncherOverlay.AppLibrary)
 
@@ -82,9 +82,10 @@ class LauncherFocusNavigatorTest {
     assertEquals(app(0), next(FocusId.LibraryClose, LauncherDirection.DOWN, LauncherOverlay.AppLibrary))
     assertEquals(app(0), libraryNext(0, LauncherDirection.LEFT))
     assertEquals(app(1), libraryNext(0, LauncherDirection.RIGHT))
-    assertEquals(app(6), libraryNext(6, LauncherDirection.RIGHT))
-    assertEquals(app(0), libraryNext(7, LauncherDirection.UP))
-    assertEquals(app(14), libraryNext(7, LauncherDirection.DOWN))
+    assertEquals(app(5), libraryNext(5, LauncherDirection.RIGHT))
+    assertEquals(app(7), libraryNext(6, LauncherDirection.RIGHT))
+    assertEquals(app(0), libraryNext(6, LauncherDirection.UP))
+    assertEquals(app(12), libraryNext(6, LauncherDirection.DOWN))
     assertEquals(app(18), libraryNext(12, LauncherDirection.DOWN))
     assertEquals(app(18), libraryNext(13, LauncherDirection.DOWN))
     assertNull(libraryNext(18, LauncherDirection.DOWN))

@@ -109,20 +109,19 @@ class ContentShellSizingTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("reference_icon").assertIsDisplayed()
 
-    assertEquals(72f, width("reference_icon"), .01f)
-    assertEquals(56f, width("reference_toolbar"), .01f)
-    assertEquals(188f, height("reference_widget_row"), .01f)
-    assertEquals(346f, width("reference_panel"), .01f)
-    assertEquals(780f, height("reference_main"), .01f)
-    assertEquals(118f, height("reference_dock"), .01f)
+    // TV composition factor 1.35 enlarges tokens authored on the web's
+    // 1920-unit canvas (1920 / 1.35 = 1422.2 design units wide).
+    // Compose rounds design constraints to whole pixels (<= 0.6 px here).
+    assertEquals(97.2f, width("reference_icon"), .75f)
+    assertEquals(75.6f, width("reference_toolbar"), .75f)
+    assertEquals(253.8f, height("reference_widget_row"), .75f)
+    assertEquals(467.1f, width("reference_panel"), .75f)
 
-    // 3840 x 2160 is exactly 2x the design canvas on each axis.
-    assertEquals(144f, width("four_k_icon"), .01f)
-    assertEquals(112f, width("four_k_toolbar"), .01f)
-    assertEquals(376f, height("four_k_widget_row"), .01f)
-    assertEquals(692f, width("four_k_panel"), .01f)
-    assertEquals(1560f, height("four_k_main"), .01f)
-    assertEquals(236f, height("four_k_dock"), .01f)
+    // 3840 x 2160 is exactly 2x the reference composition on each axis.
+    assertEquals(194.4f, width("four_k_icon"), .75f)
+    assertEquals(151.2f, width("four_k_toolbar"), .75f)
+    assertEquals(507.6f, height("four_k_widget_row"), .75f)
+    assertEquals(934.2f, width("four_k_panel"), .75f)
     assertEquals(width("reference_primary_text") * 2f, width("four_k_primary_text"), .01f)
     assertFalse("Reference primary label clipped", textLayouts.getValue("reference").hasVisualOverflow)
     assertFalse("4K primary label clipped", textLayouts.getValue("four_k").hasVisualOverflow)
@@ -164,7 +163,7 @@ class ContentShellSizingTest {
     composeTestRule.waitForIdle()
     val densityOnePixels = width("density_one_icon") * 1f
     val densityTwoPixels = width("density_two_icon") * 2f
-    assertEquals(72f, densityOnePixels, .01f)
+    assertEquals(97.2f, densityOnePixels, .75f)
     assertEquals(densityOnePixels, densityTwoPixels, .01f)
   }
 

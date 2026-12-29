@@ -166,17 +166,17 @@ object LauncherFocusNavigator {
     if (apps.isEmpty()) return FocusId.LibraryClose
     val index = apps.indexOf(app.id)
     if (index < 0) return FocusId.LibraryApp(apps.first())
-    val row = index / 7
-    val column = index % 7
-    val lastRow = apps.lastIndex / 7
+    val row = index / 6
+    val column = index % 6
+    val lastRow = apps.lastIndex / 6
     return when (direction) {
       LauncherDirection.LEFT -> if (column > 0) FocusId.LibraryApp(apps[index - 1]) else current
-      LauncherDirection.RIGHT -> if (column < 6 && index + 1 < apps.size && (index + 1) / 7 == row) FocusId.LibraryApp(apps[index + 1]) else current
-      LauncherDirection.UP -> if (row == 0) FocusId.LibraryClose else FocusId.LibraryApp(apps[index - 7])
+      LauncherDirection.RIGHT -> if (column < 5 && index + 1 < apps.size && (index + 1) / 6 == row) FocusId.LibraryApp(apps[index + 1]) else current
+      LauncherDirection.UP -> if (row == 0) FocusId.LibraryClose else FocusId.LibraryApp(apps[index - 6])
       LauncherDirection.DOWN -> when {
-        index + 7 < apps.size -> FocusId.LibraryApp(apps[index + 7])
+        index + 6 < apps.size -> FocusId.LibraryApp(apps[index + 6])
         row < lastRow -> {
-          val start = lastRow * 7
+          val start = lastRow * 6
           val count = apps.size - start
           FocusId.LibraryApp(apps[start + column.coerceAtMost(count - 1)])
         }

@@ -13,8 +13,16 @@ val DisplayFontFamily = FontFamily(
   Font(R.font.doto_bold, FontWeight.Bold),
   Font(R.font.doto_bold, FontWeight.ExtraBold),
 )
-val BodyFontFamily = FontFamily.SansSerif
-val MetaFontFamily = FontFamily.Monospace
+// Nothing's official text families: NType 82 Regular for body/readable UI and
+// NType 82 Mono for captions/metadata. Display/title styles keep dot-matrix Doto.
+val BodyFontFamily = FontFamily(
+  Font(R.font.ntype82_regular, FontWeight.Normal),
+  Font(R.font.ntype82_regular, FontWeight.Medium),
+)
+val MetaFontFamily = FontFamily(
+  Font(R.font.ntype82_mono, FontWeight.Normal),
+  Font(R.font.ntype82_mono, FontWeight.Medium),
+)
 
 private fun display(size: Int, line: Int, weight: FontWeight = FontWeight.Bold) = TextStyle(
   fontFamily = DisplayFontFamily,
