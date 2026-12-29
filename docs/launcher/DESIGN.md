@@ -125,7 +125,7 @@ Tab behavior matches the prototype's efficient top-rail navigation:
 
 ### 2.5 Dock
 
-The Dock uses the same 4% content margins as the rest of Home and has seven equal columns:
+The Dock uses the same 5% content margins as the rest of Home and has seven equal columns:
 
 ```text
 Netflix → YouTube → Prime Video → Plex → Disney+ → Spotify → App library
@@ -165,7 +165,7 @@ Focus and keys:
 
 ### 2.7 Wallpaper right panel
 
-- Width 346 dp, right edge aligned to the 4% content margin, top/bottom 24 dp, internal padding 24 dp, radius 14 dp.
+- Width 346 dp, right edge aligned to the 5% content margin, top/bottom 24 dp, internal padding 24 dp, radius 14 dp.
 - Header: `PERSONALIZE`, `Wallpaper`, Close.
 - Six vertically scrolling choices in this order:
   1. Spectrum · 6 images
@@ -207,10 +207,10 @@ Toasts are Compose surfaces, not Android system `Toast` windows. They are center
 The tables below use a **1920 × 1080 design-unit reference**, with one design unit corresponding to one dp for token definition. Native code must not hardcode physical pixels or assume a particular TV density.
 
 - Percentage/fraction geometry comes from `BoxWithConstraints` or the parent's actual constraints.
-- **4K physical-TV contract:** the primary living-room target is an 85-inch 3840 × 2160 Google/Android TV. Native layout must compute a density-independent canvas scale from `BoxWithConstraints`: `scale = min(maxWidth / 1920.dp, maxHeight / 1080.dp)`. Design-token `Dp` values (row heights, gaps, radii, icons, typography) are multiplied by this scale; percentage geometry (4% side margins) follows the actual content width. This keeps proportions identical whether Android reports a 4K panel as 1920 × 1080 dp (xhdpi) or another density bucket. Do not use raw pixels or assume the 1080p emulator's density.
+- **4K physical-TV contract:** the primary living-room target is an 85-inch 3840 × 2160 Google/Android TV. Native layout must compute a density-independent canvas scale from `BoxWithConstraints`: `scale = min(maxWidth / 1920.dp, maxHeight / 1080.dp)`. Design-token `Dp` values (row heights, gaps, radii, icons, typography) are multiplied by this scale; percentage geometry (5% side margins) follows the actual content width. This keeps proportions identical whether Android reports a 4K panel as 1920 × 1080 dp (xhdpi) or another density bucket. Do not use raw pixels or assume the 1080p emulator's density.
 - The 1920 × 1080 dp Compose preview remains a convenient arithmetic reference; QA must also validate 3840 × 2160 behavior and density independence.
 - A 1920 × 1080 dp Compose preview validates the design arithmetic; a physical-resolution 1080p `tvdpi` emulator separately validates real density behavior.
-- Wallpaper extends to the physical screen edges. All focusable content respects the 4% title/action-safe side margins.
+- Wallpaper extends to the physical screen edges. All focusable content respects the 5% title/action-safe side margins.
 - Do not apply an additional global overscan inset or scale the entire scene as a bitmap.
 
 ### 3.2 Horizontal content and eight-column grid
@@ -219,12 +219,12 @@ At reference width `W = 1920`:
 
 ```text
 Side margin M       = 4% × W = 76.8 dp (approximately 77 dp)
-Content width C     = W - 2M = 1766.4 dp (92% of screen)
+Content width C     = W - 2M = 1728 dp (90% of screen)
 Columns             = 8
 Horizontal gutter G = 18 dp
 Vertical row gap R  = 20 dp
 Base row height H   = 188 dp
-Unit column U       = (C - 7G) / 8 = 205.05 dp
+Unit column U       = (C - 7G) / 8 = 200.25 dp
 Span width S(n)     = nU + (n - 1)G
 Span height T(n)    = nH + (n - 1)R
 ```
@@ -307,7 +307,7 @@ Media source colors remain data: Dune `#E5A00D`, The Last of Us `#9DB7A0`, Batma
 ```text
 space1 = 4 dp    space2 = 8 dp    space3 = 12 dp   space4 = 16 dp
 space5 = 20 dp   space6 = 24 dp   space8 = 32 dp
-contentSideFraction = 0.04f
+contentSideFraction = 0.05f
 widgetRow = 188 dp
 widgetHorizontalGap = 18 dp
 widgetVerticalGap = 20 dp
@@ -1053,7 +1053,7 @@ V1 is complete only when all of the following are true:
 ### Visual and layout
 
 - [ ] Native Compose replaces the template screen; no browser/web view, TV bezel, or template greeting remains.
-- [ ] The 1080p reference uses 4% side margins, 92% content width, eight widget columns, 18 dp horizontal gaps, 20 dp row gaps, and fixed 188 dp base rows.
+- [ ] The 1080p reference uses 5% side margins, 92% content width, eight widget columns, 18 dp horizontal gaps, 20 dp row gaps, and fixed 188 dp base rows.
 - [ ] Standard widgets span two columns, minis one, and gallery four columns × two rows (396 dp tall), with a 2 × 2 internal photo collage.
 - [ ] Inputs occupy the two-column left region with two 16:9 previews. Continue Watching uses the entire content row with exactly four 16:9 cards.
 - [ ] Toolbar, main viewport, and fixed/reserved Dock match the vertical contract; expanded Dock does not resize the main viewport.

@@ -143,9 +143,9 @@ class ContentShellSizingTest {
       assertEquals(1920f * if (prefix == "four_k") 2f else 1f, canvasWidth, .01f)
       // Layout works in integer physical pixels; allow the documented 2 px rounding budget.
       val roundingTolerance = 2f / canvasWidth
-      assertEquals(.92f, width("${prefix}_content") / canvasWidth, roundingTolerance)
+      assertEquals(.90f, width("${prefix}_content") / canvasWidth, roundingTolerance)
       assertEquals(
-        .04f,
+        .05f,
         (left("${prefix}_content") - left("${prefix}_canvas")) / canvasWidth,
         roundingTolerance,
       )

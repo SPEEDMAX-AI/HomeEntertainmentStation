@@ -25,7 +25,7 @@ class LauncherDimensTest {
   @Test
   fun `timing and fractional tokens do not depend on canvas scale`() {
     val fourK = LauncherDimens(scale = 2f)
-    assertEquals(.04f, fourK.contentSideFraction)
+    assertEquals(.05f, fourK.contentSideFraction)
     assertEquals(450L, fourK.holdDownThreshold)
     assertEquals(2200L, fourK.toastDuration)
   }
@@ -38,6 +38,6 @@ class LauncherDimensTest {
     assertEquals(94.dp, compact.widgetRow)
     assertEquals(9.dp, compact.widgetHorizontalGap)
     assertEquals(10.dp, compact.widgetVerticalGap)
-    assertEquals(.04f, compact.contentSideFraction)
+    assertEquals(.05f, compact.contentSideFraction)
   }
 }
