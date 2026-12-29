@@ -33,9 +33,11 @@ object LauncherFocusNavigator {
   fun nextFocus(state: LauncherUiState, direction: LauncherDirection): FocusId? {
     if (state.overlayClosing) return null
     return when (val overlay = state.overlay) {
-      LauncherOverlay.AppLibrary -> libraryNext(state.focusedId, direction)
+      LauncherOverlay.AppLibrary -> libraryNext(state.focusedId, direction, state.content.libraryApps.map { it.id })
       is LauncherOverlay.WallpaperPanel -> wallpaperNext(state.focusedId, direction, state.wallpaperId)
-      is LauncherOverlay.WidgetPanel -> widgetPanelNext(state.focusedId, direction)
+      is LauncherOverlay.WidgetPanel -> if (state.widgetMove == null) {
+        widgetPanelNext(state.focusedId, direction, widgetPanelChoiceIds(state))
+      } else null
       LauncherOverlay.None -> homeNext(state, direction)
     }
   }
@@ -60,26 +62,46 @@ object LauncherFocusNavigator {
       }
     }
     if (current is FocusId.Media) {
-      val index = state.content.continueWatching.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
-      return when (direction) {
-        LauncherDirection.LEFT -> FocusId.Media(state.content.continueWatching[(index - 1).coerceAtLeast(0)].id)
-        LauncherDirection.RIGHT -> FocusId.Media(state.content.continueWatching[(index + 1).coerceAtMost(state.content.continueWatching.lastIndex)].id)
-        LauncherDirection.UP -> FocusId.TabWatching
-        LauncherDirection.DOWN -> dockOrder[index.coerceAtMost(6)]
+      val watchNext = state.content.continueWatching.take(4)
+      val recommended = state.content.recommendations.take(4)
+      val watchIndex = watchNext.indexOfFirst { it.id == current.id }
+      val recommendedIndex = recommended.indexOfFirst { it.id == current.id }
+      if (watchIndex >= 0) {
+        return when (direction) {
+          LauncherDirection.LEFT -> FocusId.Media(watchNext[(watchIndex - 1).coerceAtLeast(0)].id)
+          LauncherDirection.RIGHT -> FocusId.Media(watchNext[(watchIndex + 1).coerceAtMost(watchNext.lastIndex)].id)
+          LauncherDirection.UP -> FocusId.TabWatching
+          LauncherDirection.DOWN -> recommended.getOrNull(watchIndex)?.let { FocusId.Media(it.id) }
+            ?: dockOrder[watchIndex.coerceAtMost(6)]
+        }
       }
+      if (recommendedIndex >= 0) {
+        return when (direction) {
+          LauncherDirection.LEFT -> FocusId.Media(recommended[(recommendedIndex - 1).coerceAtLeast(0)].id)
+          LauncherDirection.RIGHT -> FocusId.Media(recommended[(recommendedIndex + 1).coerceAtMost(recommended.lastIndex)].id)
+          LauncherDirection.UP -> watchNext.getOrNull(recommendedIndex)?.let { FocusId.Media(it.id) } ?: FocusId.TabWatching
+          LauncherDirection.DOWN -> dockOrder[recommendedIndex.coerceAtMost(6)]
+        }
+      }
+      return watchNext.firstOrNull()?.let { FocusId.Media(it.id) }
+        ?: recommended.firstOrNull()?.let { FocusId.Media(it.id) }
+        ?: FocusId.TabWatching
     }
     if (current is FocusId.Input) {
-      val index = state.content.inputs.indexOfFirst { it.id == current.id }.coerceAtLeast(0)
+      val inputs = state.content.inputs
+      if (inputs.isEmpty()) return if (direction == LauncherDirection.UP) FocusId.TabHome else null
+      val index = inputs.indexOfFirst { it.id == current.id }
+      if (index < 0) return FocusId.Input(inputs.first().id)
       when (direction) {
-        LauncherDirection.LEFT -> return FocusId.Input(state.content.inputs[(index - 1).coerceAtLeast(0)].id)
-        LauncherDirection.RIGHT -> return FocusId.Input(state.content.inputs[(index + 1).coerceAtMost(state.content.inputs.lastIndex)].id)
+        LauncherDirection.LEFT -> return FocusId.Input(inputs[(index - 1).coerceAtLeast(0)].id)
+        LauncherDirection.RIGHT -> return FocusId.Input(inputs[(index + 1).coerceAtMost(inputs.lastIndex)].id)
         LauncherDirection.UP -> return FocusId.TabHome
         LauncherDirection.DOWN -> Unit
       }
     }
     if (current is FocusId.Input || current is FocusId.HomeWidget) {
       val placements = WidgetGridPlanner.plan(state.enabledWidgetIds).placements
-      val spatial = spatialHomeTarget(current, direction, placements)
+      val spatial = spatialHomeTarget(current, direction, placements, state.content.inputs.map { it.id })
       if (spatial != null) return spatial
       if (direction == LauncherDirection.UP) return FocusId.TabHome
       if (direction == LauncherDirection.DOWN) {
@@ -95,10 +117,15 @@ object LauncherFocusNavigator {
     return null
   }
 
-  private fun spatialHomeTarget(current: FocusId, direction: LauncherDirection, placements: List<WidgetPlacement>): FocusId? {
+  private fun spatialHomeTarget(
+    current: FocusId,
+    direction: LauncherDirection,
+    placements: List<WidgetPlacement>,
+    inputIds: List<String>,
+  ): FocusId? {
     if (direction == LauncherDirection.UP || direction == LauncherDirection.DOWN || current is FocusId.HomeWidget) {
       val source = when (current) {
-        is FocusId.Input -> FocusRect(current, if (current.id == "hdmi2") 1f else 0f, -1f, 1f, 1f)
+        is FocusId.Input -> FocusRect(current, inputIds.indexOf(current.id).coerceAtLeast(0).toFloat(), -1f, 1f, 1f)
         is FocusId.HomeWidget -> placements.firstOrNull { it.id == current.id }?.let {
           FocusRect(current, it.column.toFloat(), it.row.toFloat(), it.columnSpan.toFloat(), it.rowSpan.toFloat())
         }
@@ -106,10 +133,9 @@ object LauncherFocusNavigator {
       } ?: return null
       val candidates = placements.map {
         FocusRect(FocusId.HomeWidget(it.id), it.column.toFloat(), it.row.toFloat(), it.columnSpan.toFloat(), it.rowSpan.toFloat())
-      } + listOf(
-        FocusRect(FocusId.Input("hdmi1"), 0f, -1f, 1f, 1f),
-        FocusRect(FocusId.Input("hdmi2"), 1f, -1f, 1f, 1f),
-      )
+      } + inputIds.mapIndexed { index, id ->
+        FocusRect(FocusId.Input(id), index.toFloat(), -1f, 1f, 1f)
+      }
       return candidates.filter { it.id != current }.filter { candidate ->
         when (direction) {
           LauncherDirection.LEFT -> source.centerX - candidate.centerX >= .5f
@@ -132,25 +158,27 @@ object LauncherFocusNavigator {
     return null
   }
 
-  private fun libraryNext(current: FocusId, direction: LauncherDirection): FocusId? {
-    val apps = LauncherCatalog.libraryApps
-    if (current == FocusId.LibraryClose) return if (direction == LauncherDirection.DOWN) FocusId.LibraryApp("netflix") else null
+  private fun libraryNext(current: FocusId, direction: LauncherDirection, apps: List<String>): FocusId? {
+    if (current == FocusId.LibraryClose) {
+      return if (direction == LauncherDirection.DOWN) apps.firstOrNull()?.let { FocusId.LibraryApp(it) } else null
+    }
     val app = current as? FocusId.LibraryApp ?: return null
-    val index = apps.indexOfFirst { it.id == app.id }
-    if (index < 0) return FocusId.LibraryApp("netflix")
+    if (apps.isEmpty()) return FocusId.LibraryClose
+    val index = apps.indexOf(app.id)
+    if (index < 0) return FocusId.LibraryApp(apps.first())
     val row = index / 7
     val column = index % 7
     val lastRow = apps.lastIndex / 7
     return when (direction) {
-      LauncherDirection.LEFT -> if (column > 0) FocusId.LibraryApp(apps[index - 1].id) else current
-      LauncherDirection.RIGHT -> if (column < 6 && index + 1 < apps.size && (index + 1) / 7 == row) FocusId.LibraryApp(apps[index + 1].id) else current
-      LauncherDirection.UP -> if (row == 0) FocusId.LibraryClose else FocusId.LibraryApp(apps[index - 7].id)
+      LauncherDirection.LEFT -> if (column > 0) FocusId.LibraryApp(apps[index - 1]) else current
+      LauncherDirection.RIGHT -> if (column < 6 && index + 1 < apps.size && (index + 1) / 7 == row) FocusId.LibraryApp(apps[index + 1]) else current
+      LauncherDirection.UP -> if (row == 0) FocusId.LibraryClose else FocusId.LibraryApp(apps[index - 7])
       LauncherDirection.DOWN -> when {
-        index + 7 < apps.size -> FocusId.LibraryApp(apps[index + 7].id)
+        index + 7 < apps.size -> FocusId.LibraryApp(apps[index + 7])
         row < lastRow -> {
           val start = lastRow * 7
           val count = apps.size - start
-          FocusId.LibraryApp(apps[start + column.coerceAtMost(count - 1)].id)
+          FocusId.LibraryApp(apps[start + column.coerceAtMost(count - 1)])
         }
         else -> null
       }
@@ -170,12 +198,21 @@ object LauncherFocusNavigator {
     }
   }
 
-  private fun widgetPanelNext(current: FocusId, direction: LauncherDirection): FocusId? {
+  fun widgetPanelChoiceIds(state: LauncherUiState): List<WidgetId> =
+    state.enabledWidgetIds + LauncherCatalog.widgets.map { it.id }.filterNot { it in state.enabledWidgetIds }
+
+  private fun widgetPanelNext(
+    current: FocusId,
+    direction: LauncherDirection,
+    ids: List<WidgetId>,
+  ): FocusId? {
     if (direction == LauncherDirection.LEFT || direction == LauncherDirection.RIGHT) return null
-    val choices = WidgetId.entries.map { FocusId.WidgetChoice(it) }
-    if (current == FocusId.PanelClose) return if (direction == LauncherDirection.DOWN) choices.first() else null
+    val choices = ids.map { FocusId.WidgetChoice(it) }
+    if (current == FocusId.PanelClose) {
+      return if (direction == LauncherDirection.DOWN) choices.firstOrNull() else null
+    }
     val index = choices.indexOf(current)
-    if (index < 0) return choices.first()
+    if (index < 0) return choices.firstOrNull()
     return when (direction) {
       LauncherDirection.UP -> if (index == 0) FocusId.PanelClose else choices[index - 1]
       LauncherDirection.DOWN -> if (index == choices.lastIndex) null else choices[index + 1]
@@ -185,13 +222,29 @@ object LauncherFocusNavigator {
 }
 
 fun defaultContentFocus(state: LauncherUiState): FocusId = when (state.selectedTab) {
-  HomeTab.CONTINUE_WATCHING -> state.lastWatchingContentFocus as? FocusId.Media ?: FocusId.Media("dune")
+  HomeTab.CONTINUE_WATCHING -> {
+    val remembered = state.lastWatchingContentFocus as? FocusId.Media
+    val watchNext = state.content.continueWatching.take(4)
+    val recommended = state.content.recommendations.take(4)
+    if (remembered != null && (watchNext + recommended).any { it.id == remembered.id }) {
+      remembered
+    } else {
+      watchNext.firstOrNull()?.let { FocusId.Media(it.id) }
+        ?: recommended.firstOrNull()?.let { FocusId.Media(it.id) }
+        ?: FocusId.TabWatching
+    }
+  }
   HomeTab.HOME -> when (val last = state.lastHomeContentFocus) {
-    is FocusId.HomeWidget -> if (last.id in state.enabledWidgetIds) last else FocusId.Input("hdmi1")
-    is FocusId.Input -> last
-    else -> FocusId.Input("hdmi1")
+    is FocusId.HomeWidget -> if (last.id in state.enabledWidgetIds) last else firstHomeContentFocus(state)
+    is FocusId.Input -> if (state.content.inputs.any { it.id == last.id }) last else firstHomeContentFocus(state)
+    else -> firstHomeContentFocus(state)
   }
 }
+
+private fun firstHomeContentFocus(state: LauncherUiState): FocusId =
+  state.content.inputs.firstOrNull()?.let { FocusId.Input(it.id) }
+    ?: state.enabledWidgetIds.firstOrNull()?.let { FocusId.HomeWidget(it) }
+    ?: FocusId.TabHome
 
 fun activationFor(id: FocusId): LauncherAction? = when (id) {
   FocusId.TabHome -> LauncherAction.SelectTab(HomeTab.HOME, true)

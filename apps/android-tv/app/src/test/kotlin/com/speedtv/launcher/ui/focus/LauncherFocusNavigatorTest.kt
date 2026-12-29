@@ -126,6 +126,57 @@ class LauncherFocusNavigatorTest {
   }
 
   @Test
+  fun `widget panel choices are enabled layout order followed by disabled catalog order`() {
+    val enabled = listOf(WidgetId.PHOTO_GALLERY, WidgetId.WEATHER, WidgetId.MINI_CLOCK)
+    val panelState = state(
+      focus = FocusId.WidgetChoice(WidgetId.PHOTO_GALLERY),
+      overlay = LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets),
+      widgets = enabled,
+    )
+    val expected = enabled + WidgetId.entries.filterNot { it in enabled }
+
+    assertEquals(expected, LauncherFocusNavigator.widgetPanelChoiceIds(panelState))
+    assertEquals(expected.size, LauncherFocusNavigator.widgetPanelChoiceIds(panelState).distinct().size)
+    assertEquals(
+      FocusId.WidgetChoice(WidgetId.WEATHER),
+      LauncherFocusNavigator.nextFocus(panelState, LauncherDirection.DOWN),
+    )
+    assertEquals(
+      FocusId.PanelClose,
+      LauncherFocusNavigator.nextFocus(panelState, LauncherDirection.UP),
+    )
+    assertEquals(
+      FocusId.WidgetChoice(WidgetId.PHOTO_GALLERY),
+      LauncherFocusNavigator.nextFocus(
+        panelState.copy(focusedId = FocusId.PanelClose),
+        LauncherDirection.DOWN,
+      ),
+    )
+  }
+
+  @Test
+  fun `ordinary panel navigation is disabled throughout a move session`() {
+    val enabled = listOf(WidgetId.WEATHER, WidgetId.PHOTO_GALLERY, WidgetId.MINI_CLOCK)
+    val focus = FocusId.WidgetChoice(WidgetId.PHOTO_GALLERY)
+    val moving = state(
+      focus = focus,
+      overlay = LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets),
+      widgets = enabled,
+    ).copy(
+      widgetMove = com.speedtv.launcher.ui.WidgetMoveSession(
+        draggedId = WidgetId.PHOTO_GALLERY,
+        originalOrder = enabled,
+        originalFocus = focus,
+        pickupGeneration = 1L,
+      ),
+    )
+
+    LauncherDirection.entries.forEach { direction ->
+      assertNull(LauncherFocusNavigator.nextFocus(moving, direction))
+    }
+  }
+
+  @Test
   fun `hidden removed widget never remains the default content target`() {
     val stale = LauncherUiState(
       isReady = true,

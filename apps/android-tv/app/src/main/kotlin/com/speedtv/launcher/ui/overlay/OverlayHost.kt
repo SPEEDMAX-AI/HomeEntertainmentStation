@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.speedtv.launcher.ui.LauncherAction
+import com.speedtv.launcher.ui.LauncherContentSection
 import com.speedtv.launcher.ui.LauncherOverlay
 import com.speedtv.launcher.ui.LauncherUiState
 import com.speedtv.launcher.ui.components.rememberReducedMotion
@@ -54,7 +55,11 @@ fun OverlayHost(
           enter = slideInVertically(tween(if (reducedMotion) 0 else 360)) { it } + fadeIn(tween(if (reducedMotion) 0 else 360)),
           exit = slideOutVertically(tween(if (reducedMotion) 0 else 240)) { it } + fadeOut(tween(if (reducedMotion) 0 else 240)),
         ) {
-          AppLibraryScreen(state.content.libraryApps, onAction)
+          AppLibraryScreen(
+            state.content.libraryApps,
+            onAction,
+            isStale = LauncherContentSection.APPS in state.staleContentSections,
+          )
         }
       }
       is LauncherOverlay.WallpaperPanel -> {
@@ -103,6 +108,9 @@ fun OverlayHost(
               state.enabledWidgetIds,
               onAction,
               Modifier.align(Alignment.CenterEnd).width(d.panelWidth).fillMaxHeight(),
+              capabilities = state.widgetLayoutCapabilities,
+              move = state.widgetMove,
+              layoutSave = state.widgetLayoutSave,
             )
           }
         }

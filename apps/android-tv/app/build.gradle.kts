@@ -12,6 +12,7 @@ android {
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
+    multiDexEnabled = true
   }
 
   buildTypes {
@@ -51,7 +52,9 @@ dependencies {
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
+  // DataStore is retained only by DataStoreLegacyConfigReader for one-time import.
   implementation(libs.androidx.datastore.preferences)
+  implementation(libs.androidx.tvprovider)
 
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)

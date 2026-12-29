@@ -113,7 +113,8 @@ fun MediaCard(
   val reducedMotion = rememberReducedMotion()
   val scale by animateFloatAsState(if (focused && !reducedMotion) 1.025f else 1f, tween(if (reducedMotion) 0 else 150), label = "mediaScale")
   val shape = RoundedCornerShape(d.mediaRadius)
-  val progressLabel = "${(item.progress * 100).toInt()} percent watched"
+  val progress = item.progress.coerceIn(0f, 1f)
+  val progressLabel = "${(progress * 100).toInt()} percent watched"
   Box(
     modifier
       .aspectRatio(16f / 9f)
@@ -146,7 +147,7 @@ fun MediaCard(
       }
     }
     Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp * d.scale).background(Color.Black.copy(alpha = .6f))) {
-      Box(Modifier.fillMaxWidth(item.progress).height(3.dp * d.scale).background(SpeedRed))
+      Box(Modifier.fillMaxWidth(progress).height(3.dp * d.scale).background(SpeedRed))
     }
   }
 }

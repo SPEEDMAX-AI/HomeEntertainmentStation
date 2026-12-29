@@ -5,9 +5,13 @@ import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
 import com.speedtv.launcher.ui.focus.FocusId
 
+enum class WidgetMoveTrigger { DPAD_RIGHT, LONG_CENTER }
+
 sealed interface LauncherAction {
   data class FocusChanged(val id: FocusId) : LauncherAction
   data class NavigateToolbar(val delta: Int) : LauncherAction
+  data object FocusPanelClose : LauncherAction
+  data class RequestPanelFocus(val id: FocusId) : LauncherAction
   data class SelectTab(val tab: HomeTab, val moveToContent: Boolean) : LauncherAction
   data object OpenAppLibrary : LauncherAction
   data object OpenWallpaperPanel : LauncherAction
@@ -16,6 +20,11 @@ sealed interface LauncherAction {
   data class OverlayExitFinished(val returnFocus: FocusId) : LauncherAction
   data class ChooseWallpaper(val id: WallpaperId) : LauncherAction
   data class ToggleWidget(val id: WidgetId) : LauncherAction
+  data class BeginWidgetMove(val id: WidgetId, val trigger: WidgetMoveTrigger) : LauncherAction
+  data class MoveWidget(val delta: Int) : LauncherAction
+  data object DropWidget : LauncherAction
+  data object CancelWidgetMove : LauncherAction
+  data object RetryWidgetLayoutSave : LauncherAction
   data class ActivateApp(val id: String) : LauncherAction
   data class ActivateInput(val id: String) : LauncherAction
   data class ActivateMedia(val id: String) : LauncherAction

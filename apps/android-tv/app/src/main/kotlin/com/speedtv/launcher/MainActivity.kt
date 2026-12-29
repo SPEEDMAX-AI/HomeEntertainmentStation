@@ -6,8 +6,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import com.speedtv.launcher.clock.SystemLauncherClock
-import com.speedtv.launcher.data.DataStoreLauncherPreferencesStore
+import com.speedtv.launcher.runtime.data.RuntimeGraph
 import com.speedtv.launcher.ui.LauncherAction
 import com.speedtv.launcher.ui.LauncherScreen
 import com.speedtv.launcher.ui.LauncherViewModel
@@ -15,11 +14,11 @@ import com.speedtv.launcher.ui.LauncherViewModelFactory
 import com.speedtv.launcher.ui.theme.SpeedTvTheme
 
 class MainActivity : ComponentActivity() {
+  private val runtimeGraph: RuntimeGraph by lazy(LazyThreadSafetyMode.NONE) {
+    RuntimeGraph.getInstance(applicationContext)
+  }
   private val viewModel: LauncherViewModel by viewModels {
-    LauncherViewModelFactory(
-      DataStoreLauncherPreferencesStore(applicationContext),
-      SystemLauncherClock(),
-    )
+    LauncherViewModelFactory(runtimeGraph)
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {

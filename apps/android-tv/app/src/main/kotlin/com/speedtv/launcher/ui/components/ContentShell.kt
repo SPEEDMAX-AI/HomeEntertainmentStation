@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.Density
 import com.speedtv.launcher.ui.theme.LauncherDimens
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 
+/** Calibrates the web-derived text tokens to Android TV's 10-foot type scale. */
+internal const val TvTextScaleMultiplier = 1.0f
+
 @Composable
 fun ContentShell(
   modifier: Modifier = Modifier,
@@ -20,9 +23,13 @@ fun ContentShell(
     // whether Android reports 1920x1080dp, 2880x1620dp, or another density bucket.
     val scale = minOf(maxWidth.value / 1920f, maxHeight.value / 1080f).coerceAtLeast(.01f)
     val density = LocalDensity.current
+    // Spatial/token scaling keeps compact cards identical on 1080p and 4K.
+    // TV hierarchy (brand, tabs, section/media/panel titles, dock labels) is
+    // calibrated through LauncherTextStyles tokens rather than a global text
+    // multiplier, which would clip dense gallery/calendar/weather cards.
     CompositionLocalProvider(
       LocalLauncherDimens provides LauncherDimens(scale),
-      LocalDensity provides Density(density.density, density.fontScale * scale),
+      LocalDensity provides Density(density.density, density.fontScale * scale * TvTextScaleMultiplier),
     ) {
       content()
     }

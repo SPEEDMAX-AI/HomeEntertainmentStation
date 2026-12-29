@@ -18,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.speedtv.launcher.R
-import com.speedtv.launcher.data.AppIconModel
-import com.speedtv.launcher.data.Brand
-import com.speedtv.launcher.data.LauncherApp
+import com.speedtv.launcher.runtime.domain.model.AppIconModel
+import com.speedtv.launcher.runtime.domain.model.Brand
+import com.speedtv.launcher.runtime.domain.model.LauncherApp
 import com.speedtv.launcher.ui.theme.DisplayFontFamily
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens

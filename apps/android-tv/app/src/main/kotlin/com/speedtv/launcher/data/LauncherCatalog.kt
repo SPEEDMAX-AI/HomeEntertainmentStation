@@ -1,6 +1,8 @@
 package com.speedtv.launcher.data
 
 import com.speedtv.launcher.R
+import com.speedtv.launcher.runtime.domain.model.AppIconModel
+import com.speedtv.launcher.runtime.domain.model.Brand
 
 /** The complete offline catalog. Persistence stores only stable enum/string IDs. */
 object LauncherCatalog {

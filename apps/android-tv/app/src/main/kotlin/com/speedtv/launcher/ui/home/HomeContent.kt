@@ -28,15 +28,16 @@ fun HomeContent(
   clock: ClockSnapshot?,
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
+  inputsStale: Boolean = false,
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier.verticalScroll(rememberScrollState()).padding(vertical = d.focusClearance).testTag("home_content")) {
     val unit = (maxWidth - d.widgetHorizontalGap * 7) / 8
     val inputsWidth = unit * 2 + d.widgetHorizontalGap
     Column {
-      InputsSection(inputs, onAction, Modifier.width(inputsWidth))
+      InputsSection(inputs, onAction, Modifier.width(inputsWidth), isStale = inputsStale)
       if (widgets.isNotEmpty()) {
-        Spacer(Modifier.height(d.space6))
+        if (inputs.isNotEmpty()) Spacer(Modifier.height(d.space6))
         SectionHeading("Widgets", "%02d ACTIVE".format(widgets.size), Modifier.testTag("widgets_section"))
         Spacer(Modifier.height(d.space4))
         val plan = WidgetGridPlanner.plan(widgets.map { it.id })

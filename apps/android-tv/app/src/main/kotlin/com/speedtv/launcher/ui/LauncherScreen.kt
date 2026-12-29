@@ -107,13 +107,20 @@ internal fun LauncherContent(
   val lifecycleOwner = LocalLifecycleOwner.current
   val scope = rememberCoroutineScope()
   var holdTimer by remember { mutableStateOf<Job?>(null) }
+  var widgetPickupTimer by remember { mutableStateOf<Job?>(null) }
+  var widgetLongPressTriggered by remember { mutableStateOf(false) }
+  var widgetCenterDownTime by remember { mutableStateOf<Long?>(null) }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_STOP) {
         holdTimer?.cancel()
         holdTimer = null
+        widgetPickupTimer?.cancel()
+        widgetPickupTimer = null
+        widgetLongPressTriggered = false
         holdDown.cancel()
+        onAction(LauncherAction.CancelWidgetMove)
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -121,12 +128,18 @@ internal fun LauncherContent(
       lifecycleOwner.lifecycle.removeObserver(observer)
       holdTimer?.cancel()
       holdTimer = null
+      widgetPickupTimer?.cancel()
+      widgetPickupTimer = null
+      widgetLongPressTriggered = false
       holdDown.cancel()
     }
   }
   LaunchedEffect(state.overlay, state.overlayClosing) {
     holdTimer?.cancel()
     holdTimer = null
+    widgetPickupTimer?.cancel()
+    widgetPickupTimer = null
+    widgetLongPressTriggered = false
     holdDown.cancel()
   }
 
@@ -153,18 +166,97 @@ internal fun LauncherContent(
       if (state.overlayClosing && (direction != null || isBack || isCenter)) {
         return@onPreviewKeyEvent true
       }
+      val movingWidget = state.widgetMove != null && state.overlay is LauncherOverlay.WidgetPanel
       if (isBack) {
         holdTimer?.cancel()
         holdTimer = null
+        widgetPickupTimer?.cancel()
+        widgetPickupTimer = null
+        widgetLongPressTriggered = false
         holdDown.cancel()
-        if (event.action == KeyEvent.ACTION_UP) onAction(LauncherAction.CloseOverlay)
+        if (event.action == KeyEvent.ACTION_UP) {
+          onAction(if (movingWidget) LauncherAction.CancelWidgetMove else LauncherAction.CloseOverlay)
+        }
         return@onPreviewKeyEvent true
       }
       if (isCenter) {
+        holdDown.cancel()
+        if (movingWidget) {
+          if (event.action == KeyEvent.ACTION_UP) onAction(LauncherAction.DropWidget)
+          return@onPreviewKeyEvent true
+        }
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+          holdTimer?.cancel()
+          holdTimer = null
+          widgetPickupTimer?.cancel()
+          widgetLongPressTriggered = false
+          widgetCenterDownTime = event.eventTime
+          val choice = state.focusedId as? FocusId.WidgetChoice
+          if (state.overlay is LauncherOverlay.WidgetPanel &&
+            choice != null &&
+            choice.id in state.enabledWidgetIds &&
+            state.widgetLayoutCapabilities.canReorder &&
+            state.widgetLayoutCapabilities.supportsLongCenterPickup
+          ) {
+            widgetPickupTimer = scope.launch {
+              // Slightly before the platform long-press timeout so a held
+              // center key that releases around ~400 ms still picks up.
+              delay(350L)
+              widgetLongPressTriggered = true
+              onAction(LauncherAction.BeginWidgetMove(choice.id, WidgetMoveTrigger.LONG_CENTER))
+            }
+          }
+        } else if (event.action == KeyEvent.ACTION_UP) {
+          val heldMillis = widgetCenterDownTime?.let { event.eventTime - it } ?: 0L
+          widgetCenterDownTime = null
+          val wasLongPress = widgetLongPressTriggered || heldMillis >= 350L
+          widgetPickupTimer?.cancel()
+          widgetPickupTimer = null
+          widgetLongPressTriggered = false
+          if (wasLongPress) {
+            // If the test/remote delivers only down + delayed up (no repeat
+            // frames), recognise the hold from event timestamps.
+            val choice = state.focusedId as? FocusId.WidgetChoice
+            if (state.overlay is LauncherOverlay.WidgetPanel &&
+              choice != null &&
+              choice.id in state.enabledWidgetIds &&
+              state.widgetLayoutCapabilities.canReorder &&
+              state.widgetLayoutCapabilities.supportsLongCenterPickup &&
+              state.widgetMove == null
+            ) {
+              onAction(LauncherAction.BeginWidgetMove(choice.id, WidgetMoveTrigger.LONG_CENTER))
+            }
+          } else {
+            activationFor(state.focusedId)?.let(onAction)
+          }
+        }
+        return@onPreviewKeyEvent true
+      }
+      if (direction != null && movingWidget) {
         holdTimer?.cancel()
         holdTimer = null
         holdDown.cancel()
-        if (event.action == KeyEvent.ACTION_UP) activationFor(state.focusedId)?.let(onAction)
+        if (event.action == KeyEvent.ACTION_DOWN) {
+          when (direction) {
+            LauncherDirection.UP -> onAction(LauncherAction.MoveWidget(-1))
+            LauncherDirection.DOWN -> onAction(LauncherAction.MoveWidget(1))
+            LauncherDirection.LEFT, LauncherDirection.RIGHT -> Unit
+          }
+        }
+        return@onPreviewKeyEvent true
+      }
+      if (direction == LauncherDirection.RIGHT &&
+        state.overlay is LauncherOverlay.WidgetPanel &&
+        state.focusedId is FocusId.WidgetChoice
+      ) {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+          onAction(
+            LauncherAction.BeginWidgetMove(
+              state.focusedId.id,
+              WidgetMoveTrigger.DPAD_RIGHT,
+            ),
+          )
+        }
         return@onPreviewKeyEvent true
       }
       if (direction != null) {
@@ -208,7 +300,15 @@ internal fun LauncherContent(
           ) {
             onAction(LauncherAction.NavigateToolbar(if (direction == LauncherDirection.LEFT) -1 else 1))
           } else {
-            LauncherFocusNavigator.nextFocus(state, direction)?.let(focusController::request)
+            val target = LauncherFocusNavigator.nextFocus(state, direction)
+            if (target != null) {
+              if (state.overlay is LauncherOverlay.WidgetPanel) {
+                onAction(LauncherAction.RequestPanelFocus(target))
+              } else if (target == FocusId.PanelClose) {
+                onAction(LauncherAction.FocusPanelClose)
+              }
+              focusController.request(target)
+            }
           }
         }
         return@onPreviewKeyEvent true
@@ -227,6 +327,13 @@ internal fun LauncherContent(
         if (!state.overlayClosing) {
           withFrameNanos { }
           focusController.request(state.focusedId)
+        }
+      }
+      LaunchedEffect(state.focusedId, state.widgetMove?.draggedId, state.enabledWidgetIds) {
+        val choice = state.focusedId as? FocusId.WidgetChoice
+        if (choice != null && state.overlay is LauncherOverlay.WidgetPanel && !state.overlayClosing) {
+          withFrameNanos { }
+          focusController.request(choice)
         }
       }
       Box(Modifier.fillMaxSize()) {
@@ -302,11 +409,15 @@ private fun HomeLayer(
             clock = state.clock,
             onAction = onAction,
             modifier = Modifier.fillMaxSize(),
+            inputsStale = LauncherContentSection.INPUTS in state.staleContentSections,
           )
           HomeTab.CONTINUE_WATCHING -> ContinueWatchingContent(
             state.content.continueWatching,
             onAction,
             Modifier.fillMaxSize(),
+            recommendations = state.content.recommendations,
+            isStale = LauncherContentSection.CONTINUE_WATCHING in state.staleContentSections,
+            recommendationsStale = LauncherContentSection.RECOMMENDED in state.staleContentSections,
           )
         }
       }

@@ -56,12 +56,78 @@ class ManifestTvTest {
   }
 
   @Test
-  fun app_requests_no_network_permission_and_does_not_replace_system_home() {
+  fun milestone_2_does_not_require_broad_or_privileged_permissions() {
+    @Suppress("DEPRECATION")
+    val permissions = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+      .requestedPermissions.orEmpty()
+
+    assertFalse(permissions.contains("android.permission.QUERY_ALL_PACKAGES"))
+    assertFalse(permissions.contains("com.android.providers.tv.permission.ACCESS_ALL_EPG_DATA"))
+    assertFalse(permissions.contains("com.android.providers.tv.permission.ACCESS_WATCHED_PROGRAMS"))
+    assertFalse(permissions.contains("com.android.providers.tv.permission.WRITE_EPG_DATA"))
+    assertFalse(permissions.contains("android.permission.MEDIA_CONTENT_CONTROL"))
+    assertFalse(permissions.contains("android.permission.INTERNET"))
+  }
+
+  @Test
+  fun backup_rules_include_only_main_configuration_db_and_exclude_legacy_journals_and_caches() {
+    val legacyRules = readBackupRules(R.xml.backup_rules)
+    assertEqualsRuleCounts(legacyRules, expectedIncludes = 1)
+    assertRequiredBackupRules(legacyRules)
+
+    val extractionRules = readBackupRules(R.xml.data_extraction_rules)
+    assertEqualsRuleCounts(extractionRules, expectedIncludes = 2)
+    assertRequiredBackupRules(extractionRules)
+  }
+
+  private fun assertEqualsRuleCounts(rules: List<BackupRule>, expectedIncludes: Int) {
+    val includes = rules.filter { it.kind == "include" }
+    assertTrue(includes.size == expectedIncludes)
+    assertTrue(includes.all { it.domain == "database" && it.path == "speed_tv_launcher.db" })
+  }
+
+  private fun assertRequiredBackupRules(rules: List<BackupRule>) {
+    val excluded = rules.filter { it.kind == "exclude" }.map { it.domain to it.path }.toSet()
+    assertTrue("Legacy DataStore must be excluded", excluded.contains("file" to "datastore/launcher_preferences.preferences_pb"))
+    assertTrue(excluded.contains("database" to "speed_tv_launcher.db-journal"))
+    assertTrue(excluded.contains("database" to "speed_tv_launcher.db-wal"))
+    assertTrue(excluded.contains("database" to "speed_tv_launcher.db-shm"))
+    assertTrue(excluded.contains("database" to "runtime_cache.db"))
+    assertTrue(excluded.contains("cache" to "."))
+  }
+
+  private data class BackupRule(val kind: String, val domain: String, val path: String)
+
+  private fun readBackupRules(resourceId: Int): List<BackupRule> {
+    val parser = context.resources.getXml(resourceId)
+    val rules = mutableListOf<BackupRule>()
+    var event = parser.eventType
+    while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+      if (event == org.xmlpull.v1.XmlPullParser.START_TAG &&
+        (parser.name == "include" || parser.name == "exclude")
+      ) {
+        rules += BackupRule(
+          parser.name,
+          parser.getAttributeValue(null, "domain").orEmpty(),
+          parser.getAttributeValue(null, "path").orEmpty(),
+        )
+      }
+      event = parser.next()
+    }
+    parser.close()
+    return rules
+  }
+
+  @Test
+  fun app_requests_no_network_permission_and_is_eligible_as_default_home() {
     @Suppress("DEPRECATION")
     val info = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
     assertFalse(info.requestedPermissions.orEmpty().contains("android.permission.INTERNET"))
     val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(packageName)
     @Suppress("DEPRECATION") val homeActivities = packageManager.queryIntentActivities(home, 0)
-    assertFalse(homeActivities.any { it.activityInfo.packageName == packageName })
+    assertTrue(
+      "Speed TV must declare HOME + DEFAULT to be selectable as the device launcher",
+      homeActivities.any { it.activityInfo.name == MainActivity::class.java.name },
+    )
   }
 }

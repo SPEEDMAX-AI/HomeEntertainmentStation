@@ -52,6 +52,7 @@ fun AppLibraryScreen(
   apps: List<LauncherApp>,
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
+  isStale: Boolean = false,
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(
@@ -70,7 +71,11 @@ fun AppLibraryScreen(
           Row(verticalAlignment = Alignment.Bottom) {
             Text("All apps", style = LauncherTextStyles.libraryTitle)
             Spacer(Modifier.width(d.space3))
-            Text("19", style = LauncherTextStyles.metadata, modifier = Modifier.padding(bottom = d.space2))
+            Text(apps.size.toString(), style = LauncherTextStyles.metadata, modifier = Modifier.padding(bottom = d.space2))
+            if (isStale) {
+              Spacer(Modifier.width(d.space2))
+              Text("STALE", style = LauncherTextStyles.metadata, color = TextSecondary, modifier = Modifier.padding(bottom = d.space2))
+            }
           }
         }
         Spacer(Modifier.weight(1f))
@@ -78,6 +83,14 @@ fun AppLibraryScreen(
       }
       Spacer(Modifier.height(d.space6))
       Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(d.space8)) {
+        if (apps.isEmpty()) {
+          Text(
+            "No apps are currently available",
+            style = LauncherTextStyles.body,
+            color = TextSecondary,
+            modifier = Modifier.testTag("app_library_empty"),
+          )
+        }
         apps.chunked(7).forEach { rowApps ->
           Row(Modifier.fillMaxWidth().height(136.dp * d.scale), horizontalArrangement = Arrangement.spacedBy(d.space8)) {
             rowApps.forEach { app -> LibraryAppTile(app, onAction, Modifier.weight(1f)) }

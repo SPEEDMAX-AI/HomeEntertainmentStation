@@ -9,6 +9,16 @@ import com.speedtv.launcher.data.LauncherPreferences
 import com.speedtv.launcher.data.LauncherPreferencesStore
 import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
+import com.speedtv.launcher.runtime.data.AggregatingLauncherRepository
+import com.speedtv.launcher.runtime.data.DefaultProviderRegistry
+import com.speedtv.launcher.runtime.data.local.LocalMockAppCatalog
+import com.speedtv.launcher.runtime.data.local.LocalMockAppLauncher
+import com.speedtv.launcher.runtime.data.local.LocalMockContentProvider
+import com.speedtv.launcher.runtime.data.local.LocalMockInputProvider
+import com.speedtv.launcher.runtime.data.local.LocalMockMediaLauncher
+import com.speedtv.launcher.runtime.data.local.LocalMockWidgetLayoutProvider
+import com.speedtv.launcher.runtime.domain.RuntimeFeatureFlags
+import com.speedtv.launcher.runtime.domain.SourceMode
 import com.speedtv.launcher.ui.theme.SpeedTvTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -59,6 +69,44 @@ internal fun ComposeContentTestRule.launchLauncher(
   }
   waitForTag("input_hdmi1")
   return viewModel to store
+}
+
+internal data class LayoutLauncherHarness(
+  val viewModel: LauncherViewModel,
+  val preferencesStore: FakeLauncherPreferencesStore,
+  val layoutProvider: LocalMockWidgetLayoutProvider,
+)
+
+internal fun ComposeContentTestRule.launchLauncherWithLayout(
+  initialOrder: List<WidgetId>,
+  canReorder: Boolean = true,
+  preferences: LauncherPreferences = LauncherPreferences(),
+): LayoutLauncherHarness {
+  val store = FakeLauncherPreferencesStore(preferences)
+  val layoutProvider = LocalMockWidgetLayoutProvider(
+    initialOrderedIds = initialOrder,
+    canReorder = canReorder,
+    timeSource = { 0L },
+  )
+  val registry = DefaultProviderRegistry(
+    LocalMockContentProvider(timeSource = { 0L }),
+    LocalMockInputProvider(timeSource = { 0L }),
+    LocalMockAppCatalog(timeSource = { 0L }),
+  )
+  val repository = AggregatingLauncherRepository(
+    registry = registry,
+    layoutProvider = layoutProvider,
+    flags = RuntimeFeatureFlags(sourceMode = SourceMode.MOCK_ONLY),
+    appLauncher = LocalMockAppLauncher(),
+    mediaLauncher = LocalMockMediaLauncher(),
+    timeSource = { 0L },
+  )
+  val viewModel = LauncherViewModel(store, FixedLauncherClock, repository = repository)
+  setContent {
+    SpeedTvTheme { LauncherScreen(viewModel) }
+  }
+  waitForTag("input_hdmi1")
+  return LayoutLauncherHarness(viewModel, store, layoutProvider)
 }
 
 internal fun ComposeContentTestRule.waitForTag(tag: String, timeoutMillis: Long = 5000) {

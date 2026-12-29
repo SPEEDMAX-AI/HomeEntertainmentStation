@@ -10,13 +10,28 @@ import com.speedtv.launcher.data.LauncherContent
 import com.speedtv.launcher.data.LauncherPreferencesStore
 import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
+import com.speedtv.launcher.runtime.domain.ActionResult
+import com.speedtv.launcher.runtime.domain.AsyncValue
+import com.speedtv.launcher.runtime.domain.LayoutWriteResult
+import com.speedtv.launcher.runtime.domain.LauncherRepository
+import com.speedtv.launcher.runtime.domain.LauncherSnapshot
+import com.speedtv.launcher.runtime.domain.ProviderError
+import com.speedtv.launcher.runtime.domain.ProviderErrorReason
+import com.speedtv.launcher.runtime.domain.WidgetLayout
+import com.speedtv.launcher.runtime.domain.WidgetLayoutCapabilities
+import com.speedtv.launcher.runtime.domain.WidgetLayoutProvider
+import com.speedtv.launcher.runtime.data.WidgetLayoutWriteCompletion
+import com.speedtv.launcher.runtime.data.WidgetLayoutWriteRequest
+import com.speedtv.launcher.runtime.data.WidgetLayoutWriter
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LauncherFocusNavigator
 import com.speedtv.launcher.ui.focus.defaultContentFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,12 +41,24 @@ class LauncherViewModel(
   private val preferencesStore: LauncherPreferencesStore,
   private val launcherClock: LauncherClock,
   content: LauncherContent = LauncherCatalog.content,
+  private val repository: LauncherRepository? = null,
 ) : ViewModel() {
   private val mutableState = MutableStateFlow(LauncherUiState(content = content))
   val uiState: StateFlow<LauncherUiState> = mutableState.asStateFlow()
   private val effectChannel = Channel<LauncherEffect>(Channel.BUFFERED)
   val effects = effectChannel.receiveAsFlow()
   private val preferenceWrites = Mutex()
+  private var layoutGeneration = 0L
+  private var acknowledgedLayoutGeneration = 0L
+  private var layoutDirty = false
+
+  private val layoutWriter: WidgetLayoutWriter? = repository?.let { launcherRepository ->
+    WidgetLayoutWriter(
+      RepositoryWidgetLayoutProvider(launcherRepository),
+      viewModelScope,
+      onCompletion = ::onLayoutWriteCompletion,
+    )
+  }
 
   init {
     viewModelScope.launch {
@@ -43,9 +70,23 @@ class LauncherViewModel(
       }
       mutableState.value = mutableState.value.copy(
         wallpaperId = saved?.wallpaperId ?: WallpaperId.SPECTRUM,
-        enabledWidgetIds = saved?.enabledWidgetIds.orEmpty(),
-        isReady = true,
+        enabledWidgetIds = if (repository == null) saved?.enabledWidgetIds.orEmpty() else mutableState.value.enabledWidgetIds,
+        persistedWidgetIds = if (repository == null) saved?.enabledWidgetIds.orEmpty() else mutableState.value.persistedWidgetIds,
+        isReady = if (repository == null) true else mutableState.value.isReady,
       )
+    }
+    if (repository != null) {
+      observeWidgetLayout(repository)
+      observeSnapshot(repository)
+      viewModelScope.launch {
+        repository.layoutCapabilities()
+          .catch {
+            emit(WidgetLayoutCapabilities(canReorder = false))
+          }
+          .collect { capabilities ->
+            mutableState.value = mutableState.value.copy(widgetLayoutCapabilities = capabilities)
+          }
+      }
     }
     viewModelScope.launch {
       launcherClock.ticks.collect { tick ->
@@ -58,6 +99,16 @@ class LauncherViewModel(
     val state = mutableState.value
     when (action) {
       is LauncherAction.FocusChanged -> onFocusChanged(state, action.id)
+      LauncherAction.FocusPanelClose -> {
+        if ((state.overlay is LauncherOverlay.WidgetPanel || state.overlay is LauncherOverlay.WallpaperPanel) && !state.overlayClosing) {
+          mutableState.value = state.copy(focusedId = FocusId.PanelClose)
+        }
+      }
+      is LauncherAction.RequestPanelFocus -> {
+        val valid = state.overlay is LauncherOverlay.WidgetPanel &&
+          (action.id is FocusId.WidgetChoice || action.id == FocusId.PanelClose)
+        if (valid && !state.overlayClosing) mutableState.value = state.copy(focusedId = action.id)
+      }
       is LauncherAction.NavigateToolbar -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
         val target = LauncherFocusNavigator.toolbarTarget(state.focusedId, action.delta)
@@ -75,13 +126,14 @@ class LauncherViewModel(
         val next = state.copy(
           selectedTab = action.tab,
           focusedId = if (action.moveToContent) {
-            if (action.tab == HomeTab.CONTINUE_WATCHING) state.lastWatchingContentFocus else defaultContentFocus(state.copy(selectedTab = action.tab))
+            defaultContentFocus(state.copy(selectedTab = action.tab))
           } else if (action.tab == HomeTab.HOME) FocusId.TabHome else FocusId.TabWatching,
         )
         mutableState.value = next
       }
       LauncherAction.OpenAppLibrary -> if (state.overlay == LauncherOverlay.None && !state.overlayClosing) {
-        mutableState.value = state.copy(overlay = LauncherOverlay.AppLibrary, focusedId = FocusId.LibraryApp("netflix"))
+        val initialFocus = state.content.libraryApps.firstOrNull()?.let { FocusId.LibraryApp(it.id) } ?: FocusId.LibraryClose
+        mutableState.value = state.copy(overlay = LauncherOverlay.AppLibrary, focusedId = initialFocus)
       }
       LauncherAction.OpenWallpaperPanel -> if (state.overlay == LauncherOverlay.None && !state.overlayClosing) {
         mutableState.value = state.copy(
@@ -90,50 +142,289 @@ class LauncherViewModel(
         )
       }
       LauncherAction.OpenWidgetPanel -> if (state.overlay == LauncherOverlay.None && !state.overlayClosing) {
+        val initialId = state.enabledWidgetIds.firstOrNull()
+          ?: state.content.widgets.firstOrNull()?.id
+          ?: WidgetId.WEATHER
         mutableState.value = state.copy(
           overlay = LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets),
-          focusedId = FocusId.WidgetChoice(WidgetId.WEATHER),
+          focusedId = FocusId.WidgetChoice(initialId),
         )
       }
-      LauncherAction.CloseOverlay -> if (state.overlay != LauncherOverlay.None && !state.overlayClosing) {
+      LauncherAction.CloseOverlay -> if (
+        state.overlay != LauncherOverlay.None && !state.overlayClosing && state.widgetMove == null
+      ) {
         mutableState.value = state.copy(overlayClosing = true)
       }
       is LauncherAction.OverlayExitFinished -> if (state.overlayClosing) {
         mutableState.value = state.copy(overlay = LauncherOverlay.None, overlayClosing = false, focusedId = action.returnFocus)
       }
       is LauncherAction.ChooseWallpaper -> {
+        if (!state.isReady) return
         if (state.wallpaperId != action.id) {
           mutableState.value = state.copy(wallpaperId = action.id)
           savePreference { setWallpaper(action.id) }
         }
       }
-      is LauncherAction.ToggleWidget -> {
-        val updated = if (action.id in state.enabledWidgetIds) {
-          state.enabledWidgetIds.filterNot { it == action.id }
-        } else {
-          state.enabledWidgetIds + action.id
+      is LauncherAction.ToggleWidget -> toggleWidget(state, action.id)
+      is LauncherAction.BeginWidgetMove -> beginWidgetMove(state, action)
+      is LauncherAction.MoveWidget -> reduceMove(state, action, bypassDebounce = false)
+      LauncherAction.DropWidget -> reduceMove(state, action, bypassDebounce = true)
+      LauncherAction.CancelWidgetMove -> reduceMove(state, action, bypassDebounce = true)
+      LauncherAction.RetryWidgetLayoutSave -> {
+        if (repository != null && state.widgetLayoutSave.status == LayoutSaveStatus.ERROR) {
+          submitLayout(state.enabledWidgetIds, bypassDebounce = true)
         }
-        val lastHome = if (state.lastHomeContentFocus == FocusId.HomeWidget(action.id) && action.id !in updated) {
-          FocusId.Input("hdmi1")
-        } else state.lastHomeContentFocus
-        mutableState.value = state.copy(enabledWidgetIds = updated, lastHomeContentFocus = lastHome)
-        savePreference { setEnabledWidgets(updated) }
       }
-      is LauncherAction.ActivateApp -> {
-        val name = state.content.libraryApps.firstOrNull { it.id == action.id }?.name ?: return
-        toast("Opening $name")
-      }
-      is LauncherAction.ActivateInput -> {
-        val input = state.content.inputs.firstOrNull { it.id == action.id } ?: return
-        toast("Switching to ${input.name} · ${input.source}")
-      }
-      is LauncherAction.ActivateMedia -> {
-        val media = state.content.continueWatching.firstOrNull { it.id == action.id } ?: return
-        toast("Resuming ${media.title}")
-      }
+      is LauncherAction.ActivateApp -> activateApp(action.id)
+      is LauncherAction.ActivateInput -> activateInput(action.id)
+      is LauncherAction.ActivateMedia -> activateMedia(action.id)
       is LauncherAction.ActivateWidget -> toast(widgetMessage(action.id, state))
       LauncherAction.SearchUnavailable -> toast("Search is not available in this mock")
       LauncherAction.SettingsUnavailable -> toast("Settings are not available in this mock")
+    }
+  }
+
+  private fun toggleWidget(state: LauncherUiState, id: WidgetId) {
+    if (!state.isReady || state.widgetMove != null) return
+    if (repository != null && !state.widgetLayoutCapabilities.canReorder) {
+      toast("Widget layout is not available")
+      return
+    }
+    val removing = id in state.enabledWidgetIds
+    if (!removing && state.enabledWidgetIds.size >= state.widgetLayoutCapabilities.maximumWidgets && repository != null) {
+      toast("Widget limit reached")
+      return
+    }
+    val updated = if (removing) {
+      state.enabledWidgetIds.filterNot { it == id }
+    } else {
+      state.enabledWidgetIds + id
+    }
+    val lastHome = if (state.lastHomeContentFocus == FocusId.HomeWidget(id) && id !in updated) {
+      state.content.inputs.firstOrNull()?.let { FocusId.Input(it.id) }
+        ?: updated.firstOrNull()?.let { FocusId.HomeWidget(it) }
+        ?: FocusId.TabHome
+    } else {
+      state.lastHomeContentFocus
+    }
+    mutableState.value = state.copy(enabledWidgetIds = updated, lastHomeContentFocus = lastHome)
+    submitLayout(updated, bypassDebounce = true)
+  }
+
+  private fun beginWidgetMove(state: LauncherUiState, action: LauncherAction.BeginWidgetMove) {
+    val next = WidgetMoveReducer.reduce(state, action, pickupGeneration = layoutGeneration)
+    if (next === state) {
+      val focus = state.focusedId as? FocusId.WidgetChoice
+      if (state.overlay is LauncherOverlay.WidgetPanel && focus?.id == action.id && action.id !in state.enabledWidgetIds) {
+        toast("Add this widget to Home to reorder it")
+      }
+      return
+    }
+    mutableState.value = next
+  }
+
+  private fun reduceMove(state: LauncherUiState, action: LauncherAction, bypassDebounce: Boolean) {
+    val next = WidgetMoveReducer.reduce(state, action, pickupGeneration = layoutGeneration)
+    if (next === state) return
+    mutableState.value = next
+    if (action !is LauncherAction.BeginWidgetMove) {
+      submitLayout(next.enabledWidgetIds, bypassDebounce)
+    }
+  }
+
+  private fun submitLayout(orderedIds: List<WidgetId>, bypassDebounce: Boolean) {
+    val generation = ++layoutGeneration
+    layoutDirty = true
+    if (repository == null) {
+      saveLegacyLayout(generation, orderedIds)
+      return
+    }
+    mutableState.value = mutableState.value.copy(
+      widgetLayoutSave = WidgetLayoutSaveUi(LayoutSaveStatus.SAVING, generation = generation),
+    )
+    layoutWriter?.submit(
+      WidgetLayoutWriteRequest(
+        generation = generation,
+        orderedIds = orderedIds,
+        expectedRevision = mutableState.value.widgetLayoutRevision,
+        bypassDebounce = bypassDebounce,
+      ),
+    )
+  }
+
+  private fun saveLegacyLayout(generation: Long, orderedIds: List<WidgetId>) {
+    viewModelScope.launch {
+      preferenceWrites.withLock {
+        try {
+          preferencesStore.setEnabledWidgets(orderedIds)
+          if (generation == layoutGeneration) {
+            acknowledgedLayoutGeneration = generation
+            layoutDirty = false
+            mutableState.value = mutableState.value.copy(persistedWidgetIds = orderedIds)
+          }
+        } catch (error: Exception) {
+          Log.w("SpeedTV", "Preference write failed", error)
+          toast("Could not save · change lasts for this session")
+        }
+      }
+    }
+  }
+
+  private fun observeSnapshot(repository: LauncherRepository) {
+    viewModelScope.launch {
+      repository.observeSnapshot()
+        .catch { /* A provider failure is already represented by AsyncValue; keep the last usable UI. */ }
+        .collect(::applySnapshot)
+    }
+  }
+
+  private fun applySnapshot(snapshot: LauncherSnapshot) {
+    val current = mutableState.value
+    val updatedContent = current.content.copy(
+      libraryApps = snapshot.apps.sectionValue(),
+      inputs = snapshot.inputs.sectionValue(),
+      continueWatching = snapshot.continueWatching.sectionValue(),
+      recommendations = snapshot.recommendations.sectionValue(),
+    )
+    val staleSections = buildSet {
+      if (snapshot.apps.showsStaleContent()) add(LauncherContentSection.APPS)
+      if (snapshot.inputs.showsStaleContent()) add(LauncherContentSection.INPUTS)
+      if (snapshot.continueWatching.showsStaleContent()) add(LauncherContentSection.CONTINUE_WATCHING)
+      if (snapshot.recommendations.showsStaleContent()) add(LauncherContentSection.RECOMMENDED)
+    }
+    var updated = current.copy(content = updatedContent, staleContentSections = staleSections)
+    val focus = updated.focusedId
+    val invalidContentFocus = when (focus) {
+      is FocusId.Input -> updatedContent.inputs.none { it.id == focus.id }
+      is FocusId.Media -> (updatedContent.continueWatching.take(4) + updatedContent.recommendations.take(4)).none { it.id == focus.id }
+      is FocusId.HomeWidget -> focus.id !in updated.enabledWidgetIds
+      is FocusId.LibraryApp -> updatedContent.libraryApps.none { it.id == focus.id }
+      else -> false
+    }
+    if (invalidContentFocus) {
+      val replacement = when {
+        focus is FocusId.LibraryApp && updated.overlay == LauncherOverlay.AppLibrary ->
+          updatedContent.libraryApps.firstOrNull()?.let { FocusId.LibraryApp(it.id) } ?: FocusId.LibraryClose
+        updated.overlay == LauncherOverlay.None -> defaultContentFocus(updated)
+        else -> focus
+      }
+      updated = updated.copy(focusedId = replacement)
+    }
+    mutableState.value = updated
+  }
+
+  private fun observeWidgetLayout(repository: LauncherRepository) {
+    viewModelScope.launch {
+      repository.observeWidgetLayout()
+        .catch {
+          emit(AsyncValue.Failure(ProviderError(ProviderErrorReason.UNKNOWN, "Widget layout observation failed")))
+        }
+        .collect { value ->
+          when (value) {
+            is AsyncValue.Success -> {
+              onLayoutSnapshot(value.value)
+              mutableState.value = mutableState.value.copy(isReady = true)
+            }
+            is AsyncValue.Failure -> {
+              value.previous?.let(::onLayoutSnapshot)
+              mutableState.value = mutableState.value.copy(isReady = true)
+            }
+            is AsyncValue.Loading -> value.previous?.let(::onLayoutSnapshot)
+            AsyncValue.NotLoaded -> Unit
+          }
+        }
+    }
+  }
+
+  private fun onLayoutSnapshot(layout: WidgetLayout) {
+    val current = mutableState.value
+    mutableState.value = if (layoutDirty || current.widgetMove != null) {
+      current.copy(widgetLayoutRevision = layout.revision)
+    } else {
+      current.copy(
+        enabledWidgetIds = layout.orderedIds,
+        persistedWidgetIds = layout.orderedIds,
+        widgetLayoutRevision = layout.revision,
+      )
+    }
+  }
+
+  private fun onLayoutWriteCompletion(completion: WidgetLayoutWriteCompletion) {
+    val request = completion.request
+    when (val result = completion.result) {
+      is LayoutWriteResult.Success -> {
+        val current = mutableState.value
+        val newestAcknowledgement = request.generation >= acknowledgedLayoutGeneration
+        if (newestAcknowledgement) acknowledgedLayoutGeneration = request.generation
+        val isLatest = request.generation == layoutGeneration
+        if (isLatest) layoutDirty = false
+        mutableState.value = current.copy(
+          persistedWidgetIds = if (newestAcknowledgement) request.orderedIds else current.persistedWidgetIds,
+          widgetLayoutRevision = if (newestAcknowledgement) result.newRevision else current.widgetLayoutRevision,
+          widgetLayoutSave = if (isLatest) {
+            WidgetLayoutSaveUi(LayoutSaveStatus.SAVED, generation = request.generation)
+          } else {
+            current.widgetLayoutSave
+          },
+        )
+      }
+      is LayoutWriteResult.Failure -> {
+        if (request.generation == layoutGeneration) {
+          mutableState.value = mutableState.value.copy(
+            widgetLayoutSave = WidgetLayoutSaveUi(
+              status = LayoutSaveStatus.ERROR,
+              generation = request.generation,
+              error = result.error,
+            ),
+          )
+        }
+      }
+    }
+  }
+
+  private fun activateApp(id: String) {
+    val state = mutableState.value
+    val app = (state.content.libraryApps + state.content.dockApps).firstOrNull { it.id == id } ?: return
+    val repository = repository ?: run {
+      toast("Opening ${app.name}")
+      return
+    }
+    viewModelScope.launch {
+      when (repository.launchApp(id)) {
+        ActionResult.Success -> toast("Opening ${app.name}")
+        is ActionResult.Failure -> toast("Could not open ${app.name}")
+      }
+    }
+  }
+
+  private fun activateInput(id: String) {
+    val input = mutableState.value.content.inputs.firstOrNull { it.id == id } ?: return
+    val repository = repository ?: run {
+      toast("Switching to ${input.name} · ${input.source}")
+      return
+    }
+    viewModelScope.launch {
+      when (repository.selectInput(id)) {
+        ActionResult.Success -> toast("Switching to ${input.name} · ${input.source}")
+        is ActionResult.Failure -> toast("${input.name} is unavailable")
+      }
+    }
+  }
+
+  private fun activateMedia(id: String) {
+    val state = mutableState.value
+    val media = (state.content.continueWatching + state.content.recommendations).firstOrNull { it.id == id } ?: return
+    val continuing = state.content.continueWatching.any { it.id == id }
+    val successMessage = if (continuing) "Resuming ${media.title}" else "Opening ${media.title}"
+    val repository = repository ?: run {
+      toast(successMessage)
+      return
+    }
+    viewModelScope.launch {
+      when (repository.openMedia(media)) {
+        ActionResult.Success -> toast(successMessage)
+        is ActionResult.Failure -> toast("Could not open ${media.title}")
+      }
     }
   }
 
@@ -145,6 +436,13 @@ class LauncherViewModel(
       is LauncherOverlay.WidgetPanel -> id is FocusId.WidgetChoice || id == FocusId.PanelClose
     }
     if (!allowed || state.overlayClosing) return
+    if (state.widgetMove != null && id != state.widgetMove.originalFocus) return
+    // Widgets-panel focus is authoritative from explicit D-pad actions. When
+    // keyed rows move between groups Compose may briefly restore a neighbor;
+    // treating that fallback as navigation starts a focus ping-pong loop.
+    // Pointer activation and D-pad navigation dispatch RequestPanelFocus.
+    if (state.overlay is LauncherOverlay.WidgetPanel && state.focusedId != id) return
+    if (state.focusedId == id) return
     mutableState.value = state.copy(
       focusedId = id,
       lastHomeContentFocus = if (id is FocusId.Input || id is FocusId.HomeWidget) id else state.lastHomeContentFocus,
@@ -179,5 +477,39 @@ class LauncherViewModel(
     WidgetId.HACKER_NEWS -> "Hacker News · Top stories"
     WidgetId.MINI_MUSIC -> "Now playing · Nightcall · Kavinsky"
     WidgetId.PHOTO_GALLERY -> "Photo gallery · 4 photos"
+  }
+
+  override fun onCleared() {
+    layoutWriter?.cancel()
+    super.onCleared()
+  }
+}
+
+private fun <T> AsyncValue<List<T>>.showsStaleContent(): Boolean = when (this) {
+  is AsyncValue.Success -> isStale
+  is AsyncValue.Loading -> previous != null
+  is AsyncValue.Failure -> previous != null
+  AsyncValue.NotLoaded -> false
+}
+
+private fun <T> AsyncValue<List<T>>.sectionValue(): List<T> = when (this) {
+  is AsyncValue.Success -> value
+  is AsyncValue.Loading -> previous.orEmpty()
+  is AsyncValue.Failure -> previous.orEmpty()
+  AsyncValue.NotLoaded -> emptyList()
+}
+
+private class RepositoryWidgetLayoutProvider(
+  private val repository: LauncherRepository,
+) : WidgetLayoutProvider {
+  override fun observeLayout() = repository.observeWidgetLayout()
+  override fun capabilities() = repository.layoutCapabilities()
+
+  override suspend fun replaceLayout(orderedIds: List<WidgetId>, expectedRevision: Long?): LayoutWriteResult = try {
+    repository.replaceWidgetLayout(orderedIds, expectedRevision)
+  } catch (cancellation: CancellationException) {
+    throw cancellation
+  } catch (_: Exception) {
+    LayoutWriteResult.Failure(ProviderError(ProviderErrorReason.UNKNOWN, "Widget layout write failed"))
   }
 }

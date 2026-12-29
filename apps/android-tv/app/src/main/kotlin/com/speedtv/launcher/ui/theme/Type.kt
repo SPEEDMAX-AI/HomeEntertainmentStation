@@ -26,18 +26,20 @@ private fun display(size: Int, line: Int, weight: FontWeight = FontWeight.Bold) 
 )
 
 object LauncherTextStyles {
-  val brand = display(30, 34, FontWeight.ExtraBold)
-  val toolbarClock = display(25, 30)
-  val topTab = display(22, 28)
-  val sectionTitle = display(30, 36)
-  val panelTitle = display(32, 38)
-  val libraryTitle = display(36, 42)
-  val mediaTitle = display(25, 30)
+  // TV type scale: hierarchy is larger than the web mock for 10-foot viewing,
+  // while compact widget internals keep their own small captions.
+  val brand = display(32, 36, FontWeight.ExtraBold)
+  val toolbarClock = display(28, 34)
+  val topTab = display(26, 32)
+  val sectionTitle = display(40, 46)
+  val panelTitle = display(40, 46)
+  val libraryTitle = display(44, 50)
+  val mediaTitle = display(30, 36)
   val secondsDisplay = display(76, 68)
   val weatherDisplay = display(72, 65)
   val kanjiDisplay = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontSize = 64.sp, lineHeight = 64.sp, color = TextPrimary)
   val body = TextStyle(fontFamily = BodyFontFamily, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, color = TextPrimary)
-  val dockLabel = display(12, 14)
+  val dockLabel = display(15, 18)
   val metadata = TextStyle(fontFamily = MetaFontFamily, fontWeight = FontWeight.Medium, fontSize = 11.sp, lineHeight = 14.sp, color = TextMuted)
 }
 

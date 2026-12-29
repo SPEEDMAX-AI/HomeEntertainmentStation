@@ -159,6 +159,28 @@ class WidgetGridPlannerTest {
   }
 
   @Test
+  fun `every adjacent remote style swap of all widgets preserves a valid dense plan`() {
+    val original = WidgetId.entries.toList()
+    (0 until original.lastIndex).forEach { index ->
+      val reordered = original.toMutableList().apply {
+        val dragged = removeAt(index)
+        add(index + 1, dragged)
+      }
+      val plan = WidgetGridPlanner.plan(reordered)
+
+      assertEquals("Draft order at index $index", reordered, plan.placements.map { it.id })
+      assertEquals("Widget IDs at index $index", original.toSet(), plan.placements.map { it.id }.toSet())
+      assertValidLayout(plan)
+      assertEquals(plan, WidgetGridPlanner.plan(reordered))
+    }
+
+    val reversed = original.reversed()
+    val reversedPlan = WidgetGridPlanner.plan(reversed)
+    assertEquals(reversed, reversedPlan.placements.map { it.id })
+    assertValidLayout(reversedPlan)
+  }
+
+  @Test
   fun `mixed standards minis and gallery never overlap across multiple rows`() {
     val plan = WidgetGridPlanner.plan(
       listOf(
