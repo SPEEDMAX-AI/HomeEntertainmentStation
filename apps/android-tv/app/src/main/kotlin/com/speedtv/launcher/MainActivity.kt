@@ -1,9 +1,11 @@
 package com.speedtv.launcher
 
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -48,9 +50,23 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** Option 1: standard user-consented default Home request; no system overrides. */
+  private fun requestHomeRoleOnce() {
+    if (Build.VERSION.SDK_INT < 29) return
+    val roles = getSystemService(RoleManager::class.java) ?: return
+    if (!roles.isRoleAvailable(RoleManager.ROLE_HOME) || roles.isRoleHeld(RoleManager.ROLE_HOME)) return
+    val prefs = getSharedPreferences("home_role_request", MODE_PRIVATE)
+    if (prefs.getBoolean("asked", false)) return
+    prefs.edit().putBoolean("asked", true).apply()
+    runCatching {
+      startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), REQUEST_HOME_ROLE)
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     applyDeviceOwnerHomePolicy()
+    requestHomeRoleOnce()
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         // This mock never finishes on Back; the ViewModel owns overlay dismissal.
@@ -61,5 +77,9 @@ class MainActivity : ComponentActivity() {
     setContent {
       SpeedTvTheme { LauncherScreen(viewModel) }
     }
+  }
+
+  private companion object {
+    const val REQUEST_HOME_ROLE = 7001
   }
 }
