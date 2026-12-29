@@ -22,6 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -74,6 +78,17 @@ fun InputCard(
   val id = FocusId.Input(input.id)
   val focused = LocalLauncherFocusedId.current == id
   val reducedMotion = rememberReducedMotion()
+  val context = LocalContext.current
+  val providerArt = remember(input.packageName, input.iconUri) {
+    input.packageName?.let { pkg ->
+      runCatching {
+        val pm = context.packageManager
+        val drawable = runCatching { pm.getApplicationBanner(pkg) }.getOrNull()
+          ?: pm.getApplicationIcon(pkg)
+        drawable.toBitmap(192, 192).asImageBitmap()
+      }.getOrNull()
+    }
+  }
   val scale by animateFloatAsState(if (focused && !reducedMotion) 1.045f else 1f, tween(if (reducedMotion) 0 else 150), label = "inputScale")
   val shape = RoundedCornerShape(d.mediaRadius)
   Box(
@@ -92,8 +107,25 @@ fun InputCard(
       .dottedFocusBorder(focused, TextPrimary, d.mediaRadius, dotDiameter = 3.dp * d.scale, inset = 2.dp * d.scale)
       .launcherFocus(id, "${input.name}, ${input.source}, ${input.status}", onAction, { onAction(LauncherAction.ActivateInput(input.id)) }),
   ) {
-    Image(painterResource(input.artworkRes), null, Modifier.fillMaxSize().alpha(if (focused) 1f else .82f), contentScale = ContentScale.Crop)
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .82f)))))
+    if (providerArt != null) {
+      // Live video thumbnails of other apps' TV inputs are not exposed by the
+      // public TvInputManager API. Use the provider's real banner/icon over a
+      // neutral dark surface instead of an unrelated football photo.
+      Box(
+        Modifier.fillMaxSize().background(
+          Brush.linearGradient(listOf(Color(0xFF222827), Color(0xFF0C1010))),
+        ),
+      )
+      Image(
+        bitmap = providerArt,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize().padding(8.dp * d.scale).alpha(if (focused) .95f else .78f),
+      )
+    } else {
+      Image(painterResource(input.artworkRes), null, Modifier.fillMaxSize().alpha(if (focused) 1f else .82f), contentScale = ContentScale.Crop)
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .88f)))))
     Row(Modifier.align(Alignment.TopStart).padding(d.space3), verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(25.dp * d.scale).clip(CircleShape).background(Color.Black.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
         Icon(painterResource(input.iconRes), null, tint = TextPrimary, modifier = Modifier.size(15.dp * d.scale))

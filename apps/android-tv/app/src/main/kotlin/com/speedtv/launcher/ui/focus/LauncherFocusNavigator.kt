@@ -44,6 +44,9 @@ object LauncherFocusNavigator {
 
   private fun homeNext(state: LauncherUiState, direction: LauncherDirection): FocusId? {
     val current = state.focusedId
+    // Dock tiles come from the active catalog (real installed apps or mocks).
+    // Never navigate against the static mock IDs once a real app catalog loads.
+    val dockOrder = state.content.dockApps.map { FocusId.DockApp(it.id) } + FocusId.DockLibrary
     if (current in toolbarOrder) {
       return when (direction) {
         LauncherDirection.LEFT -> toolbarTarget(current, -1)

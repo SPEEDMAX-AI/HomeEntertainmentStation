@@ -51,6 +51,30 @@ class LauncherFocusNavigatorTest {
   }
 
   @Test
+  fun `dock navigation follows real installed component ids instead of mock ids`() {
+    val realDock = LauncherCatalog.dockApps.mapIndexed { index, app ->
+      app.copy(id = "com.vendor.tv$index/.MainActivity")
+    }
+    val content = LauncherCatalog.content.copy(dockApps = realDock)
+    val base = LauncherUiState(isReady = true, content = content)
+    val second = FocusId.DockApp(realDock[1].id)
+    val last = FocusId.DockApp(realDock.last().id)
+
+    assertEquals(
+      FocusId.DockApp(realDock.first().id),
+      LauncherFocusNavigator.nextFocus(base.copy(focusedId = second), LauncherDirection.LEFT),
+    )
+    assertEquals(
+      FocusId.DockApp(realDock[2].id),
+      LauncherFocusNavigator.nextFocus(base.copy(focusedId = second), LauncherDirection.RIGHT),
+    )
+    assertEquals(
+      FocusId.DockLibrary,
+      LauncherFocusNavigator.nextFocus(base.copy(focusedId = last), LauncherDirection.RIGHT),
+    )
+  }
+
+  @Test
   fun `dock follows exact seven tile order and returns to content`() {
     val expected = LauncherCatalog.dockApps.map { FocusId.DockApp(it.id) } + FocusId.DockLibrary
     assertEquals(7, expected.size)

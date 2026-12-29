@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.speedtv.launcher.data.LauncherApp
@@ -110,6 +111,7 @@ private fun DockTile(
     Column(
       Modifier
         .align(Alignment.Center)
+        .fillMaxWidth()
         .fillMaxHeight()
         // Reserve a clear lane at the bottom for the red selection dot so it
         // never touches the label text.
@@ -133,6 +135,8 @@ private fun DockTile(
             color = if (focused) TextInverse else TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp * d.scale),
           )
         }
       }
