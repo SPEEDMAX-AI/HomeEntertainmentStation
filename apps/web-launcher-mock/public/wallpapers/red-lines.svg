@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9c0014" stop-opacity=".25"/>
+      <stop offset=".18" stop-color="#ed001c" stop-opacity=".95"/>
+      <stop offset=".63" stop-color="#c80018" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#63000d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".12"/>
+      <stop offset=".3" stop-color="#fff" stop-opacity=".9"/>
+      <stop offset=".8" stop-color="#d8d8d8" stop-opacity=".5"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="blur24"><feGaussianBlur stdDeviation="24"/></filter>
+    <filter id="blur10"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <rect width="1920" height="1080" fill="#030304"/>
+  <g filter="url(#blur24)">
+    <path d="M-30-80H42L75 1110H-70Z" fill="url(#white)"/>
+    <path d="M75-80H102L132 1020H48Z" fill="url(#white)" opacity=".48"/>
+    <path d="M155-80H176L206 970H122Z" fill="url(#white)" opacity=".18"/>
+    <path d="M400-80H443L470 1020H378Z" fill="url(#red)" opacity=".46"/>
+    <path d="M500-80H540L563 1080H472Z" fill="url(#red)" opacity=".65"/>
+    <path d="M602-80H650L667 1030H575Z" fill="url(#red)" opacity=".72"/>
+    <path d="M716-80H760L777 1080H680Z" fill="url(#red)" opacity=".8"/>
+    <path d="M818-80H868L879 1060H786Z" fill="url(#red)"/>
+    <path d="M930-80H973L982 1080H900Z" fill="url(#red)" opacity=".9"/>
+    <path d="M1040-80H1080L1088 1020H1015Z" fill="url(#red)" opacity=".78"/>
+    <path d="M1150-80H1197L1190 1080H1114Z" fill="url(#red)" opacity=".88"/>
+    <path d="M1270-80H1318L1302 1030H1228Z" fill="url(#red)" opacity=".72"/>
+    <path d="M1390-80H1440L1410 1080H1348Z" fill="url(#red)" opacity=".83"/>
+    <path d="M1515-80H1560L1524 980H1465Z" fill="url(#red)" opacity=".67"/>
+    <path d="M1650-80H1704L1650 1080H1598Z" fill="url(#red)" opacity=".82"/>
+    <path d="M1800-80H1850L1770 1020H1720Z" fill="url(#red)" opacity=".56"/>
+    <path d="M1890-80H1950L1860 1080H1820Z" fill="url(#red)" opacity=".75"/>
+  </g>
+  <g filter="url(#blur10)" fill="#000" opacity=".6">
+    <path d="M210-50H238L260 1080H200Z"/>
+    <path d="M325-50H365L380 1080H310Z"/>
+    <path d="M462-50H490L500 1080H450Z"/>
+    <path d="M557-50H590L605 1080H545Z"/>
+    <path d="M665-50H704L710 1080H650Z"/>
+    <path d="M775-50H806L815 1080H760Z"/>
+    <path d="M875-50H920L925 1080H860Z"/>
+    <path d="M985-50H1025L1020 1080H970Z"/>
+    <path d="M1090-50H1135L1125 1080H1075Z"/>
+    <path d="M1205-50H1250L1235 1080H1190Z"/>
+    <path d="M1325-50H1375L1350 1080H1310Z"/>
+    <path d="M1450-50H1500L1460 1080H1420Z"/>
+    <path d="M1580-50H1630L1580 1080H1540Z"/>
+    <path d="M1720-50H1780L1710 1080H1670Z"/>
+  </g>
+</svg>

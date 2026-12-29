@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+  <defs>
+    <pattern id="redDots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3.2" fill="#ef182d"/></pattern>
+    <pattern id="orangeDots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3.2" fill="#ffad42"/></pattern>
+    <pattern id="whiteDots" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2" fill="#eee"/></pattern>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff4cf"/><stop offset=".45" stop-color="#ff9a4b"/><stop offset="1" stop-color="#ed3d17"/></linearGradient>
+    <linearGradient id="streak" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ef001c"/><stop offset="1" stop-color="#ef001c" stop-opacity="0"/></linearGradient>
+    <radialGradient id="orb"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset=".7" stop-color="#69cfff"/><stop offset=".79" stop-color="#e5a8ff"/><stop offset=".88" stop-color="#ff7948"/><stop offset="1" stop-color="#000"/></radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="13"/></filter>
+    <filter id="glow"><feGaussianBlur stdDeviation="7"/></filter>
+    <g id="dotWave"><rect width="320" height="540" fill="#020608"/><path d="M-30 145Q80 45 175 170T360 160V290Q220 205 120 310T-30 280Z" fill="url(#redDots)"/><path d="M-20 215Q90 155 175 260T350 245V310Q210 240 120 350T-20 320Z" fill="url(#orangeDots)"/><path d="M-20 340Q100 235 210 390T350 380" fill="none" stroke="url(#whiteDots)" stroke-width="35" opacity=".18"/></g>
+    <g id="sunDisc"><rect width="320" height="540" fill="#11100f"/><g fill="url(#sun)" filter="url(#glow)"><ellipse cx="160" cy="105" rx="55" ry="5"/><ellipse cx="160" cy="135" rx="95" ry="12"/><ellipse cx="160" cy="170" rx="125" ry="17"/><ellipse cx="160" cy="210" rx="139" ry="20"/><ellipse cx="160" cy="253" rx="143" ry="22"/><ellipse cx="160" cy="298" rx="139" ry="21"/><ellipse cx="160" cy="341" rx="126" ry="18"/><ellipse cx="160" cy="380" rx="105" ry="14"/><ellipse cx="160" cy="414" rx="78" ry="9"/><ellipse cx="160" cy="441" rx="48" ry="5"/></g></g>
+    <g id="redArch"><rect width="320" height="540" fill="#f0efeb"/><path d="M45 305a115 115 0 0 1 230 0Z" fill="#ed001c"/><path d="M40 305h240v170H40Z" fill="url(#streak)" filter="url(#blur)"/><path d="M62 305h14v180H62zm38 0h9v200h-9zm42 0h16v190h-16zm48 0h10v210h-10zm42 0h15v180h-15z" fill="url(#streak)" opacity=".65"/></g>
+    <g id="splitOval"><rect width="320" height="540" fill="#f1efeb"/><ellipse cx="160" cy="270" rx="112" ry="190" fill="#ff3d18"/><ellipse cx="205" cy="270" rx="93" ry="172" fill="#ff3d18" filter="url(#blur)" opacity=".7"/><path d="M132 55Q92 270 132 485" fill="none" stroke="#f1efeb" stroke-width="9"/><path d="M137 55Q97 270 137 485" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/></g>
+    <g id="glowOrb"><rect width="320" height="540" fill="#020202"/><circle cx="160" cy="270" r="145" fill="url(#orb)"/><ellipse cx="160" cy="205" rx="82" ry="38" fill="#050507"/></g>
+    <g id="curtain"><rect width="320" height="540" fill="#030304"/><path d="M0 0h110L240 540H0Z" fill="#e9e9e6"/><path d="M60-20Q160 240 315 540" fill="none" stroke="url(#whiteDots)" stroke-width="80"/><path d="M-40 540Q100 280 265 420" fill="none" stroke="url(#redDots)" stroke-width="150"/><path d="M110 0Q160 250 310 540" fill="none" stroke="#fff" stroke-width="3" opacity=".4"/></g>
+  </defs>
+  <rect width="1920" height="1080" fill="#050505"/>
+  <g><use href="#dotWave" x="0"/><use href="#sunDisc" x="320"/><use href="#redArch" x="640"/><use href="#splitOval" x="960"/><use href="#glowOrb" x="1280"/><use href="#curtain" x="1600"/></g>
+  <g transform="translate(0 540)"><use href="#splitOval" x="0"/><use href="#glowOrb" x="320"/><use href="#curtain" x="640"/><use href="#dotWave" x="960"/><use href="#sunDisc" x="1280"/><use href="#redArch" x="1600"/></g>
+</svg>
