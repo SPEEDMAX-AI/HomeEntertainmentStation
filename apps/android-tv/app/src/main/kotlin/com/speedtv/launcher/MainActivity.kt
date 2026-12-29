@@ -1,7 +1,9 @@
 package com.speedtv.launcher
 
+import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.app.role.RoleManager
+import android.content.pm.PackageManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
@@ -47,7 +49,15 @@ class MainActivity : ComponentActivity() {
     }
     runCatching {
       policy.addPersistentPreferredActivity(admin, homeFilter, ComponentName(this, MainActivity::class.java))
+    }.onSuccess {
+      android.util.Log.i("SpeedTV", "Persistent HOME policy applied")
+    }.onFailure { error ->
+      android.util.Log.e("SpeedTV", "Persistent HOME policy failed", error)
     }
+
+    // NOTE: TCL's firmware resolves HOME strictly by priority and ignores the
+    // preferred activity. Hiding stock HOME packages is intentionally NOT
+    // used here; the stock launcher and setup package stay visible/untouched.
   }
 
   /** Option 1: standard user-consented default Home request; no system overrides. */
@@ -63,8 +73,41 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /**
+   * Emergency/reversible restore: receiving this intent extra unhides the
+   * stock launcher, clears the Lock Task allowlist and exits Lock Task.
+   */
+  private fun restoreStockLauncherIfRequested(intent: Intent?): Boolean {
+    if (intent?.getBooleanExtra(EXTRA_RESTORE_STOCK_LAUNCHER, false) != true) return false
+    val policy = getSystemService(DevicePolicyManager::class.java)
+    if (policy?.isDeviceOwnerApp(packageName) == true) {
+      val admin = ComponentName(this, SpeedTvDeviceAdminReceiver::class.java)
+      listOf(STOCK_LAUNCHER_PACKAGE, SETUP_WRAITH_PACKAGE).forEach { pkg ->
+        runCatching { policy.setApplicationHidden(admin, pkg, false) }
+          .onSuccess { android.util.Log.i("SpeedTV", "Restored $pkg") }
+          .onFailure { android.util.Log.e("SpeedTV", "Restore $pkg failed", it) }
+      }
+      runCatching { policy.setLockTaskPackages(admin, emptyArray()) }
+      runCatching { policy.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_NONE) }
+    }
+    val activityManager = getSystemService(ActivityManager::class.java)
+    if (activityManager?.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) {
+      runCatching { stopLockTask() }
+    }
+    finish()
+    return true
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (restoreStockLauncherIfRequested(intent)) return
+    applyDeviceOwnerHomePolicy()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    if (restoreStockLauncherIfRequested(intent)) return
     applyDeviceOwnerHomePolicy()
     requestHomeRoleOnce()
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -81,5 +124,8 @@ class MainActivity : ComponentActivity() {
 
   private companion object {
     const val REQUEST_HOME_ROLE = 7001
+    const val STOCK_LAUNCHER_PACKAGE = "com.google.android.apps.tv.launcherx"
+    const val SETUP_WRAITH_PACKAGE = "com.google.android.tungsten.setupwraith"
+    const val EXTRA_RESTORE_STOCK_LAUNCHER = "restore_stock_launcher"
   }
 }
