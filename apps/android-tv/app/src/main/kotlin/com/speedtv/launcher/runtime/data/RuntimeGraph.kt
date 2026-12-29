@@ -123,7 +123,10 @@ class RuntimeGraph(
     @Volatile private var processInstance: RuntimeGraph? = null
 
     fun getInstance(context: Context): RuntimeGraph = processInstance ?: synchronized(this) {
-      processInstance ?: RuntimeGraph(context.applicationContext).also { processInstance = it }
+      processInstance ?: RuntimeGraph(
+        applicationContext = context.applicationContext,
+        flags = RuntimeFeatureFlags.DeviceIntegration,
+      ).also { processInstance = it }
     }
 
     internal fun resetProcessInstanceForTest() {

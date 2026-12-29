@@ -1,5 +1,6 @@
 package com.speedtv.launcher.ui.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,14 +10,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import com.speedtv.launcher.R
 import com.speedtv.launcher.runtime.domain.model.AppIconModel
 import com.speedtv.launcher.runtime.domain.model.Brand
@@ -36,6 +42,14 @@ fun AppIcon(
   showBackground: Boolean = true,
 ) {
   val dimens = LocalLauncherDimens.current
+  val context = LocalContext.current
+  val installedIcon = remember(app.packageName) {
+    app.packageName?.let { pkg ->
+      runCatching {
+        context.packageManager.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
+      }.getOrNull()
+    }
+  }
   val brand = if (onLightSurface) TextInverse else Color(app.brandColorArgb)
   val background = if (onLightSurface || focused) FocusIvory else RaisedSurface
   Box(
@@ -48,7 +62,16 @@ fun AppIcon(
       ),
     contentAlignment = Alignment.Center,
   ) {
-    when (val model = app.icon) {
+    if (installedIcon != null) {
+      Image(
+        bitmap = installedIcon,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+          .size(54.dp * dimens.scale)
+          .clip(RoundedCornerShape(12.dp * dimens.scale)),
+      )
+    } else when (val model = app.icon) {
       is AppIconModel.Resource -> Icon(
         painter = painterResource(model.resId),
         contentDescription = null,

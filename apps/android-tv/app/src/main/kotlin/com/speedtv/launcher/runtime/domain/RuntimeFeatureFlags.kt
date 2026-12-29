@@ -18,5 +18,14 @@ data class RuntimeFeatureFlags(
 
   companion object {
     val MockOnly = RuntimeFeatureFlags()
+
+    /** Production device graph: real Android/Google TV data with local fallback. */
+    val DeviceIntegration = RuntimeFeatureFlags(
+      sourceMode = SourceMode.SYSTEM_WITH_MOCK_FALLBACK,
+      enablePackageManagerApps = true,
+      enableTvProviderContent = true,
+      enableTvProviderRecommendations = true,
+      enableTvInputs = true,
+    )
   }
 }

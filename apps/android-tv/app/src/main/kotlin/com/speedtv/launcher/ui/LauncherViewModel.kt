@@ -280,10 +280,12 @@ class LauncherViewModel(
 
   private fun applySnapshot(snapshot: LauncherSnapshot) {
     val current = mutableState.value
+    val resolvedApps = snapshot.apps.sectionValue()
     val updatedContent = current.content.copy(
-      libraryApps = snapshot.apps.sectionValue(),
-      inputs = snapshot.inputs.sectionValue(),
-      continueWatching = snapshot.continueWatching.sectionValue(),
+      libraryApps = resolvedApps.takeIf { it.isNotEmpty() } ?: current.content.libraryApps,
+      dockApps = resolvedApps.takeIf { it.isNotEmpty() }?.take(6) ?: current.content.dockApps,
+      inputs = snapshot.inputs.sectionValue().takeIf { it.isNotEmpty() } ?: current.content.inputs,
+      continueWatching = snapshot.continueWatching.sectionValue().takeIf { it.isNotEmpty() } ?: current.content.continueWatching,
       recommendations = snapshot.recommendations.sectionValue(),
     )
     val staleSections = buildSet {

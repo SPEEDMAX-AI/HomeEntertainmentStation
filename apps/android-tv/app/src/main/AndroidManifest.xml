@@ -8,6 +8,10 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
+    <!-- Optional Google TV Watch Next/Preview reader. If the device does not
+         grant this signature/privileged permission, runtime falls back safely. -->
+    <uses-permission android:name="com.android.providers.tv.permission.READ_TV_LISTINGS" />
+
     <!-- The reader must not inherit the TvProvider AAR's legacy/publisher permissions. -->
     <uses-permission
         android:name="com.android.providers.tv.permission.READ_EPG_DATA"
