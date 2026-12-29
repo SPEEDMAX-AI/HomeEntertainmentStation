@@ -3,9 +3,9 @@ package com.speedtv.launcher.ui.home
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -32,10 +32,8 @@ fun HomeContent(
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier.verticalScroll(rememberScrollState()).padding(vertical = d.focusClearance).testTag("home_content")) {
-    val unit = (maxWidth - d.widgetHorizontalGap * 7) / 8
-    val inputsWidth = unit * 2 + d.widgetHorizontalGap
     Column {
-      InputsSection(inputs, onAction, Modifier.width(inputsWidth), isStale = inputsStale)
+      InputsSection(inputs, onAction, Modifier.fillMaxWidth(), isStale = inputsStale)
       if (widgets.isNotEmpty()) {
         if (inputs.isNotEmpty()) Spacer(Modifier.height(d.space6))
         SectionHeading("Widgets", "%02d ACTIVE".format(widgets.size), Modifier.testTag("widgets_section"))

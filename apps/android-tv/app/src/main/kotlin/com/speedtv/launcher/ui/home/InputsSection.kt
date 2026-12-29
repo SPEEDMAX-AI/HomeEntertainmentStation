@@ -28,13 +28,15 @@ fun InputsSection(
   if (inputs.isEmpty()) return
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier.testTag("inputs_section")) {
-    val cardWidth = (maxWidth - d.space3) / 2
+    // Match Continue Watching exactly: four equal 16:9 cards per full row,
+    // same space5 gap, with additional sources horizontally scrollable.
+    val cardWidth = (maxWidth - d.space5 * 3) / 4
     Column {
       SectionHeading("Inputs", "%02d SOURCES%s".format(inputs.size, if (isStale) " · STALE" else ""))
-      Spacer(Modifier.height(d.space3))
+      Spacer(Modifier.height(d.space4))
       Row(
         Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(d.space3),
+        horizontalArrangement = Arrangement.spacedBy(d.space5),
       ) {
         inputs.forEach { input -> InputCard(input, onAction, Modifier.width(cardWidth)) }
       }

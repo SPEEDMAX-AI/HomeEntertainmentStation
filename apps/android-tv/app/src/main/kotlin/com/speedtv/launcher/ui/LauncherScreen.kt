@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -336,7 +337,7 @@ internal fun LauncherContent(
         }
       }
       Box(Modifier.fillMaxSize()) {
-        WallpaperLayer(state.wallpaperId)
+        WallpaperLayer(state.wallpaperId, blurred = state.overlay == LauncherOverlay.AppLibrary)
         val homeEnabled = state.overlay == LauncherOverlay.None && !state.overlayClosing
         CompositionLocalProvider(LocalLauncherInteractionEnabled provides homeEnabled) {
           HomeLayer(
@@ -367,7 +368,7 @@ private val WallpaperBrightness = ColorFilter.colorMatrix(
 )
 
 @Composable
-private fun WallpaperLayer(wallpaperId: WallpaperId) {
+private fun WallpaperLayer(wallpaperId: WallpaperId, blurred: Boolean = false) {
   val d = LocalLauncherDimens.current
   val wallpaper = LauncherCatalogWallpaper(wallpaperId)
   Box(Modifier.fillMaxSize().background(Graphite)) {
@@ -378,7 +379,10 @@ private fun WallpaperLayer(wallpaperId: WallpaperId) {
         modifier = Modifier
           .fillMaxSize()
           .graphicsLayer { scaleX = 1.015f; scaleY = 1.015f }
-          .alpha(.96f),
+          .alpha(.96f)
+          // Blur only the static wallpaper behind the translucent app grid;
+          // Home and animated grid content remain unblurred for TV-GPU speed.
+          .then(if (blurred && Build.VERSION.SDK_INT >= 31) Modifier.blur(5.dp * d.scale) else Modifier),
         contentScale = ContentScale.Crop,
         colorFilter = WallpaperBrightness,
       )

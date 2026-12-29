@@ -82,10 +82,8 @@ fun InputCard(
   val providerArt = remember(input.packageName, input.iconUri) {
     input.packageName?.let { pkg ->
       runCatching {
-        val pm = context.packageManager
-        val drawable = runCatching { pm.getApplicationBanner(pkg) }.getOrNull()
-          ?: pm.getApplicationIcon(pkg)
-        drawable.toBitmap(192, 192).asImageBitmap()
+        val banner = context.packageManager.getApplicationBanner(pkg) ?: return@runCatching null
+        banner.toBitmap(320, 180).asImageBitmap()
       }.getOrNull()
     }
   }
@@ -122,6 +120,21 @@ fun InputCard(
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize().padding(8.dp * d.scale).alpha(if (focused) .95f else .78f),
       )
+    } else if (input.packageName != null) {
+      // No live preview / provider banner: neutral branded TV placeholder.
+      Box(
+        Modifier.fillMaxSize().background(
+          Brush.linearGradient(listOf(Color(0xFF202726), Color(0xFF0B0E0E))),
+        ),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          painterResource(input.iconRes),
+          contentDescription = null,
+          tint = TextPrimary.copy(alpha = .28f),
+          modifier = Modifier.size(84.dp * d.scale),
+        )
+      }
     } else {
       Image(painterResource(input.artworkRes), null, Modifier.fillMaxSize().alpha(if (focused) 1f else .82f), contentScale = ContentScale.Crop)
     }
@@ -134,7 +147,7 @@ fun InputCard(
       Text(input.status.uppercase(), style = LauncherTextStyles.metadata, color = TextPrimary)
     }
     Column(Modifier.align(Alignment.BottomStart).padding(d.space3)) {
-      Text(input.name, color = TextPrimary, fontFamily = DisplayFontFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp, maxLines = 1)
+      Text(input.name, style = LauncherTextStyles.mediaTitle, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Text(input.source, style = LauncherTextStyles.body, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
   }
