@@ -82,7 +82,8 @@ class LauncherFocusNavigatorTest {
     expected.forEachIndexed { index, focus ->
       assertEquals(expected[(index - 1).coerceAtLeast(0)], next(focus, LauncherDirection.LEFT))
       assertEquals(expected[(index + 1).coerceAtMost(expected.lastIndex)], next(focus, LauncherDirection.RIGHT))
-      assertEquals(FocusId.Input("hdmi1"), next(focus, LauncherDirection.UP))
+      // Home has no inputs/widgets here, so Dock Up returns to the toolbar tab.
+      assertEquals(FocusId.TabHome, next(focus, LauncherDirection.UP))
       assertNull(next(focus, LauncherDirection.DOWN))
     }
   }
@@ -208,9 +209,36 @@ class LauncherFocusNavigatorTest {
       enabledWidgetIds = emptyList(),
       lastHomeContentFocus = FocusId.HomeWidget(WidgetId.WEATHER),
     )
-    assertEquals(FocusId.Input("hdmi1"), defaultContentFocus(stale))
+    assertEquals(FocusId.TabHome, defaultContentFocus(stale))
     val visible = stale.copy(enabledWidgetIds = listOf(WidgetId.WEATHER))
     assertEquals(FocusId.HomeWidget(WidgetId.WEATHER), defaultContentFocus(visible))
+  }
+
+  @Test
+  fun `continue watching rows run watch next inputs recommended and keep all items`() {
+    val watch = (1..6).map { LauncherCatalog.continueWatching.first().copy(id = "watch-$it") }
+    val recs = (1..6).map {
+      LauncherCatalog.continueWatching.first().copy(id = "rec-$it", kind = com.speedtv.launcher.data.MediaKind.RECOMMENDATION)
+    }
+    val inputs = LauncherCatalog.content.inputs.take(2)
+    val content = LauncherCatalog.content.copy(continueWatching = watch, recommendations = recs, inputs = inputs)
+    val tab = LauncherUiState(isReady = true, content = content, selectedTab = HomeTab.CONTINUE_WATCHING)
+
+    // Past the fourth card still navigates (rows are no longer capped at four).
+    assertEquals(FocusId.Media("watch-6"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("watch-5")), LauncherDirection.RIGHT))
+    assertEquals(FocusId.Media("rec-6"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-5")), LauncherDirection.RIGHT))
+
+    // Vertical order: watch next -> Inputs -> Recommended -> Dock.
+    assertEquals(FocusId.Input(inputs[0].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("watch-1")), LauncherDirection.DOWN))
+    assertEquals(FocusId.Media("rec-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.DOWN))
+    assertEquals(FocusId.Media("watch-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.UP))
+    assertEquals(FocusId.Input(inputs[0].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-1")), LauncherDirection.UP))
+    assertEquals(FocusId.Input(inputs[1].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.RIGHT))
+
+    // A remembered input is restored on the Continue Watching tab, not on Home.
+    val remembered = tab.copy(lastWatchingContentFocus = FocusId.Input(inputs[1].id))
+    assertEquals(FocusId.Input(inputs[1].id), defaultContentFocus(remembered))
+    assertEquals(FocusId.TabHome, defaultContentFocus(remembered.copy(selectedTab = HomeTab.HOME)))
   }
 
   @Test

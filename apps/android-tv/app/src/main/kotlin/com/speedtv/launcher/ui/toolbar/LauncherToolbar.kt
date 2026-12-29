@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +44,7 @@ import com.speedtv.launcher.ui.theme.LauncherTextStyles
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 import com.speedtv.launcher.ui.theme.SpeedRed
 import com.speedtv.launcher.ui.theme.TextInverse
+import com.speedtv.launcher.ui.theme.TextMuted
 import com.speedtv.launcher.ui.theme.TextPrimary
 import com.speedtv.launcher.ui.theme.TextSecondary
 
@@ -53,6 +55,7 @@ fun LauncherToolbar(
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
   nowPlaying: NowPlaying? = null,
+  networkConnected: Boolean = true,
 ) {
   val d = LocalLauncherDimens.current
   Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
@@ -85,16 +88,26 @@ fun LauncherToolbar(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       Text(clock?.time ?: "--:--", style = LauncherTextStyles.toolbarClock)
       Spacer(Modifier.width(d.space2))
-      ToolbarButton(FocusId.ToolbarSearch, "Search apps", R.drawable.ic_search, onAction) { onAction(LauncherAction.SearchUnavailable) }
+      ToolbarButton(FocusId.ToolbarSearch, "Google search", R.drawable.ic_search, onAction) { onAction(LauncherAction.OpenSearch) }
       ToolbarButton(FocusId.ToolbarWidgets, "Add widgets", R.drawable.ic_widgets, onAction) { onAction(LauncherAction.OpenWidgetPanel) }
       ToolbarButton(FocusId.ToolbarWallpaper, "Choose wallpaper", R.drawable.ic_wallpaper, onAction) { onAction(LauncherAction.OpenWallpaperPanel) }
-      Icon(
-        painterResource(R.drawable.ic_wifi),
-        contentDescription = "Wi-Fi connected",
-        tint = TextSecondary,
-        modifier = Modifier.padding(horizontal = d.space1).size(28.dp * d.scale),
-      )
-      ToolbarButton(FocusId.ToolbarSettings, "Launcher settings", R.drawable.ic_settings, onAction) { onAction(LauncherAction.SettingsUnavailable) }
+      Box(
+        Modifier.padding(horizontal = d.space1).size(28.dp * d.scale).testTag("wifi_status"),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          painterResource(R.drawable.ic_wifi),
+          contentDescription = if (networkConnected) "Network connected" else "Network disconnected",
+          tint = if (networkConnected) TextSecondary else TextMuted.copy(alpha = .45f),
+          modifier = Modifier.fillMaxSize(),
+        )
+        if (!networkConnected) {
+          Box(
+            Modifier.align(Alignment.BottomEnd).size(9.dp * d.scale).clip(CircleShape).background(SpeedRed),
+          )
+        }
+      }
+      ToolbarButton(FocusId.ToolbarSettings, "TV settings", R.drawable.ic_settings, onAction) { onAction(LauncherAction.OpenSettings) }
     }
   }
 }

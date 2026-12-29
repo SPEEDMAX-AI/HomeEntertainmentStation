@@ -3,6 +3,7 @@ package com.speedtv.launcher.ui
 import com.speedtv.launcher.clock.ClockSnapshot
 import com.speedtv.launcher.clock.LauncherClock
 import com.speedtv.launcher.data.HomeTab
+import com.speedtv.launcher.data.LauncherCatalog
 import com.speedtv.launcher.data.LauncherPreferences
 import com.speedtv.launcher.data.LauncherPreferencesStore
 import com.speedtv.launcher.data.WallpaperId
@@ -79,9 +80,34 @@ class LauncherViewModelTest {
     assertEquals(HomeTab.HOME, state.selectedTab)
     assertEquals(WallpaperId.SPECTRUM, state.wallpaperId)
     assertEquals(emptyList<WidgetId>(), state.enabledWidgetIds)
-    assertEquals(FocusId.Input("hdmi1"), state.focusedId)
+    // Home is wallpaper + widgets only; with no widgets, focus starts on the toolbar tab.
+    assertEquals(FocusId.TabHome, state.focusedId)
     assertEquals(LauncherOverlay.None, state.overlay)
     assertFalse(state.dockExpanded)
+  }
+
+  @Test
+  fun `media focus pages continue watching and recommendations incrementally`() = runTest {
+    val template = LauncherCatalog.continueWatching.first()
+    val content = LauncherCatalog.content.copy(
+      continueWatching = (1..30).map { template.copy(id = "watch-$it") },
+      recommendations = (1..40).map { template.copy(id = "rec-$it") },
+    )
+    val vm = LauncherViewModel(FakeStore(), FakeClock(), content)
+    assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.watchNextLimit)
+    assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.recommendationLimit)
+
+    // Near the end of the first page -> one more page is loaded.
+    vm.onAction(LauncherAction.FocusChanged(FocusId.Media("watch-7")))
+    assertEquals(16, vm.uiState.value.watchNextLimit)
+    assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.recommendationLimit)
+
+    // Jumping far down a row loads enough pages to cover the target.
+    vm.onAction(LauncherAction.FocusChanged(FocusId.Media("watch-25")))
+    assertEquals(32, vm.uiState.value.watchNextLimit)
+    vm.onAction(LauncherAction.FocusChanged(FocusId.Media("rec-30")))
+    assertEquals(37, vm.uiState.value.recommendationLimit)
+    assertEquals(32, vm.uiState.value.watchNextLimit)
   }
 
   @Test
@@ -95,7 +121,7 @@ class LauncherViewModelTest {
     assertEquals("09:08", vm.uiState.value.clock?.time)
     assertEquals(1234L, vm.uiState.value.clock?.epochMillis)
     assertEquals(HomeTab.HOME, vm.uiState.value.selectedTab)
-    assertEquals(FocusId.Input("hdmi1"), vm.uiState.value.focusedId)
+    assertEquals(FocusId.TabHome, vm.uiState.value.focusedId)
   }
 
   @Test
@@ -111,7 +137,8 @@ class LauncherViewModelTest {
     vm.onAction(LauncherAction.FocusChanged(FocusId.Media("batman")))
     vm.onAction(LauncherAction.FocusChanged(FocusId.TabHome))
     vm.onAction(LauncherAction.SelectTab(HomeTab.HOME, moveToContent = true))
-    assertEquals(FocusId.Input("hdmi1"), vm.uiState.value.focusedId)
+    // No widgets are enabled in this fixture, so Home falls back to its toolbar tab.
+    assertEquals(FocusId.TabHome, vm.uiState.value.focusedId)
     vm.onAction(LauncherAction.FocusChanged(FocusId.TabWatching))
     vm.onAction(LauncherAction.SelectTab(HomeTab.CONTINUE_WATCHING, moveToContent = true))
     assertEquals(FocusId.Media("batman"), vm.uiState.value.focusedId)
@@ -171,7 +198,7 @@ class LauncherViewModelTest {
     vm.onAction(LauncherAction.FocusChanged(FocusId.HomeWidget(WidgetId.WEATHER)))
     vm.onAction(LauncherAction.ToggleWidget(WidgetId.WEATHER))
     assertEquals(listOf(WidgetId.PHOTO_GALLERY, WidgetId.MINI_CLOCK), vm.uiState.value.enabledWidgetIds)
-    assertEquals(FocusId.Input("hdmi1"), vm.uiState.value.lastHomeContentFocus)
+    assertEquals(FocusId.HomeWidget(WidgetId.PHOTO_GALLERY), vm.uiState.value.lastHomeContentFocus)
     advanceUntilIdle()
     assertEquals(
       listOf(WidgetId.PHOTO_GALLERY, WidgetId.MINI_CLOCK),
@@ -204,6 +231,8 @@ class LauncherViewModelTest {
     assertToast(LauncherAction.ActivateMedia("dune"), "Resuming Dune: Part Two")
     assertToast(LauncherAction.ActivateWidget(WidgetId.GROK), "Grok is ready for your question")
     assertToast(LauncherAction.ActivateWidget(WidgetId.PHOTO_GALLERY), "Photo gallery · 4 photos")
+    assertToast(LauncherAction.OpenSearch, "Search isn't available on this TV")
+    assertToast(LauncherAction.OpenSettings, "Settings aren't available on this TV")
     assertToast(LauncherAction.SearchUnavailable, "Search is not available in this mock")
     assertToast(LauncherAction.SettingsUnavailable, "Settings are not available in this mock")
   }

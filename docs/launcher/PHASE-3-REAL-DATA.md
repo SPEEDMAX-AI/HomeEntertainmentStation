@@ -57,3 +57,16 @@
 - Continue Watching now shows 4 ranked real rows (Netflix + Prime Video) with real posters, remaining time, progress, full titles and resolved app labels ("Netflix", "Prime Video").
 - Verified on the TV: focusing a Haystack News Recommended card and pressing OK opens PreviewVideoActivity, which streams the HLS `previewVideoUri` full-screen; Back returns to Speed TV.
 - The non-destructive TCL Home redirect (AccessibilityService + AppBootPolicy whitelist) is documented in docs/TCL-HOME-REDIRECT.md.
+
+## Horizontal scrolling rows for Watch Next and Recommended
+
+- The 4-item cap was removed from the aggregator, ViewModel focus validation, focus navigator, and Continue Watching screen.
+- Both sections are now lazy horizontal rows (LazyRow) with four equal 16:9 cards visible at once; extra cards scroll horizontally with D-pad Left/Right, keeping one card of context before the focused card. Because rows are lazy, an off-screen target is scrolled into composition first and then focused, so every real Watch Next and Preview row is reachable.
+- Headings now report the full item counts (for example `35 ITEMS` and `212 ITEMS`).
+
+## Home / Continue Watching layout and toolbar (Dec 2026)
+
+- Home now shows only the wallpaper and enabled widgets. The Inputs section moved to the Continue Watching tab, between Continue watching and Recommended (Continue watching -> Inputs -> Recommended).
+- Continue Watching and Recommended are unbounded lazy horizontal rows (all real rows kept; no 4-item cap). Headings show full counts. D-pad Left/Right scrolls the row with one card of context; off-screen targets are scrolled into composition before focus is applied.
+- Navigation: toolbar Down goes to the first widget on Home, or to the first Dock tile when Home has no widgets; on Continue Watching it enters the first row. FocusId.Input belongs to the Continue Watching tab; FocusId.HomeWidget belongs to Home.
+- Toolbar icons are functional: Search launches Google TV Assistant/search via `Intent.ACTION_ASSIST`; Settings opens `android.settings.SETTINGS` (`com.android.tv.settings/.MainSettings` on TCL); Wi-Fi icon reflects live connectivity via `ConnectivityManager.registerDefaultNetworkCallback` (disconnected shows dimmed icon with red dot). `ACCESS_NETWORK_STATE` is declared.

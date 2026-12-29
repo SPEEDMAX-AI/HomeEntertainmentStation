@@ -51,7 +51,7 @@ class WidgetMoveRemoteTest {
   }
 
   private fun openWidgetPanel() {
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionUp)
+    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)

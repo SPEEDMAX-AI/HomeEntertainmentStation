@@ -39,7 +39,8 @@ class WidgetPanelTest {
   private fun bounds(tag: String) = composeTestRule.onNodeWithTag(tag).getUnclippedBoundsInRoot()
 
   private fun openWidgetPanel() {
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionUp)
+    // From a Home widget this moves up to the toolbar; from the toolbar tab it stays put.
+    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)
@@ -52,7 +53,7 @@ class WidgetPanelTest {
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionLeft)
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionLeft)
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.waitForTag("inputs_section")
+    composeTestRule.waitForIdle()
   }
 
   @Test

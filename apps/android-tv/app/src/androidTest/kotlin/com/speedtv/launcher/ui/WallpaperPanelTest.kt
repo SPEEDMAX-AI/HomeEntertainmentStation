@@ -29,8 +29,7 @@ class WallpaperPanelTest {
   }
 
   private fun openWallpaperPanel() {
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionUp)
-    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
+    composeTestRule.onNodeWithTag("tab_home").assertIsFocused().remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_widgets").remoteKey(Key.DirectionRight)

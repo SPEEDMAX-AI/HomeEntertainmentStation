@@ -29,6 +29,9 @@ sealed interface LauncherAction {
   data class ActivateInput(val id: String) : LauncherAction
   data class ActivateMedia(val id: String) : LauncherAction
   data class ActivateWidget(val id: WidgetId) : LauncherAction
+  data object OpenSearch : LauncherAction
+  data object OpenSettings : LauncherAction
+  data class UpdateNetworkStatus(val connected: Boolean) : LauncherAction
   data object SearchUnavailable : LauncherAction
   data object SettingsUnavailable : LauncherAction
 }

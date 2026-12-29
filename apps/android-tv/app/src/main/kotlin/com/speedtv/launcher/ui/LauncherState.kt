@@ -26,12 +26,19 @@ data class LauncherUiState(
   val widgetLayoutSave: WidgetLayoutSaveUi = WidgetLayoutSaveUi(LayoutSaveStatus.IDLE),
   val clock: ClockSnapshot? = null,
   val nowPlaying: NowPlaying? = null,
-  val focusedId: FocusId = FocusId.Input("hdmi1"),
-  val lastHomeContentFocus: FocusId = FocusId.Input("hdmi1"),
+  val networkConnected: Boolean = true,
+  // Horizontal rows page in increments of MEDIA_PAGE_SIZE as focus approaches
+  // the end of the loaded items; the ViewModel grows the limit on demand.
+  val watchNextLimit: Int = MEDIA_PAGE_SIZE,
+  val recommendationLimit: Int = MEDIA_PAGE_SIZE,
+  val focusedId: FocusId = FocusId.TabHome,
+  val lastHomeContentFocus: FocusId = FocusId.TabHome,
   val lastWatchingContentFocus: FocusId = FocusId.Media("dune"),
   val overlay: LauncherOverlay = LauncherOverlay.None,
   val overlayClosing: Boolean = false,
 )
+
+const val MEDIA_PAGE_SIZE = 8
 
 enum class LauncherContentSection { APPS, INPUTS, CONTINUE_WATCHING, RECOMMENDED }
 

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -46,33 +47,31 @@ class LauncherScreenTest {
   }
 
   @Test
-  fun default_home_has_focused_hdmi1_two_inputs_dock_and_no_empty_widgets() {
+  fun default_home_is_wallpaper_only_with_toolbar_dock_and_no_inputs_or_empty_widgets() {
     composeTestRule.launchLauncher()
 
-    composeTestRule.onNodeWithTag("tab_home").assertIsSelected()
+    composeTestRule.onNodeWithTag("tab_home").assertIsSelected().assertIsFocused()
     composeTestRule.onNodeWithTag("tab_watching").assertIsNotSelected()
-    composeTestRule.onNodeWithTag("input_hdmi1")
-      .assertIsFocused()
-      .assertContentDescriptionEquals("HDMI 1, PlayStation 5, Playing")
-      .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-    composeTestRule.onNodeWithTag("input_hdmi2")
-      .assertContentDescriptionEquals("HDMI 2, Live TV, Live")
-    composeTestRule.onNodeWithTag("inputs_section").assertExists()
+    composeTestRule.onNodeWithTag("input_hdmi1").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("inputs_section").assertDoesNotExist()
     composeTestRule.onNodeWithTag("dock").assertExists()
     composeTestRule.onNodeWithTag("widgets_section").assertDoesNotExist()
     composeTestRule.onNodeWithTag("continue_watching").assertDoesNotExist()
   }
 
   @Test
-  fun tab_focus_auto_switches_and_center_enters_content_then_up_returns() {
+  fun tab_focus_auto_switches_continue_watching_holds_inputs_and_home_center_stays_on_tab() {
     composeTestRule.launchLauncher()
 
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
     composeTestRule.waitForTag("continue_watching")
     composeTestRule.onNodeWithTag("tab_watching").assertIsFocused().assertIsSelected()
-    composeTestRule.onNodeWithTag("inputs_section").assertDoesNotExist()
+    // Inputs now live on the Continue Watching tab, below Continue watching.
+    composeTestRule.onNodeWithTag("inputs_section").assertExists()
+    composeTestRule.onNodeWithTag("input_hdmi1")
+      .assertContentDescriptionEquals("HDMI 1, PlayStation 5, Playing")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
     composeTestRule.onNodeWithTag("widgets_section").assertDoesNotExist()
     LauncherCatalog.continueWatching.forEach { item ->
       composeTestRule.onNodeWithTag("media_${item.id}").assertExists()
@@ -93,10 +92,19 @@ class LauncherScreenTest {
     composeTestRule.onNodeWithTag("media_dune").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_watching").assertIsFocused()
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionLeft)
-    composeTestRule.waitForTag("inputs_section")
+    composeTestRule.waitForTagToDisappear("continue_watching")
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused().assertIsSelected()
+    // Empty Home has no content to enter, so focus stays on the Home tab.
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionCenter)
+    composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
+
+    // Continue Watching: Down from the first media card reaches the Inputs row.
+    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
+    composeTestRule.waitForTag("continue_watching")
+    composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionCenter)
+    composeTestRule.onNodeWithTag("media_dune").assertIsFocused().remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag("input_hdmi1").assertIsFocused()
+    composeTestRule.onNodeWithTag("input_hdmi2").assertExists()
   }
 
   @Test
@@ -128,7 +136,8 @@ class LauncherScreenTest {
     // Flush against the physical bottom edge with no reserved empty band below.
     assertEquals(root.bottom.value, collapsed.bottom.value, .5f)
 
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionDown)
+    // Empty Home: Down from the toolbar tab goes straight to the first Dock tile.
+    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag("dock_netflix").assertIsFocused()
     composeTestRule.onNodeWithText("Netflix").assertExists()
     composeTestRule.onNodeWithText("App library").assertExists()
@@ -146,7 +155,7 @@ class LauncherScreenTest {
     assertTrue("Dock should expand upward on focus", expanded.height.value > collapsed.height.value + 8f)
 
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionUp)
-    composeTestRule.onNodeWithTag("input_hdmi1").assertIsFocused()
+    composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
     composeTestRule.onNodeWithText("App library").assertDoesNotExist()
     val recollapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
     assertEquals(root.bottom.value, recollapsed.bottom.value, .5f)
@@ -183,8 +192,7 @@ class LauncherScreenTest {
   @Test
   fun search_settings_and_input_activation_expose_local_feedback() {
     composeTestRule.launchLauncher()
-    composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionUp)
-    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
+    composeTestRule.onNodeWithTag("tab_home").assertIsFocused().remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").assertIsFocused().remoteKey(Key.DirectionCenter)
     composeTestRule.onNodeWithText("Search is not available in this mock").assertExists()
@@ -199,8 +207,27 @@ class LauncherScreenTest {
       "toolbar_settings", "toolbar_wallpaper", "toolbar_widgets", "toolbar_search", "tab_watching",
     ).forEach { focused -> composeTestRule.onNodeWithTag(focused).remoteKey(Key.DirectionLeft) }
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionCenter)
+    composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
+    // Inputs are reachable on Continue Watching: one Down from the first media card.
+    composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionRight)
+    composeTestRule.waitForTag("continue_watching")
+    composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionCenter)
+    composeTestRule.onNodeWithTag("media_dune").assertIsFocused().remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag("input_hdmi1").assertIsFocused().remoteKey(Key.DirectionCenter)
     composeTestRule.onNodeWithText("Switching to HDMI 1 · PlayStation 5").assertExists()
+  }
+
+  @Test
+  fun toolbar_wifi_reflects_connectivity_state() {
+    val (vm, _) = composeTestRule.launchLauncher()
+    composeTestRule.onNodeWithContentDescription("Network connected").assertExists()
+    vm.onAction(LauncherAction.UpdateNetworkStatus(false))
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithContentDescription("Network disconnected").assertExists()
+    composeTestRule.onNodeWithContentDescription("Network connected").assertDoesNotExist()
+    vm.onAction(LauncherAction.UpdateNetworkStatus(true))
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithContentDescription("Network connected").assertExists()
   }
 
   @Test

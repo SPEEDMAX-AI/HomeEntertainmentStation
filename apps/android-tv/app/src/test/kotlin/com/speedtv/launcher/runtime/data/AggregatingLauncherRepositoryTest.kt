@@ -140,7 +140,7 @@ class AggregatingLauncherRepositoryTest {
   }
 
   @Test
-  fun `watch next ranking is explicit deterministic and limited to four after dedupe`() = runTest {
+  fun `watch next ranking is explicit deterministic and keeps all rows for horizontal scrolling`() = runTest {
     val items = listOf(
       media("watchlist", type = WatchNextType.WATCHLIST, engagement = 1000L),
       media("new-old", type = WatchNextType.NEW, engagement = 10L),
@@ -153,7 +153,10 @@ class AggregatingLauncherRepositoryTest {
 
     val first = repository(listOf(provider)).observeSnapshot().first().continueWatching as AsyncValue.Success
     val second = repository(listOf(provider)).observeSnapshot().first().continueWatching as AsyncValue.Success
-    assertEquals(listOf("continue-new", "continue-old", "next", "new-new"), first.value.map { it.id })
+    assertEquals(
+      listOf("continue-new", "continue-old", "next", "new-new", "new-old", "watchlist"),
+      first.value.map { it.id },
+    )
     assertEquals(first.value, second.value)
   }
 
@@ -179,7 +182,7 @@ class AggregatingLauncherRepositoryTest {
   }
 
   @Test
-  fun `recommendations use provider priority channel weight and id with a four card cap`() = runTest {
+  fun `recommendations use provider priority channel weight and id and keep all rows`() = runTest {
     fun recommendation(id: String, channel: Long, weight: Int) = media(
       id,
       channel = channel,
@@ -202,7 +205,7 @@ class AggregatingLauncherRepositoryTest {
     )
 
     val value = repository(listOf(low, high)).observeSnapshot().first().recommendations as AsyncValue.Success
-    assertEquals(listOf("h1a", "h1b", "h2", "low-1"), value.value.map { it.id })
+    assertEquals(listOf("h1a", "h1b", "h2", "low-1", "low-2"), value.value.map { it.id })
     assertTrue(value.value.all { it.kind == MediaKind.RECOMMENDATION })
   }
 

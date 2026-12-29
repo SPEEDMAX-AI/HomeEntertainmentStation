@@ -67,7 +67,7 @@ internal fun ComposeContentTestRule.launchLauncher(
   setContent {
     SpeedTvTheme { LauncherScreen(viewModel) }
   }
-  waitForTag("input_hdmi1")
+  waitForTag("dock")
   return viewModel to store
 }
 
@@ -105,7 +105,7 @@ internal fun ComposeContentTestRule.launchLauncherWithLayout(
   setContent {
     SpeedTvTheme { LauncherScreen(viewModel) }
   }
-  waitForTag("input_hdmi1")
+  waitForTag("dock")
   return LayoutLauncherHarness(viewModel, store, layoutProvider)
 }
 

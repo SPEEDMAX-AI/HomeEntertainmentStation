@@ -179,6 +179,13 @@ class LauncherViewModel(
       is LauncherAction.ActivateInput -> activateInput(action.id)
       is LauncherAction.ActivateMedia -> activateMedia(action.id)
       is LauncherAction.ActivateWidget -> toast(widgetMessage(action.id, state))
+      LauncherAction.OpenSearch -> toast("Search isn't available on this TV")
+      LauncherAction.OpenSettings -> toast("Settings aren't available on this TV")
+      is LauncherAction.UpdateNetworkStatus -> {
+        if (state.networkConnected != action.connected) {
+          mutableState.value = state.copy(networkConnected = action.connected)
+        }
+      }
       LauncherAction.SearchUnavailable -> toast("Search is not available in this mock")
       LauncherAction.SettingsUnavailable -> toast("Settings are not available in this mock")
     }
@@ -201,9 +208,7 @@ class LauncherViewModel(
       state.enabledWidgetIds + id
     }
     val lastHome = if (state.lastHomeContentFocus == FocusId.HomeWidget(id) && id !in updated) {
-      state.content.inputs.firstOrNull()?.let { FocusId.Input(it.id) }
-        ?: updated.firstOrNull()?.let { FocusId.HomeWidget(it) }
-        ?: FocusId.TabHome
+      updated.firstOrNull()?.let { FocusId.HomeWidget(it) } ?: FocusId.TabHome
     } else {
       state.lastHomeContentFocus
     }
@@ -301,9 +306,12 @@ class LauncherViewModel(
     )
     val focus = updated.focusedId
     val invalidContentFocus = when (focus) {
-      is FocusId.Input -> updatedContent.inputs.none { it.id == focus.id }
-      is FocusId.Media -> (updatedContent.continueWatching.take(4) + updatedContent.recommendations.take(4)).none { it.id == focus.id }
-      is FocusId.HomeWidget -> focus.id !in updated.enabledWidgetIds
+      // Inputs live on the Continue Watching tab; widgets live on Home.
+      is FocusId.Input -> updated.selectedTab != HomeTab.CONTINUE_WATCHING ||
+        updatedContent.inputs.none { it.id == focus.id }
+      is FocusId.Media -> updated.selectedTab != HomeTab.CONTINUE_WATCHING ||
+        (updatedContent.continueWatching + updatedContent.recommendations).none { it.id == focus.id }
+      is FocusId.HomeWidget -> updated.selectedTab != HomeTab.HOME || focus.id !in updated.enabledWidgetIds
       is FocusId.LibraryApp -> updatedContent.libraryApps.none { it.id == focus.id }
       else -> false
     }
@@ -449,10 +457,25 @@ class LauncherViewModel(
     // Pointer activation and D-pad navigation dispatch RequestPanelFocus.
     if (state.overlay is LauncherOverlay.WidgetPanel && state.focusedId != id) return
     if (state.focusedId == id) return
+    // Page the horizontal rows in as focus approaches the loaded end.
+    var watchNextLimit = state.watchNextLimit
+    var recommendationLimit = state.recommendationLimit
+    if (id is FocusId.Media) {
+      val watchIndex = state.content.continueWatching.indexOfFirst { it.id == id.id }
+      if (watchIndex >= 0 && watchIndex >= watchNextLimit - 2) {
+        watchNextLimit = maxOf(watchNextLimit + MEDIA_PAGE_SIZE, watchIndex + MEDIA_PAGE_SIZE)
+      }
+      val recommendedIndex = state.content.recommendations.indexOfFirst { it.id == id.id }
+      if (recommendedIndex >= 0 && recommendedIndex >= recommendationLimit - 2) {
+        recommendationLimit = maxOf(recommendationLimit + MEDIA_PAGE_SIZE, recommendedIndex + MEDIA_PAGE_SIZE)
+      }
+    }
     mutableState.value = state.copy(
       focusedId = id,
-      lastHomeContentFocus = if (id is FocusId.Input || id is FocusId.HomeWidget) id else state.lastHomeContentFocus,
-      lastWatchingContentFocus = if (id is FocusId.Media) id else state.lastWatchingContentFocus,
+      watchNextLimit = watchNextLimit,
+      recommendationLimit = recommendationLimit,
+      lastHomeContentFocus = if (id is FocusId.HomeWidget) id else state.lastHomeContentFocus,
+      lastWatchingContentFocus = if (id is FocusId.Media || id is FocusId.Input) id else state.lastWatchingContentFocus,
     )
   }
 

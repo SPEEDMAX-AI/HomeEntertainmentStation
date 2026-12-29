@@ -118,7 +118,22 @@ class MainActivity : ComponentActivity() {
     })
     enableEdgeToEdge()
     setContent {
-      SpeedTvTheme { LauncherScreen(viewModel) }
+      SpeedTvTheme {
+        LauncherScreen(
+          viewModel = viewModel,
+          onOpenSearch = {
+            // Google TV's Assistant trampoline handles ACTION_ASSIST (Google search/voice).
+            runCatching {
+              startActivity(Intent(Intent.ACTION_ASSIST).addCategory(Intent.CATEGORY_DEFAULT))
+            }.isSuccess
+          },
+          onOpenSettings = {
+            runCatching {
+              startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+            }.isSuccess
+          },
+        )
+      }
     }
   }
 

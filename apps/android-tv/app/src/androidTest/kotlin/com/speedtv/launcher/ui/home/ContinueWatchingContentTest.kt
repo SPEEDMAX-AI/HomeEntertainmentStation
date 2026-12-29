@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.speedtv.launcher.data.LauncherCatalog
@@ -95,19 +96,24 @@ class ContinueWatchingContentTest {
   }
 
   @Test
-  fun more_than_four_items_are_capped_and_four_k_slots_scale_exactly_twice() {
+  fun more_than_four_items_scroll_in_the_lazy_row_and_four_k_slots_scale_exactly_twice() {
     show(
-      items = (1..5).map { media("item-$it") },
+      items = (1..6).map { media("item-$it") },
       scale = 2f,
     )
 
-    composeTestRule.onNodeWithText("04 ITEMS").assertExists()
+    composeTestRule.onNodeWithText("06 ITEMS").assertExists()
     (1..4).forEach { index ->
       composeTestRule.onNodeWithTag("watch_next_card_qa_item-$index").assertExists()
     }
-    composeTestRule.onNodeWithTag("watch_next_card_qa_item-5").assertDoesNotExist()
+    // Lazy row composes the visible cards first; the fifth is reachable by scrolling.
     val expectedFourKSlot = (3840f - 3f * 40f) / 4f
     assertEquals(930f, expectedFourKSlot)
     assertEquals(expectedFourKSlot, width("watch_next_card_qa_item-1"), .15f)
+    composeTestRule.onNodeWithTag("watch_next_card_qa_item-5").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("watch_next_row").performScrollToIndex(4)
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("watch_next_card_qa_item-5").assertExists()
+    assertEquals(expectedFourKSlot, width("watch_next_card_qa_item-5"), .15f)
   }
 }

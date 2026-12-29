@@ -74,13 +74,13 @@ class AggregatingLauncherRepository(
       section = "continue-watching",
       observe = { it.observeContinueWatching() },
       id = { it.id },
-      rank = { items -> rankWatchNext(items).take(4) },
+      rank = { items -> rankWatchNext(items) },
     )
     val recommendations = aggregate<RecommendationProvider, MediaItem>(
       section = "recommendations",
       observe = { it.observeRecommendations() },
       id = { it.id },
-      rank = { items -> rankRecommendations(items).take(4) },
+      rank = { items -> rankRecommendations(items) },
     )
     val nowPlayingFlow: Flow<AsyncValue<NowPlaying?>> = registry.providers(MediaSessionProvider::class)
       .firstOrNull()

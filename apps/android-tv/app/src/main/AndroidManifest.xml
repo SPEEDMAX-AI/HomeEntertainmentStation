@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Needed only for remote TvProvider poster/banner artwork and preview-video URIs. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Normal permission used to show real network status in the toolbar. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional, user-granted Usage Access for Recently used app ordering. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

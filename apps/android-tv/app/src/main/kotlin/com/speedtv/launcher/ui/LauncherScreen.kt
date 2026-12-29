@@ -1,5 +1,8 @@
 package com.speedtv.launcher.ui
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.view.KeyEvent
 import androidx.compose.foundation.Image
@@ -32,6 +35,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,6 +75,8 @@ import kotlinx.coroutines.launch
 fun LauncherScreen(
   viewModel: LauncherViewModel,
   modifier: Modifier = Modifier,
+  onOpenSearch: (() -> Boolean)? = null,
+  onOpenSettings: (() -> Boolean)? = null,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   var toast by remember { mutableStateOf<LauncherToast?>(null) }
@@ -85,9 +91,45 @@ fun LauncherScreen(
       }
     }
   }
+  val context = LocalContext.current
+  val onAction: (LauncherAction) -> Unit = remember(viewModel, onOpenSearch, onOpenSettings) {
+    { action ->
+      when (action) {
+        LauncherAction.OpenSearch -> {
+          if (onOpenSearch?.invoke() != true) viewModel.onAction(LauncherAction.SearchUnavailable)
+        }
+        LauncherAction.OpenSettings -> {
+          if (onOpenSettings?.invoke() != true) viewModel.onAction(LauncherAction.SettingsUnavailable)
+        }
+        else -> viewModel.onAction(action)
+      }
+    }
+  }
+  DisposableEffect(context, viewModel) {
+    val cm = context.getSystemService(ConnectivityManager::class.java)
+    fun connected(): Boolean {
+      val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return false
+      return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+    viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected()))
+    val callback = object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) {
+        viewModel.onAction(LauncherAction.UpdateNetworkStatus(true))
+      }
+      override fun onLost(network: Network) {
+        viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected()))
+      }
+      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+        viewModel.onAction(LauncherAction.UpdateNetworkStatus(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)))
+      }
+    }
+    runCatching { cm?.registerDefaultNetworkCallback(callback) }
+      .onFailure { viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected())) }
+    onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+  }
   LauncherContent(
     state = state,
-    onAction = viewModel::onAction,
+    onAction = onAction,
     modifier = modifier,
     toast = toast,
     onToastDismiss = { toast = null },
@@ -415,25 +457,29 @@ private fun HomeLayer(
         onAction = onAction,
         modifier = Modifier.fillMaxWidth().padding(horizontal = side),
         nowPlaying = state.nowPlaying,
+        networkConnected = state.networkConnected,
       )
       Spacer(Modifier.height(d.space6))
       Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = side)) {
         when (state.selectedTab) {
           HomeTab.HOME -> HomeContent(
-            inputs = state.content.inputs,
             widgets = state.enabledWidgetIds.mapNotNull { id -> state.content.widgets.firstOrNull { it.id == id } },
             clock = state.clock,
             onAction = onAction,
             modifier = Modifier.fillMaxSize(),
-            inputsStale = LauncherContentSection.INPUTS in state.staleContentSections,
           )
           HomeTab.CONTINUE_WATCHING -> ContinueWatchingContent(
-            state.content.continueWatching,
+            state.content.continueWatching.take(state.watchNextLimit),
             onAction,
             Modifier.fillMaxSize(),
-            recommendations = state.content.recommendations,
+            recommendations = state.content.recommendations.take(state.recommendationLimit),
             isStale = LauncherContentSection.CONTINUE_WATCHING in state.staleContentSections,
             recommendationsStale = LauncherContentSection.RECOMMENDED in state.staleContentSections,
+            focusedId = state.focusedId,
+            inputs = state.content.inputs,
+            inputsStale = LauncherContentSection.INPUTS in state.staleContentSections,
+            watchNextTotal = state.content.continueWatching.size,
+            recommendedTotal = state.content.recommendations.size,
           )
         }
       }
