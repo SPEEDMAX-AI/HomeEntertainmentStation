@@ -54,6 +54,7 @@ class TvProviderContentProvider(
         }
       }
     } ?: throw UnavailableProviderDataException()
+    android.util.Log.i("SpeedTV", "TvProvider WatchNext rows=$rowCount mapped=${items.size} malformed=$malformedRows")
     if (items.isEmpty() && malformedRows > 0 && malformedRows == rowCount) throw MalformedProviderDataException()
     return items
   }

@@ -8,9 +8,11 @@
         android:name="android.hardware.touchscreen"
         android:required="false" />
 
-    <!-- Optional Google TV Watch Next/Preview reader. If the device does not
-         grant this signature/privileged permission, runtime falls back safely. -->
-    <uses-permission android:name="com.android.providers.tv.permission.READ_TV_LISTINGS" />
+    <!-- Optional Google TV Watch Next/Preview reader. On Google TV this is a
+         dangerous runtime permission granted by the user or via
+         `adb shell pm grant com.speedtv.launcher android.permission.READ_TV_LISTINGS`.
+         Without it, runtime falls back safely. -->
+    <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
     <!-- Needed only for remote TvProvider poster/banner artwork and preview-video URIs. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional, user-granted Usage Access for Recently used app ordering. -->

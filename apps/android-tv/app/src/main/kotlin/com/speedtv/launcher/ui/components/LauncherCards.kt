@@ -237,8 +237,18 @@ fun MediaCard(
       Image(painterResource(item.artworkRes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .2f), Color.Black.copy(alpha = .94f)))))
+    val context = LocalContext.current
+    // TvProvider rows use the publishing package name; show the app's real
+    // label ("Netflix") instead of the raw package ("com.netflix.ninja").
+    val sourceLabel = remember(item.source, item.sourcePackageName) {
+      item.sourcePackageName?.takeIf { it.isNotBlank() }?.let { pkg ->
+        runCatching {
+          context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrNull()
+      } ?: item.source
+    }
     Text(
-      item.source,
+      sourceLabel,
       style = LauncherTextStyles.metadata,
       color = TextInverse,
       modifier = Modifier.align(Alignment.TopStart).padding(d.space3).clip(RoundedCornerShape(d.space1)).background(Color(item.sourceColorArgb)).padding(horizontal = d.space2, vertical = d.space1),
@@ -249,7 +259,13 @@ fun MediaCard(
       }
     }
     Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = d.space4).padding(bottom = d.space5)) {
-      Text(item.title, style = LauncherTextStyles.mediaTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      // Long provider titles step down slightly so they stay readable in one line.
+      val titleStyle = when {
+        item.title.length > 22 -> LauncherTextStyles.mediaTitle.copy(fontSize = 20.sp, lineHeight = 26.sp)
+        item.title.length > 15 -> LauncherTextStyles.mediaTitle.copy(fontSize = 24.sp, lineHeight = 30.sp)
+        else -> LauncherTextStyles.mediaTitle
+      }
+      Text(item.title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
       Spacer(Modifier.height(d.space1))
       Row(horizontalArrangement = Arrangement.spacedBy(d.space2)) {
         Text(item.remaining, style = LauncherTextStyles.metadata, color = TextPrimary, maxLines = 1)

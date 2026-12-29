@@ -40,3 +40,12 @@
 - MediaSessionManagerProvider reads real now-playing metadata and dispatches play/pause/skip through the user-enabled LauncherNotificationListener service. Denial is an explicit PERMISSION_DENIED and does not affect other sections. Toolbar shows a live now-playing chip when a session is exposed.
 - PackageManager app ordering uses UsageStatsManager only after user grants Usage Access (PACKAGE_USAGE_STATS); recently used apps move first into Dock and App Library. Without grant it remains alphabetical.
 - Physical TV ADB verification: GET_USAGE_STATS=allow; notification listener enabled in secure settings for SpeedTV.
+
+## Correct TvProvider permission (verified on TCL Google TV 14, Dec 2026)
+
+- On Google TV, `android.permission.READ_TV_LISTINGS` is a **dangerous runtime permission** defined by `com.android.providers.tv` (not a signature permission). It must be declared in the manifest and granted with:
+  `adb shell pm grant com.speedtv.launcher android.permission.READ_TV_LISTINGS`
+- The legacy `com.android.providers.tv.permission.READ_TV_LISTINGS` name does not exist on this firmware; declaring only that name left the reader permanently denied.
+- After declaring and granting `android.permission.READ_TV_LISTINGS`, the physical TV returned real rows: Watch Next (Netflix + Prime Video) with poster artwork, remaining time and playback intents, rendered on Continue Watching with real app labels.
+- Preview programs: ~180 rows, 80 with real HLS `previewVideoUri` values (Haystack News). TCL marks those preview channels `browsable=false`, so the current strict preview-channel filter maps zero; relaxing that filter is a follow-up.
+- CleanMyTV (wingedpanther/cleanmytv) uses the same permission grant. Its Home takeover either disables stock launchers via `pm disable-user` (aggressive, rolls back on failure) or keeps Google TV's launcher on and uses an AccessibilityService (`KeyService`) that brings its Home forward when LauncherX's home window appears, with delayed retries.

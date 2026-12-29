@@ -82,6 +82,10 @@ class TvProviderRecommendationProvider(
         }
       }
     } ?: throw UnavailableProviderDataException()
+    android.util.Log.i(
+      "SpeedTV",
+      "TvProvider Preview channels=${channels.size} previewRows=$rowCount mapped=${items.size} malformed=$malformedRows",
+    )
     if (items.isEmpty() && malformedRows > 0 && malformedRows == rowCount) throw MalformedProviderDataException()
     return items
   }
