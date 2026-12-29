@@ -250,13 +250,12 @@ Implementation must distribute integer-pixel rounding remainders across columns 
 |---|---|
 | Toolbar | `y = 24`, `height = 100` |
 | Toolbar → main gap | 24 dp |
-| Main scroll viewport | `y = 148`, `height = 780`, bottom `928` |
+| Main scroll viewport | Starts below toolbar gap; ends at Dock top minus 16 dp |
 | Main → Dock gap | 16 dp |
-| Reserved Dock slot | `y = 944`, `height = 118`, bottom `1062` |
-| Root bottom inset | 18 dp |
-| Collapsed Dock tile | Bottom aligned in reserved slot: `y = 982`, `height = 80` |
+| Dock | Pinned flush to the bottom screen edge; height animates with expansion (collapsed 72 dp, expanded 108 dp) |
+| Root bottom inset | 0 dp |
 
-The main viewport alone scrolls. Toolbar and Dock remain fixed. Focused cards use `BringIntoViewRequester` with at least 8 dp of internal focus-ring clearance. Continue Watching starts at the top of the viewport; it is not vertically centered.
+The main viewport alone scrolls and includes 16 dp of bottom content padding so the final Widgets row can scroll fully clear of the viewport edge. Toolbar and Dock remain fixed; the Dock stays flush against the bottom edge, and focusing it grows it upward only (the content viewport shrinks by the same amount). There is no reserved empty band between collapsed Dock and content. Focused cards use `BringIntoViewRequester` with at least 8 dp of internal focus-ring clearance. Continue Watching starts at the top of the viewport; it is not vertically centered.
 
 ### 3.4 Widget placement and custom layout
 

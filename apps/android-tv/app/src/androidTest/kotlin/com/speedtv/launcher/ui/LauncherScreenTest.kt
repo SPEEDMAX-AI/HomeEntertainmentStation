@@ -121,9 +121,13 @@ class LauncherScreenTest {
   }
 
   @Test
-  fun dock_expands_on_focus_follows_seven_tile_order_and_preserves_slot() {
+  fun dock_is_pinned_to_bottom_expands_on_focus_and_follows_seven_tile_order() {
     composeTestRule.launchLauncher()
-    val slotBefore = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
+    val root = composeTestRule.onNodeWithTag("tv_root").getUnclippedBoundsInRoot()
+    val collapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
+    // Flush against the physical bottom edge with no reserved empty band below.
+    assertEquals(root.bottom.value, collapsed.bottom.value, .5f)
+
     composeTestRule.onNodeWithTag("input_hdmi1").remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag("dock_netflix").assertIsFocused()
     composeTestRule.onNodeWithText("Netflix").assertExists()
@@ -136,11 +140,17 @@ class LauncherScreenTest {
     }
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("dock_library").assertIsFocused()
-    assertEquals(slotBefore, composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot())
+    val expanded = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
+    // Expansion grows upward only; the Dock stays pinned to the bottom edge.
+    assertEquals(root.bottom.value, expanded.bottom.value, .5f)
+    assertTrue("Dock should expand upward on focus", expanded.height.value > collapsed.height.value + 8f)
 
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("input_hdmi1").assertIsFocused()
     composeTestRule.onNodeWithText("App library").assertDoesNotExist()
+    val recollapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
+    assertEquals(root.bottom.value, recollapsed.bottom.value, .5f)
+    assertEquals(collapsed.height.value, recollapsed.height.value, .5f)
   }
 
   @Test

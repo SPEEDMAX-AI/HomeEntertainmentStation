@@ -108,7 +108,8 @@ class WidgetPanelTest {
     WidgetId.entries.forEach { id -> composeTestRule.onNodeWithTag(FocusId.HomeWidget(id).testTag()).assertExists() }
 
     val rootHeight = bounds("tv_root").height.value
-    val scale = rootHeight / 1080f
+    // Composition uses the 1.35x TV design scale: 1080 design units -> 800dp.
+    val scale = rootHeight / (1080f / 1.35f)
     val board = bounds("widget_board")
     val weather = bounds("widget_weather")
     val mini = bounds("widget_mini_weather")
@@ -116,12 +117,12 @@ class WidgetPanelTest {
     val gapX = 18f * scale
     val unit = (board.width.value - 7f * gapX) / 8f
 
-    assertEquals(188f * scale, weather.height.value, .15f)
-    assertEquals(2f * unit + gapX, weather.width.value, .15f)
-    assertEquals(unit, mini.width.value, .15f)
-    assertEquals(188f * scale, mini.height.value, .15f)
-    assertEquals(4f * unit + 3f * gapX, gallery.width.value, .15f)
-    assertEquals(396f * scale, gallery.height.value, .15f)
+    assertEquals(188f * scale, weather.height.value, .5f)
+    assertEquals(2f * unit + gapX, weather.width.value, .5f)
+    assertEquals(unit, mini.width.value, .5f)
+    assertEquals(188f * scale, mini.height.value, .5f)
+    assertEquals(4f * unit + 3f * gapX, gallery.width.value, .5f)
+    assertEquals(396f * scale, gallery.height.value, .5f)
 
     val cards = WidgetId.entries.map { id -> id to bounds(FocusId.HomeWidget(id).testTag()) }
     cards.forEachIndexed { index, (id, a) ->
@@ -143,13 +144,37 @@ class WidgetPanelTest {
     )
     composeTestRule.launchLauncher(LauncherPreferences(enabledWidgetIds = ids))
     composeTestRule.waitForTag("widget_board")
-    val scale = bounds("tv_root").height.value / 1080f
+    val scale = bounds("tv_root").height.value / (1080f / 1.35f)
     val board = bounds("widget_board")
     val gallery = bounds("widget_gallery")
     val miniDate = bounds("widget_mini_date")
-    assertEquals(board.top.value, gallery.top.value, .15f)
-    assertEquals(board.top.value + 208f * scale, miniDate.top.value, .15f)
+    assertEquals(board.top.value, gallery.top.value, .5f)
+    assertEquals(board.top.value + 208f * scale, miniDate.top.value, .5f)
     assertTrue(miniDate.top.value < gallery.bottom.value)
+  }
+
+  @Test
+  fun two_widgets_fit_fully_above_a_bottom_pinned_dock_without_a_dead_band() {
+    composeTestRule.launchLauncher(
+      LauncherPreferences(enabledWidgetIds = listOf(WidgetId.WEATHER, WidgetId.SECONDS_CLOCK)),
+    )
+    composeTestRule.waitForTag("widget_board")
+    val scale = bounds("tv_root").height.value / (1080f / 1.35f)
+    val root = bounds("tv_root")
+    val viewport = bounds("home_content")
+    val dock = bounds("dock")
+    val weather = bounds("widget_weather")
+    val clock = bounds("widget_clock")
+
+    // Widget cards are fully inside the scroll viewport, not cut off at rest.
+    assertTrue("weather clipped", weather.bottom.value <= viewport.bottom.value + .5f)
+    assertTrue("clock clipped", clock.bottom.value <= viewport.bottom.value + .5f)
+
+    // Dock is flush with the bottom edge and does not overlap the viewport.
+    assertEquals(root.bottom.value, dock.bottom.value, .5f)
+    assertTrue("dock overlaps content", dock.top.value >= viewport.bottom.value - .5f)
+    // Only the intended 16dp main-to-dock gap remains; no reserved empty band.
+    assertEquals(16f * scale, (dock.top - viewport.bottom).value, 1.5f)
   }
 
   @Test

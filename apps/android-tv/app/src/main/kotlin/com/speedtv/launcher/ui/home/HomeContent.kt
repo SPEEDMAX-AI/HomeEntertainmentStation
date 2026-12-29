@@ -31,7 +31,14 @@ fun HomeContent(
   inputsStale: Boolean = false,
 ) {
   val d = LocalLauncherDimens.current
-  BoxWithConstraints(modifier.verticalScroll(rememberScrollState()).padding(vertical = d.focusClearance).testTag("home_content")) {
+  // Extra bottom padding lets the final Widgets row scroll fully clear of the
+  // viewport edge, ending cleanly above the pinned Dock rather than being cut.
+  BoxWithConstraints(
+    modifier
+      .verticalScroll(rememberScrollState())
+      .padding(top = d.focusClearance, bottom = d.space4)
+      .testTag("home_content"),
+  ) {
     Column {
       InputsSection(inputs, onAction, Modifier.fillMaxWidth(), isStale = inputsStale)
       if (widgets.isNotEmpty()) {

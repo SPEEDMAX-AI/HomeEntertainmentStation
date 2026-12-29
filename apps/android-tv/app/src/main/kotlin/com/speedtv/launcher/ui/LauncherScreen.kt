@@ -404,7 +404,11 @@ private fun HomeLayer(
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier) {
     val side = maxWidth * d.contentSideFraction
-    Column(Modifier.fillMaxSize().padding(top = d.space6, bottom = 18.dp * d.scale)) {
+    // The Dock is pinned flush to the bottom screen edge. The scrolling content
+    // viewport ends at the Dock's top edge instead of reserving a fixed empty
+    // slot for Dock expansion, so the last Widgets row is never cut off by a
+    // dead band above the Dock. Focus on the Dock grows it upward smoothly.
+    Column(Modifier.fillMaxSize().padding(top = d.space6)) {
       LauncherToolbar(
         selectedTab = state.selectedTab,
         clock = state.clock,

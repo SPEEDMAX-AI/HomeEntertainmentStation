@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,11 +62,12 @@ fun LauncherDock(
     animationSpec = tween(if (reducedMotion) 0 else 180),
     label = "dockExpansion",
   )
-  Box(modifier.fillMaxWidth().height(114.dp * d.scale).testTag("dock"), contentAlignment = Alignment.BottomCenter) {
+  // Height follows the animated expanded/collapsed tile height so the Dock sits
+  // flush against the bottom screen edge with no reserved empty band above it.
+  Box(modifier.fillMaxWidth().height(tileHeight).testTag("dock"), contentAlignment = Alignment.BottomCenter) {
     Row(
       Modifier
-        .fillMaxWidth()
-        .height(tileHeight)
+        .fillMaxSize()
         .shadow(16.dp * d.scale, RoundedCornerShape(d.space6), clip = false)
         .clip(RoundedCornerShape(d.space6))
         .background(DockSurface.copy(alpha = .97f))
