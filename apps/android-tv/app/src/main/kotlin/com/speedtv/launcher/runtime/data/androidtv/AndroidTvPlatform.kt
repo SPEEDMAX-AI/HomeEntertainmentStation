@@ -10,7 +10,8 @@ import androidx.tvprovider.media.tv.TvContractCompat
 import com.speedtv.launcher.runtime.domain.ProviderError
 import com.speedtv.launcher.runtime.domain.ProviderErrorReason
 
-internal const val READ_TV_LISTINGS = "android.permission.READ_TV_LISTINGS"
+// Must match the <uses-permission> name declared in AndroidManifest.xml.
+internal const val READ_TV_LISTINGS = "com.android.providers.tv.permission.READ_TV_LISTINGS"
 
 internal fun leanbackQueryIntent(): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER)
 
