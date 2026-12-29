@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Speed TV</string>
     <string name="device_admin_description">Sets Speed TV as the dedicated Home launcher.</string>
+    <string name="home_redirect_description">Brings Speed TV back to the front when the stock Google TV home appears. Speed TV does not read screen content.</string>
 </resources>

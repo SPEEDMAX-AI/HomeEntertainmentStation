@@ -363,7 +363,9 @@ class AggregatingLauncherRepository(
     fun rankRecommendations(items: List<RankedItem<MediaItem>>): List<RankedItem<MediaItem>> {
       if (items.all { it.isMock }) return items
       return items.sortedWith(
-        compareBy<RankedItem<MediaItem>> { it.priority }
+        // Real preview clips (HLS previewVideoUri) lead; poster-only cards follow.
+        compareBy<RankedItem<MediaItem>> { if (it.value.previewVideoUri.isNullOrBlank()) 1 else 0 }
+          .thenBy { it.priority }
           .thenBy { it.value.channelId ?: Long.MAX_VALUE }
           .thenBy { it.value.programWeight ?: Int.MAX_VALUE }
           .thenBy { it.value.id },

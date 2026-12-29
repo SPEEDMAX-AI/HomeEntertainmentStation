@@ -49,3 +49,11 @@
 - After declaring and granting `android.permission.READ_TV_LISTINGS`, the physical TV returned real rows: Watch Next (Netflix + Prime Video) with poster artwork, remaining time and playback intents, rendered on Continue Watching with real app labels.
 - Preview programs: ~180 rows, 80 with real HLS `previewVideoUri` values (Haystack News). TCL marks those preview channels `browsable=false`, so the current strict preview-channel filter maps zero; relaxing that filter is a follow-up.
 - CleanMyTV (wingedpanther/cleanmytv) uses the same permission grant. Its Home takeover either disables stock launchers via `pm disable-user` (aggressive, rolls back on failure) or keeps Google TV's launcher on and uses an AccessibilityService (`KeyService`) that brings its Home forward when LauncherX's home window appears, with delayed retries.
+
+## Real Preview programs and HLS preview playback (verified on physical TV)
+
+- Relaxing the Preview reader: TCL publishes preview programs against ordinary channels and marks its TYPE_PREVIEW channels non-browsable. Channels are now kept as metadata for their programs and programs are accepted by their own browsable/searchable flags. On the physical TV this maps ~200 real Preview rows (package, title, description, poster art, previewVideoUri).
+- `rankRecommendations` puts rows with a non-blank `previewVideoUri` first, so the Recommended row shows Haystack News cards with real HLS preview clips; poster-only rows from other apps follow.
+- Continue Watching now shows 4 ranked real rows (Netflix + Prime Video) with real posters, remaining time, progress, full titles and resolved app labels ("Netflix", "Prime Video").
+- Verified on the TV: focusing a Haystack News Recommended card and pressing OK opens PreviewVideoActivity, which streams the HLS `previewVideoUri` full-screen; Back returns to Speed TV.
+- The non-destructive TCL Home redirect (AccessibilityService + AppBootPolicy whitelist) is documented in docs/TCL-HOME-REDIRECT.md.

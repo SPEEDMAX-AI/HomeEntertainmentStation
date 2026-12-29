@@ -49,10 +49,11 @@ class TvProviderRecommendationProvider(
     )?.use { cursor ->
       while (cursor.moveToNext()) {
         try {
+          // TCL Google TV publishes preview programs against ordinary channels
+          // (TYPE_OTHER browsable) and marks its TYPE_PREVIEW channels
+          // non-browsable, so keep every channel as metadata for its programs.
           val channel = Channel.fromCursor(cursor)
-          if (channel.type == TvContractCompat.Channels.TYPE_PREVIEW && channel.isSearchable && channel.isBrowsable) {
-            channels[channel.id] = channel
-          }
+          channels[channel.id] = channel
         } catch (_: Exception) {
           // A malformed channel cannot make programs from healthy channels fail.
         }
@@ -73,9 +74,8 @@ class TvProviderRecommendationProvider(
       while (cursor.moveToNext()) {
         try {
           val program = PreviewProgram.fromCursor(cursor)
-          val channel = channels[program.channelId]
-          if (channel != null && program.isSearchable && program.isBrowsable) {
-            items += program.toMediaItem(channel)
+          if (program.isSearchable && program.isBrowsable) {
+            items += program.toMediaItem(channels[program.channelId])
           }
         } catch (_: Exception) {
           malformedRows++
@@ -90,13 +90,13 @@ class TvProviderRecommendationProvider(
     return items
   }
 
-  private fun PreviewProgram.toMediaItem(channel: Channel): MediaItem {
+  private fun PreviewProgram.toMediaItem(channel: Channel?): MediaItem {
     val playback = playbackDetails(durationMillis, lastPlaybackPositionMillis)
-    val packageName = packageName?.takeIf { it.isNotBlank() } ?: channel.packageName
+    val packageName = packageName?.takeIf { it.isNotBlank() } ?: channel?.packageName
     return MediaItem(
       id = "tvprovider-preview:${packageName ?: "unknown"}:$id",
       title = title?.takeIf { it.isNotBlank() } ?: episodeTitle.orEmpty(),
-      source = channel.displayName?.takeIf { it.isNotBlank() } ?: packageName ?: "TV provider",
+      source = channel?.displayName?.takeIf { it.isNotBlank() } ?: packageName ?: "TV provider",
       remaining = "",
       detail = episodeTitle ?: description.orEmpty(),
       artworkRes = R.drawable.ic_tv,
