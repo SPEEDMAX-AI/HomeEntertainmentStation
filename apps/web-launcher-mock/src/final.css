@@ -1782,18 +1782,279 @@
 
 .widgets-collection-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-auto-flow: row dense;
   grid-auto-rows: 188px;
-  gap: 20px 22px;
+  gap: 20px 18px;
 }
 
 .widgets-collection-grid > .widget-card {
   width: auto;
   min-width: 0;
   height: 188px;
-  grid-column: auto !important;
+  grid-column: span 2 !important;
   grid-row: auto !important;
   align-self: stretch;
+}
+
+.widgets-collection-grid > .widget-card.widget-mini {
+  padding: 16px;
+  grid-column: span 1 !important;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.launcher .widgets-collection-grid > .widget-card.widget-mini {
+  padding: 16px;
+}
+
+.widget-mini .widget-card-head {
+  width: 100%;
+  margin-bottom: 6px;
+  justify-content: center;
+  font-size: 10px;
+}
+
+.widget-mini .widget-card-head > i {
+  position: absolute;
+  top: 15px;
+  right: 15px;
+  margin: 0;
+}
+
+.mini-weather-icon {
+  color: #f0f0ec;
+}
+
+.mini-weather-temp,
+.mini-date-day {
+  margin-top: 2px;
+  color: #f0f0ec;
+  font: 700 54px/0.95 'Doto', monospace;
+}
+
+.mini-clock-time {
+  display: flex;
+  align-items: flex-start;
+  color: #f0f0ec;
+  font: 700 46px/1 'Doto', monospace;
+  letter-spacing: -0.04em;
+}
+
+.mini-clock-time small {
+  margin-top: 3px;
+  margin-left: 4px;
+  color: var(--accent);
+  font-size: 18px;
+  letter-spacing: 0;
+}
+
+.mini-music-icon {
+  margin-top: 2px;
+  color: #f0f0ec;
+}
+
+.mini-music-title {
+  margin-top: 4px;
+  font: 700 24px/1 'Doto', monospace;
+}
+
+.mini-caption {
+  margin-top: 6px;
+  color: #aeb4b0;
+  font: 11px ui-monospace, 'Cascadia Mono', monospace;
+  white-space: nowrap;
+}
+
+/* Photo gallery: two columns wide by two rows tall */
+.launcher .home-content {
+  display: grid;
+  min-height: 0;
+  padding-bottom: 24px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.launcher .home-content::-webkit-scrollbar {
+  display: none;
+}
+
+.widgets-collection-grid > .widget-card.widget-gallery {
+  position: relative;
+  padding: 0;
+  grid-column: span 4 !important;
+  grid-row: span 2 !important;
+  height: auto;
+  min-height: 0;
+}
+
+.launcher .widgets-collection-grid > .widget-card.widget-gallery {
+  padding: 0;
+}
+
+.gallery-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  background: #090a0a;
+}
+
+.gallery-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), transparent 40%, rgba(0, 0, 0, 0.82));
+  pointer-events: none;
+}
+
+.gallery-caption {
+  position: absolute;
+  z-index: 2;
+  right: 22px;
+  bottom: 20px;
+  left: 22px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #f0f0ec;
+  font: 700 26px 'Doto', monospace;
+}
+
+.gallery-caption small {
+  color: #d0d4d0;
+  font: 11px ui-monospace, monospace;
+}
+
+.gallery-red-dot {
+  position: absolute;
+  z-index: 2;
+  top: 18px;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.28);
+}
+
+/* Compact density when many widgets are enabled together */
+.widgets-collection:has(.is-dense) {
+  margin-top: 16px;
+}
+
+.widgets-collection:has(.is-dense) .section-heading {
+  margin-bottom: 8px;
+}
+
+.widgets-collection-grid.is-dense {
+  grid-auto-rows: 155px;
+  gap: 14px 18px;
+}
+
+.widgets-collection-grid.is-dense > .widget-card {
+  height: 155px;
+}
+
+.launcher .widgets-collection-grid.is-dense > .widget-card {
+  padding: 14px 18px;
+}
+
+.widgets-collection-grid.is-dense .today-widget {
+  padding: 13px 18px;
+}
+
+.widgets-collection-grid.is-dense .weather-kicker {
+  margin-bottom: 7px;
+  font-size: 10px;
+}
+
+.widgets-collection-grid.is-dense .weather-main {
+  gap: 11px;
+}
+
+.widgets-collection-grid.is-dense .weather-main-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.widgets-collection-grid.is-dense .weather-temperature {
+  font-size: 56px;
+}
+
+.widgets-collection-grid.is-dense .weather-condition {
+  font-size: 16px;
+}
+
+.widgets-collection-grid.is-dense .weather-details {
+  margin-top: 8px;
+  padding-top: 6px;
+  font-size: 10px;
+}
+
+.widgets-collection-grid.is-dense .seconds-value {
+  font-size: 58px;
+}
+
+.widgets-collection-grid.is-dense .clock-now {
+  font-size: 18px;
+}
+
+.widgets-collection-grid.is-dense .stock-list {
+  gap: 4px;
+}
+
+.widgets-collection-grid.is-dense .stock-list b {
+  font-size: 14px;
+}
+
+.widgets-collection-grid.is-dense .kanji-glyphs {
+  margin-top: 3px;
+  font-size: 47px;
+}
+
+.widgets-collection-grid.is-dense .kanji-reading {
+  font-size: 14px;
+}
+
+.widgets-collection-grid.is-dense .ai-mark {
+  margin-top: 8px;
+  font-size: 25px;
+}
+
+.widgets-collection-grid.is-dense .ai-prompt {
+  padding: 6px 8px;
+  font-size: 10px;
+}
+
+.widgets-collection-grid.is-dense .news-list {
+  gap: 5px;
+}
+
+.widgets-collection-grid.is-dense .news-list > span {
+  font-size: 10px;
+}
+
+.launcher .widgets-collection-grid.is-dense > .widget-calendar {
+  padding: 10px 16px;
+}
+
+.widgets-collection-grid.is-dense .calendar-date {
+  margin-top: 3px;
+}
+
+.widgets-collection-grid.is-dense .calendar-grid > span {
+  height: 11px;
 }
 
 .launcher .widgets-collection-grid > .widget-card {
