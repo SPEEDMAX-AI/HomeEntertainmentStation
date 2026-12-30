@@ -177,7 +177,12 @@ fun GalleryTab(
 
 /** IPTV tab: playlist loads on entry, first channel starts automatically, player is released on exit. */
 @Composable
-fun IptvTab(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun IptvTab(
+  onOpenSettings: () -> Unit,
+  modifier: Modifier = Modifier,
+  fullscreen: Boolean = false,
+  onToggleFullscreen: (() -> Unit)? = null,
+) {
   val context = LocalContext.current.applicationContext
   val config = remember { IptvConfig.read(context) }
   val urls = config.effectivePlaylistUrls
@@ -185,10 +190,14 @@ fun IptvTab(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
   val loadState = rememberIptvChannels(url)
   val channels = (loadState as? IptvLoadState.Success)?.channels.orEmpty()
   var selected by remember { mutableStateOf<IptvChannel?>(null) }
+  LaunchedEffect(loadState) {
+    android.util.Log.i("SpeedTV", "iptv loadState=${loadState::class.simpleName} channels=${channels.size}")
+  }
   LaunchedEffect(channels) {
     val current = selected
     if (current == null || channels.none { it.id == current.id }) {
       selected = channels.firstOrNull()
+      android.util.Log.i("SpeedTV", "iptv selected=${selected?.name} url=${selected?.streamUrl}")
     }
   }
   IptvPlayerScreen(
@@ -204,7 +213,13 @@ fun IptvTab(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
       else -> null
     },
     isLoading = loadState is IptvLoadState.Loading,
+    fullscreen = fullscreen,
+    onToggleFullscreen = onToggleFullscreen,
   )
+  // Fallback when Back is not delivered to the player root (e.g. focus on an overlay row).
+  if (fullscreen && onToggleFullscreen != null) {
+    BackHandler { onToggleFullscreen() }
+  }
 }
 
 /** Gaming tab: auto-wakes the Ethernet-docked Steam Deck and switches to its HDMI input. */

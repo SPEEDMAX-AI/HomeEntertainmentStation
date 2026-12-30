@@ -45,6 +45,8 @@ sealed interface LauncherAction {
   data object ExitGalleryImmersive : LauncherAction
   data object OpenSearch : LauncherAction
   data object OpenSettings : LauncherAction
+  data object EnterIptvFullscreen : LauncherAction
+  data object ExitIptvFullscreen : LauncherAction
   data class UpdateNetworkStatus(val connected: Boolean) : LauncherAction
   data class UpdateWifiStatus(val connected: Boolean, val level: Int, val rssiDbm: Int?) : LauncherAction
   data object SearchUnavailable : LauncherAction

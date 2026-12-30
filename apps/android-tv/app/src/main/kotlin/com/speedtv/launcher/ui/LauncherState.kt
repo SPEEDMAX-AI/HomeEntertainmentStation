@@ -34,6 +34,8 @@ data class LauncherUiState(
   val wifiRssiDbm: Int? = null,
   // Gallery opens full-screen immersive; Back restores the normal header layout.
   val galleryImmersive: Boolean = false,
+  // IPTV fullscreen hides the launcher toolbar/edges; Back or the on-screen button exits.
+  val iptvFullscreen: Boolean = false,
   // Horizontal rows page in increments of MEDIA_PAGE_SIZE as focus approaches
   // the end of the loaded items; the ViewModel grows the limit on demand.
   val watchNextLimit: Int = MEDIA_PAGE_SIZE,

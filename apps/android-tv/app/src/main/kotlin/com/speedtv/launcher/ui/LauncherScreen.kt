@@ -212,6 +212,7 @@ internal fun LauncherContent(
   var widgetPickupTimer by remember { mutableStateOf<Job?>(null) }
   var widgetLongPressTriggered by remember { mutableStateOf(false) }
   var widgetCenterDownTime by remember { mutableStateOf<Long?>(null) }
+  LaunchedEffect(state.selectedTab) { android.util.Log.i("SpeedTV", "screen tab=${state.selectedTab}") }
   // True while Compose focus is anywhere inside the toolbar (tabs + right-side buttons).
   // Observed directly on the toolbar's focusGroup so full-screen tab content never relies
   // on a stale boolean to decide who owns D-pad input.
@@ -286,9 +287,10 @@ internal fun LauncherContent(
         //    deterministically escapes to the selected top tab so content can never trap.
         // Back is always left to the tab's own BackHandler.
         if (isBack) return@onPreviewKeyEvent false
-        // Center while content is focused belongs to Compose (content buttons/links).
-        // Center while the toolbar is focused falls through to the shared Center handler
-        // below so the focused toolbar item activates exactly like on Home/Watching.
+        // Center while content is focused belongs to Compose (channel list, cast, photos,
+        // gaming buttons...). Center while the toolbar is focused falls through to the shared
+        // Center handler below so the focused toolbar item activates like on Home/Watching.
+        if (isCenter && !toolbarFocused) return@onPreviewKeyEvent false
         if (!isCenter) {
           if (direction == LauncherDirection.DOWN && toolbarFocused) return@onPreviewKeyEvent false
           if (!toolbarFocused) {
@@ -566,14 +568,16 @@ private fun HomeLayer(
     val side = maxWidth * d.contentSideFraction
     val fullScreenTab = state.selectedTab in LauncherFocusNavigator.fullScreenTabs
     val immersiveGallery = state.selectedTab == HomeTab.GALLERY && state.galleryImmersive
-    val contentSide = if (immersiveGallery) 0.dp else if (fullScreenTab) side * .5f else side
+    val immersiveIptv = state.selectedTab == HomeTab.IPTV && state.iptvFullscreen
+    val immersive = immersiveGallery || immersiveIptv
+    val contentSide = if (immersive) 0.dp else if (fullScreenTab) side * .5f else side
     Column(
       Modifier.fillMaxSize().padding(
-        top = if (immersiveGallery) 0.dp else d.space6,
-        bottom = if (immersiveGallery) 0.dp else 12.dp * d.scale,
+        top = if (immersive) 0.dp else d.space6,
+        bottom = if (immersive) 0.dp else 12.dp * d.scale,
       ),
     ) {
-      if (!immersiveGallery) {
+      if (!immersive) {
         LauncherToolbar(
           selectedTab = state.selectedTab,
           clock = state.clock,
@@ -627,6 +631,13 @@ private fun HomeLayer(
               onAction(LauncherAction.OpenSettingsPanel(SettingsSection.INTEGRATIONS, FocusId.ToolbarSettings))
             },
             modifier = Modifier.fillMaxSize(),
+            fullscreen = state.iptvFullscreen,
+            onToggleFullscreen = {
+              onAction(
+                if (state.iptvFullscreen) LauncherAction.ExitIptvFullscreen
+                else LauncherAction.EnterIptvFullscreen,
+              )
+            },
           )
           HomeTab.GAMING -> GamingTab(
             inputs = state.content.inputs,

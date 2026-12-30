@@ -137,10 +137,17 @@ class LauncherViewModel(
           mutableState.value = state.copy(focusedId = target)
         }
       }
+      LauncherAction.EnterIptvFullscreen -> {
+        if (state.selectedTab == HomeTab.IPTV) mutableState.value = state.copy(iptvFullscreen = true)
+      }
+      LauncherAction.ExitIptvFullscreen -> {
+        if (state.iptvFullscreen) mutableState.value = state.copy(iptvFullscreen = false)
+      }
       is LauncherAction.SelectTab -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
         val next = state.copy(
           selectedTab = action.tab,
+          iptvFullscreen = if (action.tab == HomeTab.IPTV) state.iptvFullscreen else false,
           galleryImmersive = if (action.tab == HomeTab.GALLERY) false else state.galleryImmersive,
           focusedId = if (action.moveToContent) {
             defaultContentFocus(state.copy(selectedTab = action.tab))
@@ -573,9 +580,10 @@ class LauncherViewModel(
     }
     mutableState.value = state.copy(
       focusedId = id,
-      // Moving focus onto a top tab (including via Compose focus search from a
-      // full-screen tab's content) activates that tab.
-      selectedTab = id.toHomeTabOrNull() ?: state.selectedTab,
+      // Focus alone NEVER changes the active tab. Compose focus search can land on a
+      // top tab as a side effect (e.g. after full-screen content finishes loading or
+      // loses focus) — previously that silently switched to Home. A tab is activated
+      // only by an explicit SelectTab action (OK/Center or tap).
       overlay = updatedOverlay,
       watchNextLimit = watchNextLimit,
       recommendationLimit = recommendationLimit,

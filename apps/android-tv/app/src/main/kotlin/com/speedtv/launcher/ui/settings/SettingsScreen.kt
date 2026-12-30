@@ -91,7 +91,7 @@ fun SettingsScreen(
 ) {
   val d = LocalLauncherDimens.current
   PanelFrame("Settings", "settings_panel", modifier) {
-    PanelHeader("SPEED TV", "Settings", "Close settings", onAction)
+    PanelHeader("SPEED", "Settings", "Close settings", onAction)
     Spacer(Modifier.height(d.space4))
     SettingsSectionTabs(section, onAction)
     Spacer(Modifier.height(d.space4))

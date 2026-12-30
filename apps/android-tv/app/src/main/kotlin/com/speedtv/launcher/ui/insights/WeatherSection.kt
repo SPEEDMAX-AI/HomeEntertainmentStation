@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -60,13 +61,16 @@ import com.speedtv.launcher.ui.theme.WidgetSurface
 import java.util.Locale
 
 /**
- * Weather broadcast block for the Insights tab: today's conditions + local date/time/timezone
- * and a 14-day forecast grid (2 rows x 7 days) with exact dates and weekdays.
+ * Weather broadcast block for the Insights tab, laid out as two side-by-side cards:
+ *  - Left: today's conditions, full weekday + exact date, local time, timezone, sun times,
+ *    stat pills and geolocation.
+ *  - Right: a 14-day forecast grid (4 columns x 4 rows) with weekday, exact date, glyph, hi/lo
+ *    and rain chance for every day.
  *
  * Pure presentation: the parent owns [state] and calls WeatherClient.fetchWeather when
  * [onRefresh] is invoked. Test tags: weather_section, weather_heading, weather_location,
- * weather_refresh, weather_loading, weather_failure, weather_today, weather_day_{yyyy-MM-dd},
- * weather_footnote.
+ * weather_refresh, weather_loading, weather_failure, weather_today, weather_forecast,
+ * weather_day_{yyyy-MM-dd}, weather_footnote.
  */
 @Composable
 fun WeatherSection(
@@ -125,25 +129,12 @@ private fun WeatherMessage(message: String, tag: String) {
 private fun WeatherContent(snapshot: WeatherSnapshot, fromCache: Boolean) {
   val d = LocalLauncherDimens.current
   val today = snapshot.days.firstOrNull()
-  TodayCard(snapshot, today)
-  Spacer(Modifier.height(d.space3))
-  // Two broadcast weeks: 7 day tiles per row, today first, all 14 days visible.
-  Column(verticalArrangement = Arrangement.spacedBy(d.space2)) {
-    snapshot.days.chunked(7).forEachIndexed { rowIndex, week ->
-      Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(d.space2),
-      ) {
-        week.forEachIndexed { columnIndex, day ->
-          DayTile(
-            day = day,
-            isToday = rowIndex == 0 && columnIndex == 0,
-            modifier = Modifier.weight(1f).testTag("weather_day_${day.date}"),
-          )
-        }
-        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
-      }
-    }
+  Row(
+    Modifier.fillMaxWidth().height(272.dp * d.scale),
+    horizontalArrangement = Arrangement.spacedBy(d.space3),
+  ) {
+    TodayCard(snapshot, today, Modifier.weight(1f).fillMaxHeight())
+    ForecastCard(snapshot.days, Modifier.weight(1.16f).fillMaxHeight())
   }
   Spacer(Modifier.height(d.space2))
   val source = snapshot.location.source.label
@@ -160,15 +151,14 @@ private fun WeatherContent(snapshot: WeatherSnapshot, fromCache: Boolean) {
 }
 
 @Composable
-private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?) {
+private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?, modifier: Modifier = Modifier) {
   val d = LocalLauncherDimens.current
   val cur = snapshot.current
   val condition = weatherCondition(cur.weatherCode)
   val shape = RoundedCornerShape(d.panelRadius)
   var focused by remember { mutableStateOf(false) }
   Column(
-    Modifier
-      .fillMaxWidth()
+    modifier
       .clip(shape)
       .background(RaisedSurface)
       .border(1.dp * d.scale, Outline, shape)
@@ -181,136 +171,137 @@ private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?) {
         dotDiameter = 3.dp * d.scale,
         inset = 2.dp * d.scale,
       )
-      .padding(d.space5)
+      .padding(d.space4)
       .testTag("weather_today"),
   ) {
+    // Current conditions: monochrome glyph + big temperature + label.
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      // Current conditions: monochrome glyph, big temperature, label + feels-like + high/low.
-      Row(Modifier.weight(1.15f), verticalAlignment = Alignment.CenterVertically) {
-        WeatherGlyph(
-          code = cur.weatherCode,
-          isDay = cur.isDay,
-          modifier = Modifier.size(64.dp * d.scale),
-        )
-        Spacer(Modifier.width(d.space4))
-        Column {
-          Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-              formatTempC(cur.temperatureC),
-              color = TextPrimary,
-              fontFamily = DisplayFontFamily,
-              fontWeight = FontWeight.Bold,
-              fontSize = 68.sp,
-              lineHeight = 68.sp,
-              maxLines = 1,
-            )
-            Spacer(Modifier.width(d.space3))
-            Column(Modifier.padding(bottom = d.space2)) {
-              Text(
-                condition.label.uppercase(Locale.US),
-                style = LauncherTextStyles.metadata.copy(fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 1.sp),
-                color = TextPrimary,
-                maxLines = 1,
-              )
-              Text(
-                "FEELS LIKE ${formatTempC(cur.apparentC)}",
-                style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 16.sp),
-                color = TextSecondary,
-                maxLines = 1,
-              )
-            }
-          }
-          if (today != null) {
-            Text(
-              "HIGH ${formatTempC(today.maxC)}  ·  LOW ${formatTempC(today.minC)}",
-              style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
-              color = TextSecondary,
-              maxLines = 1,
-            )
-          }
-        }
-      }
-
-      // Local date, weekday, clock time, timezone and sun times at the location.
-      Column(Modifier.weight(1.2f).padding(horizontal = d.space5)) {
-        Text(
-          "TODAY",
-          style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 1.6.sp),
-          color = SpeedRed,
-          maxLines = 1,
-        )
-        Spacer(Modifier.height(d.space1))
-        Text(
-          formatDateLong(today?.date ?: cur.time.take(10)),
-          style = LauncherTextStyles.metadata.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),
-          color = TextPrimary,
-          maxLines = 1,
-        )
-        Spacer(Modifier.height(d.space1))
-        Text(
-          "LOCAL TIME ${formatLocalTime(cur.time)}  ·  ${snapshot.timezone} (${formatUtcOffset(snapshot.utcOffsetSeconds)})",
-          style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
-          color = TextSecondary,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          "OBSERVED ${formatDateTime(cur.time)} LOCAL",
-          style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 16.sp),
-          color = TextMuted,
-          maxLines = 1,
-        )
-        if (today != null) {
-          Spacer(Modifier.height(d.space1))
-          Text(
-            "SUNRISE ${formatLocalTime(today.sunrise).ifEmpty { "--:--" }}  ·  SUNSET ${formatLocalTime(today.sunset).ifEmpty { "--:--" }}",
-            style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp),
-            color = TextSecondary,
-            maxLines = 1,
-          )
-        }
-      }
-
-      // Geolocation: place names + coordinates.
+      WeatherGlyph(
+        code = cur.weatherCode,
+        isDay = cur.isDay,
+        modifier = Modifier.size(52.dp * d.scale),
+      )
+      Spacer(Modifier.width(d.space3))
+      Text(
+        formatTempC(cur.temperatureC),
+        color = TextPrimary,
+        fontFamily = DisplayFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 56.sp,
+        lineHeight = 56.sp,
+        maxLines = 1,
+      )
+      Spacer(Modifier.width(d.space3))
       Column(Modifier.weight(1f)) {
         Text(
-          "GEOLOCATION",
-          style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp),
-          color = TextMuted,
-          maxLines = 1,
-        )
-        Text(
-          snapshot.location.placeLabel,
-          style = LauncherTextStyles.body.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+          condition.label.uppercase(Locale.US),
+          style = LauncherTextStyles.metadata.copy(fontSize = 15.sp, lineHeight = 18.sp, letterSpacing = 1.sp),
           color = TextPrimary,
-          maxLines = 2,
+          maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(d.space1))
         Text(
-          snapshot.location.coordinatesLabel,
-          style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
+          "FEELS LIKE ${formatTempC(cur.apparentC)}" +
+            if (today != null) "  ·  HIGH ${formatTempC(today.maxC)} / LOW ${formatTempC(today.minC)}" else "",
+          style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 15.sp),
           color = TextSecondary,
           maxLines = 1,
-        )
-        Text(
-          "SOURCE ${snapshot.location.source.label}",
-          style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 16.sp),
-          color = TextMuted,
-          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
       }
     }
-    Spacer(Modifier.height(d.space4))
-    Row(
-      Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(d.space2),
-    ) {
+    Spacer(Modifier.height(d.space2))
+    // Weekday + exact date, local clock/timezone, sun times and observation time.
+    Text(
+      formatDateLong(today?.date ?: cur.time.take(10)),
+      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+      color = TextPrimary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      "LOCAL TIME ${formatLocalTime(cur.time)}  ·  ${snapshot.timezone} (${formatUtcOffset(snapshot.utcOffsetSeconds)})",
+      style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp),
+      color = TextSecondary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      if (today != null) {
+        "SUNRISE ${formatLocalTime(today.sunrise).ifEmpty { "--:--" }}  ·  SUNSET ${formatLocalTime(today.sunset).ifEmpty { "--:--" }}  ·  OBSERVED ${formatDateTime(cur.time)} LOCAL"
+      } else {
+        "OBSERVED ${formatDateTime(cur.time)} LOCAL"
+      },
+      style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 15.sp),
+      color = TextMuted,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.weight(1f))
+    // Two compact rows of stat pills.
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       StatPill("HUMIDITY", "${cur.humidityPercent}%", Modifier.weight(1f))
       StatPill("WIND", String.format(Locale.US, "%.1f km/h", cur.windSpeedKmh), Modifier.weight(1f))
       StatPill("PRECIP", String.format(Locale.US, "%.1f mm", cur.precipitationMm), Modifier.weight(1f))
+    }
+    Spacer(Modifier.height(d.space2))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       StatPill("RAIN CHANCE", today?.precipitationProbability?.let { "$it%" } ?: "--", Modifier.weight(1f))
       StatPill("UV INDEX", today?.uvIndexMax?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f))
+      StatPill(
+        "HIGH / LOW",
+        if (today != null) "${formatTempC(today.maxC)} / ${formatTempC(today.minC)}" else "--",
+        Modifier.weight(1f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun ForecastCard(days: List<WeatherDay>, modifier: Modifier = Modifier) {
+  val d = LocalLauncherDimens.current
+  val shape = RoundedCornerShape(d.panelRadius)
+  Column(
+    modifier
+      .clip(shape)
+      .background(RaisedSurface)
+      .border(1.dp * d.scale, Outline, shape)
+      .padding(d.space4)
+      .testTag("weather_forecast"),
+  ) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+      Text(
+        "${days.size}-DAY FORECAST",
+        style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp),
+        color = TextMuted,
+        maxLines = 1,
+      )
+      Spacer(Modifier.weight(1f))
+      Text(
+        "WEEKDAY · EXACT DATE · HIGH/LOW · RAIN",
+        style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.sp),
+        color = TextMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.height(d.space2))
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(d.space1)) {
+      days.chunked(4).forEachIndexed { rowIndex, week ->
+        Row(
+          Modifier.fillMaxWidth().weight(1f),
+          horizontalArrangement = Arrangement.spacedBy(d.space2),
+        ) {
+          week.forEachIndexed { columnIndex, day ->
+            DayTile(
+              day = day,
+              isToday = rowIndex == 0 && columnIndex == 0,
+              modifier = Modifier.weight(1f).fillMaxHeight().testTag("weather_day_${day.date}"),
+            )
+          }
+          repeat(4 - week.size) { Spacer(Modifier.weight(1f)) }
+        }
+      }
     }
   }
 }
@@ -318,27 +309,26 @@ private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?) {
 @Composable
 private fun StatPill(label: String, value: String, modifier: Modifier = Modifier) {
   val d = LocalLauncherDimens.current
-  Row(
+  Column(
     modifier
       .clip(RoundedCornerShape(d.controlRadius))
       .background(WidgetSurface)
-      .padding(horizontal = d.space3, vertical = d.space2),
-    verticalAlignment = Alignment.CenterVertically,
+      .padding(horizontal = d.space2, vertical = 5.dp * d.scale),
   ) {
-    Column {
-      Text(
-        label,
-        style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.sp),
-        color = TextMuted,
-        maxLines = 1,
-      )
-      Text(
-        value,
-        style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
-        color = TextPrimary,
-        maxLines = 1,
-      )
-    }
+    Text(
+      label,
+      style = LauncherTextStyles.metadata.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 1.sp),
+      color = TextMuted,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      value,
+      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+      color = TextPrimary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
@@ -347,84 +337,75 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
   val d = LocalLauncherDimens.current
   val shape = RoundedCornerShape(d.controlRadius)
   val condition = weatherCondition(day.weatherCode)
-  Column(
+  Row(
     modifier
       .clip(shape)
-      .background(if (isToday) WidgetSurface else RaisedSurface)
+      .background(WidgetSurface)
       .border(1.dp * d.scale, if (isToday) SpeedRed else Outline, shape)
-      .padding(horizontal = d.space3, vertical = d.space3),
+      .padding(horizontal = d.space2, vertical = 5.dp * d.scale),
+    verticalAlignment = Alignment.CenterVertically,
   ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
       Text(
         if (isToday) "TODAY" else formatWeekdayShort(day.date),
-        style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+        style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
         color = if (isToday) SpeedRed else TextPrimary,
         maxLines = 1,
       )
-      Spacer(Modifier.weight(1f))
-      if (isToday) {
-        Text(
-          formatWeekdayShort(day.date),
-          style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 16.sp),
-          color = TextMuted,
-          maxLines = 1,
-        )
-      }
-    }
-    Text(
-      formatDateExact(day.date),
-      style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 16.sp),
-      color = TextSecondary,
-      maxLines = 1,
-    )
-    Spacer(Modifier.height(d.space2))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      WeatherGlyph(
-        code = day.weatherCode,
-        isDay = true,
-        modifier = Modifier.size(32.dp * d.scale),
+      Text(
+        formatDateExact(day.date),
+        style = LauncherTextStyles.metadata.copy(fontSize = 10.sp, lineHeight = 12.sp),
+        color = TextSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
-      Spacer(Modifier.weight(1f))
-      Column(horizontalAlignment = Alignment.End) {
+      Text(
+        condition.label.uppercase(Locale.US),
+        style = LauncherTextStyles.metadata.copy(fontSize = 9.sp, lineHeight = 11.sp),
+        color = TextMuted,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    Spacer(Modifier.width(d.space1))
+    Column(horizontalAlignment = Alignment.End) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        WeatherGlyph(
+          code = day.weatherCode,
+          isDay = true,
+          modifier = Modifier.size(18.dp * d.scale),
+        )
+        Spacer(Modifier.width(4.dp * d.scale))
         Text(
           formatTempC(day.maxC),
           color = TextPrimary,
           fontFamily = DisplayFontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 24.sp,
-          lineHeight = 26.sp,
+          fontSize = 20.sp,
+          lineHeight = 22.sp,
           maxLines = 1,
         )
+      }
+      Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
           formatTempC(day.minC),
           color = TextMuted,
           fontFamily = DisplayFontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 16.sp,
-          lineHeight = 18.sp,
+          fontSize = 13.sp,
+          lineHeight = 15.sp,
           maxLines = 1,
         )
-      }
-    }
-    Spacer(Modifier.height(d.space1))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-      Text(
-        condition.label.uppercase(Locale.US),
-        style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 14.sp),
-        color = TextSecondary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.weight(1f),
-      )
-      val chance = day.precipitationProbability
-      if (chance != null) {
-        Spacer(Modifier.width(d.space2))
-        Text(
-          "RAIN $chance%",
-          style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 14.sp),
-          color = TextSecondary,
-          maxLines = 1,
-        )
+        val chance = day.precipitationProbability
+        if (chance != null) {
+          Spacer(Modifier.width(4.dp * d.scale))
+          Text(
+            "$chance%",
+            style = LauncherTextStyles.metadata.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            color = TextSecondary,
+            maxLines = 1,
+          )
+        }
       }
     }
   }

@@ -133,6 +133,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    android.util.Log.i("SpeedTV", "MainActivity onCreate savedInstanceState=${savedInstanceState != null}")
     if (restoreStockLauncherIfRequested(intent)) return
     applyIntegrationExtras(intent)
     applyDeviceOwnerHomePolicy()

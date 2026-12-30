@@ -104,12 +104,12 @@ fun LauncherToolbar(
     Row(verticalAlignment = Alignment.CenterVertically) {
       Image(
         painter = painterResource(R.drawable.logo_avatar),
-        contentDescription = "Speed TV",
+        contentDescription = "Speed",
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(48.dp * d.scale).clip(CircleShape),
       )
       Spacer(Modifier.width(d.space3))
-      Text("Speed TV", style = LauncherTextStyles.brand, maxLines = 1)
+      Text("Speed", style = LauncherTextStyles.brand, maxLines = 1)
       Spacer(Modifier.width(d.space4))
       Box(Modifier.width(1.dp * d.scale).height(38.dp * d.scale).background(Color.White.copy(alpha = .16f)))
     }

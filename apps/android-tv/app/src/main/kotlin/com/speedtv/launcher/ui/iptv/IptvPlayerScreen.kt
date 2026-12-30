@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -62,6 +65,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.speedtv.launcher.runtime.data.iptv.IptvChannel
@@ -306,6 +311,8 @@ fun IptvPlayerScreen(
   modifier: Modifier = Modifier,
   statusMessage: String? = null,
   isLoading: Boolean = false,
+  fullscreen: Boolean = false,
+  onToggleFullscreen: (() -> Unit)? = null,
 ) {
   val hasChannels = channels.isNotEmpty()
   val canBrowse = isConfigured && hasChannels
@@ -389,11 +396,17 @@ fun IptvPlayerScreen(
       .onPreviewKeyEvent { event ->
         val isBack = event.key == Key.Back || event.key == Key.Escape
         if (isBack) {
-          // Close the list on Back-UP, not Back-DOWN: keeping the key's Up event consumed as
-          // well stops the host activity's back dispatcher from leaving the IPTV tab.
+          // Close the list (or leave fullscreen) on Back-UP, not Back-DOWN: keeping the
+          // key's Up event consumed as well stops the host activity's back dispatcher
+          // from leaving the IPTV tab accidentally.
           if (event.type == KeyEventType.KeyDown) {
             if (showList) {
               swallowBackUp = true
+              return@onPreviewKeyEvent true
+            }
+            if (fullscreen && onToggleFullscreen != null) {
+              swallowBackUp = true
+              onToggleFullscreen()
               return@onPreviewKeyEvent true
             }
             return@onPreviewKeyEvent false
@@ -461,21 +474,62 @@ fun IptvPlayerScreen(
         }
       }
 
-      if (!statusMessage.isNullOrBlank()) {
-        Text(
-          text = statusMessage,
-          color = TextSecondary,
-          fontSize = 13.sp,
-          maxLines = 2,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier
-            .align(Alignment.TopEnd)
-            .padding(24.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xB3000000))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
-            .widthIn(max = 420.dp),
-        )
+      // Top-right: Fullscreen toggle button (focusable, OK/tap) and optional status pill.
+      Column(
+        modifier = Modifier.align(Alignment.TopEnd).padding(24.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        if (onToggleFullscreen != null) {
+          var fsFocused by remember { mutableStateOf(false) }
+          val fsShape = RoundedCornerShape(12.dp)
+          Row(
+            modifier = Modifier
+              .testTag("iptv_fullscreen_button")
+              .onFocusChanged { fsFocused = it.isFocused }
+              .clip(fsShape)
+              .background(if (fsFocused) FocusIvory else Color(0xB3000000))
+              .border(1.dp, if (fsFocused) FocusIvory else Outline, fsShape)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = { onToggleFullscreen() },
+              )
+              .padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Text(
+              text = if (fullscreen) "\u2715" else "\u26F6",
+              color = if (fsFocused) TextInverse else TextPrimary,
+              fontSize = 18.sp,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = if (fullscreen) "EXIT FULLSCREEN" else "FULLSCREEN",
+              color = if (fsFocused) TextInverse else TextPrimary,
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = 1.sp,
+              maxLines = 1,
+            )
+          }
+        }
+        if (!statusMessage.isNullOrBlank()) {
+          Text(
+            text = statusMessage,
+            color = TextSecondary,
+            fontSize = 13.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+              .clip(RoundedCornerShape(10.dp))
+              .background(Color(0xB3000000))
+              .padding(horizontal = 14.dp, vertical = 8.dp)
+              .widthIn(max = 420.dp),
+          )
+        }
       }
 
       if (!showList) {
@@ -561,7 +615,19 @@ private fun IptvPlayerPane(
 ) {
   val context = LocalContext.current
   // Created only while this composable is in composition; released when the IPTV tab leaves.
-  val player = remember { ExoPlayer.Builder(context).build() }
+  // Use the same VLC-style UA as the playlist fetch (many IPTV CDNs reject ExoPlayer's default
+  // UA), allow cross-protocol redirects (http m3u8 -> https segments and vice versa) and set
+  // TV-friendly timeouts.
+  val player = remember {
+    val httpFactory = DefaultHttpDataSource.Factory()
+      .setUserAgent(IptvPlaylistLoader.USER_AGENT)
+      .setConnectTimeoutMs(IptvPlaylistLoader.CONNECT_TIMEOUT_MS)
+      .setReadTimeoutMs(IptvPlaylistLoader.READ_TIMEOUT_MS)
+      .setAllowCrossProtocolRedirects(true)
+    ExoPlayer.Builder(context)
+      .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
+      .build()
+  }
   var errorMessage by remember(channel.id, attempt) { mutableStateOf<String?>(null) }
   var buffering by remember(channel.id, attempt) { mutableStateOf(true) }
   var resumeAfterStop by remember { mutableStateOf(false) }
@@ -576,15 +642,18 @@ private fun IptvPlayerPane(
     buffering = true
     val listener = object : Player.Listener {
       override fun onPlayerError(error: PlaybackException) {
+        android.util.Log.i("SpeedTV", "iptv player error: ${error.errorCodeName} ${error.message} channel=${channel.name}")
         errorMessage = describePlaybackError(error)
         buffering = false
       }
 
       override fun onPlaybackStateChanged(playbackState: Int) {
+        android.util.Log.i("SpeedTV", "iptv playbackState=$playbackState channel=${channel.name}")
         buffering = playbackState == Player.STATE_BUFFERING
       }
 
       override fun onIsPlayingChanged(isPlaying: Boolean) {
+        android.util.Log.i("SpeedTV", "iptv isPlaying=$isPlaying channel=${channel.name}")
         if (isPlaying) errorMessage = null
       }
     }
