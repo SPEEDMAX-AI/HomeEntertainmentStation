@@ -388,3 +388,105 @@ capable product into a platform that can carry Nothing + Liquid Glass, new tabs,
 future skins without the regressions we spent this week fixing.
 
 *No application code was changed for this review; this document is the deliverable.*
+
+---
+
+## 11. Product direction addendum — web setup portal, modular IPTV, tokenised skins, retro games
+
+These are the product owner's proposed next directions and the engineering assessment of each.
+
+| Idea | Value | Effort | Risk | Recommendation |
+|---|---|---|---|---|
+| LAN web setup portal via QR (replaces ADB extras + “coming soon”) | Very high | Medium (reuses Gallery server + ZXing) | Medium (security, live reload) | **Do first (P0)** |
+| IPTV player as a separate module/process loaded by the launcher | High | Medium (multi-module) → High (separate APK/process) | Medium | **Do as a Gradle module now; split process later behind a contract** |
+| Refactor + unit/UI/device tests + CI | Very high | Continuous | Low | **In parallel from day one** |
+| Token/skin theming system (Nothing + Liquid Glass + theme packs) | High | Medium-High | Medium (GPU, legibility) | **Do after settings/config unification; before more feature tabs** |
+| Retro games module (separate module/process, fullscreen UI) | Medium-High | High | High (licensing, ROMs, controllers, GPU) | **Phase it: emulator front-end first, embedded libretro later** |
+
+### 11.1 Web-based setup portal over LAN (first thing)
+- Problem today: `Settings → Integrations` still shows **“COMING SOON”** (`SettingsScreen.kt` line 662/687) and
+  real configuration is only possible through `adb` intent extras (`tmdb_api_key`, IPTV fields, Steam fields,
+  weather overrides) stored in plain `SharedPreferences`. That is the largest product gap.
+- Target flow:
+  1. First run (no key/playlist configured) or Settings → Integrations shows a **“Set up on phone”** card with
+     a QR code and a short URL like `http://192.168.x.x:8790/setup?token=ABC123`.
+  2. Scanning opens a mobile page served by the TV (reuse the raw-server pattern from `GalleryUploadServer`,
+     and ZXing already in the app). Tabs/sections: TMDB key, IPTV links / Xtream, Steam Deck MAC/IP/HDMI,
+     Weather override, Test buttons.
+  3. Save → `POST /api/settings` validates + persists → launcher **reloads configuration live** (no restart):
+     weather/trending refetch, IPTV loader key changes, Gaming config re-read, Steam/toolbar update.
+- Prerequisites / architecture:
+  - One `IntegrationSettingsRepository` (Flow-backed, single schema, encrypted via Keystore/EncryptedSharedPreferences)
+    as the single writer for ADB extras, TV UI and web portal. Today four separate readers exist
+    (`TmdbSettings`, `IptvConfig`, `SteamDeckWaker.readConfig`, `WeatherSettings`).
+  - Generalise the upload server into a small **`LanSetupServer`** with a route table and token auth; do not
+    expose gallery endpoints from the setup server, and stop the server when the setup card closes.
+  - Security: token in URL + constant-time compare, rate limit, body size limits, allow-list of setting keys,
+    bearer session from QR, never serve arbitrary files. Keep it LAN-only; do not add router port forwarding.
+  - First-run experience: show a dismissible “Finish setup” card on Home until at least TMDB or IPTV is set.
+- Feasibility: high; mostly wiring existing pieces (server + QR + prefs) plus the settings-repository refactor.
+- Also remove the “coming soon” copy everywhere once the portal is live, and make the TV-side Integrations
+  rows open the QR/setup screen with masked current values.
+
+### 11.2 IPTV player as a separate module/project
+- Agree with separating it — but use a **Gradle library module first**, not a separate APK:
+  - `:feature:iptv` owns `IptvPlaylistLoader`, `M3uParser`, `IptvConfig`, `IptvPlayerScreen` (split into
+    `IptvPlayerPane`, `ChannelListPane`, `IptvStateHolder`), its tests, and exposes a small contract:
+    `IptvFeature(channelsSource, onOpenSettings)` composable + `IptvSettings`.
+  - Launcher (`:app`) only composes the feature and supplies the host chrome (tab, fullscreen, focus routing).
+  - Same process keeps the shared skin/tokens, focus integration and zero IPC; still independently testable
+    and buildable, and can be shipped as its own demo APK later if needed.
+- If true isolation is required later (crash/memory isolation, independent updates):
+  - Option A: separate APK + exported Activity/bound service + AIDL contract, launched with a result token;
+    the player app renders fullscreen and returns via Back. Downside: skin/theme cannot be shared automatically,
+    version compatibility and signing must be managed.
+  - Option B: same APK, separate `android:process=":iptv"` service that renders into a `Surface` handed over via
+    Binder. More work; useful only if memory/crash isolation is proven necessary.
+- Keep Media3 ExoPlayer/HLS as the playback engine; the custom part is playlist/config/channel UI, not a codec.
+- Recommended order: extract `:feature:iptv` module + contract during the P1 refactor, measure stability; only
+  split into a separate process/app if there is a concrete isolation need.
+
+### 11.3 Refactoring, robustness, and tests
+- Already agreed in §6–§7; concrete additions:
+  - Multi-module skeleton: `:app`, `:core:theme`, `:core:settings`, `:core:network`, `:core:ui`, `:feature:home`,
+    `:feature:iptv`, `:feature:gallery`, `:feature:insights`, `:feature:gaming`, later `:feature:games`.
+  - Unit tests for reducers/state holders/parsers; Compose UI tests for feature screens; screenshot tests for
+    both skins; committed physical-TV adb smoke script (key-walk all tabs + Back paths + screenshots) because
+    the emulator is unreliable; CI workflow running `testDebugUnitTest`, `assembleRelease`, lint.
+  - Every new feature PR includes: state holder with JVM tests, pure parser tests, dark/light & skin preview,
+    manual TV checklist entry.
+
+### 11.4 Token / skin system
+- Prefer **typed tokens** over a CSS engine on TV: JSON-like `ThemeSpec` (colours by semantic role, radii,
+  stroke widths, spacing scale, type roles, motion durations, surface style: opaque vs glass tint/blur/highlight)
+  parsed into `LauncherPalette` / `LauncherSurfaces` / `LauncherTypography` / `LauncherMotion`.
+- Built-in `Nothing` (default, opaque) and `LiquidGlass` skins; later custom theme packs as JSON files placed
+  on the TV or uploaded through the same LAN portal. No arbitrary CSS/JS execution — safer and faster.
+- Glass performance rules from §5: pre-blurred wallpaper/backdrop layers only, glass on hero surfaces/chrome,
+  dense lists use frosted-flat, per-skin performance profile, API<31 fallback.
+
+### 11.5 Retro games module
+- Separate feature/module and crash-isolated runtime are the right instincts. Two phases:
+  1. **Game hub (front-end, low risk)**: a `Gaming → Retro` section (or its own tab) that detects installed
+     emulator front-ends (RetroArch + cores, standalone emulators), scans a user-selected ROM folder (SAF),
+     shows a gamepad-first cover/metadata shelf using existing LAN upload/web portal for metadata/artwork, and
+     launches the emulator with the ROM via Intent. Emulator runs in its own app/process (crash isolation for
+     free), fullscreen is the emulator's own. Add Bluetooth/USB gamepad status in the hub.
+  2. **Embedded libretro player (optional, high effort)**: JNI wrapper around permissive-licensed libretro cores
+     (e.g., mGBA MPL-2.0; others need per-core license review) running in a dedicated process/service rendering
+     into a Surface passed to the launcher UI, with a Compose overlay for save states, controller mapping and
+     fullscreen toggle. Risks: core licensing (some cores are GPL/non-commercial — legal review needed), ROM
+     distribution (only user-supplied/homebrew ROMs; never ship commercial ROMs), controller mapping UX, thermal
+     and GPU budget on the TV, save-file compatibility. Prototype one core (e.g., NES or GB/GBA) before
+     committing to a full suite.
+- Recommendation: ship Phase 1 (game hub integrated with RetroArch/installed emulators) as part of the modular
+  Gaming feature; evaluate Phase 2 only with a one-core spike and clear legal sign-off.
+
+### 11.6 Recommended sequence
+1. **Settings & LAN setup portal** (unify config repository → encrypted storage → QR/web portal → live reload →
+   remove “coming soon”; add tests for validation/reload).
+2. **In parallel:** multi-module/AppContainer refactor, CI + device smoke script, extract `:feature:iptv`
+   with contract, tokenised theme foundation (Nothing first, Glass next).
+3. **Then:** Liquid Glass skin + theme-pack JSON + screenshot tests.
+4. **Then:** Retro game hub (Phase 1); optional embedded libretro spike (Phase 2) and process split for IPTV
+   only if measurements justify it.
