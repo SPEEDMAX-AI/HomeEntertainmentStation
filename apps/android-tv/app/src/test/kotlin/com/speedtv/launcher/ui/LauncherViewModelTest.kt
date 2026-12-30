@@ -97,17 +97,18 @@ class LauncherViewModelTest {
     assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.watchNextLimit)
     assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.recommendationLimit)
 
-    // Near the end of the first page -> one more page is loaded.
+    // Near the end of the first page -> both rows grow so vertical moves land on composed cards.
     vm.onAction(LauncherAction.FocusChanged(FocusId.Media("watch-7")))
     assertEquals(16, vm.uiState.value.watchNextLimit)
-    assertEquals(MEDIA_PAGE_SIZE, vm.uiState.value.recommendationLimit)
+    assertEquals(16, vm.uiState.value.recommendationLimit)
 
-    // Jumping far down a row loads enough pages to cover the target.
+    // Jumping far down a row loads enough pages to cover the target in both rows.
     vm.onAction(LauncherAction.FocusChanged(FocusId.Media("watch-25")))
     assertEquals(32, vm.uiState.value.watchNextLimit)
-    vm.onAction(LauncherAction.FocusChanged(FocusId.Media("rec-30")))
-    assertEquals(37, vm.uiState.value.recommendationLimit)
-    assertEquals(32, vm.uiState.value.watchNextLimit)
+    assertEquals(32, vm.uiState.value.recommendationLimit)
+    vm.onAction(LauncherAction.FocusChanged(FocusId.Media("rec-35")))
+    assertEquals(42, vm.uiState.value.recommendationLimit)
+    assertEquals(42, vm.uiState.value.watchNextLimit)
   }
 
   @Test

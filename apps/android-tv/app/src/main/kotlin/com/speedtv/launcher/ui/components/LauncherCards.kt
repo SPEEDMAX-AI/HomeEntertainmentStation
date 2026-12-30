@@ -67,7 +67,27 @@ import com.speedtv.launcher.ui.theme.TextSecondary
 import com.speedtv.launcher.ui.theme.WidgetSurface
 
 private object CardArtworkCache {
-  val images = LruCache<String, ImageBitmap>(24)
+  // Cards are at most ~440 px wide on a 1080p TV; downsampled bitmaps keep the
+  // cache small and avoid decoding multi-megapixel posters during horizontal scroll.
+  const val MAX_EDGE = 640
+  val images = LruCache<String, ImageBitmap>(16)
+}
+
+private fun decodeSampledArtwork(bytes: ByteArray): android.graphics.Bitmap? {
+  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+  BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+  if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+  var sample = 1
+  while (bounds.outWidth / sample > CardArtworkCache.MAX_EDGE ||
+    bounds.outHeight / sample > CardArtworkCache.MAX_EDGE
+  ) {
+    sample *= 2
+  }
+  val options = BitmapFactory.Options().apply {
+    inSampleSize = sample
+    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+  }
+  return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
 /** Loads TvProvider poster art from content/file/resource or http(s) URIs off the main thread. */
@@ -88,17 +108,17 @@ private fun rememberCardArtwork(uri: String?): ImageBitmap? {
     }
     value = withContext(Dispatchers.IO) {
       runCatching {
-        val bitmap = if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) {
+        val bytes = if (uri.startsWith("http://", true) || uri.startsWith("https://", true)) {
           val connection = URL(uri).openConnection().apply {
             connectTimeout = 4_000
             readTimeout = 4_000
             setRequestProperty("User-Agent", "SpeedTV/1.0")
           }
-          connection.getInputStream().use { BitmapFactory.decodeStream(it) }
+          connection.getInputStream().use { it.readBytes() }
         } else {
-          context.contentResolver.openInputStream(Uri.parse(uri))?.use { BitmapFactory.decodeStream(it) }
+          context.contentResolver.openInputStream(Uri.parse(uri))?.use { it.readBytes() }
         }
-        bitmap?.asImageBitmap()?.also { CardArtworkCache.images.put(uri, it) }
+        bytes?.let(::decodeSampledArtwork)?.asImageBitmap()?.also { CardArtworkCache.images.put(uri, it) }
       }.getOrNull()
     }
   }

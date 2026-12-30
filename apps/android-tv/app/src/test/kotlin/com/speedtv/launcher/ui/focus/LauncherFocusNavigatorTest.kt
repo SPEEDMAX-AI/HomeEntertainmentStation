@@ -228,11 +228,12 @@ class LauncherFocusNavigatorTest {
     assertEquals(FocusId.Media("watch-6"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("watch-5")), LauncherDirection.RIGHT))
     assertEquals(FocusId.Media("rec-6"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-5")), LauncherDirection.RIGHT))
 
-    // Vertical order: watch next -> Inputs -> Recommended -> Dock.
-    assertEquals(FocusId.Input(inputs[0].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("watch-1")), LauncherDirection.DOWN))
-    assertEquals(FocusId.Media("rec-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.DOWN))
-    assertEquals(FocusId.Media("watch-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.UP))
-    assertEquals(FocusId.Input(inputs[0].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-1")), LauncherDirection.UP))
+    // Vertical order: watch next -> Recommended -> Inputs -> Dock.
+    assertEquals(FocusId.Media("rec-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("watch-1")), LauncherDirection.DOWN))
+    assertEquals(FocusId.Input(inputs[0].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-1")), LauncherDirection.DOWN))
+    assertEquals(FocusId.Media("watch-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Media("rec-1")), LauncherDirection.UP))
+    assertEquals(FocusId.Media("rec-1"), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.UP))
+    assertEquals(FocusId.DockApp(LauncherCatalog.dockApps.first().id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.DOWN))
     assertEquals(FocusId.Input(inputs[1].id), LauncherFocusNavigator.nextFocus(tab.copy(focusedId = FocusId.Input(inputs[0].id)), LauncherDirection.RIGHT))
 
     // A remembered input is restored on the Continue Watching tab, not on Home.

@@ -104,10 +104,8 @@ fun ContinueWatchingContent(
     } else {
       MediaRow(watchNext, watchNextListState, "watch_next_card", "watch_next_row", onAction)
     }
-    if (inputs.isNotEmpty()) {
-      Spacer(Modifier.height(d.space6))
-      InputsSection(inputs, onAction, Modifier.fillMaxWidth().testTag("inputs_section"), isStale = inputsStale)
-    }
+    // Order keeps Continue watching and Recommended on the first screen; Inputs
+    // follows directly below them instead of pushing Recommended off-screen.
     if (recommended.isNotEmpty()) {
       Column(Modifier.testTag("recommended_section")) {
         Spacer(Modifier.height(d.space6))
@@ -115,6 +113,10 @@ fun ContinueWatchingContent(
         Spacer(Modifier.height(d.space4))
         MediaRow(recommended, recommendedListState, "recommended_card", "recommended_row", onAction)
       }
+    }
+    if (inputs.isNotEmpty()) {
+      Spacer(Modifier.height(d.space6))
+      InputsSection(inputs, onAction, Modifier.fillMaxWidth().testTag("inputs_section"), isStale = inputsStale)
     }
   }
 }

@@ -457,17 +457,25 @@ class LauncherViewModel(
     // Pointer activation and D-pad navigation dispatch RequestPanelFocus.
     if (state.overlay is LauncherOverlay.WidgetPanel && state.focusedId != id) return
     if (state.focusedId == id) return
-    // Page the horizontal rows in as focus approaches the loaded end.
+    // Page the horizontal rows in as focus approaches the loaded end. Both
+    // media rows grow together around the focused row index so vertical moves
+    // (Watch Next <-> Recommended <-> Inputs) always land on a composed card.
     var watchNextLimit = state.watchNextLimit
     var recommendationLimit = state.recommendationLimit
-    if (id is FocusId.Media) {
-      val watchIndex = state.content.continueWatching.indexOfFirst { it.id == id.id }
-      if (watchIndex >= 0 && watchIndex >= watchNextLimit - 2) {
-        watchNextLimit = maxOf(watchNextLimit + MEDIA_PAGE_SIZE, watchIndex + MEDIA_PAGE_SIZE)
+    val rowIndex = when (id) {
+      is FocusId.Media -> {
+        val watchIndex = state.content.continueWatching.indexOfFirst { it.id == id.id }
+        if (watchIndex >= 0) watchIndex else state.content.recommendations.indexOfFirst { it.id == id.id }
       }
-      val recommendedIndex = state.content.recommendations.indexOfFirst { it.id == id.id }
-      if (recommendedIndex >= 0 && recommendedIndex >= recommendationLimit - 2) {
-        recommendationLimit = maxOf(recommendationLimit + MEDIA_PAGE_SIZE, recommendedIndex + MEDIA_PAGE_SIZE)
+      is FocusId.Input -> state.content.inputs.indexOfFirst { it.id == id.id }
+      else -> -1
+    }
+    if (rowIndex >= 0) {
+      if (rowIndex >= watchNextLimit - 2) {
+        watchNextLimit = maxOf(watchNextLimit + MEDIA_PAGE_SIZE, rowIndex + MEDIA_PAGE_SIZE)
+      }
+      if (rowIndex >= recommendationLimit - 2) {
+        recommendationLimit = maxOf(recommendationLimit + MEDIA_PAGE_SIZE, rowIndex + MEDIA_PAGE_SIZE)
       }
     }
     mutableState.value = state.copy(

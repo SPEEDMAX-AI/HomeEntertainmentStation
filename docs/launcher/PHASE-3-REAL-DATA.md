@@ -70,3 +70,9 @@
 - Continue Watching and Recommended are unbounded lazy horizontal rows (all real rows kept; no 4-item cap). Headings show full counts. D-pad Left/Right scrolls the row with one card of context; off-screen targets are scrolled into composition before focus is applied.
 - Navigation: toolbar Down goes to the first widget on Home, or to the first Dock tile when Home has no widgets; on Continue Watching it enters the first row. FocusId.Input belongs to the Continue Watching tab; FocusId.HomeWidget belongs to Home.
 - Toolbar icons are functional: Search launches Google TV Assistant/search via `Intent.ACTION_ASSIST`; Settings opens `android.settings.SETTINGS` (`com.android.tv.settings/.MainSettings` on TCL); Wi-Fi icon reflects live connectivity via `ConnectivityManager.registerDefaultNetworkCallback` (disconnected shows dimmed icon with red dot). `ACCESS_NETWORK_STATE` is declared.
+
+## Performance and Recommended visibility follow-up
+
+- Section order on Continue Watching is now Continue watching -> Recommended -> Inputs so Recommended is visible on the first screen.
+- Paging grows both media rows together around the focused row index (Media or Input), so vertical moves between Watch Next, Recommended and Inputs always land on a loaded card.
+- Poster artwork is decoded with inSampleSize to max 640px edge and RGB_565, with a 16-entry memory cache, avoiding full-resolution 4K poster decodes during horizontal scroll.

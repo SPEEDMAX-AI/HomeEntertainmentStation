@@ -82,8 +82,8 @@ object LauncherFocusNavigator {
           LauncherDirection.RIGHT -> FocusId.Media(watchNext[(watchIndex + 1).coerceAtMost(watchNext.lastIndex)].id)
           LauncherDirection.UP -> FocusId.TabWatching
           LauncherDirection.DOWN -> when {
-            inputs.isNotEmpty() -> FocusId.Input(inputs[watchIndex.coerceAtMost(inputs.lastIndex)].id)
             recommended.isNotEmpty() -> FocusId.Media(recommended[watchIndex.coerceAtMost(recommended.lastIndex)].id)
+            inputs.isNotEmpty() -> FocusId.Input(inputs[watchIndex.coerceAtMost(inputs.lastIndex)].id)
             else -> dockOrder[watchIndex.coerceAtMost(6)]
           }
         }
@@ -92,12 +92,14 @@ object LauncherFocusNavigator {
         return when (direction) {
           LauncherDirection.LEFT -> FocusId.Media(recommended[(recommendedIndex - 1).coerceAtLeast(0)].id)
           LauncherDirection.RIGHT -> FocusId.Media(recommended[(recommendedIndex + 1).coerceAtMost(recommended.lastIndex)].id)
-          LauncherDirection.UP -> when {
-            inputs.isNotEmpty() -> FocusId.Input(inputs[recommendedIndex.coerceAtMost(inputs.lastIndex)].id)
-            watchNext.isNotEmpty() -> FocusId.Media(watchNext[recommendedIndex.coerceAtMost(watchNext.lastIndex)].id)
-            else -> FocusId.TabWatching
+          LauncherDirection.UP -> watchNext.getOrNull(recommendedIndex)?.let { FocusId.Media(it.id) }
+            ?: watchNext.lastOrNull()?.let { FocusId.Media(it.id) }
+            ?: FocusId.TabWatching
+          LauncherDirection.DOWN -> if (inputs.isNotEmpty()) {
+            FocusId.Input(inputs[recommendedIndex.coerceAtMost(inputs.lastIndex)].id)
+          } else {
+            dockOrder[recommendedIndex.coerceAtMost(6)]
           }
-          LauncherDirection.DOWN -> dockOrder[recommendedIndex.coerceAtMost(6)]
         }
       }
       return watchNext.firstOrNull()?.let { FocusId.Media(it.id) }
@@ -115,12 +117,12 @@ object LauncherFocusNavigator {
       return when (direction) {
         LauncherDirection.LEFT -> FocusId.Input(inputs[(index - 1).coerceAtLeast(0)].id)
         LauncherDirection.RIGHT -> FocusId.Input(inputs[(index + 1).coerceAtMost(inputs.lastIndex)].id)
-        LauncherDirection.UP -> watchNext.getOrNull(index)?.let { FocusId.Media(it.id) }
+        LauncherDirection.UP -> recommended.getOrNull(index)?.let { FocusId.Media(it.id) }
+          ?: recommended.lastOrNull()?.let { FocusId.Media(it.id) }
+          ?: watchNext.getOrNull(index)?.let { FocusId.Media(it.id) }
           ?: watchNext.lastOrNull()?.let { FocusId.Media(it.id) }
           ?: FocusId.TabWatching
-        LauncherDirection.DOWN -> recommended.getOrNull(index)?.let { FocusId.Media(it.id) }
-          ?: recommended.lastOrNull()?.let { FocusId.Media(it.id) }
-          ?: dockOrder[index.coerceAtMost(6)]
+        LauncherDirection.DOWN -> dockOrder[index.coerceAtMost(6)]
       }
     }
     if (current is FocusId.HomeWidget) {
