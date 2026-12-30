@@ -38,6 +38,7 @@ import com.speedtv.launcher.ui.components.dottedFocusBorder
 import com.speedtv.launcher.ui.components.rememberReducedMotion
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
+import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.launcherFocus
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.LauncherTextStyles
@@ -89,8 +90,12 @@ fun LauncherToolbar(
       Text(clock?.time ?: "--:--", style = LauncherTextStyles.toolbarClock)
       Spacer(Modifier.width(d.space2))
       ToolbarButton(FocusId.ToolbarSearch, "Google search", R.drawable.ic_search, onAction) { onAction(LauncherAction.OpenSearch) }
-      ToolbarButton(FocusId.ToolbarWidgets, "Add widgets", R.drawable.ic_widgets, onAction) { onAction(LauncherAction.OpenWidgetPanel) }
-      ToolbarButton(FocusId.ToolbarWallpaper, "Choose wallpaper", R.drawable.ic_wallpaper, onAction) { onAction(LauncherAction.OpenWallpaperPanel) }
+      ToolbarButton(FocusId.ToolbarWidgets, "Widget settings", R.drawable.ic_widgets, onAction) {
+        onAction(LauncherAction.OpenSettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets))
+      }
+      ToolbarButton(FocusId.ToolbarWallpaper, "Wallpaper settings", R.drawable.ic_wallpaper, onAction) {
+        onAction(LauncherAction.OpenSettingsPanel(SettingsSection.WALLPAPER, FocusId.ToolbarWallpaper))
+      }
       Box(
         Modifier.padding(horizontal = d.space1).size(28.dp * d.scale).testTag("wifi_status"),
         contentAlignment = Alignment.Center,
@@ -107,7 +112,9 @@ fun LauncherToolbar(
           )
         }
       }
-      ToolbarButton(FocusId.ToolbarSettings, "TV settings", R.drawable.ic_settings, onAction) { onAction(LauncherAction.OpenSettings) }
+      ToolbarButton(FocusId.ToolbarSettings, "Settings", R.drawable.ic_settings, onAction) {
+        onAction(LauncherAction.OpenSettingsPanel(SettingsSection.HEALTH, FocusId.ToolbarSettings))
+      }
     }
   }
 }

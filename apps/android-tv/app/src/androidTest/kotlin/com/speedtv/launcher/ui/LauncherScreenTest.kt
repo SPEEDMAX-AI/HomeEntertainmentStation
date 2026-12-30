@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.width
 import com.speedtv.launcher.data.HomeTab
 import com.speedtv.launcher.data.LauncherCatalog
 import com.speedtv.launcher.ui.focus.FocusId
+import com.speedtv.launcher.ui.focus.SettingsSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -203,7 +204,32 @@ class LauncherScreenTest {
     composeTestRule.onNodeWithTag("toolbar_widgets").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_wallpaper").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_settings").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.onNodeWithText("Settings are not available in this mock").assertExists()
+    composeTestRule.waitForTag("settings_panel")
+    composeTestRule.onNodeWithTag("settings_action_system").assertIsFocused()
+    composeTestRule.onNodeWithTag("settings_health_home_redirect").assertExists()
+    composeTestRule.onNodeWithTag("settings_health_tv_listings").assertExists()
+    composeTestRule.onNodeWithTag("settings_health_usage_access").assertExists()
+    composeTestRule.onNodeWithTag("settings_health_notification_listener").assertExists()
+    composeTestRule.onNodeWithTag("settings_health_device_owner").assertExists()
+    // Left/Right never escape the panel; Up reaches the section tabs, which switch sections.
+    composeTestRule.onNodeWithTag("settings_action_system").remoteKey(Key.DirectionLeft)
+    composeTestRule.onNodeWithTag("settings_action_system").assertIsFocused()
+    composeTestRule.onNodeWithTag("settings_action_system").remoteKey(Key.DirectionRight)
+    composeTestRule.onNodeWithTag("settings_action_system").assertIsFocused()
+    composeTestRule.onNodeWithTag("settings_action_system").remoteKey(Key.DirectionUp)
+    composeTestRule.onNodeWithTag("settings_tab_health").assertIsFocused().assertIsSelected()
+    composeTestRule.onNodeWithTag("settings_tab_health").remoteKey(Key.DirectionLeft)
+    composeTestRule.onNodeWithTag("settings_tab_widgets").assertIsFocused().assertIsSelected()
+    composeTestRule.onNodeWithTag("settings_tab_widgets").remoteKey(Key.DirectionRight)
+    composeTestRule.onNodeWithTag("settings_tab_health").assertIsFocused().assertIsSelected()
+    composeTestRule.onNodeWithTag("settings_tab_health").remoteKey(Key.DirectionRight)
+    composeTestRule.onNodeWithTag("settings_tab_integrations").assertIsFocused().assertIsSelected()
+    composeTestRule.onNodeWithTag("settings_tab_integrations").remoteKey(Key.DirectionDown)
+    composeTestRule.onNodeWithTag("settings_integration_tmdb").assertIsFocused()
+    composeTestRule.onNodeWithText("TMDB API key", substring = true).assertExists()
+    composeTestRule.onNodeWithTag("settings_integration_tmdb").remoteKey(Key.Back)
+    composeTestRule.waitForTagToDisappear("settings_panel")
+    composeTestRule.onNodeWithTag("toolbar_settings").assertIsFocused()
 
     listOf(
       "toolbar_settings", "toolbar_wallpaper", "toolbar_widgets", "toolbar_search", "tab_watching",
@@ -233,9 +259,14 @@ class LauncherScreenTest {
   }
 
   @Test
-  fun accessibility_semantic_click_activates_toolbar_widget_panel() {
+  fun accessibility_semantic_click_opens_settings_hub_on_widgets_section() {
     val (viewModel, _) = composeTestRule.launchLauncher()
     composeTestRule.onNodeWithTag("toolbar_widgets").performClick()
-    assertEquals(LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets), viewModel.uiState.value.overlay)
+    composeTestRule.waitForTag("settings_panel")
+    assertEquals(
+      LauncherOverlay.SettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets),
+      viewModel.uiState.value.overlay,
+    )
+    composeTestRule.onNodeWithTag("settings_tab_widgets").assertIsSelected()
   }
 }

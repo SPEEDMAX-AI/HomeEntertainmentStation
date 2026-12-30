@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import com.speedtv.launcher.ui.LauncherAction
 import com.speedtv.launcher.ui.LauncherScreen
 import com.speedtv.launcher.ui.LauncherViewModel
 import com.speedtv.launcher.ui.LauncherViewModelFactory
+import com.speedtv.launcher.ui.SystemSettingsTarget
 import com.speedtv.launcher.ui.theme.SpeedTvTheme
 
 class MainActivity : ComponentActivity() {
@@ -127,14 +129,29 @@ class MainActivity : ComponentActivity() {
               startActivity(Intent(Intent.ACTION_ASSIST).addCategory(Intent.CATEGORY_DEFAULT))
             }.isSuccess
           },
-          onOpenSettings = {
-            runCatching {
-              startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-            }.isSuccess
-          },
+          onOpenSettings = { launchSystemSettings(SystemSettingsTarget.SYSTEM) },
+          onOpenSystemSettings = { target -> launchSystemSettings(target) },
         )
       }
     }
+  }
+
+  /**
+   * Opens the requested Android TV settings screen. If a device does not expose
+   * a dedicated screen (for example Usage Access on some TV builds), fall back
+   * to the top-level system Settings screen.
+   */
+  private fun launchSystemSettings(target: SystemSettingsTarget): Boolean {
+    val action = when (target) {
+      SystemSettingsTarget.SYSTEM -> Settings.ACTION_SETTINGS
+      SystemSettingsTarget.NETWORK -> Settings.ACTION_WIFI_SETTINGS
+      SystemSettingsTarget.ACCESSIBILITY -> Settings.ACTION_ACCESSIBILITY_SETTINGS
+      SystemSettingsTarget.USAGE_ACCESS -> Settings.ACTION_USAGE_ACCESS_SETTINGS
+    }
+    fun launch(settingsAction: String): Boolean = runCatching {
+      startActivity(Intent(settingsAction))
+    }.isSuccess
+    return launch(action) || (action != Settings.ACTION_SETTINGS && launch(Settings.ACTION_SETTINGS))
   }
 
   private companion object {

@@ -1,0 +1,87 @@
+package com.speedtv.launcher.runtime.data.iptv
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.net.URLEncoder
+
+/**
+ * IPTV settings as stored by the launcher Settings screen.
+ *
+ * Storage contract (plain [SharedPreferences], NOT DataStore/SQLite):
+ *  - file: "speedtv_settings"
+ *  - "iptv_playlist_url": direct M3U/M3U8 playlist URL (plain support, primary path)
+ *  - "iptv_xtream_server", "iptv_xtream_user", "iptv_xtream_pass": optional Xtream Codes
+ *    credentials. Only used when "iptv_playlist_url" is blank; the effective playlist URL is
+ *    then "<server>/get.php?username=<user>&password=<pass>&type=m3u_plus&output=ts".
+ *
+ * A blank/missing playlist URL without complete Xtream credentials means the IPTV source is
+ * unconfigured (`effectivePlaylistUrl == null`, `isConfigured == false`).
+ */
+data class IptvConfig(
+  val playlistUrl: String? = null,
+  val xtreamServer: String? = null,
+  val xtreamUser: String? = null,
+  val xtreamPass: String? = null,
+) {
+  /** Playlist URL that should actually be fetched, or null when nothing is configured. */
+  val effectivePlaylistUrl: String?
+    get() = resolveEffectivePlaylistUrl(playlistUrl, xtreamServer, xtreamUser, xtreamPass)
+
+  val isConfigured: Boolean
+    get() = effectivePlaylistUrl != null
+
+  companion object {
+    const val PREFS_NAME = "speedtv_settings"
+    const val KEY_PLAYLIST_URL = "iptv_playlist_url"
+    const val KEY_XTREAM_SERVER = "iptv_xtream_server"
+    const val KEY_XTREAM_USER = "iptv_xtream_user"
+    const val KEY_XTREAM_PASS = "iptv_xtream_pass"
+
+    /** Reads the IPTV config from the "speedtv_settings" SharedPreferences file. */
+    fun read(context: Context): IptvConfig =
+      read(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+
+    /** Reads the IPTV config from an already opened prefs instance (also test-friendly). */
+    fun read(prefs: SharedPreferences): IptvConfig = IptvConfig(
+      playlistUrl = prefs.safeString(KEY_PLAYLIST_URL),
+      xtreamServer = prefs.safeString(KEY_XTREAM_SERVER),
+      xtreamUser = prefs.safeString(KEY_XTREAM_USER),
+      xtreamPass = prefs.safeString(KEY_XTREAM_PASS),
+    )
+
+    /**
+     * Resolves the effective playlist URL. A non-blank direct URL wins; otherwise complete
+     * Xtream credentials produce the standard `get.php` M3U-plus URL. Returns null when
+     * neither is usable.
+     */
+    fun resolveEffectivePlaylistUrl(
+      playlistUrl: String?,
+      xtreamServer: String?,
+      xtreamUser: String?,
+      xtreamPass: String?,
+    ): String? {
+      val direct = playlistUrl?.trim().orEmpty()
+      if (direct.isNotEmpty()) return direct
+
+      val server = normalizeXtreamServer(xtreamServer) ?: return null
+      val user = xtreamUser?.trim().orEmpty()
+      val pass = xtreamPass?.trim().orEmpty()
+      if (user.isEmpty() || pass.isEmpty()) return null
+      return "$server/get.php?username=${encodeQuery(user)}&password=${encodeQuery(pass)}&type=m3u_plus&output=ts"
+    }
+
+    /** Adds "http://" when the scheme is missing and drops trailing slashes. */
+    fun normalizeXtreamServer(raw: String?): String? {
+      val trimmed = raw?.trim().orEmpty()
+      if (trimmed.isEmpty()) return null
+      val withScheme = if (trimmed.contains("://")) trimmed else "http://$trimmed"
+      return withScheme.trimEnd('/').takeIf { it.substringAfter("://").isNotBlank() }
+    }
+
+    private fun encodeQuery(value: String): String =
+      URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private fun SharedPreferences.safeString(key: String): String? =
+      runCatching { getString(key, null) }.getOrNull()
+  }
+}

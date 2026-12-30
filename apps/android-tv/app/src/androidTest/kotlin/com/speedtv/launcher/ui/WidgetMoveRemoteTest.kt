@@ -56,7 +56,7 @@ class WidgetMoveRemoteTest {
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_widgets").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.waitForTag("widget_panel")
+    composeTestRule.waitForTag("settings_panel")
   }
 
   private fun pickupWithRight(id: WidgetId) {
@@ -103,7 +103,7 @@ class WidgetMoveRemoteTest {
     composeTestRule.onNodeWithTag("widget_layout_save").assertExists()
 
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.PHOTO_GALLERY)).remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("widget_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     composeTestRule.onNodeWithTag("toolbar_widgets").assertIsFocused()
   }
 
@@ -125,10 +125,10 @@ class WidgetMoveRemoteTest {
     assertEquals(initialOrder, vm.uiState.value.enabledWidgetIds)
     assertNull(vm.uiState.value.widgetMove)
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.PHOTO_GALLERY)).assertIsFocused()
-    composeTestRule.onNodeWithTag("widget_panel").assertExists()
+    composeTestRule.onNodeWithTag("settings_panel").assertExists()
 
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.PHOTO_GALLERY)).remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("widget_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     composeTestRule.onNodeWithTag("toolbar_widgets").assertIsFocused()
   }
 
@@ -206,7 +206,7 @@ class WidgetMoveRemoteTest {
     assertNull(vm.uiState.value.widgetMove)
 
     composeTestRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-    composeTestRule.waitForTag("widget_panel")
+    composeTestRule.waitForTag("settings_panel")
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.PHOTO_GALLERY)).assertIsFocused()
   }
 }

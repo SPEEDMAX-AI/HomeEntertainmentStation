@@ -59,6 +59,10 @@ dependencies {
   // DataStore is retained only by DataStoreLegacyConfigReader for one-time import.
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.androidx.tvprovider)
+  // IPTV player (self-contained in ui/iptv + runtime/data/iptv). HLS is required for .m3u8 streams.
+  implementation(libs.androidx.media3.exoplayer)
+  implementation(libs.androidx.media3.exoplayer.hls)
+  implementation(libs.androidx.media3.ui)
 
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)

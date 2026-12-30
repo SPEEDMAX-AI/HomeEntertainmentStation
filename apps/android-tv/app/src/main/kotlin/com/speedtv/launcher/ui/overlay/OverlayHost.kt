@@ -31,6 +31,7 @@ import com.speedtv.launcher.ui.LauncherUiState
 import com.speedtv.launcher.ui.components.rememberReducedMotion
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.library.AppLibraryScreen
+import com.speedtv.launcher.ui.settings.SettingsScreen
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 
 @Composable
@@ -111,6 +112,29 @@ fun OverlayHost(
               capabilities = state.widgetLayoutCapabilities,
               move = state.widgetMove,
               layoutSave = state.widgetLayoutSave,
+            )
+          }
+        }
+      }
+      is LauncherOverlay.SettingsPanel -> {
+        val offset = with(density) { (30.dp * d.scale).roundToPx() }
+        val backdrop = remember { MutableTransitionState(false) }
+        val transition = remember { MutableTransitionState(false) }
+        LaunchedEffect(state.overlayClosing) {
+          backdrop.targetState = !state.overlayClosing
+          transition.targetState = !state.overlayClosing
+        }
+        NotifyExitFinished(transition, state.overlayClosing, overlay.returnFocus, onAction)
+        AnimatedVisibility(backdrop, enter = fadeIn(tween(if (reducedMotion) 0 else 200)), exit = fadeOut(tween(if (reducedMotion) 0 else 220))) {
+          ModalBackdrop({ onAction(LauncherAction.CloseOverlay) })
+        }
+        AnimatedVisibility(transition, enter = panelEnter(offset, reducedMotion), exit = panelExit(offset, reducedMotion)) {
+          Box(Modifier.fillMaxSize().padding(top = d.space6, bottom = d.space6, end = maxWidth * d.contentSideFraction)) {
+            SettingsScreen(
+              state = state,
+              section = overlay.section,
+              onAction = onAction,
+              modifier = Modifier.align(Alignment.CenterEnd).width(d.panelWidth * 1.55f).fillMaxHeight(),
             )
           }
         }

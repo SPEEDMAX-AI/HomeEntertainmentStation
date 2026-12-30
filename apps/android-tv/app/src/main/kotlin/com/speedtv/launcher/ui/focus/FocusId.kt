@@ -3,6 +3,26 @@ package com.speedtv.launcher.ui.focus
 import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
 
+enum class SettingsSection(val key: String, val title: String) {
+  WALLPAPER("wallpaper", "Wallpaper"),
+  WIDGETS("widgets", "Widgets"),
+  HEALTH("health", "Health"),
+  INTEGRATIONS("integrations", "Integrations"),
+}
+
+enum class SettingsActionId(val key: String, val title: String) {
+  SYSTEM("system", "TV system settings"),
+  NETWORK("network", "Network settings"),
+  ACCESSIBILITY("accessibility", "Accessibility settings"),
+  USAGE_ACCESS("usage_access", "Usage access settings"),
+}
+
+enum class SettingsIntegrationId(val key: String, val title: String, val detail: String) {
+  TMDB("tmdb", "TMDB API key", "Trending movies and TV metadata"),
+  IPTV("iptv", "IPTV playlist URL", "Live channels playlist"),
+  STEAM_DECK("steam_deck", "Steam Deck MAC / HDMI input", "Wake on LAN and input mapping"),
+}
+
 sealed interface FocusId {
   data object TabHome : FocusId
   data object TabWatching : FocusId
@@ -19,6 +39,9 @@ sealed interface FocusId {
   data object LibraryClose : FocusId
   data class WallpaperChoice(val id: WallpaperId) : FocusId
   data class WidgetChoice(val id: WidgetId) : FocusId
+  data class SettingsTab(val section: SettingsSection) : FocusId
+  data class SettingsAction(val id: SettingsActionId) : FocusId
+  data class SettingsIntegration(val id: SettingsIntegrationId) : FocusId
   data object PanelClose : FocusId
 }
 
@@ -44,5 +67,8 @@ fun FocusId.testTag(): String = when (this) {
   FocusId.LibraryClose -> "library_close"
   is FocusId.WallpaperChoice -> "wallpaper_${id.storageKey}"
   is FocusId.WidgetChoice -> "widget_choice_${id.storageKey.removePrefix("widget-").replace('-', '_')}"
+  is FocusId.SettingsTab -> "settings_tab_${section.key}"
+  is FocusId.SettingsAction -> "settings_action_${id.key}"
+  is FocusId.SettingsIntegration -> "settings_integration_${id.key}"
   FocusId.PanelClose -> "panel_close"
 }

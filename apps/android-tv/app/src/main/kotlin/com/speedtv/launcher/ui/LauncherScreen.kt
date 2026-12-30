@@ -77,6 +77,7 @@ fun LauncherScreen(
   modifier: Modifier = Modifier,
   onOpenSearch: (() -> Boolean)? = null,
   onOpenSettings: (() -> Boolean)? = null,
+  onOpenSystemSettings: ((SystemSettingsTarget) -> Boolean)? = null,
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   var toast by remember { mutableStateOf<LauncherToast?>(null) }
@@ -92,7 +93,7 @@ fun LauncherScreen(
     }
   }
   val context = LocalContext.current
-  val onAction: (LauncherAction) -> Unit = remember(viewModel, onOpenSearch, onOpenSettings) {
+  val onAction: (LauncherAction) -> Unit = remember(viewModel, onOpenSearch, onOpenSettings, onOpenSystemSettings) {
     { action ->
       when (action) {
         LauncherAction.OpenSearch -> {
@@ -100,6 +101,13 @@ fun LauncherScreen(
         }
         LauncherAction.OpenSettings -> {
           if (onOpenSettings?.invoke() != true) viewModel.onAction(LauncherAction.SettingsUnavailable)
+        }
+        is LauncherAction.OpenSystemSettings -> {
+          val opened = when (action.target) {
+            SystemSettingsTarget.SYSTEM -> onOpenSettings?.invoke() == true
+            else -> onOpenSystemSettings?.invoke(action.target) == true
+          }
+          if (!opened) viewModel.onAction(LauncherAction.OpenSystemSettingsUnavailable)
         }
         else -> viewModel.onAction(action)
       }
@@ -208,7 +216,7 @@ internal fun LauncherContent(
       if (state.overlayClosing && (direction != null || isBack || isCenter)) {
         return@onPreviewKeyEvent true
       }
-      val movingWidget = state.widgetMove != null && state.overlay is LauncherOverlay.WidgetPanel
+      val movingWidget = state.widgetMove != null && state.isWidgetWorkspace
       if (isBack) {
         holdTimer?.cancel()
         holdTimer = null
@@ -234,7 +242,7 @@ internal fun LauncherContent(
           widgetLongPressTriggered = false
           widgetCenterDownTime = event.eventTime
           val choice = state.focusedId as? FocusId.WidgetChoice
-          if (state.overlay is LauncherOverlay.WidgetPanel &&
+          if (state.isWidgetWorkspace &&
             choice != null &&
             choice.id in state.enabledWidgetIds &&
             state.widgetLayoutCapabilities.canReorder &&
@@ -259,7 +267,7 @@ internal fun LauncherContent(
             // If the test/remote delivers only down + delayed up (no repeat
             // frames), recognise the hold from event timestamps.
             val choice = state.focusedId as? FocusId.WidgetChoice
-            if (state.overlay is LauncherOverlay.WidgetPanel &&
+            if (state.isWidgetWorkspace &&
               choice != null &&
               choice.id in state.enabledWidgetIds &&
               state.widgetLayoutCapabilities.canReorder &&
@@ -288,7 +296,7 @@ internal fun LauncherContent(
         return@onPreviewKeyEvent true
       }
       if (direction == LauncherDirection.RIGHT &&
-        state.overlay is LauncherOverlay.WidgetPanel &&
+        state.isWidgetWorkspace &&
         state.focusedId is FocusId.WidgetChoice
       ) {
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -344,7 +352,7 @@ internal fun LauncherContent(
           } else {
             val target = LauncherFocusNavigator.nextFocus(state, direction)
             if (target != null) {
-              if (state.overlay is LauncherOverlay.WidgetPanel) {
+              if (state.isWidgetWorkspace) {
                 onAction(LauncherAction.RequestPanelFocus(target))
               } else if (target == FocusId.PanelClose) {
                 onAction(LauncherAction.FocusPanelClose)
@@ -379,7 +387,7 @@ internal fun LauncherContent(
       }
       LaunchedEffect(state.focusedId, state.widgetMove?.draggedId, state.enabledWidgetIds) {
         val choice = state.focusedId as? FocusId.WidgetChoice
-        if (choice != null && state.overlay is LauncherOverlay.WidgetPanel && !state.overlayClosing) {
+        if (choice != null && state.isWidgetWorkspace && !state.overlayClosing) {
           withFrameNanos { }
           focusController.request(choice)
         }

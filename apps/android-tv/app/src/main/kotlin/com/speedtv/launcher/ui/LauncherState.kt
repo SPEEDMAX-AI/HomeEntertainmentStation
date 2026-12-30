@@ -10,6 +10,7 @@ import com.speedtv.launcher.runtime.domain.ProviderError
 import com.speedtv.launcher.runtime.domain.WidgetLayoutCapabilities
 import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import com.speedtv.launcher.ui.focus.FocusId
+import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.isDockFocus
 
 data class LauncherUiState(
@@ -62,7 +63,20 @@ sealed interface LauncherOverlay {
   data object AppLibrary : LauncherOverlay
   data class WallpaperPanel(val returnFocus: FocusId) : LauncherOverlay
   data class WidgetPanel(val returnFocus: FocusId) : LauncherOverlay
+  data class SettingsPanel(val section: SettingsSection, val returnFocus: FocusId) : LauncherOverlay
 }
 
 val LauncherUiState.dockExpanded: Boolean
   get() = overlay == LauncherOverlay.None && !overlayClosing && focusedId.isDockFocus
+
+/** The legacy Widgets panel and the Widgets section of the Settings hub share move/reorder. */
+val LauncherOverlay.isWidgetWorkspace: Boolean
+  get() = this is LauncherOverlay.WidgetPanel ||
+    (this is LauncherOverlay.SettingsPanel && section == SettingsSection.WIDGETS)
+
+val LauncherUiState.isWidgetWorkspace: Boolean get() = overlay.isWidgetWorkspace
+
+val LauncherOverlay.isPanelOverlay: Boolean
+  get() = this is LauncherOverlay.WallpaperPanel ||
+    this is LauncherOverlay.WidgetPanel ||
+    this is LauncherOverlay.SettingsPanel

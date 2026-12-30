@@ -25,6 +25,7 @@ import com.speedtv.launcher.runtime.data.WidgetLayoutWriteRequest
 import com.speedtv.launcher.runtime.data.WidgetLayoutWriter
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LauncherFocusNavigator
+import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.defaultContentFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -100,14 +101,29 @@ class LauncherViewModel(
     when (action) {
       is LauncherAction.FocusChanged -> onFocusChanged(state, action.id)
       LauncherAction.FocusPanelClose -> {
-        if ((state.overlay is LauncherOverlay.WidgetPanel || state.overlay is LauncherOverlay.WallpaperPanel) && !state.overlayClosing) {
+        if (state.overlay.isPanelOverlay && !state.overlayClosing) {
           mutableState.value = state.copy(focusedId = FocusId.PanelClose)
         }
       }
       is LauncherAction.RequestPanelFocus -> {
-        val valid = state.overlay is LauncherOverlay.WidgetPanel &&
-          (action.id is FocusId.WidgetChoice || action.id == FocusId.PanelClose)
-        if (valid && !state.overlayClosing) mutableState.value = state.copy(focusedId = action.id)
+        val overlay = state.overlay
+        val valid = when (overlay) {
+          is LauncherOverlay.WidgetPanel ->
+            action.id is FocusId.WidgetChoice || action.id == FocusId.PanelClose
+          is LauncherOverlay.SettingsPanel ->
+            action.id is FocusId.WidgetChoice ||
+              action.id == FocusId.PanelClose ||
+              (action.id is FocusId.SettingsTab && overlay.section == SettingsSection.WIDGETS)
+          else -> false
+        }
+        if (valid && !state.overlayClosing) {
+          val updatedOverlay = if (action.id is FocusId.SettingsTab && overlay is LauncherOverlay.SettingsPanel) {
+            overlay.copy(section = action.id.section)
+          } else {
+            overlay
+          }
+          mutableState.value = state.copy(focusedId = action.id, overlay = updatedOverlay)
+        }
       }
       is LauncherAction.NavigateToolbar -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
@@ -150,6 +166,24 @@ class LauncherViewModel(
           focusedId = FocusId.WidgetChoice(initialId),
         )
       }
+      is LauncherAction.OpenSettingsPanel -> if (state.overlay == LauncherOverlay.None && !state.overlayClosing) {
+        mutableState.value = state.copy(
+          overlay = LauncherOverlay.SettingsPanel(action.section, action.returnFocus),
+          focusedId = LauncherFocusNavigator.initialSettingsFocus(state, action.section),
+        )
+      }
+      is LauncherAction.SelectSettingsSection -> {
+        val overlay = state.overlay as? LauncherOverlay.SettingsPanel
+        if (overlay != null && !state.overlayClosing) {
+          mutableState.value = state.copy(
+            overlay = overlay.copy(section = action.section),
+            focusedId = LauncherFocusNavigator.initialSettingsFocus(state, action.section),
+          )
+        }
+      }
+      is LauncherAction.OpenSystemSettings -> Unit // Platform callback is invoked by LauncherScreen.
+      is LauncherAction.OpenIntegration -> toast("${action.id.title} · coming soon")
+      LauncherAction.OpenSystemSettingsUnavailable -> toast("Settings aren't available on this TV")
       LauncherAction.CloseOverlay -> if (
         state.overlay != LauncherOverlay.None && !state.overlayClosing && state.widgetMove == null
       ) {
@@ -216,11 +250,28 @@ class LauncherViewModel(
     submitLayout(updated, bypassDebounce = true)
   }
 
+  private fun reduceWidgetMove(state: LauncherUiState, action: LauncherAction): LauncherUiState {
+    // WidgetMoveReducer is workspace-agnostic apart from its overlay guard. Let
+    // the Settings hub's Widgets section reuse it by presenting the legacy
+    // WidgetPanel overlay shape during reduction and restoring the real overlay.
+    val reducerState = if (state.overlay is LauncherOverlay.SettingsPanel && state.overlay.section == SettingsSection.WIDGETS) {
+      state.copy(overlay = LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets))
+    } else {
+      state
+    }
+    val reduced = WidgetMoveReducer.reduce(reducerState, action, pickupGeneration = layoutGeneration)
+    return when {
+      reducerState === state -> reduced
+      reduced === reducerState -> state
+      else -> reduced.copy(overlay = state.overlay)
+    }
+  }
+
   private fun beginWidgetMove(state: LauncherUiState, action: LauncherAction.BeginWidgetMove) {
-    val next = WidgetMoveReducer.reduce(state, action, pickupGeneration = layoutGeneration)
+    val next = reduceWidgetMove(state, action)
     if (next === state) {
       val focus = state.focusedId as? FocusId.WidgetChoice
-      if (state.overlay is LauncherOverlay.WidgetPanel && focus?.id == action.id && action.id !in state.enabledWidgetIds) {
+      if (state.isWidgetWorkspace && focus?.id == action.id && action.id !in state.enabledWidgetIds) {
         toast("Add this widget to Home to reorder it")
       }
       return
@@ -229,7 +280,7 @@ class LauncherViewModel(
   }
 
   private fun reduceMove(state: LauncherUiState, action: LauncherAction, bypassDebounce: Boolean) {
-    val next = WidgetMoveReducer.reduce(state, action, pickupGeneration = layoutGeneration)
+    val next = reduceWidgetMove(state, action)
     if (next === state) return
     mutableState.value = next
     if (action !is LauncherAction.BeginWidgetMove) {
@@ -443,19 +494,36 @@ class LauncherViewModel(
   }
 
   private fun onFocusChanged(state: LauncherUiState, id: FocusId) {
-    val allowed = when (state.overlay) {
-      LauncherOverlay.None -> id !is FocusId.LibraryApp && id !is FocusId.LibraryClose && id !is FocusId.WallpaperChoice && id !is FocusId.WidgetChoice && id != FocusId.PanelClose
+    val allowed = when (val overlay = state.overlay) {
+      LauncherOverlay.None -> id !is FocusId.LibraryApp &&
+        id !is FocusId.LibraryClose &&
+        id !is FocusId.WallpaperChoice &&
+        id !is FocusId.WidgetChoice &&
+        id !is FocusId.SettingsTab &&
+        id !is FocusId.SettingsAction &&
+        id !is FocusId.SettingsIntegration &&
+        id != FocusId.PanelClose
       LauncherOverlay.AppLibrary -> id is FocusId.LibraryApp || id == FocusId.LibraryClose
       is LauncherOverlay.WallpaperPanel -> id is FocusId.WallpaperChoice || id == FocusId.PanelClose
       is LauncherOverlay.WidgetPanel -> id is FocusId.WidgetChoice || id == FocusId.PanelClose
+      is LauncherOverlay.SettingsPanel -> when (overlay.section) {
+        SettingsSection.WALLPAPER ->
+          id is FocusId.WallpaperChoice || id == FocusId.PanelClose || id is FocusId.SettingsTab
+        SettingsSection.WIDGETS ->
+          id is FocusId.WidgetChoice || id == FocusId.PanelClose || id is FocusId.SettingsTab
+        SettingsSection.HEALTH ->
+          id is FocusId.SettingsAction || id == FocusId.PanelClose || id is FocusId.SettingsTab
+        SettingsSection.INTEGRATIONS ->
+          id is FocusId.SettingsIntegration || id == FocusId.PanelClose || id is FocusId.SettingsTab
+      }
     }
     if (!allowed || state.overlayClosing) return
     if (state.widgetMove != null && id != state.widgetMove.originalFocus) return
-    // Widgets-panel focus is authoritative from explicit D-pad actions. When
+    // Widgets-workspace focus is authoritative from explicit D-pad actions. When
     // keyed rows move between groups Compose may briefly restore a neighbor;
     // treating that fallback as navigation starts a focus ping-pong loop.
     // Pointer activation and D-pad navigation dispatch RequestPanelFocus.
-    if (state.overlay is LauncherOverlay.WidgetPanel && state.focusedId != id) return
+    if (state.isWidgetWorkspace && state.focusedId != id) return
     if (state.focusedId == id) return
     // Page the horizontal rows in as focus approaches the loaded end. Both
     // media rows grow together around the focused row index so vertical moves
@@ -478,8 +546,15 @@ class LauncherViewModel(
         recommendationLimit = maxOf(recommendationLimit + MEDIA_PAGE_SIZE, rowIndex + MEDIA_PAGE_SIZE)
       }
     }
+    val settingsOverlay = state.overlay as? LauncherOverlay.SettingsPanel
+    val updatedOverlay = if (id is FocusId.SettingsTab && settingsOverlay != null) {
+      settingsOverlay.copy(section = id.section)
+    } else {
+      state.overlay
+    }
     mutableState.value = state.copy(
       focusedId = id,
+      overlay = updatedOverlay,
       watchNextLimit = watchNextLimit,
       recommendationLimit = recommendationLimit,
       lastHomeContentFocus = if (id is FocusId.HomeWidget) id else state.lastHomeContentFocus,

@@ -34,7 +34,7 @@ class WallpaperPanelTest {
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_widgets").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_wallpaper").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.waitForTag("wallpaper_panel")
+    composeTestRule.waitForTag("settings_panel")
   }
 
   @Test
@@ -54,12 +54,12 @@ class WallpaperPanelTest {
     assertEquals(WallpaperId.QUINTET, viewModel.uiState.value.wallpaperId)
     composeTestRule.onNodeWithTag("wallpaper_quintet").assertIsFocused().assertIsSelected()
     composeTestRule.onNodeWithTag("wallpaper_spectrum").assertIsNotSelected()
-    composeTestRule.onNodeWithTag("wallpaper_panel").assertExists()
+    composeTestRule.onNodeWithTag("settings_panel").assertExists()
     composeTestRule.waitForIdle()
     assertTrue(store.wallpaperWrites.contains(WallpaperId.QUINTET))
 
     composeTestRule.onNodeWithTag("wallpaper_quintet").remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("wallpaper_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     composeTestRule.onNodeWithTag("toolbar_wallpaper").assertIsFocused()
   }
 
@@ -84,9 +84,9 @@ class WallpaperPanelTest {
     assertEquals(WallpaperId.GRAPHITE, store.wallpaperWrites.last())
 
     composeTestRule.onNodeWithTag("wallpaper_graphite").remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("wallpaper_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     composeTestRule.onNodeWithTag("toolbar_wallpaper").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.waitForTag("wallpaper_panel")
+    composeTestRule.waitForTag("settings_panel")
     composeTestRule.onNodeWithTag("wallpaper_graphite").assertIsFocused().assertIsSelected()
   }
 }

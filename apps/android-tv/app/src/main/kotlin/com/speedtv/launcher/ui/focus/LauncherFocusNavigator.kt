@@ -6,6 +6,7 @@ import com.speedtv.launcher.data.WidgetId
 import com.speedtv.launcher.ui.LauncherAction
 import com.speedtv.launcher.ui.LauncherOverlay
 import com.speedtv.launcher.ui.LauncherUiState
+import com.speedtv.launcher.ui.SystemSettingsTarget
 import com.speedtv.launcher.ui.home.widgets.WidgetGridPlanner
 import com.speedtv.launcher.ui.home.widgets.WidgetPlacement
 import kotlin.math.abs
@@ -37,6 +38,14 @@ object LauncherFocusNavigator {
       is LauncherOverlay.WallpaperPanel -> wallpaperNext(state.focusedId, direction, state.wallpaperId)
       is LauncherOverlay.WidgetPanel -> if (state.widgetMove == null) {
         widgetPanelNext(state.focusedId, direction, widgetPanelChoiceIds(state))
+      } else null
+      is LauncherOverlay.SettingsPanel -> if (state.widgetMove == null) {
+        settingsNext(
+          current = state.focusedId,
+          direction = direction,
+          section = overlay.section,
+          content = settingsContentFocus(state, overlay.section),
+        )
       } else null
       LauncherOverlay.None -> homeNext(state, direction)
     }
@@ -223,6 +232,59 @@ object LauncherFocusNavigator {
   fun widgetPanelChoiceIds(state: LauncherUiState): List<WidgetId> =
     state.enabledWidgetIds + LauncherCatalog.widgets.map { it.id }.filterNot { it in state.enabledWidgetIds }
 
+  fun settingsContentFocus(state: LauncherUiState, section: SettingsSection): List<FocusId> = when (section) {
+    SettingsSection.WALLPAPER -> LauncherCatalog.wallpapers.map { FocusId.WallpaperChoice(it.id) }
+    SettingsSection.WIDGETS -> widgetPanelChoiceIds(state).map { FocusId.WidgetChoice(it) }
+    SettingsSection.HEALTH -> SettingsActionId.entries.map { FocusId.SettingsAction(it) }
+    SettingsSection.INTEGRATIONS -> SettingsIntegrationId.entries.map { FocusId.SettingsIntegration(it) }
+  }
+
+  fun initialSettingsFocus(state: LauncherUiState, section: SettingsSection): FocusId = when (section) {
+    SettingsSection.WALLPAPER -> FocusId.WallpaperChoice(state.wallpaperId)
+    SettingsSection.WIDGETS -> {
+      val id = state.enabledWidgetIds.firstOrNull()
+        ?: state.content.widgets.firstOrNull()?.id
+        ?: WidgetId.WEATHER
+      FocusId.WidgetChoice(id)
+    }
+    SettingsSection.HEALTH -> FocusId.SettingsAction(SettingsActionId.SYSTEM)
+    SettingsSection.INTEGRATIONS -> FocusId.SettingsIntegration(SettingsIntegrationId.TMDB)
+  }
+
+  private fun settingsNext(
+    current: FocusId,
+    direction: LauncherDirection,
+    section: SettingsSection,
+    content: List<FocusId>,
+  ): FocusId? {
+    val tabs = SettingsSection.entries.map { FocusId.SettingsTab(it) }
+    return when (direction) {
+      LauncherDirection.LEFT, LauncherDirection.RIGHT -> {
+        if (current !is FocusId.SettingsTab) return null
+        val index = tabs.indexOf(current).coerceAtLeast(0)
+        val delta = if (direction == LauncherDirection.LEFT) -1 else 1
+        tabs[(index + delta).coerceIn(tabs.indices)]
+      }
+      LauncherDirection.UP -> when {
+        current == FocusId.PanelClose -> null
+        current is FocusId.SettingsTab -> FocusId.PanelClose
+        content.isEmpty() -> FocusId.SettingsTab(section)
+        else -> {
+          val index = content.indexOf(current)
+          if (index <= 0) FocusId.SettingsTab(section) else content[index - 1]
+        }
+      }
+      LauncherDirection.DOWN -> when {
+        current == FocusId.PanelClose -> FocusId.SettingsTab(section)
+        current is FocusId.SettingsTab -> content.firstOrNull()
+        else -> {
+          val index = content.indexOf(current)
+          if (index < 0) content.firstOrNull() else content.getOrNull(index + 1)
+        }
+      }
+    }
+  }
+
   private fun widgetPanelNext(
     current: FocusId,
     direction: LauncherDirection,
@@ -278,9 +340,9 @@ fun activationFor(id: FocusId): LauncherAction? = when (id) {
   FocusId.TabHome -> LauncherAction.SelectTab(HomeTab.HOME, true)
   FocusId.TabWatching -> LauncherAction.SelectTab(HomeTab.CONTINUE_WATCHING, true)
   FocusId.ToolbarSearch -> LauncherAction.OpenSearch
-  FocusId.ToolbarWidgets -> LauncherAction.OpenWidgetPanel
-  FocusId.ToolbarWallpaper -> LauncherAction.OpenWallpaperPanel
-  FocusId.ToolbarSettings -> LauncherAction.OpenSettings
+  FocusId.ToolbarWidgets -> LauncherAction.OpenSettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets)
+  FocusId.ToolbarWallpaper -> LauncherAction.OpenSettingsPanel(SettingsSection.WALLPAPER, FocusId.ToolbarWallpaper)
+  FocusId.ToolbarSettings -> LauncherAction.OpenSettingsPanel(SettingsSection.HEALTH, FocusId.ToolbarSettings)
   is FocusId.Input -> LauncherAction.ActivateInput(id.id)
   is FocusId.Media -> LauncherAction.ActivateMedia(id.id)
   is FocusId.HomeWidget -> LauncherAction.ActivateWidget(id.id)
@@ -290,4 +352,14 @@ fun activationFor(id: FocusId): LauncherAction? = when (id) {
   FocusId.LibraryClose, FocusId.PanelClose -> LauncherAction.CloseOverlay
   is FocusId.WallpaperChoice -> LauncherAction.ChooseWallpaper(id.id)
   is FocusId.WidgetChoice -> LauncherAction.ToggleWidget(id.id)
+  is FocusId.SettingsTab -> LauncherAction.SelectSettingsSection(id.section)
+  is FocusId.SettingsAction -> LauncherAction.OpenSystemSettings(id.id.toTarget())
+  is FocusId.SettingsIntegration -> LauncherAction.OpenIntegration(id.id)
+}
+
+private fun SettingsActionId.toTarget(): SystemSettingsTarget = when (this) {
+  SettingsActionId.SYSTEM -> SystemSettingsTarget.SYSTEM
+  SettingsActionId.NETWORK -> SystemSettingsTarget.NETWORK
+  SettingsActionId.ACCESSIBILITY -> SystemSettingsTarget.ACCESSIBILITY
+  SettingsActionId.USAGE_ACCESS -> SystemSettingsTarget.USAGE_ACCESS
 }

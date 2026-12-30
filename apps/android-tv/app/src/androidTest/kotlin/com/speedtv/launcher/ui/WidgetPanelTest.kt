@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.width
 import com.speedtv.launcher.data.LauncherPreferences
 import com.speedtv.launcher.data.WidgetId
 import com.speedtv.launcher.ui.focus.FocusId
+import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.testTag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +46,7 @@ class WidgetPanelTest {
     composeTestRule.onNodeWithTag("tab_watching").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_search").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("toolbar_widgets").assertIsFocused().remoteKey(Key.DirectionCenter)
-    composeTestRule.waitForTag("widget_panel")
+    composeTestRule.waitForTag("settings_panel")
   }
 
   private fun showHomeFromWidgetToolbar() {
@@ -60,20 +61,23 @@ class WidgetPanelTest {
   fun weather_add_remove_is_immediate_persisted_and_back_restores_toolbar_focus() {
     val (viewModel, store) = composeTestRule.launchLauncher()
     openWidgetPanel()
-    assertEquals(LauncherOverlay.WidgetPanel(FocusId.ToolbarWidgets), viewModel.uiState.value.overlay)
+    assertEquals(
+      LauncherOverlay.SettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets),
+      viewModel.uiState.value.overlay,
+    )
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).assertIsFocused().assertIsNotSelected()
     composeTestRule.onNodeWithTag("input_hdmi1").assertDoesNotExist()
     WidgetId.entries.forEach { id -> composeTestRule.onNodeWithTag(choiceTag(id)).assertExists() }
 
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).remoteKey(Key.DirectionCenter)
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).assertIsSelected()
-    composeTestRule.onNodeWithTag("widget_panel").assertExists()
+    composeTestRule.onNodeWithTag("settings_panel").assertExists()
     assertEquals(listOf(WidgetId.WEATHER), viewModel.uiState.value.enabledWidgetIds)
     composeTestRule.waitForIdle()
     assertEquals(listOf(WidgetId.WEATHER), store.widgetWrites.last())
 
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("widget_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     composeTestRule.onNodeWithTag("toolbar_widgets").assertIsFocused()
     showHomeFromWidgetToolbar()
     composeTestRule.onNodeWithTag("widget_weather").assertExists()
@@ -83,7 +87,7 @@ class WidgetPanelTest {
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).assertIsNotSelected()
     assertEquals(emptyList<WidgetId>(), viewModel.uiState.value.enabledWidgetIds)
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("widget_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     showHomeFromWidgetToolbar()
     composeTestRule.onNodeWithTag("widget_weather").assertDoesNotExist()
     composeTestRule.onNodeWithTag("widgets_section").assertDoesNotExist()
@@ -103,7 +107,7 @@ class WidgetPanelTest {
     assertEquals(WidgetId.entries.toList(), viewModel.uiState.value.enabledWidgetIds)
 
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.PHOTO_GALLERY)).remoteKey(Key.Back)
-    composeTestRule.waitForTagToDisappear("widget_panel")
+    composeTestRule.waitForTagToDisappear("settings_panel")
     showHomeFromWidgetToolbar()
     composeTestRule.waitForTag("widget_board")
     WidgetId.entries.forEach { id -> composeTestRule.onNodeWithTag(FocusId.HomeWidget(id).testTag()).assertExists() }
@@ -184,9 +188,14 @@ class WidgetPanelTest {
     openWidgetPanel()
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).assertIsFocused()
+    // Up from the first widget reaches its section tab, then the panel close button.
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).remoteKey(Key.DirectionUp)
+    composeTestRule.onNodeWithTag("settings_tab_widgets").assertIsFocused().assertIsSelected()
+    composeTestRule.onNodeWithTag("settings_tab_widgets").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("panel_close").assertIsFocused()
     composeTestRule.onNodeWithTag("panel_close").remoteKey(Key.DirectionDown)
+    composeTestRule.onNodeWithTag("settings_tab_widgets").assertIsFocused()
+    composeTestRule.onNodeWithTag("settings_tab_widgets").remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag(choiceTag(WidgetId.WEATHER)).assertIsFocused()
   }
 }
