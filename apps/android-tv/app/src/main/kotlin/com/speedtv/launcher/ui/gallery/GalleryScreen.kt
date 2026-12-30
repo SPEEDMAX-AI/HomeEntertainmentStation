@@ -30,7 +30,13 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.painterResource
+import com.speedtv.launcher.R
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,11 +78,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Longest edge decoded for grid thumbnails; slideshow images use [GalleryStore.MAX_DISPLAY_EDGE]. */
-private const val GALLERY_THUMB_MAX_EDGE = 480
+private const val GALLERY_THUMB_MAX_EDGE = 1280
 
 /** Bitmap cache shared by grid tiles and slideshow, bounded by actual byte count. */
 private object GalleryBitmapCache {
-  private const val MAX_BYTES = 32 * 1024 * 1024
+  private const val MAX_BYTES = 64 * 1024 * 1024
 
   val bitmaps: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(MAX_BYTES) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
@@ -111,6 +117,7 @@ fun GalleryGridScreen(
   modifier: Modifier = Modifier,
   isUploadRunning: Boolean = uploadUrl != null,
   uploadUrls: List<String> = listOfNotNull(uploadUrl),
+  immersive: Boolean = false,
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(
@@ -120,27 +127,34 @@ fun GalleryGridScreen(
       .semantics { paneTitle = "Gallery" }
       .testTag("gallery_grid"),
   ) {
-    val side = maxWidth * d.contentSideFraction
-    Column(Modifier.fillMaxSize().padding(horizontal = side, vertical = d.space5)) {
-      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-          Text("GALLERY", style = LauncherTextStyles.metadata, color = TextSecondary)
-          Row(verticalAlignment = Alignment.Bottom) {
-            Text("Gallery", style = LauncherTextStyles.libraryTitle)
-            Spacer(Modifier.width(d.space3))
-            Text(
-              if (photos.size == 1) "1 PHOTO" else "${photos.size} PHOTOS",
-              style = LauncherTextStyles.metadata,
-              color = TextSecondary,
-              modifier = Modifier.padding(bottom = d.space2),
-            )
+    val side = if (immersive) d.space4 else maxWidth * d.contentSideFraction
+    Column(
+      Modifier.fillMaxSize().padding(
+        horizontal = side,
+        vertical = if (immersive) d.space3 else d.space5,
+      ),
+    ) {
+      if (!immersive) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Column(Modifier.weight(1f)) {
+            Text("GALLERY", style = LauncherTextStyles.metadata, color = TextSecondary)
+            Row(verticalAlignment = Alignment.Bottom) {
+              Text("Gallery", style = LauncherTextStyles.libraryTitle)
+              Spacer(Modifier.width(d.space3))
+              Text(
+                if (photos.size == 1) "1 PHOTO" else "${photos.size} PHOTOS",
+                style = LauncherTextStyles.metadata,
+                color = TextSecondary,
+                modifier = Modifier.padding(bottom = d.space2),
+              )
+            }
           }
+          UploadToggleButton(isRunning = isUploadRunning, onStart = onStartUpload, onStop = onStopUpload)
         }
-        UploadToggleButton(isRunning = isUploadRunning, onStart = onStartUpload, onStop = onStopUpload)
+        Spacer(Modifier.height(d.space4))
+        UploadHint(uploadUrl = uploadUrl, isUploadRunning = isUploadRunning, uploadUrls = uploadUrls)
+        Spacer(Modifier.height(d.space5))
       }
-      Spacer(Modifier.height(d.space4))
-      UploadHint(uploadUrl = uploadUrl, isUploadRunning = isUploadRunning, uploadUrls = uploadUrls)
-      Spacer(Modifier.height(d.space5))
 
       Box(Modifier.fillMaxWidth().weight(1f)) {
         if (photos.isEmpty()) {
@@ -203,23 +217,36 @@ private fun UploadToggleButton(
         onClickLabel = if (isRunning) "Stop phone upload" else "Start phone upload",
         onClick = { if (isRunning) onStop() else onStart() },
       )
-      .padding(horizontal = d.space4, vertical = d.space3),
+      .padding(d.space3),
     verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.Center,
   ) {
-    Box(
-      Modifier
-        .size(d.space2)
-        .clip(CircleShape)
-        .background(if (isRunning) (if (focused) SpeedRed else TextPrimary) else contentColor),
-    )
-    Spacer(Modifier.width(d.space3))
-    Text(
-      text = if (isRunning) "Stop phone upload" else "Start phone upload",
-      style = LauncherTextStyles.body,
-      color = contentColor,
+    Icon(
+      painter = painterResource(R.drawable.ic_upload),
+      contentDescription = if (isRunning) "Stop phone upload" else "Start phone upload",
+      tint = contentColor,
+      modifier = Modifier.size(24.dp * d.scale),
     )
   }
 }
+
+private fun generateUploadQr(url: String): androidx.compose.ui.graphics.ImageBitmap? = runCatching {
+  val size = 512
+  val matrix = QRCodeWriter().encode(
+    url,
+    BarcodeFormat.QR_CODE,
+    size,
+    size,
+    mapOf(EncodeHintType.MARGIN to 1),
+  )
+  val bitmap = Bitmap.createBitmap(matrix.width, matrix.height, Bitmap.Config.ARGB_8888)
+  for (y in 0 until matrix.height) {
+    for (x in 0 until matrix.width) {
+      bitmap.setPixel(x, y, if (matrix[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+    }
+  }
+  bitmap.asImageBitmap()
+}.getOrNull()
 
 @Composable
 private fun UploadHint(
@@ -229,6 +256,9 @@ private fun UploadHint(
 ) {
   val d = LocalLauncherDimens.current
   val urls = if (uploadUrls.isNotEmpty()) uploadUrls else listOfNotNull(uploadUrl)
+  val qr = remember(urls.firstOrNull(), isUploadRunning) {
+    if (isUploadRunning) urls.firstOrNull()?.let(::generateUploadQr) else null
+  }
   val label: String
   val value: String
   when {
@@ -254,13 +284,23 @@ private fun UploadHint(
       .testTag("gallery_upload_hint"),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Box(
-      Modifier
-        .size(d.space2)
-        .clip(CircleShape)
-        .background(if (isUploadRunning) SpeedRed else Outline),
-    )
-    Spacer(Modifier.width(d.space3))
+    if (qr != null) {
+      Image(
+        bitmap = qr,
+        contentDescription = "QR code to upload photos from your phone",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(120.dp * d.scale).clip(RoundedCornerShape(6.dp * d.scale)),
+      )
+      Spacer(Modifier.width(d.space4))
+    } else {
+      Box(
+        Modifier
+          .size(d.space2)
+          .clip(CircleShape)
+          .background(if (isUploadRunning) SpeedRed else Outline),
+      )
+      Spacer(Modifier.width(d.space3))
+    }
     Text(label, style = LauncherTextStyles.metadata, color = TextSecondary)
     Spacer(Modifier.width(d.space3))
     Text(
@@ -333,7 +373,7 @@ private fun GalleryPhotoTile(
   )
   val shape = RoundedCornerShape(14.dp * d.scale)
   val title = photo.name?.takeIf { it.isNotBlank() } ?: "Photo ${index + 1}"
-  val thumbnail = rememberGalleryBitmap(photo.displayFile, GALLERY_THUMB_MAX_EDGE, Bitmap.Config.RGB_565)
+  val thumbnail = rememberGalleryBitmap(photo.displayFile, GALLERY_THUMB_MAX_EDGE, Bitmap.Config.ARGB_8888)
   val aspect = when {
     photo.displayWidth > 0 && photo.displayHeight > 0 ->
       (photo.displayWidth.toFloat() / photo.displayHeight.toFloat()).coerceIn(0.55f, 2.1f)

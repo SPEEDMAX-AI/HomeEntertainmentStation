@@ -63,7 +63,7 @@ import kotlinx.coroutines.withContext
 
 /** Gallery tab: owns the local photo store and LAN upload server while visible. */
 @Composable
-fun GalleryTab(modifier: Modifier = Modifier) {
+fun GalleryTab(immersive: Boolean = false, modifier: Modifier = Modifier) {
   val context = LocalContext.current.applicationContext
   val store = remember { GalleryStore(context) }
   val server = remember { GalleryUploadServer(store) }
@@ -147,6 +147,7 @@ fun GalleryTab(modifier: Modifier = Modifier) {
     modifier = modifier,
     isUploadRunning = running,
     uploadUrls = uploadUrls,
+    immersive = immersive,
   )
 }
 
@@ -203,6 +204,7 @@ fun GamingTab(
   fun resolveInputId(): String? {
     return inputs.firstOrNull { it.id == hdmiKey }?.id
       ?: inputs.firstOrNull { it.name.equals(hdmiLabel, ignoreCase = true) }?.id
+      ?: inputs.firstOrNull { it.name.startsWith(hdmiLabel, ignoreCase = true) }?.id
       ?: inputs.firstOrNull { it.name.equals(hdmiKey, ignoreCase = true) }?.id
   }
   fun initialState(): GamingUiState = if (!isConfigured) {

@@ -252,8 +252,8 @@ class GalleryStore(
     const val ROOT_DIR_NAME = "gallery"
     const val ORIGINALS_DIR_NAME = "originals"
     const val DISPLAY_DIR_NAME = "display"
-    const val MAX_DISPLAY_EDGE = 1920
-    const val DISPLAY_JPEG_QUALITY = 88
+    const val MAX_DISPLAY_EDGE = 3840
+    const val DISPLAY_JPEG_QUALITY = 93
     const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
     const val MAX_FILE_NAME_LENGTH = 80
 

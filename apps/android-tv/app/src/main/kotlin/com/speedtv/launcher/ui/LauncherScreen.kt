@@ -229,9 +229,14 @@ internal fun LauncherContent(
         // Full-screen tabs (Gallery/IPTV/Gaming/Insights) own their internal
         // Compose focus. Only Left/Right on the toolbar tab itself is handled by
         // the custom tab navigator; Down/Center enter content natively.
+        if (isBack) {
+          if (state.selectedTab == HomeTab.GALLERY && state.galleryImmersive && event.action == KeyEvent.ACTION_UP) {
+            onAction(LauncherAction.ExitGalleryImmersive)
+          }
+          return@onPreviewKeyEvent true
+        }
         if (fullScreenTabContentFocused) return@onPreviewKeyEvent false
         if (direction == LauncherDirection.DOWN || isCenter) return@onPreviewKeyEvent false
-        if (isBack) return@onPreviewKeyEvent true
       }
       val movingWidget = state.widgetMove != null && state.isWidgetWorkspace
       if (isBack) {
@@ -242,7 +247,12 @@ internal fun LauncherContent(
         widgetLongPressTriggered = false
         holdDown.cancel()
         if (event.action == KeyEvent.ACTION_UP) {
-          onAction(if (movingWidget) LauncherAction.CancelWidgetMove else LauncherAction.CloseOverlay)
+          when {
+            movingWidget -> onAction(LauncherAction.CancelWidgetMove)
+            state.selectedTab == HomeTab.GALLERY && state.galleryImmersive && state.overlay == LauncherOverlay.None ->
+              onAction(LauncherAction.ExitGalleryImmersive)
+            else -> onAction(LauncherAction.CloseOverlay)
+          }
         }
         return@onPreviewKeyEvent true
       }
@@ -480,21 +490,25 @@ private fun HomeLayer(
   BoxWithConstraints(modifier) {
     val side = maxWidth * d.contentSideFraction
     val fullScreenTab = state.selectedTab in LauncherFocusNavigator.fullScreenTabs
-    val contentSide = if (fullScreenTab) side * .5f else side
-    // The Dock is pinned flush to the bottom screen edge. The scrolling content
-    // viewport ends at the Dock's top edge instead of reserving a fixed empty
-    // slot for Dock expansion, so the last Widgets row is never cut off by a
-    // dead band above the Dock. Focus on the Dock grows it upward smoothly.
-    Column(Modifier.fillMaxSize().padding(top = d.space6, bottom = 12.dp * d.scale)) {
-      LauncherToolbar(
-        selectedTab = state.selectedTab,
-        clock = state.clock,
-        onAction = onAction,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = side),
-        nowPlaying = state.nowPlaying,
-        networkConnected = state.networkConnected,
-      )
-      Spacer(Modifier.height(d.space6))
+    val immersiveGallery = state.selectedTab == HomeTab.GALLERY && state.galleryImmersive
+    val contentSide = if (immersiveGallery) 0.dp else if (fullScreenTab) side * .5f else side
+    Column(
+      Modifier.fillMaxSize().padding(
+        top = if (immersiveGallery) 0.dp else d.space6,
+        bottom = if (immersiveGallery) 0.dp else 12.dp * d.scale,
+      ),
+    ) {
+      if (!immersiveGallery) {
+        LauncherToolbar(
+          selectedTab = state.selectedTab,
+          clock = state.clock,
+          onAction = onAction,
+          modifier = Modifier.fillMaxWidth().padding(horizontal = side),
+          nowPlaying = state.nowPlaying,
+          networkConnected = state.networkConnected,
+        )
+        Spacer(Modifier.height(d.space6))
+      }
       Box(
         Modifier
           .fillMaxWidth()
@@ -522,7 +536,7 @@ private fun HomeLayer(
             watchNextTotal = state.content.continueWatching.size,
             recommendedTotal = state.content.recommendations.size,
           )
-          HomeTab.GALLERY -> GalleryTab(Modifier.fillMaxSize())
+          HomeTab.GALLERY -> GalleryTab(immersive = state.galleryImmersive, modifier = Modifier.fillMaxSize())
           HomeTab.IPTV -> IptvTab(
             onOpenSettings = {
               onAction(LauncherAction.OpenSettingsPanel(SettingsSection.INTEGRATIONS, FocusId.ToolbarSettings))

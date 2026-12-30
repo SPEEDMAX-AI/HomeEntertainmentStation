@@ -28,6 +28,8 @@ data class LauncherUiState(
   val clock: ClockSnapshot? = null,
   val nowPlaying: NowPlaying? = null,
   val networkConnected: Boolean = true,
+  // Gallery opens full-screen immersive; Back restores the normal header layout.
+  val galleryImmersive: Boolean = true,
   // Horizontal rows page in increments of MEDIA_PAGE_SIZE as focus approaches
   // the end of the loaded items; the ViewModel grows the limit on demand.
   val watchNextLimit: Int = MEDIA_PAGE_SIZE,

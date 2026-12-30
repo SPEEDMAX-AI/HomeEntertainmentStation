@@ -1,6 +1,7 @@
 package com.speedtv.launcher.runtime.data.androidtv
 
 import android.content.Context
+import android.content.Intent
 import android.media.tv.TvInputInfo
 import android.media.tv.TvInputManager
 import android.os.Build
@@ -72,9 +73,24 @@ class TvInputManagerInputProvider(
     }
   } ?: flowOf(AsyncValue.Failure(ProviderError(ProviderErrorReason.UNAVAILABLE, "TvInputManager is unavailable")))
 
-  override suspend fun selectInput(id: String): ActionResult = ActionResult.Failure(
-    ProviderError(ProviderErrorReason.UNAVAILABLE, "Public TV input APIs do not support global HDMI switching"),
-  )
+  override suspend fun selectInput(id: String): ActionResult {
+    // Android exposes no public API to switch HDMI inputs directly. TCL/Google TV
+    // handle the system input picker via com.android.tv.action.VIEW_INPUTS.
+    return try {
+      val intent = Intent("com.android.tv.action.VIEW_INPUTS")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (intent.resolveActivity(appContext.packageManager) != null) {
+        appContext.startActivity(intent)
+        ActionResult.Success
+      } else {
+        ActionResult.Failure(
+          ProviderError(ProviderErrorReason.UNAVAILABLE, "Input picker is not available on this TV"),
+        )
+      }
+    } catch (error: Exception) {
+      ActionResult.Failure(error.toProviderError())
+    }
+  }
 
   private fun queryInputs(manager: TvInputManager): List<InputSource> = manager.tvInputList
     .filterNot { Build.VERSION.SDK_INT >= 24 && it.isHidden(appContext) }

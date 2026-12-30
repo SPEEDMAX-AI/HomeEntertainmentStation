@@ -130,15 +130,18 @@ class LauncherViewModel(
       is LauncherAction.NavigateToolbar -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
         val target = LauncherFocusNavigator.toolbarTarget(state.focusedId, action.delta)
+        val targetTab = target.toHomeTabOrNull() ?: state.selectedTab
         mutableState.value = state.copy(
           focusedId = target,
-          selectedTab = target.toHomeTabOrNull() ?: state.selectedTab,
+          selectedTab = targetTab,
+          galleryImmersive = if (targetTab == HomeTab.GALLERY) true else state.galleryImmersive,
         )
       }
       is LauncherAction.SelectTab -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
         val next = state.copy(
           selectedTab = action.tab,
+          galleryImmersive = if (action.tab == HomeTab.GALLERY) true else state.galleryImmersive,
           focusedId = if (action.moveToContent) {
             defaultContentFocus(state.copy(selectedTab = action.tab))
           } else {
@@ -213,6 +216,9 @@ class LauncherViewModel(
       is LauncherAction.ActivateInput -> activateInput(action.id)
       is LauncherAction.ActivateMedia -> activateMedia(action.id)
       is LauncherAction.ActivateWidget -> toast(widgetMessage(action.id, state))
+      LauncherAction.ExitGalleryImmersive -> {
+        mutableState.value = state.copy(galleryImmersive = false)
+      }
       LauncherAction.OpenSearch -> toast("Search isn't available on this TV")
       LauncherAction.OpenSettings -> toast("Settings aren't available on this TV")
       is LauncherAction.UpdateNetworkStatus -> {
