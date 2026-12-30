@@ -123,6 +123,9 @@ class PackageManagerAppCatalog(
       iconUri = activity.iconResourceUri(packageName),
       packageName = packageName,
       activityName = activityName,
+      // TV apps usually declare android:banner on the Leanback launcher
+      // activity; some declare it at application level. Prefer the activity.
+      hasBanner = activity.banner != 0 || activity.applicationInfo?.banner != 0,
     )
   }
 

@@ -59,6 +59,8 @@ data class LauncherApp(
   val iconUri: String? = null,
   val packageName: String? = null,
   val activityName: String? = null,
+  // True when the Leanback activity/application declares a wide TV banner.
+  val hasBanner: Boolean = false,
 )
 
 sealed interface AppIconModel {

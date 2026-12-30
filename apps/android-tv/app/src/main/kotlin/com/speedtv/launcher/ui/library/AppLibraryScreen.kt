@@ -151,7 +151,11 @@ private fun LibraryAppTile(
       AppIcon(
         app,
         focused = false,
-        modifier = Modifier.size(58.dp * d.scale),
+        modifier = if (app.hasBanner) {
+          Modifier.width(98.dp * d.scale).height(55.dp * d.scale)
+        } else {
+          Modifier.size(58.dp * d.scale)
+        },
         onLightSurface = focused,
         showBackground = false,
       )

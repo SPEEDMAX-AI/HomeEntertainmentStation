@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -124,7 +125,11 @@ private fun DockTile(
       AppIcon(
         app,
         focused = false,
-        modifier = Modifier.size((if (expanded) 58 else 54).dp * d.scale),
+        modifier = if (app.hasBanner) {
+          Modifier.width(82.dp * d.scale).height(46.dp * d.scale)
+        } else {
+          Modifier.size((if (expanded) 58 else 54).dp * d.scale)
+        },
         onLightSurface = focused,
         showBackground = false,
       )
