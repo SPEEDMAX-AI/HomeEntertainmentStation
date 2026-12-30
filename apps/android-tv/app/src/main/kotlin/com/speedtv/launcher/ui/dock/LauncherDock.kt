@@ -58,8 +58,9 @@ fun LauncherDock(
 ) {
   val d = LocalLauncherDimens.current
   val reducedMotion = rememberReducedMotion()
+  // Wide banner-proportioned dock tiles: 64 dp collapsed, 72 dp when focused.
   val tileHeight by animateDpAsState(
-    targetValue = (if (expanded) 108 else 72).dp * d.scale,
+    targetValue = (if (expanded) 72 else 64).dp * d.scale,
     animationSpec = tween(if (reducedMotion) 0 else 180),
     label = "dockExpansion",
   )
@@ -111,43 +112,15 @@ private fun DockTile(
       .dottedFocusBorder(focused, if (focused) TextInverse else TextPrimary, d.space4, inset = 1.dp * d.scale)
       .launcherFocus(id, label, onAction, onClick),
   ) {
-    Column(
-      Modifier
-        .align(Alignment.Center)
-        .fillMaxWidth()
-        .fillMaxHeight()
-        // Reserve a clear lane at the bottom for the red selection dot so it
-        // never touches the label text.
-        .padding(top = 2.dp * d.scale, bottom = if (expanded) 14.dp * d.scale else 6.dp * d.scale),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
-    ) {
-      AppIcon(
-        app,
-        focused = false,
-        modifier = if (app.hasBanner) {
-          Modifier.width(82.dp * d.scale).height(46.dp * d.scale)
-        } else {
-          Modifier.size((if (expanded) 58 else 54).dp * d.scale)
-        },
-        onLightSurface = focused,
-        showBackground = false,
-      )
-      if (expanded) {
-        Spacer(Modifier.height(d.space1))
-        AnimatedVisibility(visible = expanded, enter = fadeIn(), exit = fadeOut()) {
-          Text(
-            app.name,
-            style = LauncherTextStyles.dockLabel,
-            color = if (focused) TextInverse else TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp * d.scale),
-          )
-        }
-      }
-    }
+    // Artwork-only tile: the wide banner (or centred square icon fallback) fills
+    // the existing rounded tile wrapper; no separate app-name label.
+    AppIcon(
+      app,
+      focused = false,
+      modifier = Modifier.align(Alignment.Center).fillMaxSize(),
+      onLightSurface = focused,
+      showBackground = false,
+    )
     if (focused) {
       Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp * d.scale).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
     }

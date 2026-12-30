@@ -90,19 +90,14 @@ fun AppIcon(
     contentAlignment = Alignment.Center,
   ) {
     if (installedBanner != null) {
-      // Wide TV banner (Google Play / Leanback style) on a dark chip so
-      // transparent light logos stay visible on the focused ivory tile.
-      Box(
-        Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp * dimens.scale)).background(Color(0xFF101214)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Image(
-          bitmap = installedBanner,
-          contentDescription = null,
-          contentScale = ContentScale.Fit,
-          modifier = Modifier.fillMaxSize().padding(2.dp * dimens.scale),
-        )
-      }
+      // Artwork-only tile: the wide 16:9 banner fills the existing rounded tile
+      // wrapper directly (the wrapper supplies the rounded corners and focus state).
+      Image(
+        bitmap = installedBanner,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+      )
     } else if (installedIcon != null) {
       Image(
         bitmap = installedIcon,

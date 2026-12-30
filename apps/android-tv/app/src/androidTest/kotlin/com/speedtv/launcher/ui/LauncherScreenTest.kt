@@ -139,8 +139,9 @@ class LauncherScreenTest {
     // Empty Home: Down from the toolbar tab goes straight to the first Dock tile.
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionDown)
     composeTestRule.onNodeWithTag("dock_netflix").assertIsFocused()
-    composeTestRule.onNodeWithText("Netflix").assertExists()
-    composeTestRule.onNodeWithText("App library").assertExists()
+    // Artwork-only tiles: names are accessibility labels, not drawn text.
+    composeTestRule.onNodeWithTag("dock_netflix").assertExists()
+    composeTestRule.onNodeWithTag("dock_library").assertExists()
 
     val dockIds = LauncherCatalog.dockApps.map { "dock_${it.id}" } + "dock_library"
     dockIds.dropLast(1).forEachIndexed { index, tag ->
@@ -156,7 +157,6 @@ class LauncherScreenTest {
 
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
-    composeTestRule.onNodeWithText("App library").assertDoesNotExist()
     val recollapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
     assertEquals(root.bottom.value, recollapsed.bottom.value, .5f)
     assertEquals(collapsed.height.value, recollapsed.height.value, .5f)

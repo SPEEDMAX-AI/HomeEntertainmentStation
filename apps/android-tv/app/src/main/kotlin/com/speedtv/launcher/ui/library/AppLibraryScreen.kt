@@ -93,7 +93,7 @@ fun AppLibraryScreen(
           )
         }
         apps.chunked(6).forEach { rowApps ->
-          Row(Modifier.fillMaxWidth().height(100.dp * d.scale), horizontalArrangement = Arrangement.spacedBy(d.space8)) {
+          Row(Modifier.fillMaxWidth().height(70.dp * d.scale), horizontalArrangement = Arrangement.spacedBy(d.space8)) {
             rowApps.forEach { app -> LibraryAppTile(app, onAction, Modifier.weight(1f)) }
             repeat(6 - rowApps.size) { Spacer(Modifier.weight(1f)) }
           }
@@ -135,38 +135,27 @@ private fun LibraryAppTile(
   val focused = LocalLauncherFocusedId.current == id
   Box(
     modifier
-      .height(100.dp * d.scale)
+      .height(70.dp * d.scale)
       .dottedFocusBorder(focused, TextPrimary, d.widgetRadius, inset = 1.dp * d.scale)
       .launcherFocus(id, "Open ${app.name}", onAction, { onAction(LauncherAction.ActivateApp(app.id)) })
       .padding(d.space1),
   ) {
-    Column(
+    // Artwork-only tile: wide banner (or centred square icon) fills the rounded
+    // wrapper directly; the app name stays as the accessibility label only.
+    Box(
       Modifier
         .fillMaxSize()
         .clip(RoundedCornerShape(d.widgetRadius))
-        .background(if (focused) FocusIvory else RaisedSurface),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.Center,
+        .background(if (focused) FocusIvory else RaisedSurface)
+        .padding(2.dp * d.scale),
+      contentAlignment = Alignment.Center,
     ) {
       AppIcon(
         app,
         focused = false,
-        modifier = if (app.hasBanner) {
-          Modifier.width(98.dp * d.scale).height(55.dp * d.scale)
-        } else {
-          Modifier.size(58.dp * d.scale)
-        },
+        modifier = Modifier.fillMaxSize(),
         onLightSurface = focused,
         showBackground = false,
-      )
-      Spacer(Modifier.height(d.space2))
-      Text(
-        app.name,
-        style = LauncherTextStyles.body,
-        color = if (focused) TextInverse else TextPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(horizontal = d.space2),
       )
     }
   }
