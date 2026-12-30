@@ -63,7 +63,12 @@ import kotlinx.coroutines.withContext
 
 /** Gallery tab: owns the local photo store and LAN upload server while visible. */
 @Composable
-fun GalleryTab(immersive: Boolean = false, onExitImmersive: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun GalleryTab(
+  immersive: Boolean = false,
+  onEnterImmersive: () -> Unit = {},
+  onExitImmersive: () -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
   val context = LocalContext.current.applicationContext
   val store = remember { GalleryStore(context) }
   val server = remember { GalleryUploadServer(store) }
@@ -154,6 +159,7 @@ fun GalleryTab(immersive: Boolean = false, onExitImmersive: () -> Unit = {}, mod
     isUploadRunning = running,
     uploadUrls = uploadUrls,
     immersive = immersive,
+    onEnterImmersive = onEnterImmersive,
   )
 }
 

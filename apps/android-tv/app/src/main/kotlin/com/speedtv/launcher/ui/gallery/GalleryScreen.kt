@@ -50,6 +50,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -119,6 +124,7 @@ fun GalleryGridScreen(
   isUploadRunning: Boolean = uploadUrl != null,
   uploadUrls: List<String> = listOfNotNull(uploadUrl),
   immersive: Boolean = false,
+  onEnterImmersive: () -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(
@@ -167,7 +173,18 @@ fun GalleryGridScreen(
           // Waterfall (masonry) grid: three large columns shaped by each photo's own aspect ratio.
           LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(3),
-            modifier = Modifier.fillMaxSize().testTag("gallery_photo_grid"),
+            modifier = Modifier
+              .fillMaxSize()
+              .testTag("gallery_photo_grid")
+              // Pressing Down while focused on a photo enters immersive full-screen.
+              .onPreviewKeyEvent { event ->
+                if (!immersive && event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                  onEnterImmersive()
+                  true
+                } else {
+                  false
+                }
+              },
             horizontalArrangement = Arrangement.spacedBy(4.dp * d.scale),
             verticalItemSpacing = 4.dp * d.scale,
             contentPadding = PaddingValues(

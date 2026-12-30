@@ -535,6 +535,7 @@ private fun HomeLayer(
           )
           HomeTab.GALLERY -> GalleryTab(
             immersive = state.galleryImmersive,
+            onEnterImmersive = { onAction(LauncherAction.EnterGalleryImmersive) },
             onExitImmersive = { onAction(LauncherAction.ExitGalleryImmersive) },
             modifier = Modifier.fillMaxSize(),
           )

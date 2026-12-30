@@ -134,14 +134,14 @@ class LauncherViewModel(
         mutableState.value = state.copy(
           focusedId = target,
           selectedTab = targetTab,
-          galleryImmersive = if (targetTab == HomeTab.GALLERY) true else state.galleryImmersive,
+          galleryImmersive = if (targetTab == HomeTab.GALLERY) false else state.galleryImmersive,
         )
       }
       is LauncherAction.SelectTab -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
         val next = state.copy(
           selectedTab = action.tab,
-          galleryImmersive = if (action.tab == HomeTab.GALLERY) true else state.galleryImmersive,
+          galleryImmersive = if (action.tab == HomeTab.GALLERY) false else state.galleryImmersive,
           focusedId = if (action.moveToContent) {
             defaultContentFocus(state.copy(selectedTab = action.tab))
           } else {
@@ -216,6 +216,9 @@ class LauncherViewModel(
       is LauncherAction.ActivateInput -> activateInput(action.id)
       is LauncherAction.ActivateMedia -> activateMedia(action.id)
       is LauncherAction.ActivateWidget -> toast(widgetMessage(action.id, state))
+      LauncherAction.EnterGalleryImmersive -> {
+        if (state.selectedTab == HomeTab.GALLERY) mutableState.value = state.copy(galleryImmersive = true)
+      }
       LauncherAction.ExitGalleryImmersive -> {
         mutableState.value = state.copy(galleryImmersive = false)
       }
