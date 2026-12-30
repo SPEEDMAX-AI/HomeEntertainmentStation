@@ -111,15 +111,16 @@ private fun DockTile(
       .padding(horizontal = 6.dp * d.scale, vertical = 3.dp * d.scale)
       .shadow(if (focused) 12.dp * d.scale else 0.dp, tileShape, clip = false)
       .clip(tileShape)
-      // Nothing-style selection: keep the dark artwork tile, mark focus with a
-      // crisp solid ivory ring and the red dot instead of flooding the tile white.
+      // Nothing-style selection: keep the dark artwork tile and mark focus with
+      // a dot-matrix outline (real circular dots) plus the red accent dot.
       .background(Color.Transparent)
-      .then(
-        if (focused) {
-          Modifier.border(2.dp * d.scale, FocusIvory, tileShape)
-        } else {
-          Modifier
-        },
+      .dottedFocusBorder(
+        visible = focused,
+        color = FocusIvory,
+        cornerRadius = d.space4,
+        dotDiameter = 4.dp * d.scale,
+        centerGap = 5.dp * d.scale,
+        inset = 2.dp * d.scale,
       )
       .launcherFocus(id, label, onAction, onClick),
   ) {
