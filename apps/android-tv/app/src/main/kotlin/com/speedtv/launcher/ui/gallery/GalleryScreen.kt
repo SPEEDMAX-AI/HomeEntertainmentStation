@@ -1,4 +1,4 @@
-package com.speedtv.launcher.ui.gallery
+﻿package com.speedtv.launcher.ui.gallery
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -116,7 +116,7 @@ fun GalleryGridScreen(
   BoxWithConstraints(
     modifier
       .fillMaxSize()
-      .background(LibraryBlack.copy(alpha = .92f))
+      .background(LibraryBlack)
       .focusGroup()
       .semantics { paneTitle = "Gallery" }
       .testTag("gallery_grid"),
@@ -418,7 +418,7 @@ fun GallerySlideshow(
         modifier = Modifier.fillMaxSize(),
       )
     } else {
-      Text("Loading photo…", style = LauncherTextStyles.metadata, color = TextSecondary)
+      Text("Loading photoâ€¦", style = LauncherTextStyles.metadata, color = TextSecondary)
     }
     val caption = photo.name?.takeIf { it.isNotBlank() }
     if (caption != null) {

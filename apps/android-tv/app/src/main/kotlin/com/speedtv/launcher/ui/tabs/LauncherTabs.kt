@@ -276,7 +276,7 @@ fun InsightsTab(modifier: Modifier = Modifier) {
     Spacer(Modifier.height(d.space4))
     // InsightsUsageContent is designed for a bounded screen; give it a fixed
     // slot inside the scrolling Insights page so its charts lay out properly.
-    Box(Modifier.fillMaxWidth().height(520.dp * d.scale)) {
+    Box(Modifier.fillMaxWidth().height(580.dp * d.scale)) {
       InsightsUsageContent(usage, Modifier.fillMaxSize())
     }
     Spacer(Modifier.height(d.space6))

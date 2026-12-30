@@ -1,4 +1,4 @@
-package com.speedtv.launcher.ui.insights
+﻿package com.speedtv.launcher.ui.insights
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -134,7 +134,7 @@ fun TrendingSection(
     Spacer(Modifier.height(d.space2))
 
     when (state) {
-      is TrendingResult.Loading -> StatusMessage("Loading trending titles…", "trending_loading")
+      is TrendingResult.Loading -> StatusMessage("Loading trending titlesâ€¦", "trending_loading")
       is TrendingResult.Unconfigured -> StatusMessage("Add TMDB API key in Settings", "trending_unconfigured")
       is TrendingResult.Failure -> StatusMessage(state.message.ifBlank { "Could not load trending titles" }, "trending_failure")
       is TrendingResult.Success -> {
@@ -144,7 +144,7 @@ fun TrendingSection(
           TrendingRow(state.items)
           val count = "%02d TITLES".format(state.items.size)
           Text(
-            if (state.fromCache) "$count · CACHED" else count,
+            if (state.fromCache) "$count Â· CACHED" else count,
             style = LauncherTextStyles.metadata,
             color = TextMuted,
             modifier = Modifier.padding(start = d.space1).testTag("trending_footnote"),
@@ -156,18 +156,18 @@ fun TrendingSection(
 }
 
 private fun metaLine(region: TrendingRegion, mediaType: MediaType, state: TrendingResult): String {
-  val base = "${region.label} · ${mediaType.toggleLabel}"
+  val base = "${region.label} Â· ${mediaType.toggleLabel}"
   return when (state) {
-    is TrendingResult.Success -> if (state.fromCache) "$base · CACHED" else base
-    is TrendingResult.Loading -> "$base · LOADING"
-    is TrendingResult.Unconfigured -> "$base · API KEY NEEDED"
-    is TrendingResult.Failure -> "$base · UNAVAILABLE"
+    is TrendingResult.Success -> if (state.fromCache) "$base Â· CACHED" else base
+    is TrendingResult.Loading -> "$base Â· LOADING"
+    is TrendingResult.Unconfigured -> "$base Â· API KEY NEEDED"
+    is TrendingResult.Failure -> "$base Â· UNAVAILABLE"
   }
 }
 
 @Composable
 private fun ChipDot() {
-  Text("·", style = LauncherTextStyles.metadata, color = TextMuted, maxLines = 1)
+  Text("Â·", style = LauncherTextStyles.metadata, color = TextMuted, maxLines = 1)
 }
 
 /** Focusable TV chip: ivory fill when focused, ivory fill is reserved for focus, primary for selected. */
@@ -214,7 +214,7 @@ private fun StatusMessage(message: String, tag: String) {
     Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(d.panelRadius))
-      .background(RaisedSurface.copy(alpha = .7f))
+      .background(RaisedSurface)
       .padding(horizontal = d.space5, vertical = d.space6)
       .testTag(tag),
     contentAlignment = Alignment.CenterStart,
@@ -313,7 +313,7 @@ private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier
         )
         Spacer(Modifier.height(d.space1))
         Text(
-          "${item.year ?: "Year N/A"} · ${item.regionLabel}",
+          "${item.year ?: "Year N/A"} Â· ${item.regionLabel}",
           style = LauncherTextStyles.metadata,
           color = TextSecondary,
           maxLines = 1,

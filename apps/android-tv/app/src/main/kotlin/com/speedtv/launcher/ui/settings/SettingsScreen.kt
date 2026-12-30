@@ -1,4 +1,4 @@
-package com.speedtv.launcher.ui.settings
+﻿package com.speedtv.launcher.ui.settings
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +75,7 @@ import com.speedtv.launcher.ui.theme.TextPrimary
 import com.speedtv.launcher.ui.theme.TextSecondary
 import com.speedtv.launcher.ui.theme.WidgetSurface
 
-private const val SettingsMoveHint = "MOVING · ↑ ↓ REORDER · ENTER DROP · BACK CANCEL"
+private const val SettingsMoveHint = "MOVING Â· â†‘ â†“ REORDER Â· ENTER DROP Â· BACK CANCEL"
 
 /**
  * Centralized in-launcher Settings hub: Wallpaper, Widgets, Health & Permissions
@@ -105,7 +105,7 @@ fun SettingsScreen(
     }
     Spacer(Modifier.height(d.space3))
     Text(
-      "← →  Section    ↑ ↓  Move    OK  Select    BACK  Close",
+      "â† â†’  Section    â†‘ â†“  Move    OK  Select    BACK  Close",
       style = LauncherTextStyles.metadata,
       color = TextSecondary,
     )
@@ -291,7 +291,7 @@ private fun WidgetsSection(
       // One stable call site lets Compose move keyed rows between the enabled
       // and available groups without recreating the focused focus target.
       val rows: List<WidgetSectionEntry> = buildList {
-        add(WidgetSectionEntry.Heading("ON HOME · ${enabled.size}", "widget_enabled_section"))
+        add(WidgetSectionEntry.Heading("ON HOME Â· ${enabled.size}", "widget_enabled_section"))
         enabled.forEach { definition ->
           add(
             WidgetSectionEntry.Row(
@@ -303,7 +303,7 @@ private fun WidgetsSection(
           )
         }
         add(WidgetSectionEntry.Gap)
-        add(WidgetSectionEntry.Heading("AVAILABLE · ${available.size}", "widget_available_section"))
+        add(WidgetSectionEntry.Heading("AVAILABLE Â· ${available.size}", "widget_available_section"))
         available.forEach { definition ->
           add(WidgetSectionEntry.Row(definition, enabled = false, canReorder = false, moving = false))
         }
@@ -330,9 +330,9 @@ private fun WidgetsSection(
       if (move != null) {
         SettingsMoveHint
       } else if (capabilities.canReorder) {
-        "↑ ↓  Choose    ENTER  Add / remove    RIGHT / HOLD ENTER  Reorder"
+        "â†‘ â†“  Choose    ENTER  Add / remove    RIGHT / HOLD ENTER  Reorder"
       } else {
-        "↑ ↓  Choose    ENTER  Add / remove"
+        "â†‘ â†“  Choose    ENTER  Add / remove"
       },
       style = LauncherTextStyles.metadata,
       color = TextSecondary,
@@ -363,7 +363,7 @@ private fun WidgetLayoutSaveStatus(
     LayoutSaveStatus.IDLE -> return
     LayoutSaveStatus.SAVING -> "Saving"
     LayoutSaveStatus.SAVED -> "Saved"
-    LayoutSaveStatus.ERROR -> "Error · Retry"
+    LayoutSaveStatus.ERROR -> "Error Â· Retry"
   }
   Text(
     text,
@@ -435,7 +435,7 @@ private fun SettingsWidgetChoiceRow(
           when {
             focused -> FocusIvory
             enabled -> RaisedSurface
-            else -> RaisedSurface.copy(alpha = .55f)
+            else -> RaisedSurface
           },
         )
         .dottedFocusBorder(focused, TextInverse, d.controlRadius, inset = 2.dp * d.scale)
@@ -627,7 +627,7 @@ private fun SettingsActionRow(
     }
     Spacer(Modifier.width(d.space2))
     Text(
-      "›",
+      "â€º",
       style = LauncherTextStyles.body,
       color = if (focused) TextInverse else TextSecondary,
     )
@@ -675,7 +675,7 @@ private fun IntegrationsSection(onAction: (LauncherAction) -> Unit) {
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            "${integrationId.detail} · Not configured",
+            "${integrationId.detail} Â· Not configured",
             style = LauncherTextStyles.metadata,
             color = if (focused) TextInverse.copy(alpha = .72f) else TextSecondary,
             maxLines = 1,

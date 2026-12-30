@@ -1,4 +1,4 @@
-package com.speedtv.launcher.ui.gaming
+﻿package com.speedtv.launcher.ui.gaming
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -186,9 +186,9 @@ fun GamingScreen(
         Spacer(Modifier.width(d.space3))
         Box(Modifier.size(6.dp * d.scale).clip(CircleShape).background(SpeedRed))
         Spacer(Modifier.width(d.space3))
-        Text("STEAM DECK · WAKE ON LAN", style = LauncherTextStyles.metadata, color = TextMuted)
+        Text("STEAM DECK Â· WAKE ON LAN", style = LauncherTextStyles.metadata, color = TextMuted)
         Spacer(Modifier.weight(1f))
-        Text("ETHERNET DOCK · HDMI INPUT", style = LauncherTextStyles.metadata, color = TextMuted)
+        Text("ETHERNET DOCK Â· HDMI INPUT", style = LauncherTextStyles.metadata, color = TextMuted)
       }
       Spacer(Modifier.height(d.space5))
       Row(
@@ -259,8 +259,8 @@ private fun statusVisual(state: GamingUiState): StatusVisual = when (state) {
   is GamingUiState.Waking -> StatusVisual(
     label = "WAKING",
     accent = SpeedRed,
-    message = state.message ?: "Magic packet sent. Waiting for Steam Deck to come online…",
-    hint = "This usually takes 15–45 seconds.",
+    message = state.message ?: "Magic packet sent. Waiting for Steam Deck to come onlineâ€¦",
+    hint = "This usually takes 15â€“45 seconds.",
   )
 
   is GamingUiState.Online -> StatusVisual(
@@ -311,7 +311,7 @@ private fun StatusCard(
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(10.dp * d.scale).clip(CircleShape).background(SpeedRed))
       Spacer(Modifier.width(d.space2))
-      Text("VALVE · HANDHELD PC", style = LauncherTextStyles.metadata, color = TextMuted)
+      Text("VALVE Â· HANDHELD PC", style = LauncherTextStyles.metadata, color = TextMuted)
     }
     Spacer(Modifier.height(d.space3))
     Text(
@@ -629,7 +629,7 @@ private fun DetailsPanel(state: GamingUiState, modifier: Modifier = Modifier) {
   Column(
     modifier
       .clip(shape)
-      .background(WidgetSurface.copy(alpha = .92f))
+      .background(WidgetSurface)
       .border(1.dp * d.scale, Outline.copy(alpha = .55f), shape)
       .padding(horizontal = d.space6, vertical = d.space6),
   ) {

@@ -1,4 +1,4 @@
-package com.speedtv.launcher.ui.insights
+﻿package com.speedtv.launcher.ui.insights
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -51,7 +51,7 @@ import java.util.Locale
  * Full-screen presentational content for the Usage insights overlay/screen.
  *
  * Renders three states based on [insights]:
- * - `null`: loading ("Measuring screen time…")
+ * - `null`: loading ("Measuring screen timeâ€¦")
  * - `hasPermission == false`: Usage Access explanation and where to enable it
  * - otherwise: header with "Usage" and today's total in Doto, a 24-bar hourly chart for today
  *   (thin monochrome bars, SpeedRed on the peak hour), a 7-day bar chart (SpeedRed on today)
@@ -75,7 +75,7 @@ fun InsightsUsageContent(
     Spacer(Modifier.height(d.space5))
     when {
       insights == null -> InsightsMessageState(
-        symbol = "…",
+        symbol = "â€¦",
         title = "Measuring screen time",
         body = "Reading the last 7 days of app activity on this TV. This only takes a moment.",
         hint = null,
@@ -86,7 +86,7 @@ fun InsightsUsageContent(
         title = "Usage access needed",
         body = "Speed TV needs Usage Access to measure screen time and show your top apps. " +
           "Your usage data stays on this device.",
-        hint = "Settings › Apps › Special app access › Usage access",
+        hint = "Settings â€º Apps â€º Special app access â€º Usage access",
         modifier = Modifier.fillMaxWidth().weight(1f),
       )
       else -> UsageBody(insights, d)
@@ -104,7 +104,7 @@ private fun InsightsHeader(insights: UsageInsights?, d: LauncherDimens) {
         Box(Modifier.size(8.dp * d.scale).clip(CircleShape).background(SpeedRed))
       }
       Text(
-        text = "Screen time on this TV · last 7 days · local time",
+        text = "Screen time on this TV Â· last 7 days Â· local time",
         style = LauncherTextStyles.metadata,
         color = TextMuted,
         maxLines = 1,
@@ -181,7 +181,7 @@ private fun InsightPanel(
   Column(
     modifier
       .clip(RoundedCornerShape(d.widgetRadius))
-      .background(RaisedSurface.copy(alpha = 0.72f))
+      .background(RaisedSurface)
       .padding(d.space4),
     content = content,
   )
@@ -224,7 +224,7 @@ private fun HourlyPanel(
   // Red accent sits on the busiest hour; when nothing is recorded yet it rests on "now".
   val accentHour = if (hasUsage) hourly.indexOf(maxMs) else currentHour
   val trailing = if (hasUsage) {
-    "PEAK ${String.format(Locale.US, "%02d", accentHour)}:00 · ${formatUsageDuration(maxMs)}"
+    "PEAK ${String.format(Locale.US, "%02d", accentHour)}:00 Â· ${formatUsageDuration(maxMs)}"
   } else {
     "NO USAGE YET"
   }
@@ -515,7 +515,7 @@ private fun InsightsMessageState(
   Box(
     modifier
       .clip(RoundedCornerShape(d.widgetRadius))
-      .background(RaisedSurface.copy(alpha = 0.72f))
+      .background(RaisedSurface)
       .padding(d.space8),
     contentAlignment = Alignment.Center,
   ) {

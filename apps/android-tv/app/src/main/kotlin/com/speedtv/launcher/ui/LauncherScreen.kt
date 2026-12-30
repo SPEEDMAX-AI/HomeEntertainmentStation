@@ -540,15 +540,19 @@ private fun HomeLayer(
           HomeTab.INSIGHTS -> InsightsTab(Modifier.fillMaxSize())
         }
       }
-      Spacer(Modifier.height(d.space4))
-      LauncherDock(
-        apps = state.content.dockApps,
-        expanded = state.dockExpanded,
-        onAction = onAction,
-        // The Dock uses half the normal content margin so its seven 16:9 tiles
-        // are larger and easier to read from the sofa.
-        modifier = Modifier.padding(horizontal = side * .5f),
-      )
+      // The Dock belongs to Home only; Watching/Gallery/IPTV/Gaming/Insights use
+      // the full height of the screen.
+      if (state.selectedTab == HomeTab.HOME) {
+        Spacer(Modifier.height(d.space4))
+        LauncherDock(
+          apps = state.content.dockApps,
+          expanded = state.dockExpanded,
+          onAction = onAction,
+          // The Dock uses half the normal content margin so its seven 16:9 tiles
+          // are larger and easier to read from the sofa.
+          modifier = Modifier.padding(horizontal = side * .5f),
+        )
+      }
     }
   }
 }

@@ -3,6 +3,8 @@ package com.speedtv.launcher.ui.toolbar
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -69,20 +71,26 @@ fun LauncherToolbar(
       Text("Speed TV", style = LauncherTextStyles.brand, maxLines = 1)
       Spacer(Modifier.width(d.space4))
       Box(Modifier.width(1.dp * d.scale).height(38.dp * d.scale).background(Color.White.copy(alpha = .16f)))
-      Spacer(Modifier.width(d.space3))
+    }
+    // Fixed-width tab strip: it takes only the space between the brand and the
+    // clock/toolbar buttons. Extra tabs scroll horizontally and the focused tab
+    // is brought into view by launcherFocus's BringIntoViewRequester, so titles
+    // can never run into the time or icons.
+    Row(
+      Modifier
+        .weight(1f)
+        .padding(start = d.space3, end = d.space4)
+        .horizontalScroll(rememberScrollState()),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(d.space2),
+    ) {
       TopTab(FocusId.TabHome, HomeTab.HOME, "Home", selectedTab == HomeTab.HOME, onAction)
-      Spacer(Modifier.width(d.space1))
       TopTab(FocusId.TabWatching, HomeTab.CONTINUE_WATCHING, "Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
-      Spacer(Modifier.width(d.space1))
       TopTab(FocusId.TabGallery, HomeTab.GALLERY, "Gallery", selectedTab == HomeTab.GALLERY, onAction)
-      Spacer(Modifier.width(d.space1))
       TopTab(FocusId.TabIptv, HomeTab.IPTV, "IPTV", selectedTab == HomeTab.IPTV, onAction)
-      Spacer(Modifier.width(d.space1))
       TopTab(FocusId.TabGaming, HomeTab.GAMING, "Gaming", selectedTab == HomeTab.GAMING, onAction)
-      Spacer(Modifier.width(d.space1))
       TopTab(FocusId.TabInsights, HomeTab.INSIGHTS, "Insights", selectedTab == HomeTab.INSIGHTS, onAction)
     }
-    Spacer(Modifier.weight(1f))
     nowPlaying?.let { playing ->
       Text(
         "${if (playing.isPlaying) "▶" else "Ⅱ"} ${playing.title}${playing.artist?.let { " · $it" }.orEmpty()}",
