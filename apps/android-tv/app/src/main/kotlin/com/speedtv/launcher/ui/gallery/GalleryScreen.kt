@@ -128,11 +128,11 @@ fun GalleryGridScreen(
       .semantics { paneTitle = "Gallery" }
       .testTag("gallery_grid"),
   ) {
-    val side = if (immersive) d.space4 else maxWidth * d.contentSideFraction
+    val side = if (immersive) d.space2 else maxWidth * d.contentSideFraction
     Column(
       Modifier.fillMaxSize().padding(
         horizontal = side,
-        vertical = if (immersive) d.space3 else d.space5,
+        vertical = if (immersive) d.space2 else d.space5,
       ),
     ) {
       if (!immersive) {
@@ -168,13 +168,13 @@ fun GalleryGridScreen(
           LazyVerticalStaggeredGrid(
             columns = StaggeredGridCells.Fixed(3),
             modifier = Modifier.fillMaxSize().testTag("gallery_photo_grid"),
-            horizontalArrangement = Arrangement.spacedBy(d.space4),
-            verticalItemSpacing = d.space4,
+            horizontalArrangement = Arrangement.spacedBy(4.dp * d.scale),
+            verticalItemSpacing = 4.dp * d.scale,
             contentPadding = PaddingValues(
-              top = d.space2,
-              bottom = d.space6,
-              start = d.space1,
-              end = d.space1,
+              top = d.space1,
+              bottom = d.space2,
+              start = 0.dp,
+              end = 0.dp,
             ),
           ) {
             itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
@@ -371,7 +371,7 @@ private fun GalleryPhotoTile(
   val d = LocalLauncherDimens.current
   var focused by remember { mutableStateOf(false) }
   val scale by animateFloatAsState(
-    targetValue = if (focused) 1.02f else 1f,
+    targetValue = 1f,
     animationSpec = tween(durationMillis = 150),
     label = "galleryTileScale",
   )
@@ -395,10 +395,12 @@ private fun GalleryPhotoTile(
       }
       .clip(shape)
       .background(WidgetSurface)
-      .border(
-        width = if (focused) 3.dp * d.scale else 1.dp * d.scale,
-        color = if (focused) FocusIvory else Outline,
-        shape = shape,
+      .then(
+        if (focused) {
+          Modifier.border(2.dp * d.scale, FocusIvory.copy(alpha = .65f), shape)
+        } else {
+          Modifier
+        },
       )
       .testTag("gallery_tile_${photo.id}")
       .onFocusChanged { focused = it.isFocused }
