@@ -169,19 +169,26 @@ object IptvPlaylistLoader {
   @Throws(IOException::class)
   fun loadAll(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> {
     if (urls.isEmpty()) return emptyList()
-    val merged = ArrayList<IptvChannel>()
-    val usedIds = HashSet<String>()
-    var succeeded = 0
+    val loaded = ArrayList<Triple<Boolean, String, List<IptvChannel>>>()
     var lastError: IOException? = null
     for (url in urls) {
-      val label = sourceLabel(url)
-      val channels = try {
-        M3uParser.parse(fetchText(url, maxBytes))
+      val text = try {
+        fetchText(url, maxBytes)
       } catch (e: IOException) {
         lastError = e
         continue
       }
-      succeeded++
+      // A standard #EXTM3U playlist is treated as the "live TV" source; genre TXT lists
+      // (mostly VOD/loop channels) are ordered after it.
+      val isLiveM3u = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("#EXTM3U", ignoreCase = true)
+      loaded += Triple(isLiveM3u, sourceLabel(url), M3uParser.parse(text))
+    }
+    if (loaded.isEmpty()) throw lastError ?: IOException("No playlists could be loaded")
+    // Live M3U sources first, then TXT genre lists (original order preserved within each group).
+    val ordered = loaded.filter { it.first } + loaded.filter { !it.first }
+    val merged = ArrayList<IptvChannel>()
+    val usedIds = HashSet<String>()
+    for ((_, label, channels) in ordered) {
       channels.forEach { channel ->
         var id = channel.id
         var suffix = 2
@@ -192,7 +199,6 @@ object IptvPlaylistLoader {
         merged += channel.copy(id = id, source = label)
       }
     }
-    if (succeeded == 0) throw lastError ?: IOException("No playlists could be loaded")
     return merged
   }
 
@@ -331,6 +337,14 @@ fun IptvPlayerScreen(
   val favouriteIds = remember(favourites) { favourites.toSet() }
   // Distinct playlist sources (by host) so channels from every configured link are reachable.
   val sources = remember(channels) { channels.mapNotNull { it.source }.distinct() }
+  // Default to the first (live M3U) source; ALL SOURCES and other playlists stay one chip away.
+  var sourceDefaultApplied by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(sources) {
+    if (!sourceDefaultApplied && sources.isNotEmpty()) {
+      sourceFilter = sources.first()
+      sourceDefaultApplied = true
+    }
+  }
   val sourceChannels = remember(channels, sourceFilter) {
     if (sourceFilter == null) channels else channels.filter { it.source == sourceFilter }
   }
