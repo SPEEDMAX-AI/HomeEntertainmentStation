@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -54,6 +56,7 @@ import com.speedtv.launcher.ui.focus.launcherFocus
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.LauncherTextStyles
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
+import com.speedtv.launcher.ui.theme.Outline
 import com.speedtv.launcher.ui.theme.SpeedRed
 import com.speedtv.launcher.ui.theme.TextInverse
 import com.speedtv.launcher.ui.theme.TextMuted
@@ -68,6 +71,10 @@ fun LauncherToolbar(
   modifier: Modifier = Modifier,
   nowPlaying: NowPlaying? = null,
   networkConnected: Boolean = true,
+  wifiConnected: Boolean = false,
+  wifiSignalLevel: Int = 0,
+  wifiRssiDbm: Int? = null,
+  onToolbarFocusChanged: (Boolean) -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   val tabScroll = rememberScrollState()
@@ -87,7 +94,13 @@ fun LauncherToolbar(
     }
     tabScroll.animateScrollTo(target.coerceIn(0, tabScroll.maxValue))
   }
-  Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
+  Row(
+    modifier
+      .height(100.dp * d.scale)
+      .focusGroup()
+      .onFocusChanged { onToolbarFocusChanged(it.hasFocus) },
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Image(
         painter = painterResource(R.drawable.logo_avatar),
@@ -142,22 +155,12 @@ fun LauncherToolbar(
       ToolbarButton(FocusId.ToolbarWallpaper, "Wallpaper settings", R.drawable.ic_wallpaper, onAction) {
         onAction(LauncherAction.OpenSettingsPanel(SettingsSection.WALLPAPER, FocusId.ToolbarWallpaper))
       }
-      Box(
-        Modifier.padding(horizontal = d.space1).size(28.dp * d.scale).testTag("wifi_status"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          painterResource(R.drawable.ic_wifi),
-          contentDescription = if (networkConnected) "Network connected" else "Network disconnected",
-          tint = if (networkConnected) TextSecondary else TextMuted.copy(alpha = .45f),
-          modifier = Modifier.fillMaxSize(),
-        )
-        if (!networkConnected) {
-          Box(
-            Modifier.align(Alignment.BottomEnd).size(9.dp * d.scale).clip(CircleShape).background(SpeedRed),
-          )
-        }
-      }
+      WifiToolbarButton(
+        connected = wifiConnected,
+        level = wifiSignalLevel,
+        rssiDbm = wifiRssiDbm,
+        onAction = onAction,
+      )
       ToolbarButton(FocusId.ToolbarSettings, "Settings", R.drawable.ic_settings, onAction) {
         onAction(LauncherAction.OpenSettingsPanel(SettingsSection.HEALTH, FocusId.ToolbarSettings))
       }
@@ -216,6 +219,74 @@ private fun TopTab(
     Text(label, style = LauncherTextStyles.topTab, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
     if (selected) {
       Box(Modifier.align(Alignment.BottomCenter).padding(top = 31.dp * d.scale).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
+    }
+  }
+}
+
+/**
+ * Real Wi-Fi hardware indicator: 4 signal bars lit according to the current RSSI, or dim bars
+ * plus a red dot when not connected. Focusable like the other toolbar buttons; OK/tap opens
+ * the system Wi-Fi settings screen.
+ */
+@Composable
+private fun WifiToolbarButton(
+  connected: Boolean,
+  level: Int,
+  rssiDbm: Int?,
+  onAction: (LauncherAction) -> Unit,
+) {
+  val d = LocalLauncherDimens.current
+  val focused = LocalLauncherFocusedId.current == FocusId.ToolbarWifi
+  val reducedMotion = rememberReducedMotion()
+  val scale by animateFloatAsState(if (focused && !reducedMotion) 1.08f else 1f, tween(if (reducedMotion) 0 else 150), label = "wifiScale")
+  val bars = if (connected) level.coerceIn(1, 4) else 0
+  val label = if (connected) {
+    "Wi-Fi settings · connected · $bars of 4 bars" + (rssiDbm?.let { " · $it dBm" } ?: "")
+  } else {
+    "Wi-Fi settings · not connected"
+  }
+  val litColor = when {
+    focused -> TextInverse
+    connected -> TextPrimary
+    else -> TextMuted.copy(alpha = .45f)
+  }
+  val unlitColor = if (focused) TextInverse.copy(alpha = .25f) else Outline
+  Box(
+    Modifier
+      .size(d.toolbarButton)
+      .graphicsLayer { scaleX = scale; scaleY = scale }
+      .clip(RoundedCornerShape(d.controlRadius))
+      .background(if (focused) FocusIvory else Color.Black.copy(alpha = .2f))
+      .dottedFocusBorder(focused, TextInverse, d.controlRadius, inset = 2.dp * d.scale)
+      .launcherFocus(
+        id = FocusId.ToolbarWifi,
+        label = label,
+        onAction = onAction,
+        role = Role.Button,
+        onClick = { onAction(LauncherAction.OpenSystemSettings(com.speedtv.launcher.ui.SystemSettingsTarget.NETWORK)) },
+      )
+      .testTag("wifi_status"),
+    contentAlignment = Alignment.Center,
+  ) {
+    Row(
+      verticalAlignment = Alignment.Bottom,
+      horizontalArrangement = Arrangement.spacedBy(3.dp * d.scale),
+    ) {
+      for (index in 0 until 4) {
+        val barHeight = (7 + index * 5).dp * d.scale
+        Box(
+          Modifier
+            .width(4.dp * d.scale)
+            .height(barHeight)
+            .clip(RoundedCornerShape(1.5.dp * d.scale))
+            .background(if (index < bars) litColor else unlitColor),
+        )
+      }
+    }
+    if (!connected) {
+      Box(
+        Modifier.align(Alignment.TopEnd).padding(10.dp * d.scale).size(9.dp * d.scale).clip(CircleShape).background(SpeedRed),
+      )
     }
   }
 }

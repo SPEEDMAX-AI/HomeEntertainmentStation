@@ -28,6 +28,10 @@ data class LauncherUiState(
   val clock: ClockSnapshot? = null,
   val nowPlaying: NowPlaying? = null,
   val networkConnected: Boolean = true,
+  // Real Wi-Fi hardware status for the toolbar signal icon (level 0..4 bars).
+  val wifiConnected: Boolean = false,
+  val wifiSignalLevel: Int = 0,
+  val wifiRssiDbm: Int? = null,
   // Gallery opens full-screen immersive; Back restores the normal header layout.
   val galleryImmersive: Boolean = false,
   // Horizontal rows page in increments of MEDIA_PAGE_SIZE as focus approaches

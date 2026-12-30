@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
     val keys = listOf(
       "tmdb_api_key", "iptv_playlist_url", "iptv_xtream_server", "iptv_xtream_user",
       "iptv_xtream_pass", "steam_mac", "steam_ip", "steam_hdmi_input",
+      "weather_city", "weather_lat", "weather_lon", "weather_place",
     )
     val prefs = getSharedPreferences("speedtv_settings", MODE_PRIVATE)
     var changed = false

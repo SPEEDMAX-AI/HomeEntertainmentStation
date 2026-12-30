@@ -86,7 +86,7 @@ fun InsightsUsageContent(
         title = "Usage access needed",
         body = "Speed TV needs Usage Access to measure screen time and show your top apps. " +
           "Your usage data stays on this device.",
-        hint = "Settings â€º Apps â€º Special app access â€º Usage access",
+        hint = "Settings › Apps › Special app access › Usage access",
         modifier = Modifier.fillMaxWidth().weight(1f),
       )
       else -> UsageBody(insights, d)

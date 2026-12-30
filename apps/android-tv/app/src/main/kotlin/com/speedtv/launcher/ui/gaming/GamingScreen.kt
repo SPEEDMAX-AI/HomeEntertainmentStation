@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,7 +58,6 @@ import androidx.compose.ui.unit.sp
 import com.speedtv.launcher.ui.components.ContentShell
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.LauncherTextStyles
-import com.speedtv.launcher.ui.theme.LibraryBlack
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 import com.speedtv.launcher.ui.theme.Outline
 import com.speedtv.launcher.ui.theme.RaisedSurface
@@ -127,8 +125,6 @@ private const val WOL_GUIDANCE =
   "Make sure Steam Deck is in Sleep with Ethernet dock connected and Wake-on-LAN enabled."
 
 private val OnlineGreen = Color(0xFF7ED9A0)
-private val BackdropTop = Color(0xFF101B24)
-private val BackdropMid = Color(0xFF0A1015)
 
 /**
  * Steam-style status card for the Steam Deck. Purely presentational: [onWake], [onSwitchToHdmi],
@@ -174,7 +170,6 @@ fun GamingScreen(
   BoxWithConstraints(
     modifier
       .fillMaxSize()
-      .background(Brush.verticalGradient(listOf(BackdropTop, BackdropMid, LibraryBlack)))
       .focusGroup()
       .semantics { paneTitle = "Gaming" }
       .testTag("gaming_screen"),
@@ -260,7 +255,7 @@ private fun statusVisual(state: GamingUiState): StatusVisual = when (state) {
     label = "WAKING",
     accent = SpeedRed,
     message = state.message ?: "Magic packet sent. Waiting for Steam Deck to come online…",
-    hint = "This usually takes 15â€“45 seconds.",
+    hint = "This usually takes 15–45 seconds.",
   )
 
   is GamingUiState.Online -> StatusVisual(
@@ -304,7 +299,7 @@ private fun StatusCard(
   Column(
     modifier
       .clip(shape)
-      .background(Brush.verticalGradient(listOf(RaisedSurface, WidgetSurface)))
+      .background(RaisedSurface)
       .border(1.dp * d.scale, Outline.copy(alpha = .7f), shape)
       .padding(horizontal = d.space6, vertical = d.space6),
   ) {

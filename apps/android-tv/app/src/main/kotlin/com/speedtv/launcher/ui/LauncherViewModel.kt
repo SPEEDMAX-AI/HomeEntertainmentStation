@@ -229,6 +229,16 @@ class LauncherViewModel(
           mutableState.value = state.copy(networkConnected = action.connected)
         }
       }
+      is LauncherAction.UpdateWifiStatus -> {
+        val level = action.level.coerceIn(0, 4)
+        if (state.wifiConnected != action.connected || state.wifiSignalLevel != level || state.wifiRssiDbm != action.rssiDbm) {
+          mutableState.value = state.copy(
+            wifiConnected = action.connected,
+            wifiSignalLevel = level,
+            wifiRssiDbm = action.rssiDbm,
+          )
+        }
+      }
       LauncherAction.SearchUnavailable -> toast("Search is not available in this mock")
       LauncherAction.SettingsUnavailable -> toast("Settings are not available in this mock")
     }

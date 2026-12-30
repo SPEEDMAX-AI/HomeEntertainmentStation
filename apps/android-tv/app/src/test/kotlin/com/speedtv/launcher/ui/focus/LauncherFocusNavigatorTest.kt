@@ -44,6 +44,7 @@ class LauncherFocusNavigatorTest {
       FocusId.ToolbarSearch,
       FocusId.ToolbarWidgets,
       FocusId.ToolbarWallpaper,
+      FocusId.ToolbarWifi,
       FocusId.ToolbarSettings,
     )
     assertEquals(expected, LauncherFocusNavigator.toolbarOrder)

@@ -627,7 +627,7 @@ private fun SettingsActionRow(
     }
     Spacer(Modifier.width(d.space2))
     Text(
-      "â€º",
+      "›",
       style = LauncherTextStyles.body,
       color = if (focused) TextInverse else TextSecondary,
     )

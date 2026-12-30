@@ -105,6 +105,7 @@ fun TrendingSection(
   onSortChange: (TrendingSort) -> Unit = {},
   onCategoryChange: (TrendingCategory) -> Unit = {},
   onItemFocused: (TrendingItem) -> Unit = {},
+  onItemOpen: (TrendingItem) -> Unit = {},
   onRefresh: () -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
@@ -194,7 +195,7 @@ fun TrendingSection(
         if (state.items.isEmpty()) {
           StatusMessage("No trending titles for ${region.label} right now", "trending_empty")
         } else {
-          TrendingRow(state.items, onItemFocused)
+          TrendingRow(state.items, onItemFocused, onItemOpen)
           val count = "%02d TITLES".format(state.items.size)
           Text(
             if (state.fromCache) "$count · CACHED" else count,
@@ -330,7 +331,11 @@ private fun StatusMessage(message: String, tag: String) {
 }
 
 @Composable
-private fun TrendingRow(items: List<TrendingItem>, onItemFocused: (TrendingItem) -> Unit) {
+private fun TrendingRow(
+  items: List<TrendingItem>,
+  onItemFocused: (TrendingItem) -> Unit,
+  onItemOpen: (TrendingItem) -> Unit,
+) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(Modifier.fillMaxWidth()) {
     // Five 2:3 posters per full row; remaining titles scroll horizontally.
@@ -342,16 +347,24 @@ private fun TrendingRow(items: List<TrendingItem>, onItemFocused: (TrendingItem)
       contentPadding = PaddingValues(vertical = d.focusClearance),
     ) {
       items(items, key = { "${it.mediaType.name}_${it.id}" }) { item ->
-        TrendingPosterCard(item, Modifier.width(cardWidth).testTag("trending_card_${item.id}")) {
-          onItemFocused(item)
-        }
+        TrendingPosterCard(
+          item = item,
+          modifier = Modifier.width(cardWidth).testTag("trending_card_${item.id}"),
+          onFocused = { onItemFocused(item) },
+          onClick = { onItemOpen(item) },
+        )
       }
     }
   }
 }
 
 @Composable
-private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier, onFocused: () -> Unit = {}) {
+private fun TrendingPosterCard(
+  item: TrendingItem,
+  modifier: Modifier = Modifier,
+  onFocused: () -> Unit = {},
+  onClick: () -> Unit = {},
+) {
   val d = LocalLauncherDimens.current
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(d.panelRadius)
@@ -364,7 +377,12 @@ private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier
         focused = it.isFocused
         if (it.isFocused) onFocused()
       }
-      .focusable()
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        role = Role.Button,
+        onClick = onClick,
+      )
       .dottedFocusBorder(
         visible = focused,
         color = TextPrimary,

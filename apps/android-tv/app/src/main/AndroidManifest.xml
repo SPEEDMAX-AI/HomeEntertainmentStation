@@ -17,6 +17,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Normal permission used to show real network status in the toolbar. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <!-- Optional, user-granted Usage Access for Recently used app ordering. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

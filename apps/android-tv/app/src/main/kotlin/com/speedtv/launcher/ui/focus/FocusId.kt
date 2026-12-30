@@ -33,6 +33,7 @@ sealed interface FocusId {
   data object ToolbarSearch : FocusId
   data object ToolbarWidgets : FocusId
   data object ToolbarWallpaper : FocusId
+  data object ToolbarWifi : FocusId
   data object ToolbarSettings : FocusId
   data class Input(val id: String) : FocusId
   data class Media(val id: String) : FocusId
@@ -61,6 +62,7 @@ fun FocusId.testTag(): String = when (this) {
   FocusId.ToolbarSearch -> "toolbar_search"
   FocusId.ToolbarWidgets -> "toolbar_widgets"
   FocusId.ToolbarWallpaper -> "toolbar_wallpaper"
+  FocusId.ToolbarWifi -> "toolbar_wifi"
   FocusId.ToolbarSettings -> "toolbar_settings"
   is FocusId.Input -> "input_$id"
   is FocusId.Media -> "media_$id"

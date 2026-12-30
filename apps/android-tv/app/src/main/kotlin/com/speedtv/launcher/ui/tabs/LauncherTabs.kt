@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -31,6 +32,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.speedtv.launcher.data.InputSource
 import com.speedtv.launcher.runtime.data.gallery.GalleryPhoto
 import com.speedtv.launcher.runtime.data.gallery.GalleryStore
@@ -41,16 +43,25 @@ import com.speedtv.launcher.runtime.data.gaming.SteamDeckWaker.WakeResult.Failur
 import com.speedtv.launcher.runtime.data.gaming.SteamDeckWaker.WakeResult.Success
 import com.speedtv.launcher.runtime.data.iptv.IptvChannel
 import com.speedtv.launcher.runtime.data.iptv.IptvConfig
+import com.speedtv.launcher.runtime.data.trending.HttpUrlConnectionTransport
 import com.speedtv.launcher.runtime.data.trending.MediaType
 import com.speedtv.launcher.runtime.data.trending.TmdbClient
+import com.speedtv.launcher.runtime.data.trending.TmdbSettings
+import com.speedtv.launcher.runtime.data.trending.TrendingDetailsLoader
+import com.speedtv.launcher.runtime.data.trending.TrendingDetailsResult
 import com.speedtv.launcher.runtime.data.trending.TrendingRegion
 import com.speedtv.launcher.runtime.data.trending.TrendingResult
+import com.speedtv.launcher.runtime.data.weather.WeatherClient
+import com.speedtv.launcher.runtime.data.weather.WeatherResult
 import com.speedtv.launcher.ui.gallery.GalleryGridScreen
 import com.speedtv.launcher.ui.gallery.GallerySlideshow
 import com.speedtv.launcher.ui.gaming.GamingScreen
 import com.speedtv.launcher.ui.gaming.GamingUiState
+import com.speedtv.launcher.ui.components.dottedFocusBorder
 import com.speedtv.launcher.ui.insights.InsightsUsageContent
+import com.speedtv.launcher.ui.insights.TrendingDetailPage
 import com.speedtv.launcher.ui.insights.TrendingSection
+import com.speedtv.launcher.ui.insights.WeatherSection
 import com.speedtv.launcher.ui.insights.rememberUsageInsights
 import com.speedtv.launcher.ui.iptv.IptvLoadState
 import com.speedtv.launcher.ui.iptv.IptvPlayerScreen
@@ -278,6 +289,13 @@ fun InsightsTab(modifier: Modifier = Modifier) {
   val context = LocalContext.current.applicationContext
   val usage by rememberUsageInsights()
   val client = remember { TmdbClient(context) }
+  val weatherClient = remember { WeatherClient(context) }
+  var weather by remember { mutableStateOf<WeatherResult>(WeatherResult.Loading) }
+  var weatherNonce by remember { mutableStateOf(0) }
+  LaunchedEffect(weatherNonce) {
+    weather = WeatherResult.Loading
+    weather = weatherClient.fetchWeather(forceRefresh = weatherNonce > 0)
+  }
   var region by remember { mutableStateOf(TrendingRegion.GLOBAL) }
   var mediaType by remember { mutableStateOf(MediaType.MOVIE) }
   var period by remember { mutableStateOf(com.speedtv.launcher.runtime.data.trending.TrendingPeriod.WEEK) }
@@ -294,16 +312,68 @@ fun InsightsTab(modifier: Modifier = Modifier) {
     val items = (trending as? TrendingResult.Success)?.items.orEmpty()
     if (selectedItem == null || items.none { it.id == selectedItem?.id }) selectedItem = items.firstOrNull()
   }
-  Column(
+  // Full detail page opened with OK on a poster; Back returns to the Insights scroll page.
+  var detailItem by remember { mutableStateOf<com.speedtv.launcher.runtime.data.trending.TrendingItem?>(null) }
+  var details by remember { mutableStateOf<TrendingDetailsResult>(TrendingDetailsResult.Loading) }
+  val detailsLoader = remember {
+    TrendingDetailsLoader(HttpUrlConnectionTransport()) { TmdbSettings.readApiKey(context) }
+  }
+  LaunchedEffect(detailItem) {
+    val item = detailItem
+    if (item == null) {
+      details = TrendingDetailsResult.Loading
+    } else {
+      details = TrendingDetailsResult.Loading
+      details = detailsLoader.load(item)
+    }
+  }
+  var usageFocused by remember { mutableStateOf(false) }
+  var previewFocused by remember { mutableStateOf(false) }
+
+  val openDetail = detailItem
+  if (openDetail != null) {
+    BackHandler { detailItem = null }
+    Column(modifier.padding(top = d.space2, bottom = d.space6)) {
+      TrendingDetailPage(
+        item = openDetail,
+        state = details,
+        onBack = { detailItem = null },
+      )
+    }
+  } else Column(
     modifier
       .verticalScroll(rememberScrollState())
       .padding(top = d.space2, bottom = d.space6),
   ) {
     androidx.compose.material3.Text("Insights", style = LauncherTextStyles.sectionTitle, color = com.speedtv.launcher.ui.theme.TextPrimary)
     Spacer(Modifier.height(d.space4))
+    WeatherSection(
+      state = weather,
+      onRefresh = {
+        weatherClient.clearCache()
+        weatherNonce += 1
+      },
+      modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(d.space6))
     // InsightsUsageContent is designed for a bounded screen; give it a fixed
     // slot inside the scrolling Insights page so its charts lay out properly.
-    Box(Modifier.fillMaxWidth().height(410.dp * d.scale)) {
+    // Focusable as one stop so D-pad Up from Trending (or Down from Weather) scrolls this
+    // whole usage block cleanly into view instead of jumping straight to the toolbar.
+    Box(
+      Modifier
+        .fillMaxWidth()
+        .height(410.dp * d.scale)
+        .onFocusChanged { usageFocused = it.isFocused }
+        .focusable()
+        .dottedFocusBorder(
+          visible = usageFocused,
+          color = com.speedtv.launcher.ui.theme.TextPrimary,
+          cornerRadius = d.widgetRadius,
+          dotDiameter = 3.dp * d.scale,
+          inset = 2.dp * d.scale,
+        ),
+    ) {
       InsightsUsageContent(usage, Modifier.fillMaxSize())
     }
     Spacer(Modifier.height(d.space6))
@@ -321,8 +391,10 @@ fun InsightsTab(modifier: Modifier = Modifier) {
       onSortChange = { sort = it },
       onCategoryChange = { category = it },
       onItemFocused = { selectedItem = it },
+      onItemOpen = { detailItem = it },
       onRefresh = {
         client.clearCache()
+        detailsLoader.clearCache()
         selectedItem = null
         refreshNonce += 1
       },
@@ -336,6 +408,15 @@ fun InsightsTab(modifier: Modifier = Modifier) {
           .fillMaxWidth()
           .clip(androidx.compose.foundation.shape.RoundedCornerShape(d.widgetRadius))
           .background(com.speedtv.launcher.ui.theme.RaisedSurface)
+          .onFocusChanged { previewFocused = it.isFocused }
+          .focusable()
+          .dottedFocusBorder(
+            visible = previewFocused,
+            color = com.speedtv.launcher.ui.theme.TextPrimary,
+            cornerRadius = d.widgetRadius,
+            dotDiameter = 3.dp * d.scale,
+            inset = 2.dp * d.scale,
+          )
           .padding(d.space5),
       ) {
         com.speedtv.launcher.ui.components.SectionHeading(
@@ -348,6 +429,12 @@ fun InsightsTab(modifier: Modifier = Modifier) {
           style = LauncherTextStyles.body,
           color = com.speedtv.launcher.ui.theme.TextSecondary,
           maxLines = 4,
+        )
+        Spacer(Modifier.height(d.space3))
+        androidx.compose.material3.Text(
+          "PRESS OK ON A POSTER TO OPEN FULL MOVIE DETAILS",
+          style = LauncherTextStyles.metadata.copy(letterSpacing = 1.2.sp),
+          color = com.speedtv.launcher.ui.theme.TextMuted,
         )
       }
     }

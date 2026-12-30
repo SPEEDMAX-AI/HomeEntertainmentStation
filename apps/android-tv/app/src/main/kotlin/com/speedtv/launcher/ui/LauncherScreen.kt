@@ -1,10 +1,15 @@
 package com.speedtv.launcher.ui
 
+import android.content.BroadcastReceiver
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
@@ -37,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +54,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.speedtv.launcher.data.HomeTab
 import com.speedtv.launcher.data.WallpaperId
+import com.speedtv.launcher.runtime.data.network.wifiSignalLevel
 import com.speedtv.launcher.ui.components.ContentShell
 import com.speedtv.launcher.ui.components.LauncherToast
 import com.speedtv.launcher.ui.components.LauncherToastHost
@@ -61,6 +69,7 @@ import com.speedtv.launcher.ui.focus.LocalLauncherFocusController
 import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
 import com.speedtv.launcher.ui.focus.LocalLauncherInteractionEnabled
 import com.speedtv.launcher.ui.focus.activationFor
+import com.speedtv.launcher.ui.focus.tabFocusId
 import com.speedtv.launcher.ui.home.ContinueWatchingContent
 import com.speedtv.launcher.ui.home.HomeContent
 import com.speedtv.launcher.ui.overlay.OverlayHost
@@ -120,26 +129,62 @@ fun LauncherScreen(
     }
   }
   DisposableEffect(context, viewModel) {
-    val cm = context.getSystemService(ConnectivityManager::class.java)
-    fun connected(): Boolean {
-      val caps = cm?.getNetworkCapabilities(cm.activeNetwork) ?: return false
-      return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    val appContext = context.applicationContext
+    val cm = appContext.getSystemService(ConnectivityManager::class.java)
+    val wifiManager = appContext.getSystemService(WifiManager::class.java)
+    fun currentCaps(): NetworkCapabilities? = runCatching {
+      cm?.let { it.getNetworkCapabilities(it.activeNetwork) }
+    }.getOrNull()
+    fun connected(): Boolean =
+      currentCaps()?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    // Real hardware Wi-Fi status: active transport + RSSI from WifiManager (fallback:
+    // NetworkCapabilities signal strength), mapped to 0..4 bars.
+    fun wifiUpdate(): LauncherAction.UpdateWifiStatus {
+      val caps = currentCaps()
+      val wifiCaps = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+      val info = runCatching { wifiManager?.connectionInfo }.getOrNull()
+      val enabled = runCatching { wifiManager?.isWifiEnabled == true }.getOrDefault(false)
+      val infoConnected = enabled && info != null && info.networkId != -1
+      val wifiConnected = wifiCaps || infoConnected
+      var rssi = info?.rssi?.takeIf { it in -120..-10 }
+      if (rssi == null && wifiConnected && Build.VERSION.SDK_INT >= 29) {
+        val capRssi = runCatching { caps?.signalStrength }.getOrNull()
+        if (capRssi != null && capRssi in -120..-10) rssi = capRssi
+      }
+      return LauncherAction.UpdateWifiStatus(wifiConnected, wifiSignalLevel(wifiConnected, rssi), rssi)
     }
-    viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected()))
+    fun publish() {
+      viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected()))
+      viewModel.onAction(wifiUpdate())
+    }
+    publish()
     val callback = object : ConnectivityManager.NetworkCallback() {
-      override fun onAvailable(network: Network) {
-        viewModel.onAction(LauncherAction.UpdateNetworkStatus(true))
-      }
-      override fun onLost(network: Network) {
-        viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected()))
-      }
-      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-        viewModel.onAction(LauncherAction.UpdateNetworkStatus(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)))
+      override fun onAvailable(network: Network) = publish()
+      override fun onLost(network: Network) = publish()
+      override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = publish()
+    }
+    runCatching { cm?.registerDefaultNetworkCallback(callback) }.onFailure { publish() }
+    val wifiReceiver = object : BroadcastReceiver() {
+      override fun onReceive(ctx: android.content.Context?, intent: Intent?) {
+        viewModel.onAction(wifiUpdate())
       }
     }
-    runCatching { cm?.registerDefaultNetworkCallback(callback) }
-      .onFailure { viewModel.onAction(LauncherAction.UpdateNetworkStatus(connected())) }
-    onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
+    val wifiRegistered = runCatching {
+      ContextCompat.registerReceiver(
+        appContext,
+        wifiReceiver,
+        IntentFilter().apply {
+          addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+          addAction(WifiManager.RSSI_CHANGED_ACTION)
+          addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+        },
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+      )
+    }.isSuccess
+    onDispose {
+      runCatching { cm?.unregisterNetworkCallback(callback) }
+      if (wifiRegistered) runCatching { appContext.unregisterReceiver(wifiReceiver) }
+    }
   }
   LauncherContent(
     state = state,
@@ -166,8 +211,11 @@ internal fun LauncherContent(
   var widgetPickupTimer by remember { mutableStateOf<Job?>(null) }
   var widgetLongPressTriggered by remember { mutableStateOf(false) }
   var widgetCenterDownTime by remember { mutableStateOf<Long?>(null) }
-  var fullScreenTabContentFocused by remember { mutableStateOf(false) }
-  LaunchedEffect(state.selectedTab) { fullScreenTabContentFocused = false }
+  // True while Compose focus is anywhere inside the toolbar (tabs + right-side buttons).
+  // Observed directly on the toolbar's focusGroup so full-screen tab content never relies
+  // on a stale boolean to decide who owns D-pad input.
+  var toolbarFocused by remember { mutableStateOf(true) }
+  val focusManager = LocalFocusManager.current
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -226,14 +274,32 @@ internal fun LauncherContent(
       }
       val fullScreenTab = state.selectedTab in LauncherFocusNavigator.fullScreenTabs
       if (fullScreenTab && state.overlay == LauncherOverlay.None) {
-        // Full-screen tabs (Gallery/IPTV/Gaming/Insights) own their internal
-        // Compose focus. Only Left/Right on the toolbar tab itself is handled by
-        // the custom tab navigator; Down/Center enter content natively.
-        // Full-screen tabs handle Back themselves (e.g. Gallery closes a single
-        // photo or exits immersive mode via its BackHandler).
+        // Full-screen tabs (Gallery/IPTV/Gaming/Insights) own their internal Compose
+        // focus. Routing is keyed on whether the TOOLBAR currently has focus:
+        //  - toolbar focused: Left/Right use the custom tab navigator, Down/Center are
+        //    passed to Compose so it enters the content / clicks the focused button.
+        //  - content focused: Left/Right/Down/Center are Compose-native. Up first asks
+        //    Compose to move within the content; if nothing focusable is above, focus
+        //    deterministically escapes to the selected top tab so content can never trap.
+        // Back is always left to the tab's own BackHandler.
         if (isBack) return@onPreviewKeyEvent false
-        if (fullScreenTabContentFocused) return@onPreviewKeyEvent false
-        if (direction == LauncherDirection.DOWN || isCenter) return@onPreviewKeyEvent false
+        if (isCenter) return@onPreviewKeyEvent false
+        if (direction == LauncherDirection.DOWN && toolbarFocused) return@onPreviewKeyEvent false
+        if (!toolbarFocused) {
+          if (direction == LauncherDirection.UP) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+              holdDown.cancel()
+              val moved = focusManager.moveFocus(FocusDirection.Up)
+              if (!moved) {
+                val tabId = state.selectedTab.tabFocusId()
+                onAction(LauncherAction.FocusChanged(tabId))
+                focusController.request(tabId)
+              }
+            }
+            return@onPreviewKeyEvent true
+          }
+          return@onPreviewKeyEvent false
+        }
       }
       val movingWidget = state.widgetMove != null && state.isWidgetWorkspace
       if (isBack) {
@@ -432,7 +498,7 @@ internal fun LauncherContent(
               // Live full-screen blur was too expensive on TV GPUs; the opaque
               // modal scrim provides the visual separation without jank.
               .then(if (!homeEnabled) Modifier.clearAndSetSemantics { } else Modifier),
-            onFullScreenContentFocusChanged = { fullScreenTabContentFocused = it },
+            onToolbarFocusChanged = { toolbarFocused = it },
           )
         }
         CompositionLocalProvider(LocalLauncherInteractionEnabled provides !state.overlayClosing) {
@@ -481,7 +547,7 @@ private fun HomeLayer(
   state: LauncherUiState,
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
-  onFullScreenContentFocusChanged: (Boolean) -> Unit = {},
+  onToolbarFocusChanged: (Boolean) -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier) {
@@ -503,6 +569,10 @@ private fun HomeLayer(
           modifier = Modifier.fillMaxWidth().padding(horizontal = side),
           nowPlaying = state.nowPlaying,
           networkConnected = state.networkConnected,
+          wifiConnected = state.wifiConnected,
+          wifiSignalLevel = state.wifiSignalLevel,
+          wifiRssiDbm = state.wifiRssiDbm,
+          onToolbarFocusChanged = onToolbarFocusChanged,
         )
         Spacer(Modifier.height(d.space6))
       }
@@ -510,8 +580,7 @@ private fun HomeLayer(
         Modifier
           .fillMaxWidth()
           .weight(1f)
-          .padding(horizontal = contentSide)
-          .onFocusChanged { if (fullScreenTab) onFullScreenContentFocusChanged(it.hasFocus) },
+          .padding(horizontal = contentSide),
       ) {
         when (state.selectedTab) {
           HomeTab.HOME -> HomeContent(

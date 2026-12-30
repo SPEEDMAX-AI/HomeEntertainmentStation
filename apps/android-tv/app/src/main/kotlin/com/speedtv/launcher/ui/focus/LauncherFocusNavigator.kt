@@ -22,7 +22,7 @@ object LauncherFocusNavigator {
   val toolbarOrder: List<FocusId> = listOf(
     FocusId.TabHome, FocusId.TabWatching, FocusId.TabGallery, FocusId.TabIptv,
     FocusId.TabGaming, FocusId.TabInsights, FocusId.ToolbarSearch,
-    FocusId.ToolbarWidgets, FocusId.ToolbarWallpaper, FocusId.ToolbarSettings,
+    FocusId.ToolbarWidgets, FocusId.ToolbarWallpaper, FocusId.ToolbarWifi, FocusId.ToolbarSettings,
   )
   val fullScreenTabs: List<HomeTab> = listOf(HomeTab.GALLERY, HomeTab.IPTV, HomeTab.GAMING, HomeTab.INSIGHTS)
   val dockOrder: List<FocusId> = LauncherCatalog.dockApps.map { FocusId.DockApp(it.id) } + FocusId.DockLibrary
@@ -371,6 +371,7 @@ fun activationFor(id: FocusId): LauncherAction? = when (id) {
   FocusId.ToolbarSearch -> LauncherAction.OpenSearch
   FocusId.ToolbarWidgets -> LauncherAction.OpenSettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets)
   FocusId.ToolbarWallpaper -> LauncherAction.OpenSettingsPanel(SettingsSection.WALLPAPER, FocusId.ToolbarWallpaper)
+  FocusId.ToolbarWifi -> LauncherAction.OpenSystemSettings(SystemSettingsTarget.NETWORK)
   FocusId.ToolbarSettings -> LauncherAction.OpenSettingsPanel(SettingsSection.HEALTH, FocusId.ToolbarSettings)
   is FocusId.Input -> LauncherAction.ActivateInput(id.id)
   is FocusId.Media -> LauncherAction.ActivateMedia(id.id)
