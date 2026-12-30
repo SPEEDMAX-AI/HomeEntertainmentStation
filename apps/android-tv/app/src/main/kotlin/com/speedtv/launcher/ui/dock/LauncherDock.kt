@@ -58,10 +58,10 @@ fun LauncherDock(
 ) {
   val d = LocalLauncherDimens.current
   val reducedMotion = rememberReducedMotion()
-  // 16:9 dock tiles: at seven columns each tile is ~103 dp wide on a 1080p
-  // screen, so 86 dp tall gives the banner artwork the full rounded box.
+  // Big 16:9 dock tiles: with half side margins and tight gaps each tile is
+  // ~119 dp wide on a 1080p screen, so 99 dp tall fills the rounded box.
   val tileHeight by animateDpAsState(
-    targetValue = 86.dp * d.scale,
+    targetValue = 99.dp * d.scale,
     animationSpec = tween(if (reducedMotion) 0 else 180),
     label = "dockExpansion",
   )
@@ -75,7 +75,7 @@ fun LauncherDock(
         .clip(RoundedCornerShape(d.space6))
         .background(DockSurface.copy(alpha = .97f))
         .padding(horizontal = d.space2, vertical = d.space1),
-      horizontalArrangement = Arrangement.spacedBy(d.space8),
+      horizontalArrangement = Arrangement.spacedBy(d.space4),
     ) {
       apps.forEach { app ->
         DockTile(app, FocusId.DockApp(app.id), expanded, onAction, Modifier.weight(1f)) {

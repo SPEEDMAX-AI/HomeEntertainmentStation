@@ -488,7 +488,9 @@ private fun HomeLayer(
         apps = state.content.dockApps,
         expanded = state.dockExpanded,
         onAction = onAction,
-        modifier = Modifier.padding(horizontal = side),
+        // The Dock uses half the normal content margin so its seven 16:9 tiles
+        // are larger and easier to read from the sofa.
+        modifier = Modifier.padding(horizontal = side * .5f),
       )
     }
   }
