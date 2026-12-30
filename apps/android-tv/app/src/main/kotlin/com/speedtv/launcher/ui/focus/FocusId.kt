@@ -26,6 +26,10 @@ enum class SettingsIntegrationId(val key: String, val title: String, val detail:
 sealed interface FocusId {
   data object TabHome : FocusId
   data object TabWatching : FocusId
+  data object TabGallery : FocusId
+  data object TabIptv : FocusId
+  data object TabGaming : FocusId
+  data object TabInsights : FocusId
   data object ToolbarSearch : FocusId
   data object ToolbarWidgets : FocusId
   data object ToolbarWallpaper : FocusId
@@ -50,6 +54,10 @@ val FocusId.isDockFocus: Boolean get() = this is FocusId.DockApp || this == Focu
 fun FocusId.testTag(): String = when (this) {
   FocusId.TabHome -> "tab_home"
   FocusId.TabWatching -> "tab_watching"
+  FocusId.TabGallery -> "tab_gallery"
+  FocusId.TabIptv -> "tab_iptv"
+  FocusId.TabGaming -> "tab_gaming"
+  FocusId.TabInsights -> "tab_insights"
   FocusId.ToolbarSearch -> "toolbar_search"
   FocusId.ToolbarWidgets -> "toolbar_widgets"
   FocusId.ToolbarWallpaper -> "toolbar_wallpaper"

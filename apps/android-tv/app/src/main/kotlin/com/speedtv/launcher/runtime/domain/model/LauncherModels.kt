@@ -2,7 +2,7 @@ package com.speedtv.launcher.runtime.domain.model
 
 import androidx.annotation.DrawableRes
 
-enum class HomeTab { HOME, CONTINUE_WATCHING }
+enum class HomeTab { HOME, CONTINUE_WATCHING, GALLERY, IPTV, GAMING, INSIGHTS }
 
 enum class WallpaperId(val storageKey: String) {
   SPECTRUM("spectrum"),

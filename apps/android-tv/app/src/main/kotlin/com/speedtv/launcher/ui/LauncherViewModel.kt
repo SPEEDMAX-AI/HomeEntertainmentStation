@@ -27,6 +27,8 @@ import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LauncherFocusNavigator
 import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.defaultContentFocus
+import com.speedtv.launcher.ui.focus.tabFocusId
+import com.speedtv.launcher.ui.focus.toHomeTabOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,11 +132,7 @@ class LauncherViewModel(
         val target = LauncherFocusNavigator.toolbarTarget(state.focusedId, action.delta)
         mutableState.value = state.copy(
           focusedId = target,
-          selectedTab = when (target) {
-            FocusId.TabHome -> HomeTab.HOME
-            FocusId.TabWatching -> HomeTab.CONTINUE_WATCHING
-            else -> state.selectedTab
-          },
+          selectedTab = target.toHomeTabOrNull() ?: state.selectedTab,
         )
       }
       is LauncherAction.SelectTab -> {
@@ -143,7 +141,9 @@ class LauncherViewModel(
           selectedTab = action.tab,
           focusedId = if (action.moveToContent) {
             defaultContentFocus(state.copy(selectedTab = action.tab))
-          } else if (action.tab == HomeTab.HOME) FocusId.TabHome else FocusId.TabWatching,
+          } else {
+            action.tab.tabFocusId()
+          },
         )
         mutableState.value = next
       }
@@ -554,6 +554,9 @@ class LauncherViewModel(
     }
     mutableState.value = state.copy(
       focusedId = id,
+      // Moving focus onto a top tab (including via Compose focus search from a
+      // full-screen tab's content) activates that tab.
+      selectedTab = id.toHomeTabOrNull() ?: state.selectedTab,
       overlay = updatedOverlay,
       watchNextLimit = watchNextLimit,
       recommendationLimit = recommendationLimit,

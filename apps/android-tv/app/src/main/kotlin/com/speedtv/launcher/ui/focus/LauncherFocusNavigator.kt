@@ -20,9 +20,11 @@ private data class FocusRect(val id: FocusId, val column: Float, val row: Float,
 
 object LauncherFocusNavigator {
   val toolbarOrder: List<FocusId> = listOf(
-    FocusId.TabHome, FocusId.TabWatching, FocusId.ToolbarSearch,
+    FocusId.TabHome, FocusId.TabWatching, FocusId.TabGallery, FocusId.TabIptv,
+    FocusId.TabGaming, FocusId.TabInsights, FocusId.ToolbarSearch,
     FocusId.ToolbarWidgets, FocusId.ToolbarWallpaper, FocusId.ToolbarSettings,
   )
+  val fullScreenTabs: List<HomeTab> = listOf(HomeTab.GALLERY, HomeTab.IPTV, HomeTab.GAMING, HomeTab.INSIGHTS)
   val dockOrder: List<FocusId> = LauncherCatalog.dockApps.map { FocusId.DockApp(it.id) } + FocusId.DockLibrary
 
   fun toolbarTarget(current: FocusId, delta: Int): FocusId {
@@ -324,6 +326,29 @@ fun defaultContentFocus(state: LauncherUiState): FocusId = when (state.selectedT
     is FocusId.HomeWidget -> if (last.id in state.enabledWidgetIds) last else firstHomeContentFocus(state)
     else -> firstHomeContentFocus(state)
   }
+  HomeTab.GALLERY -> FocusId.TabGallery
+  HomeTab.IPTV -> FocusId.TabIptv
+  HomeTab.GAMING -> FocusId.TabGaming
+  HomeTab.INSIGHTS -> FocusId.TabInsights
+}
+
+fun FocusId.toHomeTabOrNull(): HomeTab? = when (this) {
+  FocusId.TabHome -> HomeTab.HOME
+  FocusId.TabWatching -> HomeTab.CONTINUE_WATCHING
+  FocusId.TabGallery -> HomeTab.GALLERY
+  FocusId.TabIptv -> HomeTab.IPTV
+  FocusId.TabGaming -> HomeTab.GAMING
+  FocusId.TabInsights -> HomeTab.INSIGHTS
+  else -> null
+}
+
+fun HomeTab.tabFocusId(): FocusId = when (this) {
+  HomeTab.HOME -> FocusId.TabHome
+  HomeTab.CONTINUE_WATCHING -> FocusId.TabWatching
+  HomeTab.GALLERY -> FocusId.TabGallery
+  HomeTab.IPTV -> FocusId.TabIptv
+  HomeTab.GAMING -> FocusId.TabGaming
+  HomeTab.INSIGHTS -> FocusId.TabInsights
 }
 
 private fun firstWatchingContentFocus(state: LauncherUiState): FocusId =
@@ -339,6 +364,10 @@ private fun firstHomeContentFocus(state: LauncherUiState): FocusId =
 fun activationFor(id: FocusId): LauncherAction? = when (id) {
   FocusId.TabHome -> LauncherAction.SelectTab(HomeTab.HOME, true)
   FocusId.TabWatching -> LauncherAction.SelectTab(HomeTab.CONTINUE_WATCHING, true)
+  FocusId.TabGallery -> LauncherAction.SelectTab(HomeTab.GALLERY, true)
+  FocusId.TabIptv -> LauncherAction.SelectTab(HomeTab.IPTV, true)
+  FocusId.TabGaming -> LauncherAction.SelectTab(HomeTab.GAMING, true)
+  FocusId.TabInsights -> LauncherAction.SelectTab(HomeTab.INSIGHTS, true)
   FocusId.ToolbarSearch -> LauncherAction.OpenSearch
   FocusId.ToolbarWidgets -> LauncherAction.OpenSettingsPanel(SettingsSection.WIDGETS, FocusId.ToolbarWidgets)
   FocusId.ToolbarWallpaper -> LauncherAction.OpenSettingsPanel(SettingsSection.WALLPAPER, FocusId.ToolbarWallpaper)

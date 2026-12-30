@@ -37,6 +37,10 @@ class LauncherFocusNavigatorTest {
     val expected = listOf(
       FocusId.TabHome,
       FocusId.TabWatching,
+      FocusId.TabGallery,
+      FocusId.TabIptv,
+      FocusId.TabGaming,
+      FocusId.TabInsights,
       FocusId.ToolbarSearch,
       FocusId.ToolbarWidgets,
       FocusId.ToolbarWallpaper,

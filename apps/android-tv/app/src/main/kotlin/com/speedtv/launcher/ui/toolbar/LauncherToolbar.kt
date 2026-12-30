@@ -67,12 +67,20 @@ fun LauncherToolbar(
       ) { Text("S", style = LauncherTextStyles.brand) }
       Spacer(Modifier.width(d.space3))
       Text("Speed TV", style = LauncherTextStyles.brand, maxLines = 1)
-      Spacer(Modifier.width(d.space6))
-      Box(Modifier.width(1.dp * d.scale).height(38.dp * d.scale).background(Color.White.copy(alpha = .16f)))
       Spacer(Modifier.width(d.space4))
-      TopTab(FocusId.TabHome, "Home", selectedTab == HomeTab.HOME, onAction)
-      Spacer(Modifier.width(d.space2))
-      TopTab(FocusId.TabWatching, "Continue Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
+      Box(Modifier.width(1.dp * d.scale).height(38.dp * d.scale).background(Color.White.copy(alpha = .16f)))
+      Spacer(Modifier.width(d.space3))
+      TopTab(FocusId.TabHome, HomeTab.HOME, "Home", selectedTab == HomeTab.HOME, onAction)
+      Spacer(Modifier.width(d.space1))
+      TopTab(FocusId.TabWatching, HomeTab.CONTINUE_WATCHING, "Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
+      Spacer(Modifier.width(d.space1))
+      TopTab(FocusId.TabGallery, HomeTab.GALLERY, "Gallery", selectedTab == HomeTab.GALLERY, onAction)
+      Spacer(Modifier.width(d.space1))
+      TopTab(FocusId.TabIptv, HomeTab.IPTV, "IPTV", selectedTab == HomeTab.IPTV, onAction)
+      Spacer(Modifier.width(d.space1))
+      TopTab(FocusId.TabGaming, HomeTab.GAMING, "Gaming", selectedTab == HomeTab.GAMING, onAction)
+      Spacer(Modifier.width(d.space1))
+      TopTab(FocusId.TabInsights, HomeTab.INSIGHTS, "Insights", selectedTab == HomeTab.INSIGHTS, onAction)
     }
     Spacer(Modifier.weight(1f))
     nowPlaying?.let { playing ->
@@ -122,6 +130,7 @@ fun LauncherToolbar(
 @Composable
 private fun TopTab(
   id: FocusId,
+  tab: HomeTab,
   label: String,
   selected: Boolean,
   onAction: (LauncherAction) -> Unit,
@@ -141,10 +150,10 @@ private fun TopTab(
         label = label,
         onAction = onAction,
         role = Role.Tab,
-        onClick = { onAction(LauncherAction.SelectTab(if (id == FocusId.TabHome) HomeTab.HOME else HomeTab.CONTINUE_WATCHING, true)) },
+        onClick = { onAction(LauncherAction.SelectTab(tab, true)) },
       )
       .semantics { this.selected = selected }
-      .padding(horizontal = d.space4, vertical = d.space3),
+      .padding(horizontal = d.space2, vertical = d.space3),
   ) {
     Text(label, style = LauncherTextStyles.topTab, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
     if (selected) {

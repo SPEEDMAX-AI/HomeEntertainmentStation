@@ -27,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,11 @@ import com.speedtv.launcher.ui.focus.activationFor
 import com.speedtv.launcher.ui.home.ContinueWatchingContent
 import com.speedtv.launcher.ui.home.HomeContent
 import com.speedtv.launcher.ui.overlay.OverlayHost
+import com.speedtv.launcher.ui.focus.SettingsSection
+import com.speedtv.launcher.ui.tabs.GalleryTab
+import com.speedtv.launcher.ui.tabs.GamingTab
+import com.speedtv.launcher.ui.tabs.InsightsTab
+import com.speedtv.launcher.ui.tabs.IptvTab
 import com.speedtv.launcher.ui.theme.Graphite
 import com.speedtv.launcher.ui.theme.LocalLauncherDimens
 import com.speedtv.launcher.ui.theme.WallpaperScrim
@@ -160,6 +166,8 @@ internal fun LauncherContent(
   var widgetPickupTimer by remember { mutableStateOf<Job?>(null) }
   var widgetLongPressTriggered by remember { mutableStateOf(false) }
   var widgetCenterDownTime by remember { mutableStateOf<Long?>(null) }
+  var fullScreenTabContentFocused by remember { mutableStateOf(false) }
+  LaunchedEffect(state.selectedTab) { fullScreenTabContentFocused = false }
 
   DisposableEffect(lifecycleOwner) {
     val observer = LifecycleEventObserver { _, event ->
@@ -215,6 +223,15 @@ internal fun LauncherContent(
       val isCenter = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
       if (state.overlayClosing && (direction != null || isBack || isCenter)) {
         return@onPreviewKeyEvent true
+      }
+      val fullScreenTab = state.selectedTab in LauncherFocusNavigator.fullScreenTabs
+      if (fullScreenTab && state.overlay == LauncherOverlay.None) {
+        // Full-screen tabs (Gallery/IPTV/Gaming/Insights) own their internal
+        // Compose focus. Only Left/Right on the toolbar tab itself is handled by
+        // the custom tab navigator; Down/Center enter content natively.
+        if (fullScreenTabContentFocused) return@onPreviewKeyEvent false
+        if (direction == LauncherDirection.DOWN || isCenter) return@onPreviewKeyEvent false
+        if (isBack) return@onPreviewKeyEvent true
       }
       val movingWidget = state.widgetMove != null && state.isWidgetWorkspace
       if (isBack) {
@@ -408,6 +425,7 @@ internal fun LauncherContent(
               // Live full-screen blur was too expensive on TV GPUs; the opaque
               // modal scrim provides the visual separation without jank.
               .then(if (!homeEnabled) Modifier.clearAndSetSemantics { } else Modifier),
+            onFullScreenContentFocusChanged = { fullScreenTabContentFocused = it },
           )
         }
         CompositionLocalProvider(LocalLauncherInteractionEnabled provides !state.overlayClosing) {
@@ -456,10 +474,13 @@ private fun HomeLayer(
   state: LauncherUiState,
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
+  onFullScreenContentFocusChanged: (Boolean) -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier) {
     val side = maxWidth * d.contentSideFraction
+    val fullScreenTab = state.selectedTab in LauncherFocusNavigator.fullScreenTabs
+    val contentSide = if (fullScreenTab) side * .5f else side
     // The Dock is pinned flush to the bottom screen edge. The scrolling content
     // viewport ends at the Dock's top edge instead of reserving a fixed empty
     // slot for Dock expansion, so the last Widgets row is never cut off by a
@@ -474,7 +495,13 @@ private fun HomeLayer(
         networkConnected = state.networkConnected,
       )
       Spacer(Modifier.height(d.space6))
-      Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = side)) {
+      Box(
+        Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .padding(horizontal = contentSide)
+          .onFocusChanged { if (fullScreenTab) onFullScreenContentFocusChanged(it.hasFocus) },
+      ) {
         when (state.selectedTab) {
           HomeTab.HOME -> HomeContent(
             widgets = state.enabledWidgetIds.mapNotNull { id -> state.content.widgets.firstOrNull { it.id == id } },
@@ -495,6 +522,22 @@ private fun HomeLayer(
             watchNextTotal = state.content.continueWatching.size,
             recommendedTotal = state.content.recommendations.size,
           )
+          HomeTab.GALLERY -> GalleryTab(Modifier.fillMaxSize())
+          HomeTab.IPTV -> IptvTab(
+            onOpenSettings = {
+              onAction(LauncherAction.OpenSettingsPanel(SettingsSection.INTEGRATIONS, FocusId.ToolbarSettings))
+            },
+            modifier = Modifier.fillMaxSize(),
+          )
+          HomeTab.GAMING -> GamingTab(
+            inputs = state.content.inputs,
+            onSwitchInput = { id -> onAction(LauncherAction.ActivateInput(id)) },
+            onOpenSettings = {
+              onAction(LauncherAction.OpenSettingsPanel(SettingsSection.INTEGRATIONS, FocusId.ToolbarSettings))
+            },
+            modifier = Modifier.fillMaxSize(),
+          )
+          HomeTab.INSIGHTS -> InsightsTab(Modifier.fillMaxSize())
         }
       }
       Spacer(Modifier.height(d.space4))
