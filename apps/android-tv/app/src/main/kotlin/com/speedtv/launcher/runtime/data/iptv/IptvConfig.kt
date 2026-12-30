@@ -23,12 +23,16 @@ data class IptvConfig(
   val xtreamUser: String? = null,
   val xtreamPass: String? = null,
 ) {
-  /** Playlist URL that should actually be fetched, or null when nothing is configured. */
+  /** Every playlist URL that should be fetched (supports several links separated by spaces/commas/newlines). */
+  val effectivePlaylistUrls: List<String>
+    get() = resolveEffectivePlaylistUrls(playlistUrl, xtreamServer, xtreamUser, xtreamPass)
+
+  /** First playlist URL, or null when nothing is configured. */
   val effectivePlaylistUrl: String?
-    get() = resolveEffectivePlaylistUrl(playlistUrl, xtreamServer, xtreamUser, xtreamPass)
+    get() = effectivePlaylistUrls.firstOrNull()
 
   val isConfigured: Boolean
-    get() = effectivePlaylistUrl != null
+    get() = effectivePlaylistUrls.isNotEmpty()
 
   companion object {
     const val PREFS_NAME = "speedtv_settings"
@@ -59,15 +63,29 @@ data class IptvConfig(
       xtreamServer: String?,
       xtreamUser: String?,
       xtreamPass: String?,
-    ): String? {
-      val direct = playlistUrl?.trim().orEmpty()
+    ): String? = resolveEffectivePlaylistUrls(playlistUrl, xtreamServer, xtreamUser, xtreamPass).firstOrNull()
+
+    /** Splits a raw playlist setting into individual http(s) URLs (spaces, commas or newlines). */
+    fun parsePlaylistUrls(raw: String?): List<String> = raw
+      ?.split(Regex("[\\s,]+"))
+      ?.map { it.trim() }
+      ?.filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+      .orEmpty()
+
+    fun resolveEffectivePlaylistUrls(
+      playlistUrl: String?,
+      xtreamServer: String?,
+      xtreamUser: String?,
+      xtreamPass: String?,
+    ): List<String> {
+      val direct = parsePlaylistUrls(playlistUrl)
       if (direct.isNotEmpty()) return direct
 
-      val server = normalizeXtreamServer(xtreamServer) ?: return null
+      val server = normalizeXtreamServer(xtreamServer) ?: return emptyList()
       val user = xtreamUser?.trim().orEmpty()
       val pass = xtreamPass?.trim().orEmpty()
-      if (user.isEmpty() || pass.isEmpty()) return null
-      return "$server/get.php?username=${encodeQuery(user)}&password=${encodeQuery(pass)}&type=m3u_plus&output=ts"
+      if (user.isEmpty() || pass.isEmpty()) return emptyList()
+      return listOf("$server/get.php?username=${encodeQuery(user)}&password=${encodeQuery(pass)}&type=m3u_plus&output=ts")
     }
 
     /** Adds "http://" when the scheme is missing and drops trailing slashes. */

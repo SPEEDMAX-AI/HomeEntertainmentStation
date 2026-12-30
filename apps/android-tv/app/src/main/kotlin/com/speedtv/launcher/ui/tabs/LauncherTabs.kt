@@ -180,7 +180,8 @@ fun GalleryTab(
 fun IptvTab(onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
   val context = LocalContext.current.applicationContext
   val config = remember { IptvConfig.read(context) }
-  val url = config.effectivePlaylistUrl
+  val urls = config.effectivePlaylistUrls
+  val url = urls.takeIf { it.isNotEmpty() }?.joinToString("\n")
   val loadState = rememberIptvChannels(url)
   val channels = (loadState as? IptvLoadState.Success)?.channels.orEmpty()
   var selected by remember { mutableStateOf<IptvChannel?>(null) }

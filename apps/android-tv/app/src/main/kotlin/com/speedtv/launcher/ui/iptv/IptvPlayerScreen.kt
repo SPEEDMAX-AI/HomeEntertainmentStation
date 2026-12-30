@@ -65,6 +65,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.speedtv.launcher.runtime.data.iptv.IptvChannel
+import com.speedtv.launcher.runtime.data.iptv.IptvConfig
 import com.speedtv.launcher.runtime.data.iptv.M3uParser
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.Outline
@@ -115,17 +116,18 @@ sealed interface IptvLoadState {
 @Composable
 fun rememberIptvChannels(playlistUrl: String?): IptvLoadState {
   val key = playlistUrl?.trim().orEmpty()
+  val urls = IptvConfig.parsePlaylistUrls(key)
   val state = produceState<IptvLoadState>(
-    initialValue = if (key.isEmpty()) IptvLoadState.Idle else IptvLoadState.Loading,
+    initialValue = if (urls.isEmpty()) IptvLoadState.Idle else IptvLoadState.Loading,
     key,
   ) {
-    if (key.isEmpty()) {
+    if (urls.isEmpty()) {
       value = IptvLoadState.Idle
       return@produceState
     }
     value = IptvLoadState.Loading
     value = try {
-      val channels = withContext(Dispatchers.IO) { IptvPlaylistLoader.load(key) }
+      val channels = withContext(Dispatchers.IO) { IptvPlaylistLoader.loadAll(urls) }
       IptvLoadState.Success(channels)
     } catch (cancelled: CancellationException) {
       throw cancelled
@@ -151,7 +153,41 @@ object IptvPlaylistLoader {
 
   @Throws(IOException::class)
   fun load(url: String, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> =
-    M3uParser.parse(fetchText(url, maxBytes))
+    loadAll(listOf(url), maxBytes)
+
+  /**
+   * Loads several playlists (M3U or TXT genre lists) and merges them in order. A failing
+   * source is skipped as long as at least one other source loads; ids stay unique across sources.
+   */
+  @Throws(IOException::class)
+  fun loadAll(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> {
+    if (urls.isEmpty()) return emptyList()
+    if (urls.size == 1) return M3uParser.parse(fetchText(urls[0], maxBytes))
+    val merged = ArrayList<IptvChannel>()
+    val usedIds = HashSet<String>()
+    var succeeded = 0
+    var lastError: IOException? = null
+    for (url in urls) {
+      val channels = try {
+        M3uParser.parse(fetchText(url, maxBytes))
+      } catch (e: IOException) {
+        lastError = e
+        continue
+      }
+      succeeded++
+      channels.forEach { channel ->
+        var id = channel.id
+        var suffix = 2
+        while (!usedIds.add(id)) {
+          id = "${channel.id}-$suffix"
+          suffix++
+        }
+        merged += if (id == channel.id) channel else channel.copy(id = id)
+      }
+    }
+    if (succeeded == 0) throw lastError ?: IOException("No playlists could be loaded")
+    return merged
+  }
 
   /** Downloads the playlist body as text, following up to [MAX_REDIRECTS] redirects. */
   @Throws(IOException::class)

@@ -12,17 +12,25 @@ data class IptvChannel(
 )
 
 /**
- * Pure Kotlin (no Android / java.net) parser for extended M3U playlists.
+ * Pure Kotlin (no Android / java.net) parser for IPTV playlists.
  *
- * Supported shape:
+ * Supported shapes:
  * ```
  * #EXTM3U
  * #EXTINF:-1 tvg-id="cctv1" tvg-name="CCTV-1" tvg-logo="http://..." group-title="News",CCTV-1 综合
  * http://host/live/user/pass/1.ts
  * ```
+ * and the common Chinese TXT "genre" list:
+ * ```
+ * 央视频道,#genre#
+ * CCTV-1,http://host/live/cctv1.m3u8
+ * ```
  *
  * Rules:
  *  - Only `#EXTINF` lines open an entry; the next non-blank, non-comment line is its stream URL.
+ *  - In TXT mode a line ending in `,#genre#` sets the group for the following `Name,URL` lines.
+ *  - TXT entries with an unsupported / malformed URL (for example two entries glued together)
+ *    are skipped instead of producing a broken channel.
  *  - `tvg-id`, `tvg-name`, `tvg-logo`, `group-title` attributes are read (quoted or bare values;
  *    commas inside quoted values do not end the attribute section).
  *  - The display name is everything after the first comma outside quotes; it may contain commas.
@@ -36,12 +44,14 @@ object M3uParser {
   const val UNNAMED = "Unnamed"
   private val SUPPORTED_SCHEMES = setOf("http", "https", "rtmp", "rtsp")
   private const val EXTINF = "#EXTINF"
+  private const val GENRE_SUFFIX = "#genre#"
 
   /** Parses a whole playlist, returning channels in playlist order. Never throws. */
   fun parse(text: String): List<IptvChannel> {
     val channels = ArrayList<IptvChannel>()
     val usedIds = HashMap<String, Int>()
     var pending: PendingEntry? = null
+    var currentGroup: String? = null
     var firstLine = true
 
     for (rawLine in text.lineSequence()) {
@@ -52,15 +62,33 @@ object M3uParser {
       }
       if (line.isEmpty()) continue
 
+      // TXT genre header, e.g. "央视频道,#genre#" (does not start with '#').
+      if (line.endsWith(GENRE_SUFFIX)) {
+        currentGroup = line.removeSuffix(GENRE_SUFFIX).trim().trimEnd(',').trim().takeIf { it.isNotEmpty() }
+        pending = null
+        continue
+      }
+
       if (line.startsWith("#")) {
         if (isExtInfLine(line)) pending = parseExtInf(line)
         continue
       }
 
-      val entry = pending ?: continue
-      pending = null
-      if (!isSupportedStreamUrl(line)) continue
-      channels += buildChannel(entry, line, usedIds)
+      val entry = pending
+      if (entry != null) {
+        pending = null
+        if (isSupportedStreamUrl(line)) channels += buildChannel(entry, line, usedIds)
+        continue
+      }
+
+      // TXT genre format: "Display name,stream URL" (group from the last #genre# header).
+      val separator = line.indexOf(',')
+      if (separator <= 0) continue
+      val name = line.substring(0, separator).trim()
+      val url = line.substring(separator + 1).trim()
+      if (name.isEmpty() || !isSupportedStreamUrl(url)) continue
+      val attributes = currentGroup?.let { mapOf("group-title" to it) } ?: emptyMap()
+      channels += buildChannel(PendingEntry(attributes, name), url, usedIds)
     }
     return channels
   }

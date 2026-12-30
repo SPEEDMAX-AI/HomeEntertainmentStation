@@ -302,4 +302,54 @@ class M3uParserTest {
     assertFalse(M3uParser.isSupportedStreamUrl("example.com/live.ts"))
     assertFalse(M3uParser.isSupportedStreamUrl("http://example.com/with space.ts"))
   }
+
+  @Test
+  fun `txt genre playlist assigns groups and skips malformed lines`() {
+    val text = """
+      轮播频道,#genre#
+      终极拯救,https://vd3.example/720.mp4
+      追龙,https://vd2.example/720.mp4
+      小品,#genre#
+      相亲2,https://vd3.example/a.mp4 钟点工,https://other.example/b.mp4
+      小品A,http://cdn.example/x.m3u8
+      无效行,不是链接
+    """.trimIndent()
+
+    val channels = M3uParser.parse(text)
+
+    assertEquals(listOf("终极拯救", "追龙", "小品A"), channels.map { it.name })
+    assertEquals(listOf("轮播频道", "轮播频道", "小品"), channels.map { it.group })
+    assertEquals(
+      listOf("https://vd3.example/720.mp4", "https://vd2.example/720.mp4", "http://cdn.example/x.m3u8"),
+      channels.map { it.streamUrl },
+    )
+    assertTrue(channels.all { it.logoUrl == null && it.tvgId == null })
+    assertEquals(3, channels.map { it.id }.toSet().size)
+  }
+
+  @Test
+  fun `txt playlist without genre headers uses ungrouped and handles BOM and blank lines`() {
+    val text = "\uFEFF\n\nCCTV5,http://example.com/cctv5.m3u8\n\nCCTV5,http://example.com/cctv5.m3u8\n"
+    val channels = M3uParser.parse(text)
+    assertEquals(2, channels.size)
+    assertEquals(listOf(M3uParser.UNGROUPED, M3uParser.UNGROUPED), channels.map { it.group })
+    assertNotEquals(channels[0].id, channels[1].id)
+  }
+
+  @Test
+  fun `config splits multiple playlist links separated by spaces commas or newlines`() {
+    val a = "https://live.example/tv.m3u"
+    val b = "http://wangziduoqing.cn/yuan/zb.txt"
+    assertEquals(listOf(a, b), IptvConfig.parsePlaylistUrls("$a $b"))
+    assertEquals(listOf(a, b), IptvConfig.parsePlaylistUrls("$a,$b"))
+    assertEquals(listOf(a, b), IptvConfig.parsePlaylistUrls("$a\n$b"))
+    assertEquals(listOf(a, b), IptvConfig.parsePlaylistUrls("  $a , not-a-url , $b  "))
+    assertTrue(IptvConfig.parsePlaylistUrls("").isEmpty())
+
+    val config = IptvConfig(playlistUrl = "$a $b")
+    assertEquals(listOf(a, b), config.effectivePlaylistUrls)
+    assertEquals(a, config.effectivePlaylistUrl)
+    assertTrue(config.isConfigured)
+    assertFalse(IptvConfig(playlistUrl = "   ").isConfigured)
+  }
 }
