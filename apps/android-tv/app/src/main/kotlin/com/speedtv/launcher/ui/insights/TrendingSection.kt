@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -47,6 +49,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,7 +108,7 @@ fun TrendingSection(
 ) {
   val d = LocalLauncherDimens.current
   Column(modifier.fillMaxWidth().testTag("trending_section")) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Text("Trending", style = LauncherTextStyles.sectionTitle, maxLines = 1, modifier = Modifier.testTag("trending_heading"))
       Spacer(Modifier.width(d.space4))
       Text(
@@ -113,75 +116,9 @@ fun TrendingSection(
         style = LauncherTextStyles.metadata,
         color = TextSecondary,
         maxLines = 1,
-        modifier = Modifier.padding(bottom = d.space1).testTag("trending_meta"),
+        modifier = Modifier.testTag("trending_meta"),
       )
-    }
-    Spacer(Modifier.height(d.space3))
-    Row(
-      Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(d.space2),
-    ) {
-      TrendingRegion.entries.forEachIndexed { index, option ->
-        if (index > 0) ChipDot()
-        SelectorChip(
-          text = "${option.flag} ${option.label}",
-          selected = option == region,
-          tag = "trending_region_${option.name.lowercase()}",
-          onClick = { if (option != region) onRegionChange(option) },
-        )
-      }
-      Spacer(Modifier.width(d.space2))
-      Box(Modifier.width(1.dp * d.scale).height(18.dp * d.scale).background(Outline))
-      Spacer(Modifier.width(d.space2))
-      MediaType.entries.forEachIndexed { index, option ->
-        if (index > 0) ChipDot()
-        SelectorChip(
-          text = option.toggleLabel,
-          selected = option == mediaType,
-          tag = "trending_media_${option.name.lowercase()}",
-          onClick = { if (option != mediaType) onMediaTypeChange(option) },
-        )
-      }
-    }
-    Spacer(Modifier.height(d.space2))
-    // Filters: time window, ordering and audience/category. Scroll horizontally
-    // so extra options never crowd the clock or overflow the TV width.
-    Row(
-      Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(d.space2),
-    ) {
-      Text("TIME", style = LauncherTextStyles.metadata, color = TextMuted)
-      TrendingPeriod.entries.forEach { option ->
-        SelectorChip(
-          text = option.label,
-          selected = option == period,
-          tag = "trending_period_${option.name.lowercase()}",
-          onClick = { if (option != period) onPeriodChange(option) },
-        )
-      }
-      Spacer(Modifier.width(d.space2))
-      Text("SORT", style = LauncherTextStyles.metadata, color = TextMuted)
-      TrendingSort.entries.forEach { option ->
-        SelectorChip(
-          text = option.label,
-          selected = option == sort,
-          tag = "trending_sort_${option.name.lowercase()}",
-          onClick = { if (option != sort) onSortChange(option) },
-        )
-      }
-      Spacer(Modifier.width(d.space2))
-      Text("FOR", style = LauncherTextStyles.metadata, color = TextMuted)
-      TrendingCategory.entries.forEach { option ->
-        SelectorChip(
-          text = option.label,
-          selected = option == category,
-          tag = "trending_category_${option.name.lowercase()}",
-          onClick = { if (option != category) onCategoryChange(option) },
-        )
-      }
-      Spacer(Modifier.width(d.space2))
+      Spacer(Modifier.weight(1f))
       SelectorChip(
         text = "↻ REFRESH",
         selected = false,
@@ -189,10 +126,67 @@ fun TrendingSection(
         onClick = onRefresh,
       )
     }
-    Spacer(Modifier.height(d.space2))
+    Spacer(Modifier.height(d.space3))
+    // Each filter category gets its own labelled row so groups are easy to scan
+    // and every pill can be larger for 10-foot viewing.
+    Column(verticalArrangement = Arrangement.spacedBy(d.space2)) {
+      FilterRow("REGION") {
+        TrendingRegion.entries.forEachIndexed { index, option ->
+          if (index > 0) ChipDot()
+          SelectorChip(
+            text = "${option.flag} ${option.label}",
+            selected = option == region,
+            tag = "trending_region_${option.name.lowercase()}",
+            onClick = { if (option != region) onRegionChange(option) },
+          )
+        }
+      }
+      FilterRow("TYPE") {
+        MediaType.entries.forEachIndexed { index, option ->
+          if (index > 0) ChipDot()
+          SelectorChip(
+            text = option.toggleLabel,
+            selected = option == mediaType,
+            tag = "trending_media_${option.name.lowercase()}",
+            onClick = { if (option != mediaType) onMediaTypeChange(option) },
+          )
+        }
+      }
+      FilterRow("TIME") {
+        TrendingPeriod.entries.forEach { option ->
+          SelectorChip(
+            text = option.label,
+            selected = option == period,
+            tag = "trending_period_${option.name.lowercase()}",
+            onClick = { if (option != period) onPeriodChange(option) },
+          )
+        }
+      }
+      FilterRow("SORT") {
+        TrendingSort.entries.forEach { option ->
+          SelectorChip(
+            text = option.label,
+            selected = option == sort,
+            tag = "trending_sort_${option.name.lowercase()}",
+            onClick = { if (option != sort) onSortChange(option) },
+          )
+        }
+      }
+      FilterRow("FOR") {
+        TrendingCategory.entries.forEach { option ->
+          SelectorChip(
+            text = option.label,
+            selected = option == category,
+            tag = "trending_category_${option.name.lowercase()}",
+            onClick = { if (option != category) onCategoryChange(option) },
+          )
+        }
+      }
+    }
+    Spacer(Modifier.height(d.space3))
 
     when (state) {
-      is TrendingResult.Loading -> StatusMessage("Loading trending titlesâ€¦", "trending_loading")
+      is TrendingResult.Loading -> StatusMessage("Loading trending titles…", "trending_loading")
       is TrendingResult.Unconfigured -> StatusMessage("Add TMDB API key in Settings", "trending_unconfigured")
       is TrendingResult.Failure -> StatusMessage(state.message.ifBlank { "Could not load trending titles" }, "trending_failure")
       is TrendingResult.Success -> {
@@ -202,7 +196,7 @@ fun TrendingSection(
           TrendingRow(state.items, onItemFocused)
           val count = "%02d TITLES".format(state.items.size)
           Text(
-            if (state.fromCache) "$count Â· CACHED" else count,
+            if (state.fromCache) "$count · CACHED" else count,
             style = LauncherTextStyles.metadata,
             color = TextMuted,
             modifier = Modifier.padding(start = d.space1).testTag("trending_footnote"),
@@ -214,21 +208,42 @@ fun TrendingSection(
 }
 
 private fun metaLine(region: TrendingRegion, mediaType: MediaType, state: TrendingResult): String {
-  val base = "${region.label} Â· ${mediaType.toggleLabel}"
+  val base = "${region.label} · ${mediaType.toggleLabel}"
   return when (state) {
-    is TrendingResult.Success -> if (state.fromCache) "$base Â· CACHED" else base
-    is TrendingResult.Loading -> "$base Â· LOADING"
-    is TrendingResult.Unconfigured -> "$base Â· API KEY NEEDED"
-    is TrendingResult.Failure -> "$base Â· UNAVAILABLE"
+    is TrendingResult.Success -> if (state.fromCache) "$base · CACHED" else base
+    is TrendingResult.Loading -> "$base · LOADING"
+    is TrendingResult.Unconfigured -> "$base · API KEY NEEDED"
+    is TrendingResult.Failure -> "$base · UNAVAILABLE"
   }
 }
 
 @Composable
 private fun ChipDot() {
-  Text("Â·", style = LauncherTextStyles.metadata, color = TextMuted, maxLines = 1)
+  Text("·", style = LauncherTextStyles.metadata, color = TextMuted, maxLines = 1)
 }
 
-/** Focusable TV chip: ivory fill when focused, ivory fill is reserved for focus, primary for selected. */
+/** One labelled filter group row. Options scroll horizontally on narrow widths. */
+@Composable
+private fun FilterRow(label: String, content: @Composable RowScope.() -> Unit) {
+  val d = LocalLauncherDimens.current
+  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      label,
+      style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
+      color = TextMuted,
+      maxLines = 1,
+      modifier = Modifier.width(104.dp * d.scale),
+    )
+    Row(
+      Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(d.space2),
+      content = content,
+    )
+  }
+}
+
+/** Large focusable TV pill: ivory when focused, off-white with near-black text when selected. */
 @Composable
 private fun SelectorChip(
   text: String,
@@ -244,7 +259,11 @@ private fun SelectorChip(
     selected -> TextPrimary
     else -> RaisedSurface
   }
-  val contentColor = if (focused || selected) TextInverse else TextSecondary
+  // Explicit near-black on light fills so selected/focused pills stay high-contrast.
+  val contentColor = when {
+    focused || selected -> Color(0xFF080A0A)
+    else -> TextSecondary
+  }
   Box(
     Modifier
       .testTag(tag)
@@ -252,13 +271,24 @@ private fun SelectorChip(
       .background(background)
       .border(1.dp * d.scale, if (focused || selected) Color.Transparent else Outline, shape)
       .onFocusChanged { focused = it.isFocused }
-      .clickable(role = Role.Tab, onClick = onClick)
-      .padding(horizontal = d.space4, vertical = d.space2),
+      .clickable(
+        interactionSource = remember { MutableInteractionSource() },
+        indication = null,
+        role = Role.Tab,
+        onClick = onClick,
+      )
+      .padding(horizontal = 18.dp * d.scale, vertical = 9.dp * d.scale),
     contentAlignment = Alignment.Center,
   ) {
     Text(
       text,
-      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, letterSpacing = 1.sp),
+      style = LauncherTextStyles.metadata.copy(
+        fontFamily = DisplayFontFamily,
+        fontSize = 16.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.sp,
+      ),
       color = contentColor,
       maxLines = 1,
     )
@@ -376,7 +406,7 @@ private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier
         )
         Spacer(Modifier.height(d.space1))
         Text(
-          "${item.year ?: "Year N/A"} Â· ${item.regionLabel}",
+          "${item.year ?: "Year N/A"} · ${item.regionLabel}",
           style = LauncherTextStyles.metadata,
           color = TextSecondary,
           maxLines = 1,

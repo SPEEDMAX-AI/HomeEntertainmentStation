@@ -75,7 +75,7 @@ import com.speedtv.launcher.ui.theme.TextPrimary
 import com.speedtv.launcher.ui.theme.TextSecondary
 import com.speedtv.launcher.ui.theme.WidgetSurface
 
-private const val SettingsMoveHint = "MOVING Â· â†‘ â†“ REORDER Â· ENTER DROP Â· BACK CANCEL"
+private const val SettingsMoveHint = "MOVING · â†‘ â†“ REORDER · ENTER DROP · BACK CANCEL"
 
 /**
  * Centralized in-launcher Settings hub: Wallpaper, Widgets, Health & Permissions
@@ -291,7 +291,7 @@ private fun WidgetsSection(
       // One stable call site lets Compose move keyed rows between the enabled
       // and available groups without recreating the focused focus target.
       val rows: List<WidgetSectionEntry> = buildList {
-        add(WidgetSectionEntry.Heading("ON HOME Â· ${enabled.size}", "widget_enabled_section"))
+        add(WidgetSectionEntry.Heading("ON HOME · ${enabled.size}", "widget_enabled_section"))
         enabled.forEach { definition ->
           add(
             WidgetSectionEntry.Row(
@@ -303,7 +303,7 @@ private fun WidgetsSection(
           )
         }
         add(WidgetSectionEntry.Gap)
-        add(WidgetSectionEntry.Heading("AVAILABLE Â· ${available.size}", "widget_available_section"))
+        add(WidgetSectionEntry.Heading("AVAILABLE · ${available.size}", "widget_available_section"))
         available.forEach { definition ->
           add(WidgetSectionEntry.Row(definition, enabled = false, canReorder = false, moving = false))
         }
@@ -363,7 +363,7 @@ private fun WidgetLayoutSaveStatus(
     LayoutSaveStatus.IDLE -> return
     LayoutSaveStatus.SAVING -> "Saving"
     LayoutSaveStatus.SAVED -> "Saved"
-    LayoutSaveStatus.ERROR -> "Error Â· Retry"
+    LayoutSaveStatus.ERROR -> "Error · Retry"
   }
   Text(
     text,
@@ -675,7 +675,7 @@ private fun IntegrationsSection(onAction: (LauncherAction) -> Unit) {
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            "${integrationId.detail} Â· Not configured",
+            "${integrationId.detail} · Not configured",
             style = LauncherTextStyles.metadata,
             color = if (focused) TextInverse.copy(alpha = .72f) else TextSecondary,
             maxLines = 1,

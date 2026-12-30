@@ -2,6 +2,7 @@ package com.speedtv.launcher.ui.toolbar
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
@@ -87,10 +89,12 @@ fun LauncherToolbar(
   }
   Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-      Box(
-        Modifier.size(48.dp * d.scale).clip(RoundedCornerShape(d.controlRadius)).background(SpeedRed),
-        contentAlignment = Alignment.Center,
-      ) { Text("S", style = LauncherTextStyles.brand) }
+      Image(
+        painter = painterResource(R.drawable.logo_avatar),
+        contentDescription = "Speed TV",
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(48.dp * d.scale).clip(CircleShape),
+      )
       Spacer(Modifier.width(d.space3))
       Text("Speed TV", style = LauncherTextStyles.brand, maxLines = 1)
       Spacer(Modifier.width(d.space4))

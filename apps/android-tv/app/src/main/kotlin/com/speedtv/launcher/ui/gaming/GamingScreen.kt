@@ -186,9 +186,9 @@ fun GamingScreen(
         Spacer(Modifier.width(d.space3))
         Box(Modifier.size(6.dp * d.scale).clip(CircleShape).background(SpeedRed))
         Spacer(Modifier.width(d.space3))
-        Text("STEAM DECK Â· WAKE ON LAN", style = LauncherTextStyles.metadata, color = TextMuted)
+        Text("STEAM DECK · WAKE ON LAN", style = LauncherTextStyles.metadata, color = TextMuted)
         Spacer(Modifier.weight(1f))
-        Text("ETHERNET DOCK Â· HDMI INPUT", style = LauncherTextStyles.metadata, color = TextMuted)
+        Text("ETHERNET DOCK · HDMI INPUT", style = LauncherTextStyles.metadata, color = TextMuted)
       }
       Spacer(Modifier.height(d.space5))
       Row(
@@ -259,7 +259,7 @@ private fun statusVisual(state: GamingUiState): StatusVisual = when (state) {
   is GamingUiState.Waking -> StatusVisual(
     label = "WAKING",
     accent = SpeedRed,
-    message = state.message ?: "Magic packet sent. Waiting for Steam Deck to come onlineâ€¦",
+    message = state.message ?: "Magic packet sent. Waiting for Steam Deck to come online…",
     hint = "This usually takes 15â€“45 seconds.",
   )
 
@@ -311,7 +311,7 @@ private fun StatusCard(
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(Modifier.size(10.dp * d.scale).clip(CircleShape).background(SpeedRed))
       Spacer(Modifier.width(d.space2))
-      Text("VALVE Â· HANDHELD PC", style = LauncherTextStyles.metadata, color = TextMuted)
+      Text("VALVE · HANDHELD PC", style = LauncherTextStyles.metadata, color = TextMuted)
     }
     Spacer(Modifier.height(d.space3))
     Text(

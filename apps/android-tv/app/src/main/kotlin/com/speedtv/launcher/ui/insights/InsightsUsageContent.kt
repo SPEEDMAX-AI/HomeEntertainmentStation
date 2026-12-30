@@ -51,7 +51,7 @@ import java.util.Locale
  * Full-screen presentational content for the Usage insights overlay/screen.
  *
  * Renders three states based on [insights]:
- * - `null`: loading ("Measuring screen timeâ€¦")
+ * - `null`: loading ("Measuring screen time…")
  * - `hasPermission == false`: Usage Access explanation and where to enable it
  * - otherwise: header with "Usage" and today's total in Doto, a 24-bar hourly chart for today
  *   (thin monochrome bars, SpeedRed on the peak hour), a 7-day bar chart (SpeedRed on today)
@@ -75,7 +75,7 @@ fun InsightsUsageContent(
     Spacer(Modifier.height(d.space5))
     when {
       insights == null -> InsightsMessageState(
-        symbol = "â€¦",
+        symbol = "…",
         title = "Measuring screen time",
         body = "Reading the last 7 days of app activity on this TV. This only takes a moment.",
         hint = null,
@@ -104,7 +104,7 @@ private fun InsightsHeader(insights: UsageInsights?, d: LauncherDimens) {
         Box(Modifier.size(8.dp * d.scale).clip(CircleShape).background(SpeedRed))
       }
       Text(
-        text = "Screen time on this TV Â· last 7 days Â· local time",
+        text = "Screen time on this TV · last 7 days · local time",
         style = LauncherTextStyles.metadata,
         color = TextMuted,
         maxLines = 1,
@@ -226,7 +226,7 @@ private fun HourlyPanel(
   // Red accent sits on the busiest hour; when nothing is recorded yet it rests on "now".
   val accentHour = if (hasUsage) hourly.indexOf(maxMs) else currentHour
   val trailing = if (hasUsage) {
-    "PEAK ${String.format(Locale.US, "%02d", accentHour)}:00 Â· ${formatUsageDuration(maxMs)}"
+    "PEAK ${String.format(Locale.US, "%02d", accentHour)}:00 · ${formatUsageDuration(maxMs)}"
   } else {
     "NO USAGE YET"
   }

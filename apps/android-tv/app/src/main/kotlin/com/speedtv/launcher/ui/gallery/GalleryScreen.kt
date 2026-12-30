@@ -466,7 +466,7 @@ fun GallerySlideshow(
         modifier = Modifier.fillMaxSize(),
       )
     } else {
-      Text("Loading photoâ€¦", style = LauncherTextStyles.metadata, color = TextSecondary)
+      Text("Loading photo…", style = LauncherTextStyles.metadata, color = TextSecondary)
     }
     val caption = photo.name?.takeIf { it.isNotBlank() }
     if (caption != null) {
