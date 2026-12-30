@@ -15,9 +15,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -172,7 +173,7 @@ fun TrendingSection(
           )
         }
       }
-      FilterRow("FOR") {
+      FilterRow("FOR", wrap = true) {
         TrendingCategory.entries.forEach { option ->
           SelectorChip(
             text = option.label,
@@ -222,9 +223,18 @@ private fun ChipDot() {
   Text("·", style = LauncherTextStyles.metadata, color = TextMuted, maxLines = 1)
 }
 
-/** One labelled filter group row. Options scroll horizontally on narrow widths. */
+/**
+ * One labelled filter group. By default options sit in a single row that scrolls
+ * horizontally on narrow widths; [wrap] lays them out in a multi-row grid so every
+ * option stays visible without scrolling (used by the longer category list).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FilterRow(label: String, content: @Composable RowScope.() -> Unit) {
+private fun FilterRow(
+  label: String,
+  wrap: Boolean = false,
+  content: @Composable () -> Unit,
+) {
   val d = LocalLauncherDimens.current
   Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Text(
@@ -234,12 +244,20 @@ private fun FilterRow(label: String, content: @Composable RowScope.() -> Unit) {
       maxLines = 1,
       modifier = Modifier.width(104.dp * d.scale),
     )
-    Row(
-      Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(d.space2),
-      content = content,
-    )
+    if (wrap) {
+      FlowRow(
+        modifier = Modifier.weight(1f),
+        horizontalArrangement = Arrangement.spacedBy(d.space2),
+        verticalArrangement = Arrangement.spacedBy(d.space2),
+        maxItemsInEachRow = 4,
+      ) { content() }
+    } else {
+      Row(
+        Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(d.space2),
+      ) { content() }
+    }
   }
 }
 
