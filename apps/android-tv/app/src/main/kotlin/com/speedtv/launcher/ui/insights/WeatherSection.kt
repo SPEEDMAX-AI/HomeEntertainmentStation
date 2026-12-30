@@ -130,13 +130,13 @@ private fun WeatherContent(snapshot: WeatherSnapshot, fromCache: Boolean) {
   val d = LocalLauncherDimens.current
   val today = snapshot.days.firstOrNull()
   Row(
-    Modifier.fillMaxWidth().height(272.dp * d.scale),
+    Modifier.fillMaxWidth().height(430.dp * d.scale),
     horizontalArrangement = Arrangement.spacedBy(d.space3),
   ) {
     TodayCard(snapshot, today, Modifier.weight(1f).fillMaxHeight())
     ForecastCard(snapshot.days, Modifier.weight(1.16f).fillMaxHeight())
   }
-  Spacer(Modifier.height(d.space2))
+  Spacer(Modifier.height(d.space3))
   val source = snapshot.location.source.label
   val cached = if (fromCache) " · CACHED" else ""
   Text(
@@ -171,7 +171,7 @@ private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?, modifier: M
         dotDiameter = 3.dp * d.scale,
         inset = 2.dp * d.scale,
       )
-      .padding(d.space4)
+      .padding(d.space5)
       .testTag("weather_today"),
   ) {
     // Current conditions: monochrome glyph + big temperature + label.
@@ -179,72 +179,74 @@ private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?, modifier: M
       WeatherGlyph(
         code = cur.weatherCode,
         isDay = cur.isDay,
-        modifier = Modifier.size(52.dp * d.scale),
+        modifier = Modifier.size(128.dp * d.scale),
       )
-      Spacer(Modifier.width(d.space3))
+      Spacer(Modifier.width(d.space4))
       Text(
         formatTempC(cur.temperatureC),
         color = TextPrimary,
         fontFamily = DisplayFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 56.sp,
-        lineHeight = 56.sp,
+        fontSize = 74.sp,
+        lineHeight = 76.sp,
         maxLines = 1,
       )
       Spacer(Modifier.width(d.space3))
       Column(Modifier.weight(1f)) {
         Text(
           condition.label.uppercase(Locale.US),
-          style = LauncherTextStyles.metadata.copy(fontSize = 15.sp, lineHeight = 18.sp, letterSpacing = 1.sp),
+          style = LauncherTextStyles.metadata.copy(fontSize = 18.sp, lineHeight = 22.sp, letterSpacing = 1.sp),
           color = TextPrimary,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
+        Spacer(Modifier.height(d.space1))
         Text(
           "FEELS LIKE ${formatTempC(cur.apparentC)}" +
             if (today != null) "  ·  HIGH ${formatTempC(today.maxC)} / LOW ${formatTempC(today.minC)}" else "",
-          style = LauncherTextStyles.metadata.copy(fontSize = 12.sp, lineHeight = 15.sp),
+          style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp),
           color = TextSecondary,
-          maxLines = 1,
+          maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
       }
     }
-    Spacer(Modifier.height(d.space2))
+    Spacer(Modifier.height(d.space3))
     // Weekday + exact date, local clock/timezone, sun times and observation time.
     Text(
       formatDateLong(today?.date ?: cur.time.take(10)),
-      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold),
+      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold),
       color = TextPrimary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
     Text(
       "LOCAL TIME ${formatLocalTime(cur.time)}  ·  ${snapshot.timezone} (${formatUtcOffset(snapshot.utcOffsetSeconds)})",
-      style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp),
+      style = LauncherTextStyles.metadata.copy(fontSize = 15.sp, lineHeight = 21.sp),
       color = TextSecondary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
+    Spacer(Modifier.height(2.dp * d.scale))
     Text(
       if (today != null) {
         "SUNRISE ${formatLocalTime(today.sunrise).ifEmpty { "--:--" }}  ·  SUNSET ${formatLocalTime(today.sunset).ifEmpty { "--:--" }}  ·  OBSERVED ${formatDateTime(cur.time)} LOCAL"
       } else {
         "OBSERVED ${formatDateTime(cur.time)} LOCAL"
       },
-      style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 15.sp),
+      style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 18.sp),
       color = TextMuted,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.weight(1f))
-    // Two compact rows of stat pills.
+    // Two rows of stat pills.
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       StatPill("HUMIDITY", "${cur.humidityPercent}%", Modifier.weight(1f))
       StatPill("WIND", String.format(Locale.US, "%.1f km/h", cur.windSpeedKmh), Modifier.weight(1f))
       StatPill("PRECIP", String.format(Locale.US, "%.1f mm", cur.precipitationMm), Modifier.weight(1f))
     }
-    Spacer(Modifier.height(d.space2))
+    Spacer(Modifier.height(d.space3))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       StatPill("RAIN CHANCE", today?.precipitationProbability?.let { "$it%" } ?: "--", Modifier.weight(1f))
       StatPill("UV INDEX", today?.uvIndexMax?.let { String.format(Locale.US, "%.1f", it) } ?: "--", Modifier.weight(1f))
@@ -272,7 +274,7 @@ private fun ForecastCard(days: List<WeatherDay>, modifier: Modifier = Modifier) 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Text(
         "${days.size}-DAY FORECAST",
-        style = LauncherTextStyles.metadata.copy(fontSize = 13.sp, lineHeight = 16.sp, letterSpacing = 1.4.sp),
+        style = LauncherTextStyles.metadata.copy(fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 1.4.sp),
         color = TextMuted,
         maxLines = 1,
       )
@@ -285,9 +287,9 @@ private fun ForecastCard(days: List<WeatherDay>, modifier: Modifier = Modifier) 
         overflow = TextOverflow.Ellipsis,
       )
     }
-    Spacer(Modifier.height(d.space2))
-    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(d.space1)) {
-      days.chunked(4).forEachIndexed { rowIndex, week ->
+    Spacer(Modifier.height(d.space3))
+    Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(d.space2)) {
+      days.chunked(3).forEachIndexed { rowIndex, week ->
         Row(
           Modifier.fillMaxWidth().weight(1f),
           horizontalArrangement = Arrangement.spacedBy(d.space2),
@@ -299,7 +301,7 @@ private fun ForecastCard(days: List<WeatherDay>, modifier: Modifier = Modifier) 
               modifier = Modifier.weight(1f).fillMaxHeight().testTag("weather_day_${day.date}"),
             )
           }
-          repeat(4 - week.size) { Spacer(Modifier.weight(1f)) }
+          repeat(3 - week.size) { Spacer(Modifier.weight(1f)) }
         }
       }
     }
@@ -313,18 +315,18 @@ private fun StatPill(label: String, value: String, modifier: Modifier = Modifier
     modifier
       .clip(RoundedCornerShape(d.controlRadius))
       .background(WidgetSurface)
-      .padding(horizontal = d.space2, vertical = 5.dp * d.scale),
+      .padding(horizontal = d.space3, vertical = 10.dp * d.scale),
   ) {
     Text(
       label,
-      style = LauncherTextStyles.metadata.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 1.sp),
+      style = LauncherTextStyles.metadata.copy(fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 1.sp),
       color = TextMuted,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
     Text(
       value,
-      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold),
+      style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold),
       color = TextPrimary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -342,13 +344,13 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
       .clip(shape)
       .background(WidgetSurface)
       .border(1.dp * d.scale, if (isToday) SpeedRed else Outline, shape)
-      .padding(horizontal = d.space2, vertical = 5.dp * d.scale),
+      .padding(horizontal = d.space2, vertical = 9.dp * d.scale),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     Column(Modifier.weight(1f)) {
       Text(
         if (isToday) "TODAY" else formatWeekdayShort(day.date),
-        style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
+        style = LauncherTextStyles.metadata.copy(fontFamily = DisplayFontFamily, fontSize = 14.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp),
         color = if (isToday) SpeedRed else TextPrimary,
         maxLines = 1,
       )
@@ -361,7 +363,7 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
       )
       Text(
         condition.label.uppercase(Locale.US),
-        style = LauncherTextStyles.metadata.copy(fontSize = 9.sp, lineHeight = 11.sp),
+        style = LauncherTextStyles.metadata.copy(fontSize = 10.sp, lineHeight = 12.sp),
         color = TextMuted,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -373,7 +375,7 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
         WeatherGlyph(
           code = day.weatherCode,
           isDay = true,
-          modifier = Modifier.size(18.dp * d.scale),
+          modifier = Modifier.size(20.dp * d.scale),
         )
         Spacer(Modifier.width(4.dp * d.scale))
         Text(
@@ -381,8 +383,8 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
           color = TextPrimary,
           fontFamily = DisplayFontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 20.sp,
-          lineHeight = 22.sp,
+          fontSize = 21.sp,
+          lineHeight = 23.sp,
           maxLines = 1,
         )
       }
@@ -392,8 +394,8 @@ private fun DayTile(day: WeatherDay, isToday: Boolean, modifier: Modifier = Modi
           color = TextMuted,
           fontFamily = DisplayFontFamily,
           fontWeight = FontWeight.Bold,
-          fontSize = 13.sp,
-          lineHeight = 15.sp,
+          fontSize = 14.sp,
+          lineHeight = 16.sp,
           maxLines = 1,
         )
         val chance = day.precipitationProbability

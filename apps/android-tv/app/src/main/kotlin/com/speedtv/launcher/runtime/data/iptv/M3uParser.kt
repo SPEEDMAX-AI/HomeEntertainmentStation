@@ -9,6 +9,8 @@ data class IptvChannel(
   val logoUrl: String?,
   val streamUrl: String,
   val tvgId: String? = null,
+  /** Playlist host this channel came from (set when one or more playlists are loaded). */
+  val source: String? = null,
 )
 
 /**

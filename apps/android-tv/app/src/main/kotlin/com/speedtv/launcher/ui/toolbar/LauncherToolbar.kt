@@ -123,7 +123,7 @@ fun LauncherToolbar(
         .padding(start = d.space3, end = d.space8)
         .horizontalScroll(tabScroll),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(d.space2),
+      horizontalArrangement = Arrangement.spacedBy(d.space3),
     ) {
       MeasuredTopTab(FocusId.TabHome, HomeTab.HOME, "Home", selectedTab == HomeTab.HOME, onAction) { tabRanges[FocusId.TabHome] = it }
       MeasuredTopTab(FocusId.TabWatching, HomeTab.CONTINUE_WATCHING, "Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction) { tabRanges[FocusId.TabWatching] = it }
@@ -214,7 +214,9 @@ private fun TopTab(
         bringIntoViewOnFocus = false,
       )
       .semantics { this.selected = selected }
-      .padding(horizontal = d.space2, vertical = d.space3),
+      // Roomy tab hit/focus area: the dotted selection outline wraps generous padding on
+      // both sides of the title, so only ~3-4 tabs show at once and the strip scrolls.
+      .padding(horizontal = d.space5, vertical = d.space3),
   ) {
     Text(label, style = LauncherTextStyles.topTab, color = if (selected) TextPrimary else TextSecondary, maxLines = 1)
     if (selected) {

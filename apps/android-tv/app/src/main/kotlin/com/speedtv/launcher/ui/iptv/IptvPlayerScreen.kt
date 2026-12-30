@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -167,12 +169,12 @@ object IptvPlaylistLoader {
   @Throws(IOException::class)
   fun loadAll(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> {
     if (urls.isEmpty()) return emptyList()
-    if (urls.size == 1) return M3uParser.parse(fetchText(urls[0], maxBytes))
     val merged = ArrayList<IptvChannel>()
     val usedIds = HashSet<String>()
     var succeeded = 0
     var lastError: IOException? = null
     for (url in urls) {
+      val label = sourceLabel(url)
       val channels = try {
         M3uParser.parse(fetchText(url, maxBytes))
       } catch (e: IOException) {
@@ -187,12 +189,17 @@ object IptvPlaylistLoader {
           id = "${channel.id}-$suffix"
           suffix++
         }
-        merged += if (id == channel.id) channel else channel.copy(id = id)
+        merged += channel.copy(id = id, source = label)
       }
     }
     if (succeeded == 0) throw lastError ?: IOException("No playlists could be loaded")
     return merged
   }
+
+  /** Short display label for a playlist link: its host without "www.". */
+  fun sourceLabel(url: String): String = runCatching {
+    java.net.URL(url.trim()).host.removePrefix("www.").takeIf { it.isNotBlank() }
+  }.getOrNull() ?: url.trim()
 
   /** Downloads the playlist body as text, following up to [MAX_REDIRECTS] redirects. */
   @Throws(IOException::class)
@@ -319,9 +326,15 @@ fun IptvPlayerScreen(
 
   var showList by remember { mutableStateOf(selected == null) }
   var filter by rememberSaveable { mutableStateOf(ChannelFilter.ALL) }
+  var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
   var favourites by rememberSaveable { mutableStateOf(emptyList<String>()) }
   val favouriteIds = remember(favourites) { favourites.toSet() }
-  val rows = remember(channels, filter, favouriteIds) { buildChannelRows(channels, filter, favouriteIds) }
+  // Distinct playlist sources (by host) so channels from every configured link are reachable.
+  val sources = remember(channels) { channels.mapNotNull { it.source }.distinct() }
+  val sourceChannels = remember(channels, sourceFilter) {
+    if (sourceFilter == null) channels else channels.filter { it.source == sourceFilter }
+  }
+  val rows = remember(sourceChannels, filter, favouriteIds) { buildChannelRows(sourceChannels, filter, favouriteIds) }
 
   val rootFocus = remember { FocusRequester() }
   val targetFocus = remember { FocusRequester() }
@@ -551,8 +564,11 @@ fun IptvPlayerScreen(
         Box(modifier = Modifier.fillMaxSize().background(Color(0x73000000)))
         ChannelListPanel(
           rows = rows,
-          totalChannels = channels.size,
+          totalChannels = sourceChannels.size,
           favouritesCount = favourites.size,
+          sources = sources,
+          sourceFilter = sourceFilter,
+          onSourceChange = { sourceFilter = it },
           filter = filter,
           selectedId = selected?.id,
           focusRequestId = focusRequestId,
@@ -942,6 +958,9 @@ private fun ChannelListPanel(
   rows: List<ChannelRow>,
   totalChannels: Int,
   favouritesCount: Int,
+  sources: List<String>,
+  sourceFilter: String?,
+  onSourceChange: (String?) -> Unit,
   filter: ChannelFilter,
   selectedId: String?,
   focusRequestId: String?,
@@ -979,6 +998,33 @@ private fun ChannelListPanel(
           selected = filter == option,
           onClick = { onFilterChange(option) },
         )
+      }
+    }
+
+    // Playlist/source row: only shown when more than one playlist link is loaded, so
+    // channels from every configured source are directly reachable.
+    if (sources.size > 1) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 24.dp)
+          .padding(bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        FilterChip(
+          label = "ALL SOURCES ($totalChannels)",
+          selected = sourceFilter == null,
+          onClick = { onSourceChange(null) },
+        )
+        for (source in sources) {
+          FilterChip(
+            label = source,
+            selected = sourceFilter == source,
+            onClick = { onSourceChange(source) },
+          )
+        }
       }
     }
 

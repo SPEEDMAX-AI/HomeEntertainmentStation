@@ -38,7 +38,7 @@ object LauncherTextStyles {
   // while compact widget internals keep their own small captions.
   val brand = display(32, 36, FontWeight.ExtraBold)
   val toolbarClock = display(28, 34)
-  val topTab = display(26, 32)
+  val topTab = display(28, 34)
   val sectionTitle = display(40, 46)
   val panelTitle = display(40, 46)
   val libraryTitle = display(44, 50)
