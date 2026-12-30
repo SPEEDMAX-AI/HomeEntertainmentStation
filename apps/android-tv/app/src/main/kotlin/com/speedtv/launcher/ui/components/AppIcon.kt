@@ -3,6 +3,8 @@ package com.speedtv.launcher.ui.components
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -95,17 +97,19 @@ fun AppIcon(
       Image(
         bitmap = installedBanner,
         contentDescription = null,
-        contentScale = ContentScale.Fit,
+        contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
     } else if (installedIcon != null) {
+      // Square-only apps fill the tile height as a large centred icon.
       Image(
         bitmap = installedIcon,
         contentDescription = null,
         contentScale = ContentScale.Fit,
         modifier = Modifier
-          .size(54.dp * dimens.scale)
-          .clip(RoundedCornerShape(12.dp * dimens.scale)),
+          .fillMaxHeight()
+          .aspectRatio(1f)
+          .clip(RoundedCornerShape(8.dp * dimens.scale)),
       )
     } else when (val model = app.icon) {
       is AppIconModel.Resource -> Icon(

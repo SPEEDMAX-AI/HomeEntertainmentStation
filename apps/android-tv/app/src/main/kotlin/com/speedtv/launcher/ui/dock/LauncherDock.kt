@@ -58,9 +58,10 @@ fun LauncherDock(
 ) {
   val d = LocalLauncherDimens.current
   val reducedMotion = rememberReducedMotion()
-  // Wide banner-proportioned dock tiles: 64 dp collapsed, 72 dp when focused.
+  // 16:9 dock tiles: at seven columns each tile is ~103 dp wide on a 1080p
+  // screen, so 86 dp tall gives the banner artwork the full rounded box.
   val tileHeight by animateDpAsState(
-    targetValue = (if (expanded) 72 else 64).dp * d.scale,
+    targetValue = 86.dp * d.scale,
     animationSpec = tween(if (reducedMotion) 0 else 180),
     label = "dockExpansion",
   )

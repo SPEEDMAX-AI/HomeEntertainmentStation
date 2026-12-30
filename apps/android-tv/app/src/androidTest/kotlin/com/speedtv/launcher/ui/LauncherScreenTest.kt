@@ -153,7 +153,8 @@ class LauncherScreenTest {
     val expanded = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
     // Expansion grows upward only; the Dock stays pinned to the bottom edge.
     assertEquals(root.bottom.value, expanded.bottom.value, .5f)
-    assertTrue("Dock should expand upward on focus", expanded.height.value > collapsed.height.value + 8f)
+    // Tiles keep their 16:9 height on focus; focus is shown by the white wrapper/dot.
+    assertEquals(collapsed.height.value, expanded.height.value, .5f)
 
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
