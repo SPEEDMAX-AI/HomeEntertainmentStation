@@ -229,12 +229,9 @@ internal fun LauncherContent(
         // Full-screen tabs (Gallery/IPTV/Gaming/Insights) own their internal
         // Compose focus. Only Left/Right on the toolbar tab itself is handled by
         // the custom tab navigator; Down/Center enter content natively.
-        if (isBack) {
-          if (state.selectedTab == HomeTab.GALLERY && state.galleryImmersive && event.action == KeyEvent.ACTION_UP) {
-            onAction(LauncherAction.ExitGalleryImmersive)
-          }
-          return@onPreviewKeyEvent true
-        }
+        // Full-screen tabs handle Back themselves (e.g. Gallery closes a single
+        // photo or exits immersive mode via its BackHandler).
+        if (isBack) return@onPreviewKeyEvent false
         if (fullScreenTabContentFocused) return@onPreviewKeyEvent false
         if (direction == LauncherDirection.DOWN || isCenter) return@onPreviewKeyEvent false
       }
@@ -536,7 +533,11 @@ private fun HomeLayer(
             watchNextTotal = state.content.continueWatching.size,
             recommendedTotal = state.content.recommendations.size,
           )
-          HomeTab.GALLERY -> GalleryTab(immersive = state.galleryImmersive, modifier = Modifier.fillMaxSize())
+          HomeTab.GALLERY -> GalleryTab(
+            immersive = state.galleryImmersive,
+            onExitImmersive = { onAction(LauncherAction.ExitGalleryImmersive) },
+            modifier = Modifier.fillMaxSize(),
+          )
           HomeTab.IPTV -> IptvTab(
             onOpenSettings = {
               onAction(LauncherAction.OpenSettingsPanel(SettingsSection.INTEGRATIONS, FocusId.ToolbarSettings))

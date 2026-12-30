@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -151,8 +152,11 @@ fun GalleryGridScreen(
           }
           UploadToggleButton(isRunning = isUploadRunning, onStart = onStartUpload, onStop = onStopUpload)
         }
-        Spacer(Modifier.height(d.space4))
-        UploadHint(uploadUrl = uploadUrl, isUploadRunning = isUploadRunning, uploadUrls = uploadUrls)
+        // QR code and upload hint appear only while phone upload is turned on.
+        if (isUploadRunning) {
+          Spacer(Modifier.height(d.space4))
+          UploadHint(uploadUrl = uploadUrl, isUploadRunning = isUploadRunning, uploadUrls = uploadUrls)
+        }
         Spacer(Modifier.height(d.space5))
       }
 
@@ -367,11 +371,11 @@ private fun GalleryPhotoTile(
   val d = LocalLauncherDimens.current
   var focused by remember { mutableStateOf(false) }
   val scale by animateFloatAsState(
-    targetValue = if (focused) 1.05f else 1f,
+    targetValue = if (focused) 1.02f else 1f,
     animationSpec = tween(durationMillis = 150),
     label = "galleryTileScale",
   )
-  val shape = RoundedCornerShape(14.dp * d.scale)
+  val shape = RectangleShape
   val title = photo.name?.takeIf { it.isNotBlank() } ?: "Photo ${index + 1}"
   val thumbnail = rememberGalleryBitmap(photo.displayFile, GALLERY_THUMB_MAX_EDGE, Bitmap.Config.ARGB_8888)
   val aspect = when {
@@ -409,28 +413,6 @@ private fun GalleryPhotoTile(
         modifier = Modifier.fillMaxSize(),
       )
     }
-    Box(
-      Modifier
-        .align(Alignment.BottomCenter)
-        .fillMaxWidth()
-        .height(36.dp * d.scale)
-        .background(
-          Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = .80f)),
-          ),
-        ),
-    )
-    Text(
-      text = title,
-      style = LauncherTextStyles.metadata,
-      color = TextPrimary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-      modifier = Modifier
-        .align(Alignment.BottomStart)
-        .fillMaxWidth()
-        .padding(horizontal = d.space3, vertical = d.space2),
-    )
   }
 }
 

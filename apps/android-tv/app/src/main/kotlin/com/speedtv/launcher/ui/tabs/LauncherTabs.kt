@@ -63,7 +63,7 @@ import kotlinx.coroutines.withContext
 
 /** Gallery tab: owns the local photo store and LAN upload server while visible. */
 @Composable
-fun GalleryTab(immersive: Boolean = false, modifier: Modifier = Modifier) {
+fun GalleryTab(immersive: Boolean = false, onExitImmersive: () -> Unit = {}, modifier: Modifier = Modifier) {
   val context = LocalContext.current.applicationContext
   val store = remember { GalleryStore(context) }
   val server = remember { GalleryUploadServer(store) }
@@ -75,6 +75,12 @@ fun GalleryTab(immersive: Boolean = false, modifier: Modifier = Modifier) {
   var slide by remember { mutableStateOf<GalleryPhoto?>(null) }
   val slideFocus = remember { FocusRequester() }
 
+  // Back first closes a full-screen single photo, otherwise it leaves the
+  // immersive Gallery grid and restores the normal header layout.
+  BackHandler(enabled = slide != null || immersive) {
+    if (slide != null) slide = null else onExitImmersive()
+  }
+
   suspend fun refresh() {
     photos = store.listPhotos()
     uploadUrl = server.uploadUrl()
@@ -82,8 +88,9 @@ fun GalleryTab(immersive: Boolean = false, modifier: Modifier = Modifier) {
     running = server.isRunning
   }
 
+  // Phone upload is opt-in: the server (and QR code) stays off until the
+  // upload icon is pressed.
   LaunchedEffect(Unit) {
-    withContext(Dispatchers.IO) { server.start() }
     refresh()
   }
   DisposableEffect(Unit) {
@@ -98,7 +105,6 @@ fun GalleryTab(immersive: Boolean = false, modifier: Modifier = Modifier) {
 
   if (slide != null) {
     val photo = slide!!
-    BackHandler { slide = null }
     LaunchedEffect(photo.id) { runCatching { slideFocus.requestFocus() } }
     Box(
       modifier
