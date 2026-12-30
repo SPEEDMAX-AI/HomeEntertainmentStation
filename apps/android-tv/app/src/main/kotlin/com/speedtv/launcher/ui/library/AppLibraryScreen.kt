@@ -133,10 +133,13 @@ private fun LibraryAppTile(
   val d = LocalLauncherDimens.current
   val id = FocusId.LibraryApp(app.id)
   val focused = LocalLauncherFocusedId.current == id
+  // Grid tiles are larger than Dock tiles, so they need a proportionally
+  // rounder corner to look equally soft.
+  val tileShape = RoundedCornerShape(28.dp * d.scale)
   Box(
     modifier
       .height(110.dp * d.scale)
-      .dottedFocusBorder(focused, TextPrimary, d.widgetRadius, inset = 1.dp * d.scale)
+      .dottedFocusBorder(focused, TextPrimary, 28.dp * d.scale, inset = 1.dp * d.scale)
       .launcherFocus(id, "Open ${app.name}", onAction, { onAction(LauncherAction.ActivateApp(app.id)) })
       .padding(d.space1),
   ) {
@@ -145,7 +148,7 @@ private fun LibraryAppTile(
     Box(
       Modifier
         .fillMaxSize()
-        .clip(RoundedCornerShape(d.widgetRadius))
+        .clip(tileShape)
         .background(if (focused) FocusIvory else RaisedSurface)
         .padding(2.dp * d.scale),
       contentAlignment = Alignment.Center,
