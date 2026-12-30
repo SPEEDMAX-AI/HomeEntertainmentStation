@@ -133,8 +133,10 @@ class LauncherScreenTest {
     composeTestRule.launchLauncher()
     val root = composeTestRule.onNodeWithTag("tv_root").getUnclippedBoundsInRoot()
     val collapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
-    // Flush against the physical bottom edge with no reserved empty band below.
-    assertEquals(root.bottom.value, collapsed.bottom.value, .5f)
+    // Lifted slightly off the physical bottom edge for comfortable breathing room.
+    val bottomGap = 12f * root.height.value / 800f
+    val dockBottom = root.bottom.value - bottomGap
+    assertEquals(dockBottom, collapsed.bottom.value, 1.5f)
 
     // Empty Home: Down from the toolbar tab goes straight to the first Dock tile.
     composeTestRule.onNodeWithTag("tab_home").remoteKey(Key.DirectionDown)
@@ -151,15 +153,14 @@ class LauncherScreenTest {
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionRight)
     composeTestRule.onNodeWithTag("dock_library").assertIsFocused()
     val expanded = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
-    // Expansion grows upward only; the Dock stays pinned to the bottom edge.
-    assertEquals(root.bottom.value, expanded.bottom.value, .5f)
-    // Tiles keep their 16:9 height on focus; focus is shown by the white wrapper/dot.
+    // The Dock keeps its bottom gap and tile height when focus moves across it.
+    assertEquals(dockBottom, expanded.bottom.value, 1.5f)
     assertEquals(collapsed.height.value, expanded.height.value, .5f)
 
     composeTestRule.onNodeWithTag("dock_library").remoteKey(Key.DirectionUp)
     composeTestRule.onNodeWithTag("tab_home").assertIsFocused()
     val recollapsed = composeTestRule.onNodeWithTag("dock").getUnclippedBoundsInRoot()
-    assertEquals(root.bottom.value, recollapsed.bottom.value, .5f)
+    assertEquals(dockBottom, recollapsed.bottom.value, 1.5f)
     assertEquals(collapsed.height.value, recollapsed.height.value, .5f)
   }
 

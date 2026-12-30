@@ -450,7 +450,7 @@ private fun HomeLayer(
     // viewport ends at the Dock's top edge instead of reserving a fixed empty
     // slot for Dock expansion, so the last Widgets row is never cut off by a
     // dead band above the Dock. Focus on the Dock grows it upward smoothly.
-    Column(Modifier.fillMaxSize().padding(top = d.space6)) {
+    Column(Modifier.fillMaxSize().padding(top = d.space6, bottom = 12.dp * d.scale)) {
       LauncherToolbar(
         selectedTab = state.selectedTab,
         clock = state.clock,
