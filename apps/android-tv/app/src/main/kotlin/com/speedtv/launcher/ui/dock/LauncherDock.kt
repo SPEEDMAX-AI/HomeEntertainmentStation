@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,16 +102,25 @@ private fun DockTile(
   val d = LocalLauncherDimens.current
   val focused = LocalLauncherFocusedId.current == id
   val label = if (id == FocusId.DockLibrary) "Open app library" else "Open ${app.name}"
+  val tileShape = RoundedCornerShape(d.space4)
   Box(
     modifier
       .fillMaxHeight()
-      // Inset the focus tile from the Dock shell so its white surface, dotted
-      // border and shadow have comfortable breathing room.
+      // Inset the tile from the Dock shell so the selection ring and shadow have
+      // breathing room.
       .padding(horizontal = 6.dp * d.scale, vertical = 3.dp * d.scale)
-      .shadow(if (focused) 12.dp * d.scale else 0.dp, RoundedCornerShape(d.space4), clip = false)
-      .clip(RoundedCornerShape(d.space4))
-      .background(if (focused) FocusIvory else Color.Transparent)
-      .dottedFocusBorder(focused, if (focused) TextInverse else TextPrimary, d.space4, inset = 1.dp * d.scale)
+      .shadow(if (focused) 12.dp * d.scale else 0.dp, tileShape, clip = false)
+      .clip(tileShape)
+      // Nothing-style selection: keep the dark artwork tile, mark focus with a
+      // crisp solid ivory ring and the red dot instead of flooding the tile white.
+      .background(Color.Transparent)
+      .then(
+        if (focused) {
+          Modifier.border(2.dp * d.scale, FocusIvory, tileShape)
+        } else {
+          Modifier
+        },
+      )
       .launcherFocus(id, label, onAction, onClick),
   ) {
     // Artwork-only tile: the wide banner (or centred square icon fallback) fills
@@ -119,11 +129,14 @@ private fun DockTile(
       app,
       focused = false,
       modifier = Modifier.align(Alignment.Center).fillMaxSize(),
-      onLightSurface = focused,
+      onLightSurface = false,
       showBackground = false,
     )
     if (focused) {
-      Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp * d.scale).size(5.dp * d.scale).clip(CircleShape).background(SpeedRed))
+      Box(
+        Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp * d.scale)
+          .size(6.dp * d.scale).clip(CircleShape).background(SpeedRed),
+      )
     }
   }
 }

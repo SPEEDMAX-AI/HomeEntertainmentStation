@@ -133,24 +133,30 @@ private fun LibraryAppTile(
   val d = LocalLauncherDimens.current
   val id = FocusId.LibraryApp(app.id)
   val focused = LocalLauncherFocusedId.current == id
-  // Grid tiles are larger than Dock tiles, so they need a proportionally
-  // rounder corner to look equally soft.
-  val tileShape = RoundedCornerShape(28.dp * d.scale)
+  // Grid tiles use a soft 24 dp corner. Banner art often already has its own
+  // rounded/transparent corners, so banner tiles get no inner padding or dark
+  // backing rim (which caused a double-rounded frame); square-icon apps keep
+  // the raised backing surface.
+  val cornerRadius = 24.dp * d.scale
+  val tileShape = RoundedCornerShape(cornerRadius)
   Box(
     modifier
       .height(110.dp * d.scale)
-      .dottedFocusBorder(focused, TextPrimary, 28.dp * d.scale, inset = 1.dp * d.scale)
+      .dottedFocusBorder(focused, TextPrimary, cornerRadius, inset = 1.dp * d.scale)
       .launcherFocus(id, "Open ${app.name}", onAction, { onAction(LauncherAction.ActivateApp(app.id)) })
       .padding(d.space1),
   ) {
-    // Artwork-only tile: wide banner (or centred square icon) fills the rounded
-    // wrapper directly; the app name stays as the accessibility label only.
     Box(
       Modifier
         .fillMaxSize()
         .clip(tileShape)
-        .background(if (focused) FocusIvory else RaisedSurface)
-        .padding(2.dp * d.scale),
+        .then(
+          when {
+            focused -> Modifier.background(FocusIvory)
+            app.hasBanner -> Modifier
+            else -> Modifier.background(RaisedSurface).padding(2.dp * d.scale)
+          },
+        ),
       contentAlignment = Alignment.Center,
     ) {
       AppIcon(
