@@ -129,13 +129,13 @@ class LauncherViewModel(
       }
       is LauncherAction.NavigateToolbar -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return
+        // Moving focus along the toolbar only highlights items; it must NOT switch tabs
+        // or trigger tab side effects (IPTV autoplay, Gaming auto-wake/HDMI picker).
+        // A tab is opened only when the user presses OK/Center (SelectTab).
         val target = LauncherFocusNavigator.toolbarTarget(state.focusedId, action.delta)
-        val targetTab = target.toHomeTabOrNull() ?: state.selectedTab
-        mutableState.value = state.copy(
-          focusedId = target,
-          selectedTab = targetTab,
-          galleryImmersive = if (targetTab == HomeTab.GALLERY) false else state.galleryImmersive,
-        )
+        if (state.focusedId != target) {
+          mutableState.value = state.copy(focusedId = target)
+        }
       }
       is LauncherAction.SelectTab -> {
         if (state.overlay != LauncherOverlay.None || state.overlayClosing) return

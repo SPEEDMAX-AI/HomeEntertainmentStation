@@ -126,12 +126,19 @@ class LauncherViewModelTest {
   }
 
   @Test
-  fun `moving onto a tab selects it and Center enters its remembered content`() = runTest {
+  fun `moving along the toolbar only moves focus and Center enters the selected tab's content`() = runTest {
     val vm = viewModel()
     vm.onAction(LauncherAction.FocusChanged(FocusId.TabHome))
     vm.onAction(LauncherAction.NavigateToolbar(1))
+    // Focus highlights Watching, but the active tab stays Home until OK/Center selects it.
     assertEquals(FocusId.TabWatching, vm.uiState.value.focusedId)
-    assertEquals(HomeTab.CONTINUE_WATCHING, vm.uiState.value.selectedTab)
+    assertEquals(HomeTab.HOME, vm.uiState.value.selectedTab)
+    // Passing over Gaming/IPTV tabs while walking the toolbar must not activate them.
+    vm.onAction(LauncherAction.NavigateToolbar(1))
+    vm.onAction(LauncherAction.NavigateToolbar(1))
+    vm.onAction(LauncherAction.NavigateToolbar(1))
+    assertEquals(FocusId.TabGaming, vm.uiState.value.focusedId)
+    assertEquals(HomeTab.HOME, vm.uiState.value.selectedTab)
 
     vm.onAction(LauncherAction.SelectTab(HomeTab.CONTINUE_WATCHING, moveToContent = true))
     assertEquals(FocusId.Media("dune"), vm.uiState.value.focusedId)

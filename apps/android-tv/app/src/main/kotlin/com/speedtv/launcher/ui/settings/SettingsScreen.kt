@@ -75,7 +75,7 @@ import com.speedtv.launcher.ui.theme.TextPrimary
 import com.speedtv.launcher.ui.theme.TextSecondary
 import com.speedtv.launcher.ui.theme.WidgetSurface
 
-private const val SettingsMoveHint = "MOVING · â†‘ â†“ REORDER · ENTER DROP · BACK CANCEL"
+private const val SettingsMoveHint = "MOVING · ↑ ↓ REORDER · ENTER DROP · BACK CANCEL"
 
 /**
  * Centralized in-launcher Settings hub: Wallpaper, Widgets, Health & Permissions
@@ -105,7 +105,7 @@ fun SettingsScreen(
     }
     Spacer(Modifier.height(d.space3))
     Text(
-      "â† â†’  Section    â†‘ â†“  Move    OK  Select    BACK  Close",
+      "← →  Section    ↑ ↓  Move    OK  Select    BACK  Close",
       style = LauncherTextStyles.metadata,
       color = TextSecondary,
     )
@@ -330,9 +330,9 @@ private fun WidgetsSection(
       if (move != null) {
         SettingsMoveHint
       } else if (capabilities.canReorder) {
-        "â†‘ â†“  Choose    ENTER  Add / remove    RIGHT / HOLD ENTER  Reorder"
+        "↑ ↓  Choose    ENTER  Add / remove    RIGHT / HOLD ENTER  Reorder"
       } else {
-        "â†‘ â†“  Choose    ENTER  Add / remove"
+        "↑ ↓  Choose    ENTER  Add / remove"
       },
       style = LauncherTextStyles.metadata,
       color = TextSecondary,

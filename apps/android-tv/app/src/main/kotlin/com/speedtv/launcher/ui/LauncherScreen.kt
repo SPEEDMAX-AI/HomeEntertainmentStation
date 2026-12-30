@@ -12,6 +12,7 @@ import android.view.KeyEvent
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -215,6 +216,8 @@ internal fun LauncherContent(
   // Observed directly on the toolbar's focusGroup so full-screen tab content never relies
   // on a stale boolean to decide who owns D-pad input.
   var toolbarFocused by remember { mutableStateOf(true) }
+  // True while Compose focus is inside the active tab's content (focusGroup on the wrapper).
+  var contentFocused by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
 
   DisposableEffect(lifecycleOwner) {
@@ -283,22 +286,29 @@ internal fun LauncherContent(
         //    deterministically escapes to the selected top tab so content can never trap.
         // Back is always left to the tab's own BackHandler.
         if (isBack) return@onPreviewKeyEvent false
-        if (isCenter) return@onPreviewKeyEvent false
-        if (direction == LauncherDirection.DOWN && toolbarFocused) return@onPreviewKeyEvent false
-        if (!toolbarFocused) {
-          if (direction == LauncherDirection.UP) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-              holdDown.cancel()
-              val moved = focusManager.moveFocus(FocusDirection.Up)
-              if (!moved) {
-                val tabId = state.selectedTab.tabFocusId()
-                onAction(LauncherAction.FocusChanged(tabId))
-                focusController.request(tabId)
+        // Center while content is focused belongs to Compose (content buttons/links).
+        // Center while the toolbar is focused falls through to the shared Center handler
+        // below so the focused toolbar item activates exactly like on Home/Watching.
+        if (!isCenter) {
+          if (direction == LauncherDirection.DOWN && toolbarFocused) return@onPreviewKeyEvent false
+          if (!toolbarFocused) {
+            if (direction == LauncherDirection.UP) {
+              if (event.action == KeyEvent.ACTION_DOWN) {
+                holdDown.cancel()
+                val moved = focusManager.moveFocus(FocusDirection.Up)
+                // If Compose could not move up inside the content, or its move landed in
+                // the toolbar focus group (which restores whatever toolbar item was last
+                // focused, e.g. Watching), explicitly focus the CURRENTLY SELECTED tab.
+                if (!moved || !contentFocused) {
+                  val tabId = state.selectedTab.tabFocusId()
+                  onAction(LauncherAction.FocusChanged(tabId))
+                  focusController.request(tabId)
+                }
               }
+              return@onPreviewKeyEvent true
             }
-            return@onPreviewKeyEvent true
+            return@onPreviewKeyEvent false
           }
-          return@onPreviewKeyEvent false
         }
       }
       val movingWidget = state.widgetMove != null && state.isWidgetWorkspace
@@ -499,6 +509,7 @@ internal fun LauncherContent(
               // modal scrim provides the visual separation without jank.
               .then(if (!homeEnabled) Modifier.clearAndSetSemantics { } else Modifier),
             onToolbarFocusChanged = { toolbarFocused = it },
+            onContentFocusChanged = { contentFocused = it },
           )
         }
         CompositionLocalProvider(LocalLauncherInteractionEnabled provides !state.overlayClosing) {
@@ -548,6 +559,7 @@ private fun HomeLayer(
   onAction: (LauncherAction) -> Unit,
   modifier: Modifier = Modifier,
   onToolbarFocusChanged: (Boolean) -> Unit = {},
+  onContentFocusChanged: (Boolean) -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(modifier) {
@@ -580,7 +592,9 @@ private fun HomeLayer(
         Modifier
           .fillMaxWidth()
           .weight(1f)
-          .padding(horizontal = contentSide),
+          .padding(horizontal = contentSide)
+          .focusGroup()
+          .onFocusChanged { onContentFocusChanged(it.hasFocus) },
       ) {
         when (state.selectedTab) {
           HomeTab.HOME -> HomeContent(

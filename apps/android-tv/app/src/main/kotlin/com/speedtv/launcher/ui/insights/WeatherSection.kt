@@ -239,6 +239,7 @@ private fun TodayCard(snapshot: WeatherSnapshot, today: WeatherDay?) {
           color = SpeedRed,
           maxLines = 1,
         )
+        Spacer(Modifier.height(d.space1))
         Text(
           formatDateLong(today?.date ?: cur.time.take(10)),
           style = LauncherTextStyles.metadata.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold),

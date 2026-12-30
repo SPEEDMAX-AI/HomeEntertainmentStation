@@ -87,8 +87,11 @@ fun Modifier.launcherFocus(
         wasFocused = false
       }
     }
+    // Note: clickable() already contributes the single focus target for this node.
+    // Adding an explicit focusable() before it creates two stacked focus targets and
+    // breaks Compose's own DPAD_CENTER activation of the focused item (the key lands on
+    // the outer target, which has no click handler).
     .focusProperties { canFocus = interactionEnabled }
-    .focusable(enabled = interactionEnabled)
     .clickable(
       interactionSource = remember(id) { MutableInteractionSource() },
       indication = null,
