@@ -348,6 +348,12 @@ internal fun LauncherContent(
                 onAction(LauncherAction.RequestPanelFocus(target))
               } else if (target == FocusId.PanelClose) {
                 onAction(LauncherAction.FocusPanelClose)
+              } else if (target is FocusId.Media && state.overlay == LauncherOverlay.None) {
+                // Lazy rows may not have composed the target card yet, so the
+                // FocusRequester does not exist. Commit the focus state first:
+                // ContinueWatchingContent then pages/scrolls the row, composes
+                // the card, and applies real focus on the next frame.
+                onAction(LauncherAction.FocusChanged(target))
               }
               focusController.request(target)
             }
