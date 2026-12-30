@@ -25,31 +25,43 @@ object TmdbUrls {
     mediaType: MediaType,
     apiKey: String,
     page: Int = 1,
+    period: TrendingPeriod = TrendingPeriod.WEEK,
+    sort: TrendingSort = TrendingSort.POPULAR,
+    category: TrendingCategory = TrendingCategory.ALL,
   ): String {
     require(page >= 1) { "page must be >= 1" }
     val params = LinkedHashMap<String, String>()
     val trimmedKey = apiKey.trim()
     if (trimmedKey.isNotEmpty()) params[API_KEY_PARAM] = trimmedKey
+    val pureTrending = region == TrendingRegion.GLOBAL &&
+      sort == TrendingSort.POPULAR && category == TrendingCategory.ALL
 
     val path: String
-    when (region) {
-      TrendingRegion.GLOBAL -> {
-        path = "/trending/${mediaType.tmdbPath}/week"
-        params["language"] = GLOBAL_LANGUAGE
+    if (pureTrending) {
+      path = "/trending/${mediaType.tmdbPath}/${period.path}"
+      params["language"] = GLOBAL_LANGUAGE
+    } else {
+      path = "/discover/${mediaType.tmdbPath}"
+      when (region) {
+        TrendingRegion.GLOBAL -> params["language"] = GLOBAL_LANGUAGE
+        TrendingRegion.US -> {
+          params["with_origin_country"] = "US"
+          params["language"] = GLOBAL_LANGUAGE
+        }
+        TrendingRegion.CHINA -> {
+          params["with_original_language"] = "zh"
+          params["region"] = "CN"
+          params["language"] = CHINA_LANGUAGE
+        }
       }
-      TrendingRegion.US -> {
-        path = "/discover/${mediaType.tmdbPath}"
-        params["with_origin_country"] = "US"
-        params["sort_by"] = "popularity.desc"
-        params["language"] = GLOBAL_LANGUAGE
+      params["sort_by"] = when (sort) {
+        TrendingSort.POPULAR -> "popularity.desc"
+        TrendingSort.TOP_RATED -> "vote_average.desc"
+        TrendingSort.NEWEST -> if (mediaType == MediaType.MOVIE) "primary_release_date.desc" else "first_air_date.desc"
       }
-      TrendingRegion.CHINA -> {
-        path = "/discover/${mediaType.tmdbPath}"
-        params["with_original_language"] = "zh"
-        params["region"] = "CN"
-        params["sort_by"] = "popularity.desc"
-        params["language"] = CHINA_LANGUAGE
-      }
+      if (sort == TrendingSort.TOP_RATED) params["vote_count.gte"] = "200"
+      val genres = if (mediaType == MediaType.MOVIE) category.movieGenres else category.tvGenres
+      if (!genres.isNullOrBlank()) params["with_genres"] = genres
     }
     params["include_adult"] = "false"
     params["page"] = page.toString()

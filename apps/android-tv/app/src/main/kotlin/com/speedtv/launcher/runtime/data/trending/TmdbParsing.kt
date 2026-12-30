@@ -44,6 +44,13 @@ private fun toTrendingItem(raw: Map<String, Any?>, mediaType: MediaType, region:
     MediaType.MOVIE -> raw.stringOrNull("release_date") ?: raw.stringOrNull("first_air_date")
     MediaType.TV -> raw.stringOrNull("first_air_date") ?: raw.stringOrNull("release_date")
   }
+  val genreIds = (raw["genre_ids"] as? List<*>)?.mapNotNull { entry ->
+    when (entry) {
+      is Number -> entry.toInt()
+      is String -> entry.toIntOrNull()
+      else -> null
+    }
+  }.orEmpty()
   return TrendingItem(
     id = id,
     title = title,
@@ -55,6 +62,7 @@ private fun toTrendingItem(raw: Map<String, Any?>, mediaType: MediaType, region:
     voteAverage = (raw.doubleOrNull("vote_average") ?: 0.0).coerceIn(0.0, 10.0),
     mediaType = mediaType,
     regionLabel = region.label,
+    genreIds = genreIds,
   )
 }
 

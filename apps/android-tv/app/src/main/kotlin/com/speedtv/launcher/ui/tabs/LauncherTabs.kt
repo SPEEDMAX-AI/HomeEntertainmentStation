@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -279,10 +280,19 @@ fun InsightsTab(modifier: Modifier = Modifier) {
   val client = remember { TmdbClient(context) }
   var region by remember { mutableStateOf(TrendingRegion.GLOBAL) }
   var mediaType by remember { mutableStateOf(MediaType.MOVIE) }
+  var period by remember { mutableStateOf(com.speedtv.launcher.runtime.data.trending.TrendingPeriod.WEEK) }
+  var sort by remember { mutableStateOf(com.speedtv.launcher.runtime.data.trending.TrendingSort.POPULAR) }
+  var category by remember { mutableStateOf(com.speedtv.launcher.runtime.data.trending.TrendingCategory.ALL) }
+  var selectedItem by remember { mutableStateOf<com.speedtv.launcher.runtime.data.trending.TrendingItem?>(null) }
   var trending by remember { mutableStateOf<TrendingResult>(TrendingResult.Loading) }
-  LaunchedEffect(region, mediaType) {
+  var refreshNonce by remember { mutableStateOf(0) }
+  LaunchedEffect(region, mediaType, period, sort, category, refreshNonce) {
     trending = TrendingResult.Loading
-    trending = client.fetchTrending(region, mediaType)
+    trending = client.fetchTrending(region, mediaType, period, sort, category)
+  }
+  LaunchedEffect(trending) {
+    val items = (trending as? TrendingResult.Success)?.items.orEmpty()
+    if (selectedItem == null || items.none { it.id == selectedItem?.id }) selectedItem = items.firstOrNull()
   }
   Column(
     modifier
@@ -293,7 +303,7 @@ fun InsightsTab(modifier: Modifier = Modifier) {
     Spacer(Modifier.height(d.space4))
     // InsightsUsageContent is designed for a bounded screen; give it a fixed
     // slot inside the scrolling Insights page so its charts lay out properly.
-    Box(Modifier.fillMaxWidth().height(580.dp * d.scale)) {
+    Box(Modifier.fillMaxWidth().height(410.dp * d.scale)) {
       InsightsUsageContent(usage, Modifier.fillMaxSize())
     }
     Spacer(Modifier.height(d.space6))
@@ -304,6 +314,42 @@ fun InsightsTab(modifier: Modifier = Modifier) {
       onRegionChange = { region = it },
       onMediaTypeChange = { mediaType = it },
       modifier = Modifier.fillMaxWidth(),
+      period = period,
+      sort = sort,
+      category = category,
+      onPeriodChange = { period = it },
+      onSortChange = { sort = it },
+      onCategoryChange = { category = it },
+      onItemFocused = { selectedItem = it },
+      onRefresh = {
+        client.clearCache()
+        selectedItem = null
+        refreshNonce += 1
+      },
     )
+    // Detail panel for the focused poster: lets the single poster row feel like
+    // a browsable catalog with synopsis, score, year and category.
+    selectedItem?.let { item ->
+      Spacer(Modifier.height(d.space4))
+      Column(
+        Modifier
+          .fillMaxWidth()
+          .clip(androidx.compose.foundation.shape.RoundedCornerShape(d.widgetRadius))
+          .background(com.speedtv.launcher.ui.theme.RaisedSurface)
+          .padding(d.space5),
+      ) {
+        com.speedtv.launcher.ui.components.SectionHeading(
+          item.title,
+          "${item.mediaType.toggleLabel} · ${item.year ?: "Year N/A"} · TMDB ${item.ratingLabel}",
+        )
+        Spacer(Modifier.height(d.space2))
+        androidx.compose.material3.Text(
+          item.overview.takeIf { it.isNotBlank() } ?: "No synopsis available for this title.",
+          style = LauncherTextStyles.body,
+          color = com.speedtv.launcher.ui.theme.TextSecondary,
+          maxLines = 4,
+        )
+      }
+    }
   }
 }

@@ -144,23 +144,25 @@ private fun ColumnScope.UsageBody(insights: UsageInsights, d: LauncherDimens) {
   val currentHour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY).coerceIn(0, 23) }
   val days = remember(insights.last7Days) { lastSevenDays(insights.last7Days) }
 
-  Row(Modifier.fillMaxWidth().weight(1.3f)) {
+  // Single compact row: hourly chart, 7-day chart and top apps as siblings.
+  Row(Modifier.fillMaxWidth().weight(1f)) {
     HourlyPanel(
       hourly = hourly,
       currentHour = currentHour,
-      modifier = Modifier.weight(1.5f).fillMaxHeight(),
+      modifier = Modifier.weight(1.45f).fillMaxHeight(),
     )
     Spacer(Modifier.width(d.space4))
     WeeklyPanel(
       days = days,
       modifier = Modifier.weight(1f).fillMaxHeight(),
     )
+    Spacer(Modifier.width(d.space4))
+    TopAppsPanel(
+      apps = insights.topApps,
+      columns = 1,
+      modifier = Modifier.weight(1.15f).fillMaxHeight(),
+    )
   }
-  Spacer(Modifier.height(d.space4))
-  TopAppsPanel(
-    apps = insights.topApps,
-    modifier = Modifier.fillMaxWidth().weight(1f),
-  )
 }
 
 /** Pads/trims any daily list to exactly 7 entries (oldest first, today last). */
@@ -399,6 +401,7 @@ private fun WeeklyPanel(
 @Composable
 private fun TopAppsPanel(
   apps: List<AppUsage>,
+  columns: Int = 2,
   modifier: Modifier = Modifier,
 ) {
   val d = LocalLauncherDimens.current
@@ -425,20 +428,21 @@ private fun TopAppsPanel(
         modifier = Modifier.fillMaxWidth().weight(1f),
         verticalArrangement = Arrangement.spacedBy(4.dp * d.scale),
       ) {
-        apps.chunked(2).forEachIndexed { rowIndex, rowApps ->
+        val perRow = columns.coerceAtLeast(1)
+        apps.chunked(perRow).forEachIndexed { rowIndex, rowApps ->
           Row(
             modifier = Modifier.fillMaxWidth().weight(1f),
             horizontalArrangement = Arrangement.spacedBy(d.space6),
           ) {
             rowApps.forEachIndexed { columnIndex, app ->
               TopAppRow(
-                rank = rowIndex * 2 + columnIndex + 1,
+                rank = rowIndex * perRow + columnIndex + 1,
                 app = app,
                 maxMs = maxMs,
                 modifier = Modifier.weight(1f),
               )
             }
-            if (rowApps.size == 1) Spacer(Modifier.weight(1f))
+            repeat(perRow - rowApps.size) { Spacer(Modifier.weight(1f)) }
           }
         }
       }

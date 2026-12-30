@@ -3,10 +3,34 @@ package com.speedtv.launcher.runtime.data.trending
 import java.util.Locale
 
 /** Market selector for the trending feed. GLOBAL uses /trending, the others use /discover. */
-enum class TrendingRegion(val label: String) {
-  GLOBAL("GLOBAL"),
-  US("US"),
-  CHINA("CHINA"),
+enum class TrendingRegion(val label: String, val flag: String) {
+  GLOBAL("GLOBAL", "🌍"),
+  US("US", "🇺🇸"),
+  CHINA("CHINA", "🇨🇳"),
+}
+
+/** Time window for trending (applies to the GLOBAL trending endpoint). */
+enum class TrendingPeriod(val label: String, val path: String) {
+  TODAY("TODAY", "day"),
+  WEEK("WEEK", "week"),
+}
+
+/** Ordering used when a filter requires /discover. */
+enum class TrendingSort(val label: String) {
+  POPULAR("POPULAR"),
+  TOP_RATED("TOP RATED"),
+  NEWEST("NEWEST"),
+}
+
+/** Genre / audience filter. KIDS maps to animation + family. */
+enum class TrendingCategory(val label: String, val movieGenres: String?, val tvGenres: String?) {
+  ALL("ALL", null, null),
+  KIDS("KIDS", "16,10751", "16,10751,10762"),
+  ACTION("ACTION", "28", "10759"),
+  COMEDY("COMEDY", "35", "35"),
+  ANIMATION("ANIMATION", "16", "16"),
+  DRAMA("DRAMA", "18", "18"),
+  HORROR("HORROR", "27", "9648"),
 }
 
 /** TMDB media kind. [toggleLabel] is the chip caption used by the UI. */
@@ -35,6 +59,8 @@ data class TrendingItem(
   val mediaType: MediaType,
   /** Market label the item was fetched for ("GLOBAL", "US", "CHINA"). */
   val regionLabel: String,
+  /** TMDB genre ids used for local category filtering (no extra API calls). */
+  val genreIds: List<Int> = emptyList(),
 ) {
   /** One-decimal TMDB score, or an em dash when TMDB has no votes yet. */
   val ratingLabel: String

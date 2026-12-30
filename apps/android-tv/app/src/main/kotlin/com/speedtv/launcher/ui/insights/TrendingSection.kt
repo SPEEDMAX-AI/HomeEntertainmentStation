@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,8 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.speedtv.launcher.R
 import com.speedtv.launcher.runtime.data.trending.MediaType
+import com.speedtv.launcher.runtime.data.trending.TrendingCategory
 import com.speedtv.launcher.runtime.data.trending.TrendingItem
+import com.speedtv.launcher.runtime.data.trending.TrendingPeriod
 import com.speedtv.launcher.runtime.data.trending.TrendingRegion
+import com.speedtv.launcher.runtime.data.trending.TrendingSort
 import com.speedtv.launcher.runtime.data.trending.TrendingResult
 import com.speedtv.launcher.ui.components.dottedFocusBorder
 import com.speedtv.launcher.ui.theme.DisplayFontFamily
@@ -89,6 +94,14 @@ fun TrendingSection(
   onRegionChange: (TrendingRegion) -> Unit,
   onMediaTypeChange: (MediaType) -> Unit,
   modifier: Modifier = Modifier,
+  period: TrendingPeriod = TrendingPeriod.WEEK,
+  sort: TrendingSort = TrendingSort.POPULAR,
+  category: TrendingCategory = TrendingCategory.ALL,
+  onPeriodChange: (TrendingPeriod) -> Unit = {},
+  onSortChange: (TrendingSort) -> Unit = {},
+  onCategoryChange: (TrendingCategory) -> Unit = {},
+  onItemFocused: (TrendingItem) -> Unit = {},
+  onRefresh: () -> Unit = {},
 ) {
   val d = LocalLauncherDimens.current
   Column(modifier.fillMaxWidth().testTag("trending_section")) {
@@ -112,7 +125,7 @@ fun TrendingSection(
       TrendingRegion.entries.forEachIndexed { index, option ->
         if (index > 0) ChipDot()
         SelectorChip(
-          text = option.label,
+          text = "${option.flag} ${option.label}",
           selected = option == region,
           tag = "trending_region_${option.name.lowercase()}",
           onClick = { if (option != region) onRegionChange(option) },
@@ -132,6 +145,51 @@ fun TrendingSection(
       }
     }
     Spacer(Modifier.height(d.space2))
+    // Filters: time window, ordering and audience/category. Scroll horizontally
+    // so extra options never crowd the clock or overflow the TV width.
+    Row(
+      Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(d.space2),
+    ) {
+      Text("TIME", style = LauncherTextStyles.metadata, color = TextMuted)
+      TrendingPeriod.entries.forEach { option ->
+        SelectorChip(
+          text = option.label,
+          selected = option == period,
+          tag = "trending_period_${option.name.lowercase()}",
+          onClick = { if (option != period) onPeriodChange(option) },
+        )
+      }
+      Spacer(Modifier.width(d.space2))
+      Text("SORT", style = LauncherTextStyles.metadata, color = TextMuted)
+      TrendingSort.entries.forEach { option ->
+        SelectorChip(
+          text = option.label,
+          selected = option == sort,
+          tag = "trending_sort_${option.name.lowercase()}",
+          onClick = { if (option != sort) onSortChange(option) },
+        )
+      }
+      Spacer(Modifier.width(d.space2))
+      Text("FOR", style = LauncherTextStyles.metadata, color = TextMuted)
+      TrendingCategory.entries.forEach { option ->
+        SelectorChip(
+          text = option.label,
+          selected = option == category,
+          tag = "trending_category_${option.name.lowercase()}",
+          onClick = { if (option != category) onCategoryChange(option) },
+        )
+      }
+      Spacer(Modifier.width(d.space2))
+      SelectorChip(
+        text = "↻ REFRESH",
+        selected = false,
+        tag = "trending_refresh",
+        onClick = onRefresh,
+      )
+    }
+    Spacer(Modifier.height(d.space2))
 
     when (state) {
       is TrendingResult.Loading -> StatusMessage("Loading trending titlesâ€¦", "trending_loading")
@@ -141,7 +199,7 @@ fun TrendingSection(
         if (state.items.isEmpty()) {
           StatusMessage("No trending titles for ${region.label} right now", "trending_empty")
         } else {
-          TrendingRow(state.items)
+          TrendingRow(state.items, onItemFocused)
           val count = "%02d TITLES".format(state.items.size)
           Text(
             if (state.fromCache) "$count Â· CACHED" else count,
@@ -224,7 +282,7 @@ private fun StatusMessage(message: String, tag: String) {
 }
 
 @Composable
-private fun TrendingRow(items: List<TrendingItem>) {
+private fun TrendingRow(items: List<TrendingItem>, onItemFocused: (TrendingItem) -> Unit) {
   val d = LocalLauncherDimens.current
   BoxWithConstraints(Modifier.fillMaxWidth()) {
     // Five 2:3 posters per full row; remaining titles scroll horizontally.
@@ -236,14 +294,16 @@ private fun TrendingRow(items: List<TrendingItem>) {
       contentPadding = PaddingValues(vertical = d.focusClearance),
     ) {
       items(items, key = { "${it.mediaType.name}_${it.id}" }) { item ->
-        TrendingPosterCard(item, Modifier.width(cardWidth).testTag("trending_card_${item.id}"))
+        TrendingPosterCard(item, Modifier.width(cardWidth).testTag("trending_card_${item.id}")) {
+          onItemFocused(item)
+        }
       }
     }
   }
 }
 
 @Composable
-private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier) {
+private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier, onFocused: () -> Unit = {}) {
   val d = LocalLauncherDimens.current
   var focused by remember { mutableStateOf(false) }
   val shape = RoundedCornerShape(d.panelRadius)
@@ -252,7 +312,10 @@ private fun TrendingPosterCard(item: TrendingItem, modifier: Modifier = Modifier
     modifier
       .clip(shape)
       .background(WidgetSurface)
-      .onFocusChanged { focused = it.isFocused }
+      .onFocusChanged {
+        focused = it.isFocused
+        if (it.isFocused) onFocused()
+      }
       .focusable()
       .dottedFocusBorder(
         visible = focused,

@@ -92,14 +92,41 @@ class PackageManagerAppCatalog(
       )
   }
 
+  /**
+   * Recency ranking for Dock/App Library: most recently opened app first.
+   * Uses foreground ACTIVITY_RESUMED events from the last 7 days, breaking
+   * ties by launch count, then falls back to UsageStats lastTimeUsed.
+   */
   private fun recentUseOrder(): Map<String, Long> = runCatching {
     val manager = appContext.getSystemService(UsageStatsManager::class.java) ?: return emptyMap()
     val end = System.currentTimeMillis()
-    manager.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, end - 7L * 24 * 60 * 60 * 1000, end)
-      .orEmpty()
-      .filter { it.lastTimeUsed > 0L }
-      .groupBy { it.packageName }
-      .mapValues { (_, stats) -> stats.maxOf { it.lastTimeUsed } }
+    val start = end - 7L * 24 * 60 * 60 * 1000
+    val lastUsed = mutableMapOf<String, Long>()
+    val launches = mutableMapOf<String, Int>()
+    val events = manager.queryEvents(start, end)
+    if (events != null) {
+      val event = android.app.usage.UsageEvents.Event()
+      while (events.hasNextEvent()) {
+        events.getNextEvent(event)
+        if (event.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
+          val pkg = event.packageName ?: continue
+          if (pkg == appContext.packageName) continue
+          val time = event.timeStamp
+          if (time > (lastUsed[pkg] ?: 0L)) lastUsed[pkg] = time
+          launches[pkg] = (launches[pkg] ?: 0) + 1
+        }
+      }
+    }
+    if (lastUsed.isNotEmpty()) {
+      // Keep recency dominant; launch count only breaks near ties (same minute).
+      lastUsed.mapValues { (pkg, time) -> time + (launches[pkg] ?: 0).toLong() * 100L }
+    } else {
+      manager.queryUsageStats(UsageStatsManager.INTERVAL_WEEKLY, start, end)
+        .orEmpty()
+        .filter { it.lastTimeUsed > 0L }
+        .groupBy { it.packageName }
+        .mapValues { (_, stats) -> stats.maxOf { it.lastTimeUsed } }
+    }
   }.getOrDefault(emptyMap())
 
   private fun ResolveInfo.toLauncherApp(): LauncherApp? {
