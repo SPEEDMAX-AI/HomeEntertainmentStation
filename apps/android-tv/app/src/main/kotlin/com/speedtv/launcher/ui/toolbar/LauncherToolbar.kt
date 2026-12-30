@@ -19,12 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -40,6 +46,7 @@ import com.speedtv.launcher.ui.components.dottedFocusBorder
 import com.speedtv.launcher.ui.components.rememberReducedMotion
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.LocalLauncherFocusedId
+import com.speedtv.launcher.ui.focus.tabFocusId
 import com.speedtv.launcher.ui.focus.SettingsSection
 import com.speedtv.launcher.ui.focus.launcherFocus
 import com.speedtv.launcher.ui.theme.FocusIvory
@@ -61,6 +68,23 @@ fun LauncherToolbar(
   networkConnected: Boolean = true,
 ) {
   val d = LocalLauncherDimens.current
+  val tabScroll = rememberScrollState()
+  val tabRanges = remember { mutableStateMapOf<FocusId, IntRange>() }
+  val density = LocalDensity.current
+  // Smooth, deterministic strip scrolling: keep the selected tab comfortably
+  // inside the fixed-width strip with a margin from both edges.
+  LaunchedEffect(selectedTab, tabRanges.size, tabScroll.maxValue) {
+    val range = tabRanges[selectedTab.tabFocusId()] ?: return@LaunchedEffect
+    val viewport = tabScroll.viewportSize
+    if (viewport <= 0) return@LaunchedEffect
+    val margin = with(density) { 14.dp.toPx() }.toInt()
+    val target = when {
+      range.first < tabScroll.value + margin -> range.first - margin
+      range.last > tabScroll.value + viewport - margin -> range.last - viewport + margin
+      else -> return@LaunchedEffect
+    }
+    tabScroll.animateScrollTo(target.coerceIn(0, tabScroll.maxValue))
+  }
   Row(modifier.height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       Box(
@@ -79,17 +103,17 @@ fun LauncherToolbar(
     Row(
       Modifier
         .weight(1f)
-        .padding(start = d.space3, end = d.space4)
-        .horizontalScroll(rememberScrollState()),
+        .padding(start = d.space3, end = d.space8)
+        .horizontalScroll(tabScroll),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(d.space2),
     ) {
-      TopTab(FocusId.TabHome, HomeTab.HOME, "Home", selectedTab == HomeTab.HOME, onAction)
-      TopTab(FocusId.TabWatching, HomeTab.CONTINUE_WATCHING, "Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction)
-      TopTab(FocusId.TabGallery, HomeTab.GALLERY, "Gallery", selectedTab == HomeTab.GALLERY, onAction)
-      TopTab(FocusId.TabIptv, HomeTab.IPTV, "IPTV", selectedTab == HomeTab.IPTV, onAction)
-      TopTab(FocusId.TabGaming, HomeTab.GAMING, "Gaming", selectedTab == HomeTab.GAMING, onAction)
-      TopTab(FocusId.TabInsights, HomeTab.INSIGHTS, "Insights", selectedTab == HomeTab.INSIGHTS, onAction)
+      MeasuredTopTab(FocusId.TabHome, HomeTab.HOME, "Home", selectedTab == HomeTab.HOME, onAction) { tabRanges[FocusId.TabHome] = it }
+      MeasuredTopTab(FocusId.TabWatching, HomeTab.CONTINUE_WATCHING, "Watching", selectedTab == HomeTab.CONTINUE_WATCHING, onAction) { tabRanges[FocusId.TabWatching] = it }
+      MeasuredTopTab(FocusId.TabGallery, HomeTab.GALLERY, "Gallery", selectedTab == HomeTab.GALLERY, onAction) { tabRanges[FocusId.TabGallery] = it }
+      MeasuredTopTab(FocusId.TabIptv, HomeTab.IPTV, "IPTV", selectedTab == HomeTab.IPTV, onAction) { tabRanges[FocusId.TabIptv] = it }
+      MeasuredTopTab(FocusId.TabGaming, HomeTab.GAMING, "Gaming", selectedTab == HomeTab.GAMING, onAction) { tabRanges[FocusId.TabGaming] = it }
+      MeasuredTopTab(FocusId.TabInsights, HomeTab.INSIGHTS, "Insights", selectedTab == HomeTab.INSIGHTS, onAction) { tabRanges[FocusId.TabInsights] = it }
     }
     nowPlaying?.let { playing ->
       Text(
@@ -102,6 +126,8 @@ fun LauncherToolbar(
       )
       Spacer(Modifier.width(d.space4))
     }
+    // Extra breathing room between the scrolling tab strip and the clock.
+    Spacer(Modifier.width(d.space4))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d.space2)) {
       Text(clock?.time ?: "--:--", style = LauncherTextStyles.toolbarClock)
       Spacer(Modifier.width(d.space2))
@@ -136,6 +162,25 @@ fun LauncherToolbar(
 }
 
 @Composable
+private fun MeasuredTopTab(
+  id: FocusId,
+  tab: HomeTab,
+  label: String,
+  selected: Boolean,
+  onAction: (LauncherAction) -> Unit,
+  onMeasured: (IntRange) -> Unit,
+) {
+  Box(
+    Modifier.onGloballyPositioned { coordinates ->
+      val x = coordinates.positionInParent().x.toInt()
+      onMeasured(x..(x + coordinates.size.width))
+    },
+  ) {
+    TopTab(id, tab, label, selected, onAction)
+  }
+}
+
+@Composable
 private fun TopTab(
   id: FocusId,
   tab: HomeTab,
@@ -159,6 +204,7 @@ private fun TopTab(
         onAction = onAction,
         role = Role.Tab,
         onClick = { onAction(LauncherAction.SelectTab(tab, true)) },
+        bringIntoViewOnFocus = false,
       )
       .semantics { this.selected = selected }
       .padding(horizontal = d.space2, vertical = d.space3),

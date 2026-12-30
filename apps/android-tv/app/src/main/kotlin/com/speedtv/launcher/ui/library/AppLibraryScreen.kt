@@ -68,7 +68,6 @@ fun AppLibraryScreen(
     Column(Modifier.fillMaxSize().padding(horizontal = side, vertical = d.space6)) {
       Row(Modifier.fillMaxWidth().height(100.dp * d.scale), verticalAlignment = Alignment.CenterVertically) {
         Column {
-          Text("APP LIBRARY", style = LauncherTextStyles.metadata, color = TextSecondary)
           Row(verticalAlignment = Alignment.Bottom) {
             Text("All apps", style = LauncherTextStyles.libraryTitle)
             Spacer(Modifier.width(d.space3))
@@ -79,8 +78,6 @@ fun AppLibraryScreen(
             }
           }
         }
-        Spacer(Modifier.weight(1f))
-        LibraryCloseButton(onAction)
       }
       Spacer(Modifier.height(d.space6))
       Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(d.space8)) {
@@ -99,8 +96,6 @@ fun AppLibraryScreen(
           }
         }
       }
-      Spacer(Modifier.height(d.space4))
-      Text("BACK  ·  Back to Home", style = LauncherTextStyles.metadata, color = TextSecondary)
     }
   }
 }

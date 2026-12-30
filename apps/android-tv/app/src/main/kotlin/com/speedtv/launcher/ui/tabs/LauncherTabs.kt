@@ -192,23 +192,26 @@ fun GamingTab(
   val context = LocalContext.current.applicationContext
   val config = remember { SteamDeckWaker.readConfig(context) }
   val scope = rememberCoroutineScope()
-  val hdmiLabel = remember(config.hdmiInput) {
-    val raw = config.hdmiInput
-    if (raw.startsWith("hdmi", ignoreCase = true)) "HDMI ${raw.drop(4)}" else raw
+  // The Steam Deck dock is connected to the TV's HDMI 4 input; use it as the
+  // default destination until overridden in Settings.
+  val hdmiKey = config.hdmiInput.ifBlank { "HDMI 4" }.trim()
+  val hdmiLabel = remember(hdmiKey) {
+    val match = Regex("(?i)^hdmi\\s*(\\d+)$").find(hdmiKey)
+    if (match != null) "HDMI ${match.groupValues[1]}" else hdmiKey
   }
+  val isConfigured = config.macAddress != null
   fun resolveInputId(): String? {
-    val key = config.hdmiInput.takeIf { it.isNotBlank() } ?: return null
-    return inputs.firstOrNull { it.id == key }?.id
+    return inputs.firstOrNull { it.id == hdmiKey }?.id
       ?: inputs.firstOrNull { it.name.equals(hdmiLabel, ignoreCase = true) }?.id
-      ?: inputs.firstOrNull { it.name.equals(key, ignoreCase = true) }?.id
+      ?: inputs.firstOrNull { it.name.equals(hdmiKey, ignoreCase = true) }?.id
   }
-  fun initialState(): GamingUiState = if (!config.isConfigured) {
+  fun initialState(): GamingUiState = if (!isConfigured) {
     GamingUiState.NotConfigured(
-      missingMac = config.missingMac,
-      missingHdmi = config.missingHdmi,
-      mac = config.macAddress,
+      missingMac = true,
+      missingHdmi = false,
+      mac = null,
       ip = config.ipAddress,
-      hdmiDestination = hdmiLabel.takeIf { it.isNotBlank() },
+      hdmiDestination = hdmiLabel,
     )
   } else {
     GamingUiState.Sleeping(config.macAddress, config.ipAddress, hdmiLabel)
@@ -216,7 +219,7 @@ fun GamingTab(
   var state by remember { mutableStateOf(initialState()) }
 
   fun wakeAndPlay() {
-    if (!config.isConfigured || state is GamingUiState.Waking) return
+    if (!isConfigured || state is GamingUiState.Waking) return
     scope.launch {
       val mac = config.macAddress
       val ip = config.ipAddress
@@ -242,7 +245,7 @@ fun GamingTab(
   }
 
   LaunchedEffect(Unit) {
-    if (config.isConfigured) wakeAndPlay()
+    if (isConfigured) wakeAndPlay()
   }
   GamingScreen(
     state = state,

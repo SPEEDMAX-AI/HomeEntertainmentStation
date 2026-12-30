@@ -724,7 +724,7 @@ private fun EmptyState(
   actionFocus: FocusRequester,
 ) {
   Box(
-    modifier = Modifier.fillMaxSize().background(Color.Black),
+    modifier = Modifier.fillMaxSize(),
     contentAlignment = Alignment.Center,
   ) {
     Column(

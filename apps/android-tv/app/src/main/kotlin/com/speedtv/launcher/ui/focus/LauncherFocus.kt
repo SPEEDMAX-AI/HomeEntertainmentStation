@@ -60,6 +60,7 @@ fun Modifier.launcherFocus(
   onClick: () -> Unit,
   enabled: Boolean = true,
   role: Role = Role.Button,
+  bringIntoViewOnFocus: Boolean = true,
 ): Modifier = composed {
   val controller = LocalLauncherFocusController.current
   val interactionEnabled = LocalLauncherInteractionEnabled.current && enabled
@@ -81,7 +82,7 @@ fun Modifier.launcherFocus(
       if (focusState.isFocused && !wasFocused) {
         wasFocused = true
         onAction(LauncherAction.FocusChanged(id))
-        scope.launch { bringIntoView.bringIntoView() }
+        if (bringIntoViewOnFocus) scope.launch { bringIntoView.bringIntoView() }
       } else if (!focusState.isFocused) {
         wasFocused = false
       }

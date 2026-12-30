@@ -25,9 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -116,7 +116,6 @@ fun GalleryGridScreen(
   BoxWithConstraints(
     modifier
       .fillMaxSize()
-      .background(LibraryBlack)
       .focusGroup()
       .semantics { paneTitle = "Gallery" }
       .testTag("gallery_grid"),
@@ -147,11 +146,12 @@ fun GalleryGridScreen(
         if (photos.isEmpty()) {
           GalleryEmptyState(isUploadRunning = isUploadRunning, hasUploadUrl = uploadUrl != null)
         } else {
-          LazyVerticalGrid(
-            columns = GridCells.Fixed(5),
+          // Waterfall (masonry) grid: three large columns shaped by each photo's own aspect ratio.
+          LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(3),
             modifier = Modifier.fillMaxSize().testTag("gallery_photo_grid"),
             horizontalArrangement = Arrangement.spacedBy(d.space4),
-            verticalArrangement = Arrangement.spacedBy(d.space4),
+            verticalItemSpacing = d.space4,
             contentPadding = PaddingValues(
               top = d.space2,
               bottom = d.space6,
@@ -334,10 +334,17 @@ private fun GalleryPhotoTile(
   val shape = RoundedCornerShape(14.dp * d.scale)
   val title = photo.name?.takeIf { it.isNotBlank() } ?: "Photo ${index + 1}"
   val thumbnail = rememberGalleryBitmap(photo.displayFile, GALLERY_THUMB_MAX_EDGE, Bitmap.Config.RGB_565)
+  val aspect = when {
+    photo.displayWidth > 0 && photo.displayHeight > 0 ->
+      (photo.displayWidth.toFloat() / photo.displayHeight.toFloat()).coerceIn(0.55f, 2.1f)
+    thumbnail != null && thumbnail.height > 0 ->
+      (thumbnail.width.toFloat() / thumbnail.height).coerceIn(0.55f, 2.1f)
+    else -> 16f / 9f
+  }
 
   Box(
     Modifier
-      .aspectRatio(16f / 9f)
+      .aspectRatio(aspect)
       .graphicsLayer {
         scaleX = scale
         scaleY = scale

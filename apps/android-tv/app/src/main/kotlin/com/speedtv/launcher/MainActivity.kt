@@ -100,16 +100,40 @@ class MainActivity : ComponentActivity() {
     return true
   }
 
+  /**
+   * Applies integration settings passed as intent extras, e.g.
+   * adb shell am start -n com.speedtv.launcher/.MainActivity \
+   *   --es steam_mac "AA:BB:CC:DD:EE:FF" --es steam_ip "192.168.1.99" \
+   *   --es steam_hdmi_input "HDMI 4"
+   */
+  private fun applyIntegrationExtras(intent: Intent?) {
+    if (intent == null) return
+    val keys = listOf(
+      "tmdb_api_key", "iptv_playlist_url", "iptv_xtream_server", "iptv_xtream_user",
+      "iptv_xtream_pass", "steam_mac", "steam_ip", "steam_hdmi_input",
+    )
+    val prefs = getSharedPreferences("speedtv_settings", MODE_PRIVATE)
+    var changed = false
+    for (key in keys) {
+      val value = intent.getStringExtra(key) ?: continue
+      prefs.edit().putString(key, value.trim()).apply()
+      changed = true
+    }
+    if (changed) android.util.Log.i("SpeedTV", "Integration settings updated from intent")
+  }
+
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
     setIntent(intent)
     if (restoreStockLauncherIfRequested(intent)) return
+    applyIntegrationExtras(intent)
     applyDeviceOwnerHomePolicy()
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     if (restoreStockLauncherIfRequested(intent)) return
+    applyIntegrationExtras(intent)
     applyDeviceOwnerHomePolicy()
     requestHomeRoleOnce()
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

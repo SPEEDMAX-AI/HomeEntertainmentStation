@@ -3,6 +3,8 @@ package com.speedtv.launcher.runtime.data.gallery
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -25,6 +27,9 @@ data class GalleryPhoto(
   val displayFile: File,
   val addedAtMs: Long,
   val name: String? = null,
+  // Upright dimensions of the display copy (EXIF rotation applied); 0 when unknown.
+  val displayWidth: Int = 0,
+  val displayHeight: Int = 0,
 )
 
 /** Failure modes of [GalleryStore.savePhoto], mapped to HTTP statuses by the upload server. */
@@ -71,12 +76,16 @@ class GalleryStore(
         val id = photoIdOf(fileName) ?: continue
         val display = File(displayDir, "$id.jpg").takeIf { it.isFile } ?: file
         val modified = file.lastModified()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeFile(display.absolutePath, bounds) }
         photos += GalleryPhoto(
           id = id,
           originalFile = file,
           displayFile = display,
           addedAtMs = if (modified > 0L) modified else 0L,
           name = photoNameOf(fileName),
+          displayWidth = bounds.outWidth.coerceAtLeast(0),
+          displayHeight = bounds.outHeight.coerceAtLeast(0),
         )
       }
       photos.sortWith(compareByDescending<GalleryPhoto> { it.addedAtMs }.thenByDescending { it.id })
@@ -170,6 +179,8 @@ class GalleryStore(
               displayFile = finalDisplay,
               addedAtMs = now,
               name = safeName,
+              displayWidth = displayBitmap.width,
+              displayHeight = displayBitmap.height,
             )
           }
         } finally {
@@ -368,17 +379,55 @@ private fun decodeDisplayBitmap(file: File): Bitmap {
   val decoded = BitmapFactory.decodeFile(file.absolutePath, options)
     ?: throw GalleryException("The uploaded image could not be decoded", GalleryException.Kind.NOT_AN_IMAGE)
   val longest = maxOf(decoded.width, decoded.height)
-  if (longest <= GalleryStore.MAX_DISPLAY_EDGE) return decoded
-  // Defensive: decoders may round up by a pixel. Scale down so the contract always holds.
-  val ratio = GalleryStore.MAX_DISPLAY_EDGE.toFloat() / longest.toFloat()
-  val targetWidth = (decoded.width * ratio).toInt().coerceAtLeast(1)
-  val targetHeight = (decoded.height * ratio).toInt().coerceAtLeast(1)
+  val scaled = if (longest <= GalleryStore.MAX_DISPLAY_EDGE) {
+    decoded
+  } else {
+    // Defensive: decoders may round up by a pixel. Scale down so the contract always holds.
+    val ratio = GalleryStore.MAX_DISPLAY_EDGE.toFloat() / longest.toFloat()
+    val targetWidth = (decoded.width * ratio).toInt().coerceAtLeast(1)
+    val targetHeight = (decoded.height * ratio).toInt().coerceAtLeast(1)
+    try {
+      val resized = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
+      if (resized !== decoded) decoded.recycle()
+      resized
+    } catch (e: Throwable) {
+      decoded.recycle()
+      throw e
+    }
+  }
+  return applyExifOrientation(file, scaled)
+}
+
+/** Applies camera EXIF rotation/flip so portrait phone photos are stored upright. */
+private fun applyExifOrientation(file: File, bitmap: Bitmap): Bitmap {
+  val orientation = runCatching {
+    ExifInterface(file.absolutePath).getAttributeInt(
+      ExifInterface.TAG_ORIENTATION,
+      ExifInterface.ORIENTATION_NORMAL,
+    )
+  }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+  val matrix = Matrix()
+  when (orientation) {
+    ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+    ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+    ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.setScale(1f, -1f)
+    ExifInterface.ORIENTATION_TRANSPOSE -> {
+      matrix.setRotate(90f)
+      matrix.postScale(-1f, 1f)
+    }
+    ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+    ExifInterface.ORIENTATION_TRANSVERSE -> {
+      matrix.setRotate(-90f)
+      matrix.postScale(-1f, 1f)
+    }
+    ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+    else -> return bitmap
+  }
   return try {
-    val scaled = Bitmap.createScaledBitmap(decoded, targetWidth, targetHeight, true)
-    if (scaled !== decoded) decoded.recycle()
-    scaled
+    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+    if (rotated !== bitmap) bitmap.recycle()
+    rotated
   } catch (e: Throwable) {
-    decoded.recycle()
-    throw e
+    bitmap
   }
 }
