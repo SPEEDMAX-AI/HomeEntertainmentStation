@@ -87,6 +87,31 @@ private class ProviderAccessException(
 /** Poster art can be content://, file:// or (with INTERNET) http(s)://. */
 internal fun posterArtworkUri(uri: Uri?): String? = uri?.toString()?.takeIf { it.isNotBlank() }
 
+/** Extracts `package=<pkg>` from an intent:// URI when the provider did not set packageName. */
+internal fun packageFromIntentUri(uri: String?): String? {
+  if (uri.isNullOrBlank()) return null
+  val match = Regex("[?&#;]package=([A-Za-z0-9_.]+)").find(uri) ?: return null
+  return match.groupValues[1].takeIf { it.contains('.') }
+}
+
+/** Maps a TvProvider program type (+ live flag) to the Watching API contentType enum. */
+internal fun programContentType(type: Int, isLive: Boolean, fallback: String): String {
+  if (isLive) return "live"
+  return when (type) {
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_MOVIE -> "movie"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_TV_SERIES -> "series"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_TV_SEASON -> "series"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_TV_EPISODE -> "episode"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_CLIP -> "video"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_GAME -> "game"
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_EVENT,
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_CHANNEL,
+    androidx.tvprovider.media.tv.TvContractCompat.PreviewProgramColumns.TYPE_STATION,
+    -> "live"
+    else -> fallback
+  }
+}
+
 internal fun localArtworkUri(uri: Uri?): String? = uri?.toString()?.takeUnless {
   it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true)
 }

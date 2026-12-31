@@ -8,6 +8,7 @@ import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
 import com.speedtv.launcher.runtime.domain.ProviderError
 import com.speedtv.launcher.runtime.domain.WidgetLayoutCapabilities
+import com.speedtv.launcher.runtime.domain.model.MediaItem
 import com.speedtv.launcher.runtime.domain.providers.NowPlaying
 import com.speedtv.launcher.ui.focus.FocusId
 import com.speedtv.launcher.ui.focus.SettingsSection
@@ -28,6 +29,12 @@ data class LauncherUiState(
   val clock: ClockSnapshot? = null,
   val nowPlaying: NowPlaying? = null,
   val networkConnected: Boolean = true,
+  // True once a real repository snapshot delivered Watching data (not the mock catalog).
+  val watchingDataReady: Boolean = false,
+  // Real Watching data for the local API; null until a repository snapshot provides it
+  // (never falls back to the mock catalog shown in previews/tests).
+  val watchingContinueWatching: List<MediaItem>? = null,
+  val watchingRecommendations: List<MediaItem>? = null,
   // Real Wi-Fi hardware status for the toolbar signal icon (level 0..4 bars).
   val wifiConnected: Boolean = false,
   val wifiSignalLevel: Int = 0,

@@ -92,7 +92,9 @@ class TvProviderRecommendationProvider(
 
   private fun PreviewProgram.toMediaItem(channel: Channel?): MediaItem {
     val playback = playbackDetails(durationMillis, lastPlaybackPositionMillis)
-    val packageName = packageName?.takeIf { it.isNotBlank() } ?: channel?.packageName
+    val packageName = packageName?.takeIf { it.isNotBlank() }
+      ?: packageFromIntentUri(intentUri?.toString())
+      ?: channel?.packageName?.takeIf { it.isNotBlank() }
     return MediaItem(
       id = "tvprovider-preview:${packageName ?: "unknown"}:$id",
       title = title?.takeIf { it.isNotBlank() } ?: episodeTitle.orEmpty(),
@@ -113,6 +115,10 @@ class TvProviderRecommendationProvider(
       durationMs = playback.second,
       playbackPositionMs = playback.third,
       internalProviderId = internalProviderId,
+      contentType = programContentType(type, isLive = isLive, fallback = "video"),
+      isLive = isLive,
+      contentId = contentId?.takeIf { it.isNotBlank() },
+      thumbnailUri = posterArtworkUri(thumbnailUri),
     )
   }
 

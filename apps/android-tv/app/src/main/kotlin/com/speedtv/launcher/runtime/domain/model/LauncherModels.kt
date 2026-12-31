@@ -108,6 +108,13 @@ data class MediaItem(
   val durationMs: Long? = null,
   val playbackPositionMs: Long? = null,
   val internalProviderId: String? = null,
+  /** movie | series | episode | live | video | app | game | unknown (for the Watching API). */
+  val contentType: String = "unknown",
+  val isLive: Boolean = false,
+  /** Provider content id from TvProvider (stable across Watch Next / Preview rows when supplied). */
+  val contentId: String? = null,
+  /** 16:9 thumbnail art URI when the provider supplies one separately from poster art. */
+  val thumbnailUri: String? = null,
 )
 
 data class LauncherContent(

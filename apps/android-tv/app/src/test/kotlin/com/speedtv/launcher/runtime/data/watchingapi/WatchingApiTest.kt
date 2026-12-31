@@ -1,0 +1,454 @@
+package com.speedtv.launcher.runtime.data.watchingapi
+
+import com.speedtv.launcher.runtime.domain.model.MediaItem
+import com.speedtv.launcher.runtime.domain.model.MediaKind
+import com.speedtv.launcher.runtime.domain.model.WatchNextType
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.BufferedInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.atomic.AtomicReference
+
+class WatchingApiTest {
+  private fun continueItem(
+    n: Int,
+    packageName: String = "com.netflix.ninja",
+    title: String = "Movie $n",
+    internalId: String = "nf-$n",
+  ) = MediaItem(
+    id = "tvprovider:$packageName:$n",
+    title = title,
+    source = packageName,
+    remaining = "44m left",
+    detail = "Episode $n description",
+    artworkRes = 0,
+    progress = 0.5f,
+    sourceColorArgb = 0,
+    sourceProviderId = "tvprovider-watch-next",
+    sourcePackageName = packageName,
+    artworkUri = "https://image.example/poster-$n.jpg",
+    thumbnailUri = "https://image.example/thumb-$n.jpg",
+    playbackIntentUri = "https://www.netflix.com/watch/$n",
+    kind = MediaKind.CONTINUE_WATCHING,
+    watchNextType = if (n == 1) WatchNextType.NEW else WatchNextType.CONTINUE,
+    lastEngagementTimeMs = 1_798_000_000_000L + n * 1000L,
+    durationMs = 6_200_000L + n,
+    playbackPositionMs = 3_120_000L,
+    internalProviderId = internalId,
+    contentType = "movie",
+  )
+
+  private fun recommendedItem(n: Int) = MediaItem(
+    id = "tvprovider-preview:com.haystack.android:$n",
+    title = "News clip $n",
+    source = "Haystack News",
+    remaining = "",
+    detail = "Breaking news description $n",
+    artworkRes = 0,
+    progress = 0f,
+    sourceColorArgb = 0,
+    sourceProviderId = "tvprovider-preview",
+    sourcePackageName = "com.haystack.android",
+    artworkUri = "https://image.example/news-$n.png",
+    previewVideoUri = "https://stream.example/secret-$n.m3u8",
+    playbackIntentUri = null,
+    kind = MediaKind.RECOMMENDATION,
+    internalProviderId = "hs-$n",
+    contentType = "video",
+    contentId = "content-$n",
+  )
+
+  private fun snapshot(cw: Int = 3, rec: Int = 25, ready: Boolean = true) = WatchingApiSnapshot(
+    ready = ready,
+    continueWatching = (1..cw).map { continueItem(it) },
+    recommendations = (1..rec).map { recommendedItem(it) },
+  )
+
+  @Test
+  fun `health json matches the api contract`() {
+    val json = watchingHealthJson("1.0", 1_798_700_000_000L)
+    assertTrue(json.contains("\"ok\":true"))
+    assertTrue(json.contains("\"service\":\"relay-tv-watching\""))
+    assertTrue(json.contains("\"version\":1"))
+    assertTrue(json.contains("\"launcherVersion\":\"1.0\""))
+    assertTrue(Regex("\"serverTime\":\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z\"").containsMatchIn(json))
+  }
+
+  @Test
+  fun `limit parsing defaults clamps and rejects invalid values`() {
+    assertEquals(20, parseWatchingLimit(null))
+    assertEquals(20, parseWatchingLimit(""))
+    assertEquals(5, parseWatchingLimit("5"))
+    assertEquals(50, parseWatchingLimit("50"))
+    assertEquals(50, parseWatchingLimit("999"))
+    listOf("0", "-3", "abc", "2.5").forEach { raw ->
+      val error = runCatching { parseWatchingLimit(raw) }.exceptionOrNull()
+      assertTrue("expected invalid limit for $raw", error is WatchingQueryException)
+      assertEquals("INVALID_LIMIT", (error as WatchingQueryException).code)
+    }
+  }
+
+  @Test
+  fun `cursor matches documented base64 format and round trips`() {
+    assertEquals("eyJvZmZzZXQiOjIwfQ==", encodeWatchingCursor(20))
+    assertEquals(20, decodeWatchingCursor("eyJvZmZzZXQiOjIwfQ=="))
+    assertEquals(0, decodeWatchingCursor(null))
+    assertEquals(0, decodeWatchingCursor(""))
+    assertEquals(40, decodeWatchingCursor(encodeWatchingCursor(40)))
+    listOf("not-base64!!", "aGVsbG8=", "eyJvZmZzZXQiOi0x fQ==").forEach { raw ->
+      val error = runCatching { decodeWatchingCursor(raw) }.exceptionOrNull()
+      assertTrue(error is WatchingQueryException)
+      assertEquals("INVALID_CURSOR", (error as WatchingQueryException).code)
+    }
+  }
+
+  @Test
+  fun `watching payload has sections order totals and continue item fields`() {
+    val payload = buildWatchingPayload(snapshot(), limit = 20, cursor = null, nowMs = 1_798_700_000_000L)
+    val json = payload.json
+    assertTrue(json.contains("\"schemaVersion\":1"))
+    assertTrue(json.contains("\"revision\":\"${payload.revision}\""))
+    val cwIndex = json.indexOf("\"id\":\"continue-watching\",\"title\":\"Continue watching\"")
+    val recIndex = json.indexOf("\"id\":\"recommended\",\"title\":\"Recommended\"")
+    assertTrue(cwIndex > 0 && recIndex > cwIndex)
+    assertTrue(json.contains("\"total\":3,\"items\":["))
+    assertTrue(json.contains("\"total\":25"))
+
+    // Continue watching required fields.
+    val cwItem = extractFirstItem(json.substring(cwIndex, recIndex))
+    assertNotNull(cwItem)
+    assertTrue(cwItem!!.contains("\"id\":\"netflix:movie:nf-1\""))
+    assertTrue(cwItem.contains("\"title\":\"Movie 1\""))
+    assertTrue(cwItem.contains("\"subtitle\":\"Netflix · 44m left\""))
+    assertTrue(cwItem.contains("\"provider\":\"Netflix\""))
+    assertTrue(cwItem.contains("\"contentType\":\"movie\""))
+    assertTrue(cwItem.contains("\"positionMs\":3120000,\"durationMs\":6200001,\"percent\":50.3"))
+    assertTrue(cwItem.contains("\"lastWatchedAt\":\"2026-12-"))
+    assertTrue(cwItem.contains("\"badges\":[\"NEW\"]"))
+    assertTrue(cwItem.contains("\"kind\":\"deeplink\""))
+    assertTrue(cwItem.contains("\"uri\":\"https://www.netflix.com/watch/1\""))
+    assertTrue(cwItem.contains("\"package\":\"com.netflix.ninja\""))
+    // Artwork: asset URLs for thumbnail + backdrop, poster always present as null.
+    val assetBase = "http://127.0.0.1:8787/v1/assets/"
+    assertTrue(cwItem.contains("\"thumbnail\":\"$assetBase${assetKeyForUri("https://image.example/thumb-1.jpg")}\""))
+    assertTrue(cwItem.contains("\"backdrop\":\"$assetBase${assetKeyForUri("https://image.example/poster-1.jpg")}\""))
+    assertTrue(cwItem.contains("\"poster\":null"))
+    // No raw preview video stream / secret URLs leak into the payload.
+    assertFalse(json.contains("stream.example"))
+    assertFalse(json.contains("secret-"))
+  }
+
+  @Test
+  fun `recommended pagination returns every item once with working cursors`() {
+    val snap = snapshot(cw = 2, rec = 45)
+    val first = buildWatchingPayload(snap, limit = 20, cursor = null, nowMs = 1000L)
+    val firstJson = first.json
+    val nextCursor = Regex("\"nextCursor\":\"([^\"]+)\"").find(firstJson)?.groupValues?.get(1)
+    assertNotNull(nextCursor)
+    val ids1 = idsInSection(firstJson, "recommended")
+    assertEquals(20, ids1.size)
+    assertEquals(ids1.size, ids1.toSet().size)
+    assertTrue(ids1.first() == "haystack:video:hs-1")
+
+    val second = buildWatchingPayload(snap, limit = 20, cursor = nextCursor, nowMs = 2000L)
+    val ids2 = idsInSection(second.json, "recommended")
+    assertEquals(20, ids2.size)
+    val next2 = Regex("\"nextCursor\":\"([^\"]+)\"").find(second.json)?.groupValues?.get(1)
+    assertNotNull(next2)
+
+    val third = buildWatchingPayload(snap, limit = 20, cursor = next2, nowMs = 3000L)
+    val ids3 = idsInSection(third.json, "recommended")
+    assertEquals(5, ids3.size)
+    assertFalse(third.json.contains("nextCursor"))
+
+    val all = ids1 + ids2 + ids3
+    assertEquals(45, all.size)
+    assertEquals(45, all.toSet().size)
+    assertEquals(all, (1..45).map { "haystack:video:hs-$it" })
+    // Revision stays stable across pages/time as long as content is unchanged.
+    assertEquals(first.revision, second.revision)
+    assertEquals(first.revision, third.revision)
+    // Continue watching ignores the cursor and stays on its first page.
+    assertEquals(idsInSection(firstJson, "continue-watching"), idsInSection(second.json, "continue-watching"))
+  }
+
+  @Test
+  fun `recommended items carry null progress and app launch fallback`() {
+    val payload = buildWatchingPayload(snapshot(cw = 1, rec = 1), limit = 20, cursor = null, nowMs = 1000L)
+    val recPart = payload.json.substring(payload.json.indexOf("\"id\":\"recommended\""))
+    val item = extractFirstItem(recPart)!!
+    assertTrue(item.contains("\"progress\":null"))
+    assertTrue(item.contains("\"kind\":\"app\""))
+    assertTrue(item.contains("\"uri\":\"\""))
+    assertTrue(item.contains("\"package\":\"com.haystack.android\""))
+    assertTrue(item.contains("\"contentType\":\"video\""))
+    assertFalse(item.contains("lastWatchedAt"))
+    assertTrue(item.contains("\"badges\":[]"))
+    assertTrue(item.contains("\"subtitle\":\"Breaking news description 1\""))
+    // thumbnail falls back to artworkUri (png extension preserved)
+    assertTrue(item.contains("/v1/assets/${assetKeyForUri("https://image.example/news-1.png")}"))
+  }
+
+  @Test
+  fun `intent uri launch is classified as intent and missing artwork yields nulls`() {
+    val item = continueItem(7).copy(
+      // Extended Android Intent URI (provider deeplink + #Intent;...;end) must also be "intent".
+      playbackIntentUri = "https://www.netflix.com/deeplink?x=1#Intent;package=com.netflix.ninja;end",
+      artworkUri = null,
+      thumbnailUri = null,
+    )
+    val snap = WatchingApiSnapshot(ready = true, continueWatching = listOf(item), recommendations = emptyList())
+    val json = buildWatchingPayload(snap, 20, null, 5000L).json
+    val itemJson = extractFirstItem(json)!!
+    assertTrue(itemJson.contains("\"kind\":\"intent\""))
+    assertTrue(itemJson.contains("\"thumbnail\":null"))
+    assertTrue(itemJson.contains("\"backdrop\":null"))
+    assertTrue(itemJson.contains("\"poster\":null"))
+  }
+
+  @Test
+  fun `same media across sections shares the same stable content id`() {
+    val shared = recommendedItem(9).copy(
+      internalProviderId = "shared-9",
+      contentId = null,
+      sourcePackageName = "com.netflix.ninja",
+      contentType = "series",
+    )
+    val first = contentIdFor(shared)
+    val second = contentIdFor(shared.copy(id = "different-row-id", title = "Changed title"))
+    assertEquals(first, second)
+    assertEquals("netflix:series:shared-9", first)
+    assertEquals("netflix:series:shared-9", contentIdFor(shared.copy(internalProviderId = "shared-9")))
+  }
+
+  @Test
+  fun `revision changes when content changes and stays stable otherwise`() {
+    val snap = snapshot(cw = 2, rec = 3)
+    val a = watchingRevision(snap)
+    val b = watchingRevision(snapshot(cw = 2, rec = 3))
+    assertEquals(a, b)
+    assertTrue(a.matches(Regex("[0-9a-f]{16}")))
+    val changed = snap.copy(continueWatching = listOf(continueItem(1).copy(playbackPositionMs = 5_000_000L), continueItem(2)))
+    assertFalse(a == watchingRevision(changed))
+    val added = snap.copy(recommendations = snap.recommendations + recommendedItem(99))
+    assertFalse(a == watchingRevision(added))
+  }
+
+  @Test
+  fun `asset keys are traversal safe and stable`() {
+    val key = assetKeyForUri("https://image.example/a/b/poster.jpg?token=123")
+    assertTrue(WatchingApi.ASSET_KEY_REGEX.matches(key))
+    assertEquals(key, assetKeyForUri("https://image.example/a/b/poster.jpg?token=123"))
+    assertTrue(key.endsWith(".jpg"))
+    assertTrue(assetKeyForUri("https://x/y.png").endsWith(".png"))
+    assertTrue(assetKeyForUri("https://x/y.webp").endsWith(".webp"))
+    assertFalse(WatchingApi.ASSET_KEY_REGEX.matches("../secret.jpg"))
+    assertFalse(WatchingApi.ASSET_KEY_REGEX.matches("abc/def.jpg"))
+    assertNull(assetUrlFor("file:///data/secret.jpg"))
+    assertNull(assetUrlFor("android.resource://pkg/123"))
+    assertEquals(
+      "http://127.0.0.1:8787/v1/assets/$key",
+      assetUrlFor("https://image.example/a/b/poster.jpg?token=123"),
+    )
+  }
+
+  @Test
+  fun `provider labels map known packages and preserve human channel names`() {
+    assertEquals("Netflix", WatchingApi.defaultProviderLabel(continueItem(1)))
+    assertEquals(
+      "Prime Video",
+      WatchingApi.defaultProviderLabel(continueItem(1, packageName = "com.amazon.amazonvideo.livingroom")),
+    )
+    assertEquals("Haystack News", WatchingApi.defaultProviderLabel(recommendedItem(1)))
+    assertEquals(
+      "My Channel",
+      WatchingApi.defaultProviderLabel(continueItem(1, packageName = "com.unknown.tv").copy(source = "My Channel")),
+    )
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Local HTTP server integration tests (loopback, ephemeral port).
+  // ---------------------------------------------------------------------------------------------
+
+  private fun httpGet(
+    port: Int,
+    path: String,
+    headers: Map<String, String> = emptyMap(),
+  ): Triple<Int, Map<String, String>, ByteArray> {
+    val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+    try {
+      connection.requestMethod = "GET"
+      connection.connectTimeout = 3000
+      connection.readTimeout = 3000
+      connection.instanceFollowRedirects = false
+      headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+      val status = connection.responseCode
+      val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+      val body = stream?.use { input ->
+        val out = java.io.ByteArrayOutputStream()
+        input.copyTo(out)
+        out.toByteArray()
+      } ?: ByteArray(0)
+      val responseHeaders = connection.headerFields
+        .filterKeys { it != null }
+        .mapKeys { it.key.lowercase() }
+        .mapValues { it.value.joinToString(",") }
+      return Triple(status, responseHeaders, body)
+    } finally {
+      connection.disconnect()
+    }
+  }
+
+  private fun pngBytes(): ByteArray = byteArrayOf(
+    0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0,
+  )
+
+  @Test
+  fun `server serves health watching etag assets and error responses`() {
+    val snapshotRef = AtomicReference(WatchingApiSnapshot(ready = false))
+    val png = pngBytes()
+    val resolver = WatchingAssetResolver { path ->
+      if (path.endsWith(".png")) WatchingAsset(png, "image/png") else null
+    }
+    val server = WatchingApiServer(
+      snapshotProvider = { snapshotRef.get() },
+      assetResolver = resolver,
+      launcherVersion = "1.0",
+      port = 0,
+      nowMs = { 1_798_700_000_000L },
+    )
+    assertTrue(server.start())
+    val port = server.boundPort!!
+    try {
+      // Health is available even before Watching data is ready.
+      val (healthStatus, healthHeaders, healthBody) = httpGet(port, "/v1/health")
+      assertEquals(200, healthStatus)
+      assertTrue(healthHeaders["content-type"]!!.startsWith("application/json"))
+      val health = String(healthBody, Charsets.UTF_8)
+      assertTrue(health.contains("\"ok\":true"))
+      assertTrue(health.contains("\"service\":\"relay-tv-watching\""))
+
+      // Watching before data loads → 503 JSON error, never an empty success.
+      val (notReadyStatus, notReadyHeaders, notReadyBody) = httpGet(port, "/v1/watching?limit=20")
+      assertEquals(503, notReadyStatus)
+      assertTrue(notReadyHeaders["content-type"]!!.contains("application/json; charset=utf-8"))
+      val notReady = String(notReadyBody, Charsets.UTF_8)
+      assertTrue(notReady.contains("\"code\":\"WATCHING_UNAVAILABLE\""))
+
+      snapshotRef.set(snapshot(cw = 2, rec = 22, ready = true))
+      val (okStatus, okHeaders, okBody) = httpGet(port, "/v1/watching?limit=20")
+      assertEquals(200, okStatus)
+      assertEquals("application/json; charset=utf-8", okHeaders["content-type"])
+      val json = String(okBody, Charsets.UTF_8)
+      assertTrue(json.contains("\"schemaVersion\":1"))
+      assertTrue(json.contains("\"id\":\"continue-watching\""))
+      assertTrue(json.contains("\"id\":\"recommended\""))
+      assertTrue(json.contains("\"total\":22"))
+      assertNotNull(Regex("\"nextCursor\":\"([^\"]+)\"").find(json))
+      val etag = okHeaders["etag"]
+      assertNotNull(etag)
+
+      // ETag / If-None-Match → 304 without body.
+      // Cursor pagination over HTTP (regression: Android ICU rejected the cursor regex with 500).
+      val firstPageCursor = Regex("\"nextCursor\":\"([^\"]+)\"").find(json)!!.groupValues[1]
+      val encodedCursor = java.net.URLEncoder.encode(firstPageCursor, "UTF-8")
+      val (page2Status, _, page2Body) = httpGet(port, "/v1/watching?limit=20&cursor=$encodedCursor")
+      assertEquals(200, page2Status)
+      val page2Json = String(page2Body, Charsets.UTF_8)
+      assertFalse(page2Json.contains("\"nextCursor\""))
+      val page2Recommended = idsInSection(page2Json, "recommended")
+      assertEquals(listOf("haystack:video:hs-21", "haystack:video:hs-22"), page2Recommended)
+      // Continue watching ignores the cursor and stays on its first page.
+      assertEquals(idsInSection(json, "continue-watching"), idsInSection(page2Json, "continue-watching"))
+
+      val (notModified, _, notModifiedBody) = httpGet(port, "/v1/watching?limit=20", mapOf("If-None-Match" to etag!!))
+      assertEquals(304, notModified)
+      assertEquals(0, notModifiedBody.size)
+
+      // Invalid limit / cursor → 400 JSON.
+      val (badLimit, _, badLimitBody) = httpGet(port, "/v1/watching?limit=abc")
+      assertEquals(400, badLimit)
+      assertTrue(String(badLimitBody).contains("INVALID_LIMIT"))
+      val (badCursor, _, badCursorBody) = httpGet(port, "/v1/watching?cursor=%%%")
+      assertEquals(400, badCursor)
+      assertTrue(String(badCursorBody).contains("INVALID_CURSOR"))
+
+      // Asset route serves images with image content type.
+      val (assetStatus, assetHeaders, assetBody) = httpGet(port, "/v1/assets/0123456789abcdef01234567.png")
+      assertEquals(200, assetStatus)
+      assertEquals("image/png", assetHeaders["content-type"])
+      assertTrue(assetBody.contentEquals(png))
+      // Missing asset / traversal attempts → 404 JSON.
+      val (missingAsset, _, missingBody) = httpGet(port, "/v1/assets/0123456789abcdef01234567.jpg")
+      assertEquals(404, missingAsset)
+      assertTrue(String(missingBody).contains("ASSET_NOT_FOUND"))
+      val (traversal, _, traversalBody) = httpGet(port, "/v1/assets/..%2F..%2Fsecret.jpg")
+      assertEquals(404, traversal)
+      assertTrue(String(traversalBody).contains("\"error\""))
+
+      // Unknown path → 404 JSON.
+      val (unknown, _, unknownBody) = httpGet(port, "/nope")
+      assertEquals(404, unknown)
+      assertTrue(String(unknownBody).contains("\"code\":\"NOT_FOUND\""))
+    } finally {
+      server.stop()
+    }
+    // After stop, connection is refused (health fails).
+    val refused = runCatching { httpGet(port, "/v1/health") }.exceptionOrNull()
+    assertNotNull(refused)
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Helpers
+  // ---------------------------------------------------------------------------------------------
+
+  private fun extractFirstItem(sectionJson: String): String? {
+    val itemsStart = sectionJson.indexOf("\"items\":[")
+    if (itemsStart < 0) return null
+    var index = itemsStart + "\"items\":[".length
+    if (index >= sectionJson.length || sectionJson[index] != '{') return null
+    var depth = 0
+    var inString = false
+    var escaped = false
+    val start = index
+    while (index < sectionJson.length) {
+      val ch = sectionJson[index]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (ch == '\\') escaped = true
+        else if (ch == '"') inString = false
+      } else {
+        when (ch) {
+          '"' -> inString = true
+          '{' -> depth++
+          '}' -> {
+            depth--
+            if (depth == 0) return sectionJson.substring(start, index + 1)
+          }
+        }
+      }
+      index++
+    }
+    return null
+  }
+
+  private fun idsInSection(json: String, sectionId: String): List<String> {
+    val start = json.indexOf("\"id\":\"$sectionId\"")
+    if (start < 0) return emptyList()
+    val itemsStart = json.indexOf("\"items\":[", start)
+    if (itemsStart < 0) return emptyList()
+    val bodyStart = itemsStart + "\"items\":[".length
+    val sectionEnd = if (sectionId == "continue-watching") {
+      json.indexOf("\"id\":\"recommended\"", bodyStart).let { if (it < 0) json.length else it }
+    } else {
+      json.length
+    }
+    val region = json.substring(bodyStart, sectionEnd)
+    return Regex("\"id\":\"([^\"]+)\"").findAll(region).map { it.groupValues[1] }.toList()
+  }
+}

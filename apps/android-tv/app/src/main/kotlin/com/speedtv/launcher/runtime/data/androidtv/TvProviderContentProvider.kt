@@ -61,8 +61,8 @@ class TvProviderContentProvider(
 
   private fun WatchNextProgram.toMediaItem(): MediaItem {
     val playback = playbackDetails(durationMillis, lastPlaybackPositionMillis)
-    val packageName = packageName?.takeIf { it.isNotBlank() }
-    val type = when (watchNextType) {
+    val packageName = packageName?.takeIf { it.isNotBlank() } ?: packageFromIntentUri(intentUri?.toString())
+    val watchNextTypeValue = when (watchNextType) {
       TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_CONTINUE -> WatchNextType.CONTINUE
       TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEXT -> WatchNextType.NEXT
       TvContractCompat.WatchNextPrograms.WATCH_NEXT_TYPE_NEW -> WatchNextType.NEW
@@ -83,11 +83,15 @@ class TvProviderContentProvider(
       artworkUri = posterArtworkUri(posterArtUri),
       playbackIntentUri = intentUri?.toString(),
       kind = MediaKind.CONTINUE_WATCHING,
-      watchNextType = type,
+      watchNextType = watchNextTypeValue,
       lastEngagementTimeMs = lastEngagementTimeUtcMillis.takeIf { it > 0L },
       durationMs = playback.second,
       playbackPositionMs = playback.third,
       internalProviderId = internalProviderId,
+      contentType = programContentType(type, isLive = false, fallback = "unknown"),
+      isLive = false,
+      contentId = contentId?.takeIf { it.isNotBlank() },
+      thumbnailUri = posterArtworkUri(thumbnailUri),
     )
   }
 
