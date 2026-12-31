@@ -207,7 +207,13 @@ fun IptvTab(
     if (channels.isEmpty()) return@LaunchedEffect
     val current = selected
     if (current == null || channels.none { it.id == current.id }) {
-      selected = channels.firstOrNull()
+      // Skip provider announcement/login-guide clips (served from /assets/) so opening the
+      // IPTV tab starts a real live channel instead of an intro video.
+      selected = channels.firstOrNull { ch ->
+        !ch.streamUrl.contains("/assets/", ignoreCase = true) &&
+          !ch.tvgId.orEmpty().contains("announcement", ignoreCase = true) &&
+          !ch.tvgId.orEmpty().contains("guide", ignoreCase = true)
+      } ?: channels.firstOrNull()
       android.util.Log.i("SpeedTV", "iptv selected=${selected?.name} url=${selected?.streamUrl}")
     }
   }
