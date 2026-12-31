@@ -43,6 +43,7 @@ import com.speedtv.launcher.runtime.data.gaming.SteamDeckWaker.WakeResult.Failur
 import com.speedtv.launcher.runtime.data.gaming.SteamDeckWaker.WakeResult.Success
 import com.speedtv.launcher.runtime.data.iptv.IptvChannel
 import com.speedtv.launcher.runtime.data.iptv.IptvConfig
+import com.speedtv.launcher.runtime.data.iptv.IptvLocalStore
 import com.speedtv.launcher.runtime.data.trending.HttpUrlConnectionTransport
 import com.speedtv.launcher.runtime.data.trending.MediaType
 import com.speedtv.launcher.runtime.data.trending.TmdbClient
@@ -175,7 +176,7 @@ fun GalleryTab(
   )
 }
 
-/** IPTV tab: playlist loads on entry, first channel starts automatically, player is released on exit. */
+/** IPTV tab: playlist + EPG load on entry, first channel starts automatically, player is released on exit. */
 @Composable
 fun IptvTab(
   onOpenSettings: () -> Unit,
@@ -185,15 +186,25 @@ fun IptvTab(
 ) {
   val context = LocalContext.current.applicationContext
   val config = remember { IptvConfig.read(context) }
+  val store = remember { IptvLocalStore(context) }
   val urls = config.effectivePlaylistUrls
   val url = urls.takeIf { it.isNotEmpty() }?.joinToString("\n")
-  val loadState = rememberIptvChannels(url)
-  val channels = (loadState as? IptvLoadState.Success)?.channels.orEmpty()
+  var refreshNonce by remember { mutableStateOf(0) }
+  val loadState = rememberIptvChannels(url, config.epgUrl, refreshNonce)
+  val success = loadState as? IptvLoadState.Success
+  val channels = success?.channels.orEmpty()
+  val epg = success?.epg
   var selected by remember { mutableStateOf<IptvChannel?>(null) }
+  var favourites by remember { mutableStateOf(store.loadFavourites()) }
+  var recents by remember { mutableStateOf(store.loadRecents()) }
   LaunchedEffect(loadState) {
-    android.util.Log.i("SpeedTV", "iptv loadState=${loadState::class.simpleName} channels=${channels.size}")
+    android.util.Log.i(
+      "SpeedTV",
+      "iptv loadState=${loadState::class.simpleName} channels=${channels.size} epg=${epg?.totalProgrammes ?: 0}",
+    )
   }
   LaunchedEffect(channels) {
+    if (channels.isEmpty()) return@LaunchedEffect
     val current = selected
     if (current == null || channels.none { it.id == current.id }) {
       selected = channels.firstOrNull()
@@ -208,13 +219,19 @@ fun IptvTab(
     onOpenSettings = onOpenSettings,
     modifier = modifier,
     statusMessage = when (val state = loadState) {
-      IptvLoadState.Loading -> "Loading playlist…"
+      IptvLoadState.Loading -> "Loading playlist?"
       is IptvLoadState.Error -> state.message
       else -> null
     },
     isLoading = loadState is IptvLoadState.Loading,
     fullscreen = fullscreen,
     onToggleFullscreen = onToggleFullscreen,
+    epg = epg,
+    onRefresh = { refreshNonce += 1 },
+    initialFavourites = favourites,
+    initialRecents = recents,
+    onFavouritesChanged = { favourites = it; store.saveFavourites(it) },
+    onRecentsChanged = { recents = it; store.saveRecents(it) },
   )
   // Fallback when Back is not delivered to the player root (e.g. focus on an overlay row).
   if (fullscreen && onToggleFullscreen != null) {

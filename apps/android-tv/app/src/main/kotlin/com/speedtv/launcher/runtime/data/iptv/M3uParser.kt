@@ -11,6 +11,8 @@ data class IptvChannel(
   val tvgId: String? = null,
   /** Playlist host this channel came from (set when one or more playlists are loaded). */
   val source: String? = null,
+  /** EPG display name from `tvg-name`, used as a fallback when matching XMLTV programmes. */
+  val tvgName: String? = null,
 )
 
 /**
@@ -229,7 +231,22 @@ object M3uParser {
       logoUrl = logoUrl,
       streamUrl = streamUrl,
       tvgId = tvgId,
+      tvgName = tvgName,
     )
+  }
+
+  /** Reads `x-tvg-url="..."` from the `#EXTM3U` header line, if present. */
+  fun parseEpgUrl(text: String): String? {
+    for (rawLine in text.lineSequence()) {
+      var line = rawLine.trim()
+      if (line.isEmpty()) continue
+      if (line.startsWith("\uFEFF")) line = line.removePrefix("\uFEFF").trim()
+      if (line.isEmpty()) continue
+      if (!line.startsWith("#EXTM3U", ignoreCase = true)) return null
+      val attributes = parseAttributes(line.substring("#EXTM3U".length))
+      return attributes["x-tvg-url"]?.trim()?.takeIf { it.isNotEmpty() }
+    }
+    return null
   }
 
   /** 64-bit FNV-1a hash rendered as 16 lowercase hex chars. Deterministic across runs/devices. */

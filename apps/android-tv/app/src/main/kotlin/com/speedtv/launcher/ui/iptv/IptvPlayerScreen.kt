@@ -66,13 +66,21 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.speedtv.launcher.runtime.data.iptv.IptvChannel
 import com.speedtv.launcher.runtime.data.iptv.IptvConfig
+import com.speedtv.launcher.runtime.data.iptv.XmltvParser
+import com.speedtv.launcher.runtime.data.iptv.IptvLocalStore
+import com.speedtv.launcher.runtime.data.iptv.EpgProgramme
+import com.speedtv.launcher.runtime.data.iptv.CachedIptvPlaylist
+import com.speedtv.launcher.runtime.data.iptv.EpgGuide
 import com.speedtv.launcher.runtime.data.iptv.M3uParser
 import com.speedtv.launcher.ui.theme.FocusIvory
 import com.speedtv.launcher.ui.theme.Outline
@@ -93,13 +101,14 @@ import java.net.UnknownHostException
 import java.nio.charset.Charset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------------------------------
 // Playlist loading
 // ---------------------------------------------------------------------------------------------
 
-/** Result of loading + parsing the configured IPTV playlist. */
+/** Result of loading + parsing the configured IPTV playlist (and optional EPG). */
 sealed interface IptvLoadState {
   /** No playlist URL configured. */
   data object Idle : IptvLoadState
@@ -108,22 +117,35 @@ sealed interface IptvLoadState {
   data object Loading : IptvLoadState
 
   /** Playlist fetched and parsed (may be empty if the playlist had no valid entries). */
-  data class Success(val channels: List<IptvChannel>) : IptvLoadState
+  data class Success(
+    val channels: List<IptvChannel>,
+    val epg: EpgGuide? = null,
+    val epgUrl: String? = null,
+    val fromCache: Boolean = false,
+  ) : IptvLoadState
 
   /** Fetching/parsing failed; [message] is user-presentable. */
-  data class Error(val message: String) : IptvLoadState
+  data class Error(val message: String, val retryAfterSeconds: Int? = null) : IptvLoadState
 }
 
+/** Raised when the self-hosted IPTV backend answers 503 while it is still initializing. */
+class IptvServiceUnavailableException(val retryAfterSeconds: Int?) : IOException("IPTV service is initializing (503)")
+
 /**
- * Fetches and parses the M3U playlist on [Dispatchers.IO] whenever [playlistUrl] changes.
- * The fetch is cancelled when the calling composable leaves composition.
- *
- * A null/blank [playlistUrl] yields [IptvLoadState.Idle] without touching the network.
+ * Fetches and parses the M3U playlist + XMLTV EPG on [Dispatchers.IO] whenever the URL or
+ * [refreshNonce] changes. Cached channels are shown immediately (fresh for 6h) and refreshed in
+ * the background; 503 responses are retried automatically after Retry-After (max 3 attempts).
  */
 @Composable
-fun rememberIptvChannels(playlistUrl: String?): IptvLoadState {
-  val key = playlistUrl?.trim().orEmpty()
-  val urls = IptvConfig.parsePlaylistUrls(key)
+fun rememberIptvChannels(
+  playlistUrl: String?,
+  epgUrl: String? = null,
+  refreshNonce: Int = 0,
+): IptvLoadState {
+  val appContext = LocalContext.current.applicationContext
+  val explicitEpg = epgUrl?.trim()?.takeIf { it.isNotEmpty() }
+  val key = "${playlistUrl?.trim().orEmpty()}|${explicitEpg.orEmpty()}|$refreshNonce"
+  val urls = IptvConfig.parsePlaylistUrls(playlistUrl?.trim().orEmpty())
   val state = produceState<IptvLoadState>(
     initialValue = if (urls.isEmpty()) IptvLoadState.Idle else IptvLoadState.Loading,
     key,
@@ -132,17 +154,100 @@ fun rememberIptvChannels(playlistUrl: String?): IptvLoadState {
       value = IptvLoadState.Idle
       return@produceState
     }
-    value = IptvLoadState.Loading
-    value = try {
-      val channels = withContext(Dispatchers.IO) { IptvPlaylistLoader.loadAll(urls) }
-      IptvLoadState.Success(channels)
-    } catch (cancelled: CancellationException) {
-      throw cancelled
-    } catch (error: Throwable) {
-      IptvLoadState.Error(friendlyPlaylistError(error))
+    val store = IptvLocalStore(appContext)
+    val urlsKey = urls.joinToString("\n")
+    val force = refreshNonce > 0
+    withContext(Dispatchers.IO) {
+      val now = System.currentTimeMillis()
+      val cached = store.readPlaylist(urlsKey)
+      val cacheFresh = !force && cached != null &&
+        now - cached.fetchedAtMs in 0 until IptvLocalStore.PLAYLIST_TTL_MS
+      var channels: List<IptvChannel>? = cached?.channels
+      var headerEpgUrl: String? = cached?.epgUrl
+      var fromCache = cached != null
+      var error: Throwable? = null
+
+      if (channels != null) {
+        value = IptvLoadState.Success(channels, epg = null, epgUrl = explicitEpg ?: headerEpgUrl, fromCache = true)
+      } else {
+        value = IptvLoadState.Loading
+      }
+
+      if (force || !cacheFresh) {
+        try {
+          var attempt = 0
+          while (true) {
+            try {
+              val result = IptvPlaylistLoader.loadAllDetailed(urls)
+              channels = result.channels
+              headerEpgUrl = result.epgUrl ?: headerEpgUrl
+              fromCache = false
+              store.writePlaylist(
+                CachedIptvPlaylist(urlsKey, System.currentTimeMillis(), result.epgUrl, result.channels),
+              )
+              break
+            } catch (unavailable: IptvServiceUnavailableException) {
+              attempt++
+              if (attempt >= 3) throw unavailable
+              delay((unavailable.retryAfterSeconds ?: 30).coerceIn(1, 30) * 1000L)
+            }
+          }
+        } catch (cancelled: CancellationException) {
+          throw cancelled
+        } catch (e: Throwable) {
+          error = e
+        }
+      }
+
+      val finalChannels = channels
+      if (finalChannels == null) {
+        value = IptvLoadState.Error(
+          friendlyPlaylistError(error ?: IOException("No playlist data")),
+          retryAfterSeconds = (error as? IptvServiceUnavailableException)?.retryAfterSeconds,
+        )
+        return@withContext
+      }
+      val effectiveEpgUrl = explicitEpg ?: headerEpgUrl?.takeIf { it.isNotBlank() }
+      value = IptvLoadState.Success(finalChannels, epg = null, epgUrl = effectiveEpgUrl, fromCache = fromCache)
+      val guide = IptvEpgLoader.load(store, effectiveEpgUrl, force)
+      if (guide != null) {
+        value = IptvLoadState.Success(finalChannels, epg = guide, epgUrl = effectiveEpgUrl, fromCache = fromCache)
+      }
     }
   }
   return state.value
+}
+
+/** Loads the XMLTV guide (cached for 12h, 60s read timeout; failures keep the previous cache). */
+object IptvEpgLoader {
+  const val MAX_EPG_BYTES: Int = 96 * 1024 * 1024
+  const val EPG_READ_TIMEOUT_MS: Int = 60_000
+
+  suspend fun load(
+    store: IptvLocalStore,
+    epgUrl: String?,
+    force: Boolean,
+    nowMs: Long = System.currentTimeMillis(),
+  ): EpgGuide? {
+    if (epgUrl.isNullOrBlank()) return null
+    val cached = store.readEpg(epgUrl)
+    val fresh = cached != null && nowMs - cached.second in 0 until IptvLocalStore.EPG_TTL_MS
+    if (!force && fresh && cached != null) {
+      return runCatching { XmltvParser.parse(cached.first) }.getOrNull()
+    }
+    val fetched = runCatching {
+      IptvPlaylistLoader.fetchText(
+        epgUrl,
+        maxBytes = MAX_EPG_BYTES,
+        readTimeoutMs = EPG_READ_TIMEOUT_MS,
+      )
+    }.getOrNull()
+    if (fetched != null) {
+      runCatching { store.writeEpg(epgUrl, fetched, nowMs) }
+      return runCatching { XmltvParser.parse(fetched) }.getOrNull()
+    }
+    return cached?.let { runCatching { XmltvParser.parse(it.first) }.getOrNull() }
+  }
 }
 
 /**
@@ -150,26 +255,37 @@ fun rememberIptvChannels(playlistUrl: String?): IptvLoadState {
  * Call from an IO dispatcher.
  */
 object IptvPlaylistLoader {
-  const val MAX_PLAYLIST_BYTES: Int = 5 * 1024 * 1024
-  const val CONNECT_TIMEOUT_MS: Int = 10_000
-  const val READ_TIMEOUT_MS: Int = 15_000
+  const val MAX_PLAYLIST_BYTES: Int = 16 * 1024 * 1024
+  const val CONNECT_TIMEOUT_MS: Int = 15_000
+  const val READ_TIMEOUT_MS: Int = 30_000
   private const val MAX_REDIRECTS = 5
 
-  /** VLC-style UA: many IPTV panels reject unknown/blank user agents. */
-  const val USER_AGENT: String = "VLC/3.0.20 LibVLC/3.0.20"
+  /** Browser-like UA expected by the self-hosted iPTV subscription service. */
+  const val USER_AGENT: String =
+    "Mozilla/5.0 (Linux; Android 14; Google TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+
+  data class IptvPlaylistResult(val channels: List<IptvChannel>, val epgUrl: String?)
 
   @Throws(IOException::class)
   fun load(url: String, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> =
     loadAll(listOf(url), maxBytes)
 
+  /** Compatibility wrapper returning only channels. */
+  @Throws(IOException::class)
+  fun loadAll(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> =
+    loadAllDetailed(urls, maxBytes).channels
+
   /**
    * Loads several playlists (M3U or TXT genre lists) and merges them in order. A failing
-   * source is skipped as long as at least one other source loads; ids stay unique across sources.
+   * source is skipped as long as at least one other source loads; ids stay unique across
+   * sources. Only http(s) channels are kept (ExoPlayer cannot play rtmp/rtsp entries) and the
+   * first `x-tvg-url` found in an M3U header is returned as the default EPG URL.
    */
   @Throws(IOException::class)
-  fun loadAll(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): List<IptvChannel> {
-    if (urls.isEmpty()) return emptyList()
+  fun loadAllDetailed(urls: List<String>, maxBytes: Int = MAX_PLAYLIST_BYTES): IptvPlaylistResult {
+    if (urls.isEmpty()) return IptvPlaylistResult(emptyList(), null)
     val loaded = ArrayList<Triple<Boolean, String, List<IptvChannel>>>()
+    var headerEpgUrl: String? = null
     var lastError: IOException? = null
     for (url in urls) {
       val text = try {
@@ -181,7 +297,9 @@ object IptvPlaylistLoader {
       // A standard #EXTM3U playlist is treated as the "live TV" source; genre TXT lists
       // (mostly VOD/loop channels) are ordered after it.
       val isLiveM3u = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').startsWith("#EXTM3U", ignoreCase = true)
-      loaded += Triple(isLiveM3u, sourceLabel(url), M3uParser.parse(text))
+      if (isLiveM3u && headerEpgUrl == null) headerEpgUrl = M3uParser.parseEpgUrl(text)
+      val playable = M3uParser.parse(text).filter { isHttpStreamUrl(it.streamUrl) }
+      loaded += Triple(isLiveM3u, sourceLabel(url), playable)
     }
     if (loaded.isEmpty()) throw lastError ?: IOException("No playlists could be loaded")
     // Live M3U sources first, then TXT genre lists (original order preserved within each group).
@@ -199,7 +317,26 @@ object IptvPlaylistLoader {
         merged += channel.copy(id = id, source = label)
       }
     }
-    return merged
+    return IptvPlaylistResult(merged, headerEpgUrl)
+  }
+
+  fun isHttpStreamUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    return trimmed.startsWith("http://", ignoreCase = true) || trimmed.startsWith("https://", ignoreCase = true)
+  }
+
+  /**
+   * True when ExoPlayer should use HlsMediaSource: explicit m3u8 URLs and extension-less
+   * endpoints (e.g. the iPTV short-id URLs that 302 to an HLS stream).
+   */
+  fun isHlsStreamUrl(streamUrl: String): Boolean {
+    if (!isHttpStreamUrl(streamUrl)) return false
+    val path = runCatching { URL(streamUrl.trim()).path }.getOrNull()?.lowercase().orEmpty()
+    if (path.contains("m3u8")) return true
+    val last = path.substringAfterLast('/')
+    if (!last.contains('.')) return true
+    val ext = last.substringAfterLast('.')
+    return ext == "m3u" || ext == "m3u8"
   }
 
   /** Short display label for a playlist link: its host without "www.". */
@@ -207,9 +344,14 @@ object IptvPlaylistLoader {
     java.net.URL(url.trim()).host.removePrefix("www.").takeIf { it.isNotBlank() }
   }.getOrNull() ?: url.trim()
 
-  /** Downloads the playlist body as text, following up to [MAX_REDIRECTS] redirects. */
+  /** Downloads the playlist / EPG body as text, following up to [MAX_REDIRECTS] redirects. */
   @Throws(IOException::class)
-  fun fetchText(url: String, maxBytes: Int = MAX_PLAYLIST_BYTES): String {
+  fun fetchText(
+    url: String,
+    maxBytes: Int = MAX_PLAYLIST_BYTES,
+    readTimeoutMs: Int = READ_TIMEOUT_MS,
+    connectTimeoutMs: Int = CONNECT_TIMEOUT_MS,
+  ): String {
     var current = URL(url.trim())
     var redirects = 0
 
@@ -217,8 +359,8 @@ object IptvPlaylistLoader {
       val connection = current.openConnection() as? HttpURLConnection
         ?: throw IOException("Unsupported playlist URL")
       try {
-        connection.connectTimeout = CONNECT_TIMEOUT_MS
-        connection.readTimeout = READ_TIMEOUT_MS
+        connection.connectTimeout = connectTimeoutMs
+        connection.readTimeout = readTimeoutMs
         connection.instanceFollowRedirects = false
         connection.requestMethod = "GET"
         connection.setRequestProperty("User-Agent", USER_AGENT)
@@ -239,6 +381,10 @@ object IptvPlaylistLoader {
           current = next
           continue
         }
+        if (status == 503) {
+          val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toIntOrNull()
+          throw IptvServiceUnavailableException(retryAfter)
+        }
         if (status !in 200..299) throw IOException("Server returned HTTP $status")
 
         val declaredCharset = charsetFromContentType(connection.contentType)
@@ -250,6 +396,81 @@ object IptvPlaylistLoader {
     }
   }
 
+  /**
+   * Single-channel probe used only after playback fails: the self-hosted service can answer a
+   * channel request with a JSON/plain-text notice (copyright restriction, batch probing, ...).
+   * Never called for lists (avoids triggering the server's anti-probing protection).
+   */
+  fun probeStreamError(streamUrl: String): String? {
+    val connection = runCatching { URL(streamUrl.trim()).openConnection() as? HttpURLConnection }.getOrNull()
+      ?: return null
+    return try {
+      connection.connectTimeout = 5_000
+      connection.readTimeout = 5_000
+      connection.instanceFollowRedirects = true
+      connection.requestMethod = "GET"
+      connection.setRequestProperty("User-Agent", USER_AGENT)
+      connection.setRequestProperty("Accept", "*/*")
+      val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+      val bytes = stream?.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(4096)
+        var total = 0
+        while (total < 16 * 1024) {
+          val read = input.read(buffer, 0, minOf(buffer.size, 16 * 1024 - total))
+          if (read <= 0) break
+          out.write(buffer, 0, read)
+          total += read
+        }
+        out.toByteArray()
+      } ?: return null
+      extractServerErrorMessage(String(bytes, Charsets.UTF_8), connection.contentType)
+    } catch (_: Exception) {
+      null
+    } finally {
+      runCatching { connection.disconnect() }
+    }
+  }
+
+  /** Extracts a user-facing notice from a JSON or plain-text stream error response. */
+  fun extractServerErrorMessage(body: String, contentType: String?): String? {
+    val trimmed = body.trim()
+    if (trimmed.isEmpty()) return null
+    if (trimmed.startsWith("#")) return null // HLS/manifest body
+    if (trimmed.startsWith("<")) return null // HTML error page
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      val parsed = runCatching {
+        com.speedtv.launcher.runtime.data.trending.TmdbJson.parseObject(trimmed)
+      }.getOrNull() ?: return null
+      val message = findJsonMessage(parsed, depth = 0)
+      return message?.trim()?.take(240)?.takeIf { it.isNotEmpty() }
+    }
+    val plain = trimmed.replace(Regex("\\s+"), " ").trim()
+    if (plain.isEmpty() || plain.length > 240) return null
+    return plain
+  }
+
+  private fun findJsonMessage(value: Any?, depth: Int): String? {
+    if (depth > 6) return null
+    when (value) {
+      is String -> return value.takeIf { it.isNotBlank() }
+      is Map<*, *> -> {
+        for (key in listOf("message", "msg", "error", "errMsg", "detail", "title")) {
+          val found = value.entries.firstOrNull { (k, _) -> (k as? String)?.equals(key, ignoreCase = true) == true }?.value
+          when (found) {
+            is String -> if (found.isNotBlank()) return found
+            is Map<*, *>, is List<*> -> findJsonMessage(found, depth + 1)?.let { return it }
+          }
+        }
+        for (entry in value.values) {
+          if (entry is Map<*, *> || entry is List<*>) findJsonMessage(entry, depth + 1)?.let { return it }
+        }
+      }
+      is List<*> -> for (entry in value) findJsonMessage(entry, depth + 1)?.let { return it }
+    }
+    return null
+  }
+
   private fun readLimited(input: InputStream, maxBytes: Int): ByteArray {
     val out = ByteArrayOutputStream()
     val buffer = ByteArray(16 * 1024)
@@ -259,7 +480,7 @@ object IptvPlaylistLoader {
       if (read == -1) break
       total += read
       if (total > maxBytes) {
-        throw IOException("Playlist is too large (over ${maxBytes / (1024 * 1024)} MB)")
+        throw IOException("Response is too large (over ${maxBytes / (1024 * 1024)} MB)")
       }
       out.write(buffer, 0, read)
     }
@@ -291,6 +512,10 @@ object IptvPlaylistLoader {
 }
 
 private fun friendlyPlaylistError(error: Throwable): String = when (error) {
+  is IptvServiceUnavailableException -> {
+    val seconds = error.retryAfterSeconds
+    if (seconds != null && seconds > 0) "IPTV service is initializing. Retry in about ${seconds}s." else "IPTV service is initializing. Please retry shortly."
+  }
   is SocketTimeoutException -> "Playlist request timed out. Check the URL and network."
   is UnknownHostException -> "Cannot reach the playlist server. Check the network and URL."
   is IOException -> "Could not load playlist: ${error.message ?: "network error"}"
@@ -326,6 +551,12 @@ fun IptvPlayerScreen(
   isLoading: Boolean = false,
   fullscreen: Boolean = false,
   onToggleFullscreen: (() -> Unit)? = null,
+  epg: EpgGuide? = null,
+  onRefresh: (() -> Unit)? = null,
+  initialFavourites: List<String> = emptyList(),
+  initialRecents: List<String> = emptyList(),
+  onFavouritesChanged: (List<String>) -> Unit = {},
+  onRecentsChanged: (List<String>) -> Unit = {},
 ) {
   val hasChannels = channels.isNotEmpty()
   val canBrowse = isConfigured && hasChannels
@@ -333,8 +564,18 @@ fun IptvPlayerScreen(
   var showList by remember { mutableStateOf(selected == null) }
   var filter by rememberSaveable { mutableStateOf(ChannelFilter.ALL) }
   var sourceFilter by rememberSaveable { mutableStateOf<String?>(null) }
-  var favourites by rememberSaveable { mutableStateOf(emptyList<String>()) }
+  var favourites by rememberSaveable { mutableStateOf(initialFavourites) }
+  var recents by rememberSaveable { mutableStateOf(initialRecents) }
   val favouriteIds = remember(favourites) { favourites.toSet() }
+  LaunchedEffect(favourites) { onFavouritesChanged(favourites) }
+  LaunchedEffect(recents) { onRecentsChanged(recents) }
+  // Recompute "on now" every 30 seconds for the EPG programme labels.
+  val nowMs by produceState(System.currentTimeMillis()) {
+    while (true) {
+      delay(30_000L)
+      value = System.currentTimeMillis()
+    }
+  }
   // Distinct playlist sources (by host) so channels from every configured link are reachable.
   val sources = remember(channels) { channels.mapNotNull { it.source }.distinct() }
   // Default to the first (live M3U) source; ALL SOURCES and other playlists stay one chip away.
@@ -348,7 +589,9 @@ fun IptvPlayerScreen(
   val sourceChannels = remember(channels, sourceFilter) {
     if (sourceFilter == null) channels else channels.filter { it.source == sourceFilter }
   }
-  val rows = remember(sourceChannels, filter, favouriteIds) { buildChannelRows(sourceChannels, filter, favouriteIds) }
+  val rows = remember(sourceChannels, filter, favouriteIds, recents) {
+    buildChannelRows(sourceChannels, filter, favouriteIds, recents)
+  }
 
   val rootFocus = remember { FocusRequester() }
   val targetFocus = remember { FocusRequester() }
@@ -460,44 +703,62 @@ fun IptvPlayerScreen(
         IptvPlayerPane(channel = selected, attempt = attempt, modifier = Modifier.fillMaxSize())
       }
 
-      // Channel name / group pill (top-start).
-      Row(
+      // Channel name / group / EPG pill (top-start).
+      Column(
         modifier = Modifier
           .align(Alignment.TopStart)
           .padding(24.dp)
           .clip(RoundedCornerShape(12.dp))
           .background(Color(0xB3000000))
           .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        if (selected != null) {
-          Text(
-            text = selected.name,
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 520.dp),
-          )
-          if (selected.group.isNotBlank()) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          if (selected != null) {
             Text(
-              text = selected.group,
-              color = TextSecondary,
-              fontSize = 14.sp,
+              text = selected.name,
+              color = TextPrimary,
+              fontSize = 18.sp,
+              fontWeight = FontWeight.SemiBold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.widthIn(max = 260.dp),
+              modifier = Modifier.widthIn(max = 520.dp),
+            )
+            if (selected.group.isNotBlank()) {
+              Text(
+                text = selected.group,
+                color = TextSecondary,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 260.dp),
+              )
+            }
+          } else {
+            Text(
+              text = "Choose a channel",
+              color = TextPrimary,
+              fontSize = 18.sp,
+              fontWeight = FontWeight.SemiBold,
             )
           }
-        } else {
-          Text(
-            text = "Choose a channel",
-            color = TextPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
+        }
+        if (selected != null && epg != null) {
+          val current = epg.current(selected, nowMs)
+          val next = epg.next(selected, nowMs)
+          if (current != null || next != null) {
+            Text(
+              text = "???: ${current?.let { "${it.title} (${epgTimeRange(it)})" } ?: "--"}  ?  ???: ${next?.title ?: "--"}",
+              color = TextSecondary,
+              fontSize = 13.sp,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.widthIn(max = 640.dp),
+            )
+          }
         }
       }
 
@@ -583,6 +844,9 @@ fun IptvPlayerScreen(
           sources = sources,
           sourceFilter = sourceFilter,
           onSourceChange = { sourceFilter = it },
+          epg = epg,
+          nowMs = nowMs,
+          onRefresh = onRefresh,
           filter = filter,
           selectedId = selected?.id,
           focusRequestId = focusRequestId,
@@ -592,6 +856,7 @@ fun IptvPlayerScreen(
           onFilterChange = { filter = it },
           onSelect = { channel ->
             showList = false
+            recents = (listOf(channel.id) + recents).distinct().take(IptvLocalStore.MAX_RECENTS)
             if (channel.id == selected?.id) {
               // Re-selecting the current channel retries playback (useful after an error).
               attempt++
@@ -648,12 +913,14 @@ private fun IptvPlayerPane(
   // Use the same VLC-style UA as the playlist fetch (many IPTV CDNs reject ExoPlayer's default
   // UA), allow cross-protocol redirects (http m3u8 -> https segments and vice versa) and set
   // TV-friendly timeouts.
-  val player = remember {
-    val httpFactory = DefaultHttpDataSource.Factory()
+  val httpFactory = remember {
+    DefaultHttpDataSource.Factory()
       .setUserAgent(IptvPlaylistLoader.USER_AGENT)
       .setConnectTimeoutMs(IptvPlaylistLoader.CONNECT_TIMEOUT_MS)
       .setReadTimeoutMs(IptvPlaylistLoader.READ_TIMEOUT_MS)
       .setAllowCrossProtocolRedirects(true)
+  }
+  val player = remember {
     ExoPlayer.Builder(context)
       .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
       .build()
@@ -661,6 +928,22 @@ private fun IptvPlayerPane(
   var errorMessage by remember(channel.id, attempt) { mutableStateOf<String?>(null) }
   var buffering by remember(channel.id, attempt) { mutableStateOf(true) }
   var resumeAfterStop by remember { mutableStateOf(false) }
+  var probedStreamError by remember(channel.id, attempt) { mutableStateOf(false) }
+
+  // When the self-hosted service answers a channel URL with a JSON/plain-text notice
+  // (copyright restriction, batch-probing pause, ...), show that message instead of a
+  // generic player error. Runs once per failed attempt and only for the selected channel.
+  LaunchedEffect(errorMessage, channel.id, attempt) {
+    if (errorMessage != null && !probedStreamError) {
+      probedStreamError = true
+      val serverMessage = withContext(Dispatchers.IO) {
+        IptvPlaylistLoader.probeStreamError(channel.streamUrl)
+      }
+      if (serverMessage != null && errorMessage != null) {
+        errorMessage = serverMessage
+      }
+    }
+  }
 
   DisposableEffect(player) {
     onDispose { player.release() }
@@ -688,7 +971,16 @@ private fun IptvPlayerPane(
       }
     }
     player.addListener(listener)
-    player.setMediaItem(mediaItemFor(channel.streamUrl))
+    if (IptvPlaylistLoader.isHlsStreamUrl(channel.streamUrl)) {
+      // Force HlsMediaSource for m3u8 and for extension-less server endpoints (short-id URLs
+      // that 302 to an HLS stream); progressive mp4/mp3 channels keep the default source.
+      val mediaSource = HlsMediaSource.Factory(DefaultDataSource.Factory(context, httpFactory))
+        .setAllowChunklessPreparation(true)
+        .createMediaSource(mediaItemFor(channel.streamUrl))
+      player.setMediaSource(mediaSource)
+    } else {
+      player.setMediaItem(mediaItemFor(channel.streamUrl))
+    }
     player.prepare()
     player.playWhenReady = true
     onDispose {
@@ -816,7 +1108,7 @@ private fun IptvPlayerPane(
  */
 private fun mediaItemFor(streamUrl: String): MediaItem {
   val builder = MediaItem.Builder().setUri(streamUrl)
-  if (streamUrl.contains("m3u8", ignoreCase = true)) {
+  if (IptvPlaylistLoader.isHlsStreamUrl(streamUrl)) {
     builder.setMimeType(MimeTypes.APPLICATION_M3U8)
   }
   return builder.build()
@@ -932,6 +1224,7 @@ private fun EmptyState(
 private enum class ChannelFilter(val label: String) {
   ALL("All"),
   FAVOURITES("Favourites"),
+  RECENT("\u6700\u8fd1"),
   CHINESE("\u4e2d\u6587"),
 }
 
@@ -948,10 +1241,12 @@ private fun buildChannelRows(
   channels: List<IptvChannel>,
   filter: ChannelFilter,
   favourites: Set<String>,
+  recents: List<String> = emptyList(),
 ): List<ChannelRow> {
   val filtered = when (filter) {
     ChannelFilter.ALL -> channels
     ChannelFilter.FAVOURITES -> channels.filter { it.id in favourites }
+    ChannelFilter.RECENT -> recents.mapNotNull { id -> channels.firstOrNull { it.id == id } }
     ChannelFilter.CHINESE -> channels.filter(::isChineseChannel)
   }
   val grouped = LinkedHashMap<String, MutableList<IptvChannel>>()
@@ -975,6 +1270,9 @@ private fun ChannelListPanel(
   sources: List<String>,
   sourceFilter: String?,
   onSourceChange: (String?) -> Unit,
+  epg: EpgGuide?,
+  nowMs: Long,
+  onRefresh: (() -> Unit)?,
   filter: ChannelFilter,
   selectedId: String?,
   focusRequestId: String?,
@@ -1003,8 +1301,12 @@ private fun ChannelListPanel(
     }
 
     Row(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
+      modifier = Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState())
+        .padding(horizontal = 24.dp, vertical = 14.dp),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
       for (option in ChannelFilter.entries) {
         FilterChip(
@@ -1012,6 +1314,9 @@ private fun ChannelListPanel(
           selected = filter == option,
           onClick = { onFilterChange(option) },
         )
+      }
+      if (onRefresh != null) {
+        FilterChip(label = "\u21bb REFRESH", selected = false, onClick = onRefresh)
       }
     }
 
@@ -1052,6 +1357,7 @@ private fun ChannelListPanel(
         item(key = "empty") {
           val message = when (filter) {
             ChannelFilter.FAVOURITES -> "No favourites yet. Press Menu on a channel to add it."
+            ChannelFilter.RECENT -> "No recently watched channels yet."
             ChannelFilter.CHINESE -> "No Chinese-language channels in this playlist."
             ChannelFilter.ALL -> "No channels in playlist"
           }
@@ -1072,6 +1378,8 @@ private fun ChannelListPanel(
               channel = row.channel,
               isFavourite = row.favourite,
               isCurrent = row.channel.id == selectedId,
+              epg = epg,
+              nowMs = nowMs,
               focusRequester = if (requestFocus) targetFocus else null,
               onFocused = { if (requestFocus) onFocusRequestHandled() },
               onSelect = { onSelect(row.channel) },
@@ -1117,6 +1425,8 @@ private fun ChannelItemRow(
   channel: IptvChannel,
   isFavourite: Boolean,
   isCurrent: Boolean,
+  epg: EpgGuide?,
+  nowMs: Long,
   focusRequester: FocusRequester?,
   onFocused: () -> Unit,
   onSelect: () -> Unit,
@@ -1184,6 +1494,16 @@ private fun ChannelItemRow(
           overflow = TextOverflow.Ellipsis,
         )
       }
+      val current = epg?.current(channel, nowMs)
+      if (current != null) {
+        Text(
+          text = "${current.title}  ${epgTimeRange(current)}",
+          color = if (focused) TextInverse.copy(alpha = 0.85f) else TextSecondary,
+          fontSize = 11.sp,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
     if (isFavourite) {
       Text(
@@ -1193,6 +1513,11 @@ private fun ChannelItemRow(
       )
     }
   }
+}
+
+private fun epgTimeRange(programme: EpgProgramme): String {
+  val format = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+  return "${format.format(java.util.Date(programme.startMs))}-${format.format(java.util.Date(programme.stopMs))}"
 }
 
 @Composable

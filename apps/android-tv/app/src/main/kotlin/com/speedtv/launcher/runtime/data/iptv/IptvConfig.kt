@@ -22,6 +22,8 @@ data class IptvConfig(
   val xtreamServer: String? = null,
   val xtreamUser: String? = null,
   val xtreamPass: String? = null,
+  /** Optional XMLTV EPG URL; when blank the M3U header `x-tvg-url` is used. */
+  val epgUrl: String? = null,
 ) {
   /** Every playlist URL that should be fetched (supports several links separated by spaces/commas/newlines). */
   val effectivePlaylistUrls: List<String>
@@ -40,6 +42,7 @@ data class IptvConfig(
     const val KEY_XTREAM_SERVER = "iptv_xtream_server"
     const val KEY_XTREAM_USER = "iptv_xtream_user"
     const val KEY_XTREAM_PASS = "iptv_xtream_pass"
+    const val KEY_EPG_URL = "iptv_epg_url"
 
     /** Reads the IPTV config from the "speedtv_settings" SharedPreferences file. */
     fun read(context: Context): IptvConfig =
@@ -51,6 +54,7 @@ data class IptvConfig(
       xtreamServer = prefs.safeString(KEY_XTREAM_SERVER),
       xtreamUser = prefs.safeString(KEY_XTREAM_USER),
       xtreamPass = prefs.safeString(KEY_XTREAM_PASS),
+      epgUrl = prefs.safeString(KEY_EPG_URL)?.trim()?.takeIf { it.isNotEmpty() },
     )
 
     /**
