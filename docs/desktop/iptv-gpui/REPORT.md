@@ -68,7 +68,8 @@ IPTV 页面已经从占位符变成可用功能：分组列 / 频道列（台标
 - 频道列表的台标只按当前分组懒加载（切组才下载），字体渲染用的是应用自带像素字体。
 - 视频按 1280×720 解码再放大，4K 全屏下会略软；如果要更清晰，把 `player.rs` 的
   `VIDEO_W/VIDEO_H` 提到 1920×1080（代价是每帧 8 MB 拷贝 + 更高的 GPU 上载带宽）。
-- 没有移植 Electon 的订阅增删/刷新和 EPG 刷新，这部分仍由 Electron 版负责写库。
+- 订阅刷新和 EPG 刷新已经搬进 Rust（`apps/desktop/gpui/src/iptv_refresh.rs` + `apps/desktop/gpui/src/bin/iptv-refresh.rs`），
+  在同一个 SQLite 库上写；订阅的增删/收藏/隐藏和 Electron 界面仍留在 Electron 版（`apps/desktop/electron/` 是历史原型）。
 - 只在一台机器（4K@150%，cn-shanghai ECS 上的 iPTV 上海源）上跑过。
 
 ## 顺带发现的一个坑（未改）
@@ -82,3 +83,12 @@ IPTV 页面已经从占位符变成可用功能：分组列 / 频道列（台标
 - 测试期间依赖的阿里云 ECS（`i-xxxxxxxxxxxx` / `iptv-demo` / 203.0.113.20，按量付费）在测试结束后已释放。
   实例 ID、名称与 IP 已替换为占位值。
   释放后 IPTV 源不可用，要再测需要重新起一台或换订阅源。
+- 开发机上的 Arch 虚拟机（`C:\Users\xjttt\vms\arch`）现在跑在专用的虚拟显示器（`VDD by MTT`，2420×1668@200%）上：
+  宿主侧 `apps/desktop/vm/host/run-vm.ps1 -Gui` 会用 `move-vm-display.ps1` 把 QEMU 窗口挪成那块屏的无边框全屏。
+  注意 QEMU 的 GTK 只是“系统 DPI 感知”（用的是主屏 150%），所以那块 200% 的屏上 GDK 会按 1.5x 绘制再由
+  DWM 放大 4/3，guest 拿到的是 1817×1251 而不是 2420×1668；要像素级 1:1 得把那块屏的缩放也调成 150%。
+- guest 开机直接进 KWin 亭子会话（`/usr/share/wayland-sessions/tvui.desktop` →
+  `~/start-tvui.sh` = `kwin_wayland --xwayland --exit-with-session=~/tvui-session.sh`），
+  没有 plasmashell，`tvui-session.sh` 直接 exec GPUI（应用自己会 toggle_fullscreen）。
+  想回 Plasma 把 `/etc/sddm.conf.d/10-autologin.conf` 的 `Session=` 改回 `plasma` 重启即可；
+  Android TV 模拟器不再自启，需要时手动跑 `~/start-gtv-emulator.sh`。

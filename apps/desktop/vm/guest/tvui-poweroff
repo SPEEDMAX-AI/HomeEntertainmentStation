@@ -1,0 +1,5 @@
+#!/bin/sh
+# Power the machine off from the TV shell's power menu (PS5-style menu:
+# lock / restart / power off). Called as `sudo -n /usr/local/libexec/tvui-poweroff`;
+# see the sudoers drop-in next to this file.
+exec systemctl poweroff

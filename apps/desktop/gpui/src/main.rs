@@ -1,4 +1,7 @@
 ﻿mod iptv;
+// Shared with the `iptv-refresh` binary; the app only borrows the db path lookup.
+#[allow(dead_code)]
+mod iptv_refresh;
 mod launch;
 mod model;
 mod player;
@@ -11,9 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt, App, AppContext, AssetSource, BoxShadow, Context, Div, ElementId,
-    FocusHandle, KeyDownEvent, ObjectFit, Render, RenderImage, SharedString, SpringAnimation,
-    SpringConfig,
+    Animation, AnimationExt, App, AppContext, AssetSource, BoxShadow, ClickEvent, Context, Div,
+    ElementId, FocusHandle, KeyDownEvent, MouseMoveEvent, ObjectFit, Render, RenderImage,
+    ScrollDelta, ScrollEvent, SharedString, SpringAnimation, SpringConfig,
     Window, WindowBounds, WindowOptions, div, ease_out_quint, img, linear_color_stop,
     linear_gradient, prelude::*, px, rgb, rgba, size,
 };
@@ -22,64 +25,412 @@ use gpui_platform::application;
 use model::{Action, Card, Model};
 use theme::*;
 
+/// The shell is authored in a 1440-tall design space (the original 2560x1440 grid) and
+/// scaled to the live viewport. Design width follows the viewport aspect ratio, card sizes
+/// come from the usable width, and small displays switch to a compact tier that zooms the
+/// whole shell up and shows fewer, larger cards per row.
+const DESIGN_HEIGHT: f32 = 1440.0;
+/// Viewports narrower than this (in physical pixels) get the compact tier. The Arch VM kiosk
+/// screen is 1817 px wide, a 1080p TV is 1920, a 4K TV is 3840.
+const COMPACT_PHYSICAL_WIDTH: f32 = 1920.0;
+/// Compact tier lays the shell out 900 design pixels tall instead of 1440 (1.6x zoom).
+const COMPACT_ZOOM: f32 = 1.6;
+
 const MARGIN_X: f32 = 76.0;
 const TOPBAR_H: f32 = 112.0;
 const STATUS_H: f32 = 31.0;
 const SECTION_GAP: f32 = 18.0;
-const HEADING_BLOCK: f32 = 58.0;
-
-const CONTINUE_H: f32 = 370.0;
-const RECOMMEND_H: f32 = 210.0;
-const GAME_H: f32 = 574.0;
+/// Row heading block. Doto's ink spans 1.2 em (ascent 0.95, descent 0.25), so a 44 px
+/// heading needs a 57 px line box to sit inside its block instead of being clipped.
+const HEADING_BLOCK: f32 = 62.0;
 const INPUT_H: f32 = 76.0;
+const INPUT_GAP: f32 = 34.0;
 /// Rounded, softer card corners shared by every card surface.
 const CARD_RADIUS: f32 = 26.0;
 
-const CONTINUE_TOP: f32 = 0.0;
-const RECOMMEND_TOP: f32 =
-    CONTINUE_TOP + HEADING_BLOCK + CONTINUE_H + 2.0 * STRIP_PAD + SECTION_GAP;
-const STEAM_TOP: f32 =
-    RECOMMEND_TOP + HEADING_BLOCK + RECOMMEND_H + 2.0 * STRIP_PAD + SECTION_GAP;
-const INPUTS_TOP: f32 = STEAM_TOP + HEADING_BLOCK + GAME_H + SECTION_GAP;
-const CONTENT_TOTAL: f32 = INPUTS_TOP + HEADING_BLOCK + INPUT_H;
-
-const VIEWPORT_H: f32 = 1440.0 - TOPBAR_H - STATUS_H - 34.0;
-
-const PAGE_HEAD: f32 = 84.0;
-const POSTER_W: f32 = 448.0;
-const POSTER_H: f32 = 672.0;
-
-const STRIP_CARD_W: f32 = 430.0;
-const STRIP_CARD_H: f32 = 203.0;
-const STRIP_GAP: f32 = 18.0;
-const STRIP_VISIBLE: f32 = 5.0;
+const PAGE_HEAD: f32 = 96.0;
 /// Vertical room so the focused card can pop past the strip's own bounds without clipping.
 const STRIP_PAD: f32 = 14.0;
-const CONTENT_W: f32 = DESIGN_WIDTH - 2.0 * MARGIN_X;
 
 /// IPTV workspace: groups column, channel column, then the player stage.
-const IPTV_GROUPS_W: f32 = 300.0;
-const IPTV_CHANNEL_W: f32 = 620.0;
 const IPTV_COL_GAP: f32 = 22.0;
 const IPTV_GROUP_H: f32 = 58.0;
 const IPTV_CHANNEL_H: f32 = 84.0;
 const IPTV_LIST_HEAD: f32 = 46.0;
-const IPTV_WORKSPACE_H: f32 = VIEWPORT_H - PAGE_HEAD;
-const IPTV_STAGE_W: f32 = CONTENT_W - IPTV_GROUPS_W - IPTV_CHANNEL_W - 2.0 * IPTV_COL_GAP;
 
-const WATCH_CONTINUE_TOP: f32 = PAGE_HEAD;
-const WATCH_RECOMMEND_TOP: f32 =
-    WATCH_CONTINUE_TOP + HEADING_BLOCK + STRIP_CARD_H + 2.0 * STRIP_PAD + SECTION_GAP;
-const WATCH_TOTAL: f32 =
-    WATCH_RECOMMEND_TOP + HEADING_BLOCK + STRIP_CARD_H + 2.0 * STRIP_PAD;
+/// Card aspects (width / height) kept from the original fixed grid so cards never stretch.
+const CONTINUE_ASPECT: f32 = 784.0 / 370.0;
+const RECOMMEND_ASPECT: f32 = 383.0 / 210.0;
+const WATCH_ASPECT: f32 = 430.0 / 203.0;
+const POSTER_ASPECT: f32 = 448.0 / 672.0;
+const GAME_ASPECT: f32 = 383.0 / 574.0;
 
-const GAME_INSTALLED_TOP: f32 = PAGE_HEAD;
-const GAME_LIBRARY_TOP: f32 =
-    GAME_INSTALLED_TOP + HEADING_BLOCK + POSTER_H + SECTION_GAP;
+/// Height of an empty strip row: just its heading plus one notice line, so a row with no
+/// cards stops pushing the rest of the page below the fold.
+const EMPTY_ROW_H: f32 = 64.0;
 
-/// Design space is authored at 2560x1440 and scaled to the live viewport so the same
-/// layout works in a window, in fullscreen, or on another resolution.
-const DESIGN_WIDTH: f32 = 2560.0;
+/// How many cards each row has. The layout needs it to collapse empty strips and to work
+/// out how many grid rows to reserve.
+#[derive(Clone, Copy, Debug, Default)]
+struct RowCounts {
+    continue_watching: usize,
+    recommended: usize,
+    installed: usize,
+    library: usize,
+}
+
+/// Everything a page needs to lay itself out, derived from the live viewport.
+///
+/// All numbers are in design pixels; `scale` converts them to window pixels.
+#[derive(Clone, Copy, Debug)]
+struct Layout {
+    /// Window pixels per design pixel.
+    scale: f32,
+    /// Compact tier: small display, zoomed shell with fewer cards per row.
+    compact: bool,
+    /// Scale applied to the top bar chrome. The compact tier zooms the content, not the
+    /// chrome: the bar still has to hold the brand, four tabs, the clock and two pills in
+    /// one row of a narrower design space.
+    chrome: f32,
+    topbar_h: f32,
+    /// Card counts the vertical rhythm was measured with.
+    counts: RowCounts,
+    /// Design surface; `width / height` always matches the viewport aspect ratio.
+    width: f32,
+    height: f32,
+    margin_x: f32,
+    content_w: f32,
+    /// Design pixels visible between the top bar and the status strip.
+    viewport_h: f32,
+
+    // Home strips.
+    continue_w: f32,
+    continue_h: f32,
+    continue_gap: f32,
+    continue_visible: f32,
+    recommend_w: f32,
+    recommend_h: f32,
+    recommend_gap: f32,
+    recommend_visible: f32,
+    // Watching page strips.
+    watch_w: f32,
+    watch_h: f32,
+    watch_gap: f32,
+    watch_visible: f32,
+
+    // Steam row, Gaming grids and Inputs.
+    game_gap: f32,
+    game_w: f32,
+    game_h: f32,
+    game_cols: u16,
+    poster_w: f32,
+    poster_h: f32,
+    poster_cols: u16,
+    library_w: f32,
+    library_h: f32,
+    library_cols: u16,
+    input_w: f32,
+
+    // Vertical rhythm.
+    continue_top: f32,
+    recommend_top: f32,
+    steam_top: f32,
+    inputs_top: f32,
+    content_total: f32,
+    watch_continue_top: f32,
+    watch_recommend_top: f32,
+    watch_total: f32,
+    game_installed_top: f32,
+
+    // IPTV page.
+    iptv_groups_w: f32,
+    iptv_channel_w: f32,
+    iptv_stage_w: f32,
+    iptv_workspace_h: f32,
+}
+
+/// `RELAY_UI_TIER=compact|regular` pins the tier for A/B comparison on one display;
+/// unset or `auto` lets the physical viewport width decide.
+fn tier_override() -> Option<bool> {
+    static OVERRIDE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *OVERRIDE.get_or_init(|| {
+        let value = std::env::var("RELAY_UI_TIER").ok()?.to_lowercase();
+        match value.as_str() {
+            "compact" | "small" => Some(true),
+            "regular" | "full" | "tv" => Some(false),
+            _ => None,
+        }
+    })
+}
+
+impl Layout {
+    /// Reference (16:9 TV) layout, used before the first frame reports a viewport.
+    fn reference() -> Self {
+        Self::for_viewport(2560.0, 1440.0, 1.0, RowCounts::default())
+    }
+
+    fn for_viewport(
+        viewport_w: f32,
+        viewport_h: f32,
+        scale_factor: f32,
+        counts: RowCounts,
+    ) -> Self {
+        let (viewport_w, viewport_h, scale_factor) = if viewport_w > 1.0 && viewport_h > 1.0 {
+            (viewport_w, viewport_h, scale_factor.max(0.1))
+        } else {
+            (2560.0, 1440.0, 1.0)
+        };
+
+        let compact = tier_override()
+            .unwrap_or(viewport_w * scale_factor < COMPACT_PHYSICAL_WIDTH);
+        let design_h = if compact {
+            DESIGN_HEIGHT / COMPACT_ZOOM
+        } else {
+            DESIGN_HEIGHT
+        };
+        let scale = (viewport_h / design_h).clamp(0.35, 2.0);
+        // Width follows the viewport exactly, so every row fills the screen horizontally.
+        let width = viewport_w / scale;
+        let height = viewport_h / scale;
+        let margin_x = width * (MARGIN_X / 2560.0);
+        let content_w = (width - 2.0 * margin_x).max(1.0);
+        let chrome = if compact { 0.72 } else { 1.0 };
+        let topbar_h = TOPBAR_H * chrome;
+        let viewport_h = height - topbar_h - STATUS_H - 34.0;
+
+        // How many cards share a row. A 16:9 viewport keeps the original 3/6/5/5/6/6.
+        let (continue_visible, recommend_visible, watch_visible) = if compact {
+            (2.0, 3.0, 3.0)
+        } else {
+            (3.0, 6.0, 5.0)
+        };
+        let (game_cols, poster_cols, library_cols): (u16, u16, u16) = if compact {
+            (4, 4, 5)
+        } else {
+            (6, 5, 6)
+        };
+
+        let grid_w = |cols: u16, gap: f32| {
+            (content_w - (cols as f32 - 1.0) * gap) / cols as f32
+        };
+        let strip_w = |visible: f32, gap: f32| {
+            (content_w - (visible - 1.0) * gap) / visible
+        };
+
+        let continue_gap = 28.0;
+        let continue_w = strip_w(continue_visible, continue_gap);
+        let continue_h = continue_w / CONTINUE_ASPECT;
+        let recommend_gap = 22.0;
+        let recommend_w = strip_w(recommend_visible, recommend_gap);
+        let recommend_h = recommend_w / RECOMMEND_ASPECT;
+        let watch_gap = 18.0;
+        let watch_w = strip_w(watch_visible, watch_gap);
+        let watch_h = watch_w / WATCH_ASPECT;
+
+        let game_gap = 22.0;
+        let game_w = grid_w(game_cols, game_gap);
+        let game_h = game_w / GAME_ASPECT;
+        let poster_w = grid_w(poster_cols, game_gap);
+        let poster_h = poster_w / POSTER_ASPECT;
+        let library_w = grid_w(library_cols, game_gap);
+        let library_h = library_w / GAME_ASPECT;
+        let input_w = grid_w(3, INPUT_GAP);
+
+        // An empty strip collapses to its heading plus one notice line instead of keeping a
+        // full card row of blank space.
+        let strip_block = |card_h: f32, count: usize| {
+            HEADING_BLOCK
+                + if count == 0 {
+                    EMPTY_ROW_H
+                } else {
+                    card_h + 2.0 * STRIP_PAD
+                }
+        };
+
+        let continue_top = 0.0;
+        let recommend_top = continue_top
+            + strip_block(continue_h, counts.continue_watching)
+            + SECTION_GAP;
+        let steam_top =
+            recommend_top + strip_block(recommend_h, counts.recommended) + SECTION_GAP;
+        let inputs_top = steam_top + HEADING_BLOCK + game_h + SECTION_GAP;
+        let content_total = inputs_top + HEADING_BLOCK + INPUT_H;
+
+        let watch_continue_top = PAGE_HEAD;
+        let watch_recommend_top = watch_continue_top
+            + strip_block(watch_h, counts.continue_watching)
+            + SECTION_GAP;
+        let watch_total =
+            watch_recommend_top + strip_block(watch_h, counts.recommended);
+
+        let game_installed_top = PAGE_HEAD;
+
+        let iptv_workspace_h = viewport_h - PAGE_HEAD;
+        // Column share of the content width: the 16:9 reference is 300/620/1444 of 2408.
+        let (groups_share, channel_share) = if compact {
+            (0.17, 0.32)
+        } else {
+            (300.0 / 2408.0, 620.0 / 2408.0)
+        };
+        let iptv_groups_w = content_w * groups_share;
+        let iptv_channel_w = content_w * channel_share;
+        let iptv_stage_w =
+            content_w - iptv_groups_w - iptv_channel_w - 2.0 * IPTV_COL_GAP;
+
+        Self {
+            scale,
+            compact,
+            chrome,
+            topbar_h,
+            counts,
+            width,
+            height,
+            margin_x,
+            content_w,
+            viewport_h,
+            continue_w,
+            continue_h,
+            continue_gap,
+            continue_visible,
+            recommend_w,
+            recommend_h,
+            recommend_gap,
+            recommend_visible,
+            watch_w,
+            watch_h,
+            watch_gap,
+            watch_visible,
+            game_gap,
+            game_w,
+            game_h,
+            game_cols,
+            poster_w,
+            poster_h,
+            poster_cols,
+            library_w,
+            library_h,
+            library_cols,
+            input_w,
+            continue_top,
+            recommend_top,
+            steam_top,
+            inputs_top,
+            content_total,
+            watch_continue_top,
+            watch_recommend_top,
+            watch_total,
+            game_installed_top,
+            iptv_groups_w,
+            iptv_channel_w,
+            iptv_stage_w,
+            iptv_workspace_h,
+        }
+    }
+
+    /// (card width, card height, gap, visible cards, title size) for a scrolling strip row.
+    fn strip_spec(&self, row: Row) -> Option<(f32, f32, f32, f32, f32)> {
+        match row {
+            Row::Continue => Some((
+                self.continue_w,
+                self.continue_h,
+                self.continue_gap,
+                self.continue_visible,
+                CARD_TITLE_SIZE,
+            )),
+            Row::Recommended => Some((
+                self.recommend_w,
+                self.recommend_h,
+                self.recommend_gap,
+                self.recommend_visible,
+                23.0,
+            )),
+            Row::WatchContinue | Row::WatchRecommended => Some((
+                self.watch_w,
+                self.watch_h,
+                self.watch_gap,
+                self.watch_visible,
+                24.0,
+            )),
+            _ => None,
+        }
+    }
+
+    /// Which D-pad step a wheel event over `row` should produce. Horizontal strips
+    /// have nothing above or below them, so the wheel scrolls them sideways; lists and
+    /// grids step rows like the remote does.
+    fn wheel_input(&self, row: Row, delta: (f32, f32)) -> Option<Input> {
+        let (dx, dy) = delta;
+        if dx == 0.0 && dy == 0.0 {
+            return None;
+        }
+        let horizontal = dx.abs() > dy.abs();
+        let advance = (if horizontal { dx } else { dy }) < 0.0;
+        Some(if horizontal || self.strip_spec(row).is_some() {
+            if advance { Input::Right } else { Input::Left }
+        } else if advance {
+            Input::Down
+        } else {
+            Input::Up
+        })
+    }
+
+    fn library_rows(&self) -> usize {
+        self.counts
+            .library
+            .div_ceil(self.library_cols.max(1) as usize)
+            .max(1)
+    }
+
+    fn library_height(&self) -> f32 {
+        let rows = self.library_rows() as f32;
+        rows * self.library_h + (rows - 1.0).max(0.0) * self.game_gap
+    }
+
+    /// Installed games form the same kind of grid as the library; the block height follows
+    /// the column count so a narrow layout wraps instead of clipping.
+    fn installed_rows(&self) -> usize {
+        self.counts
+            .installed
+            .div_ceil(self.poster_cols.max(1) as usize)
+            .max(1)
+    }
+
+    fn installed_height(&self) -> f32 {
+        let rows = self.installed_rows() as f32;
+        rows * self.poster_h + (rows - 1.0).max(0.0) * self.game_gap
+    }
+
+    fn installed_block_h(&self) -> f32 {
+        HEADING_BLOCK + self.installed_height()
+    }
+
+    fn game_library_top(&self) -> f32 {
+        self.game_installed_top + self.installed_block_h() + SECTION_GAP
+    }
+
+    /// Whether a strip row has nothing to show and should collapse to a notice line.
+    fn strip_empty(&self, row: Row) -> bool {
+        match row {
+            Row::Continue | Row::WatchContinue => self.counts.continue_watching == 0,
+            Row::Recommended | Row::WatchRecommended => self.counts.recommended == 0,
+            _ => false,
+        }
+    }
+
+    /// Height reserved for a strip row: heading plus either a card row or an empty notice.
+    fn strip_block_h(&self, row: Row) -> f32 {
+        let Some((_, card_h, _, _, _)) = self.strip_spec(row) else {
+            return 0.0;
+        };
+        HEADING_BLOCK
+            + if self.strip_empty(row) {
+                EMPTY_ROW_H
+            } else {
+                card_h + 2.0 * STRIP_PAD
+            }
+    }
+}
+
 static UI_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
 
 fn u(value: f32) -> gpui::Pixels {
@@ -121,6 +472,8 @@ enum Input {
     Back,
     PrevTab,
     NextTab,
+    /// Opens the power menu (gamepad Start).
+    Menu,
 }
 
 enum Part {
@@ -146,9 +499,80 @@ enum Part {
         generation: u64,
         message: String,
     },
+    /// Result of a background password check on the lock screen.
+    LockAuth {
+        generation: u64,
+        outcome: LockOutcome,
+    },
 }
 
-#[derive(Clone, Copy, PartialEq)]
+/// Outcome of one `tvui-lock-auth` run.
+#[derive(Clone, Debug, PartialEq)]
+enum LockOutcome {
+    /// Exit code 0: the PAM stack accepted the password.
+    Approved,
+    /// Exit code 1: wrong user/password.
+    Rejected,
+    /// Exit code 3: `pam_faillock` locked the account after too many attempts.
+    AccountLocked,
+    /// Exit code 2, a spawn failure or a signal; the string is the reason to show.
+    Failed(String),
+}
+
+/// One key on the lock screen's on-screen keyboard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LockKey {
+    Char(char),
+    Shift,
+    Symbols,
+    Space,
+    Backspace,
+    Clear,
+    Submit,
+    Power,
+}
+
+/// One row of the power menu (PS5 style: lock, restart, power off).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum PowerItem {
+    Lock,
+    Reboot,
+    PowerOff,
+    Cancel,
+}
+
+/// The open power menu: which row is highlighted, and the action waiting for its
+/// "are you sure" second press.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PowerMenu {
+    index: usize,
+    confirm: Option<PowerItem>,
+}
+
+/// Restart and power off run these helpers (sudoers allows exactly these two paths).
+const POWER_REBOOT: &str = "/usr/local/libexec/tvui-reboot";
+const POWER_OFF: &str = "/usr/local/libexec/tvui-poweroff";
+
+fn power_items(confirm: Option<PowerItem>) -> Vec<(PowerItem, &'static str)> {
+    match confirm {
+        None => vec![
+            (PowerItem::Lock, "LOCK"),
+            (PowerItem::Reboot, "RESTART"),
+            (PowerItem::PowerOff, "POWER OFF"),
+        ],
+        Some(PowerItem::Reboot) => vec![
+            (PowerItem::Cancel, "CANCEL"),
+            (PowerItem::Reboot, "RESTART NOW"),
+        ],
+        Some(PowerItem::PowerOff) => vec![
+            (PowerItem::Cancel, "CANCEL"),
+            (PowerItem::PowerOff, "POWER OFF NOW"),
+        ],
+        Some(_) => vec![(PowerItem::Cancel, "CANCEL")],
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Row {
     Top,
     Continue,
@@ -165,6 +589,28 @@ enum Row {
 
 struct RelayApp {
     focus: FocusHandle,
+    /// Layout derived from the last rendered viewport; every page measures itself from it.
+    layout: Layout,
+    /// Lock screen: idle timer, typed password and the on-screen keyboard cursor.
+    locked: bool,
+    /// Screen blanked after a longer idle; any input wakes back to the lock screen.
+    screen_off: bool,
+    lock_password: String,
+    lock_checking: bool,
+    lock_notice: Option<SharedString>,
+    /// Bumped per attempt so a slow answer from an older attempt is dropped.
+    lock_generation: u64,
+    lock_row: usize,
+    lock_col: usize,
+    lock_shift: bool,
+    lock_symbols: bool,
+    /// Last keyboard/gamepad/mouse input, used by the idle lock.
+    last_activity: std::time::Instant,
+    /// Open power menu (lock / restart / power off), PS5 style.
+    power_menu: Option<PowerMenu>,
+    /// Set once restart/power-off has been asked for: the screen says what is happening.
+    power_status: Option<SharedString>,
+    date_label: SharedString,
     page: usize,
     row: Row,
     col: usize,
@@ -218,6 +664,7 @@ fn gamepad_loop(inbox: Arc<Mutex<Vec<Part>>>) {
     let mut prev_back = false;
     let mut prev_lb = false;
     let mut prev_rb = false;
+    let mut prev_menu = false;
     let mut announced = false;
 
     loop {
@@ -228,6 +675,7 @@ fn gamepad_loop(inbox: Arc<Mutex<Vec<Part>>>) {
         let mut back = false;
         let mut lb = false;
         let mut rb = false;
+        let mut menu = false;
         let mut connected = false;
 
         for (_id, pad) in gilrs.gamepads() {
@@ -245,6 +693,7 @@ fn gamepad_loop(inbox: Arc<Mutex<Vec<Part>>>) {
             back |= pad.is_pressed(Button::East);
             lb |= pad.is_pressed(Button::LeftTrigger);
             rb |= pad.is_pressed(Button::RightTrigger);
+            menu |= pad.is_pressed(Button::Start);
         }
 
         if connected && !announced {
@@ -289,10 +738,14 @@ fn gamepad_loop(inbox: Arc<Mutex<Vec<Part>>>) {
         if rb && !prev_rb {
             events.push(Input::NextTab);
         }
+        if menu && !prev_menu {
+            events.push(Input::Menu);
+        }
         prev_ok = ok;
         prev_back = back;
         prev_lb = lb;
         prev_rb = rb;
+        prev_menu = menu;
 
         if !events.is_empty() {
             eprintln!("pad: {events:?}");
@@ -360,11 +813,15 @@ impl RelayApp {
                         Ok(mut guard) => std::mem::take(&mut *guard),
                         Err(_) => Vec::new(),
                     };
-                    if parts.is_empty() {
+                    let lock_requested = lock_signal::take();
+                    if parts.is_empty() && !lock_requested {
                         continue;
                     }
                     if this
                         .update_in(cx, |this, window, cx| {
+                            if lock_requested {
+                                this.lock_now(None);
+                            }
                             for part in parts {
                                 this.apply(part, window, cx);
                             }
@@ -381,7 +838,8 @@ impl RelayApp {
 
         // Open as a normal 1600x900 window (so the FULLSCREEN button has a restore
         // target) and immediately expand to true fullscreen, which is the normal TV state.
-        {
+        // `RELAY_WINDOWED=1` keeps the window so a layout can be checked at one viewport.
+        if windowed_preview().is_none() {
             cx.spawn_in(window, async move |this, cx| {
                 cx.background_executor()
                     .timer(Duration::from_millis(600))
@@ -400,6 +858,8 @@ impl RelayApp {
                     .await;
                 this.update(cx, |this, cx| {
                     this.clock = SharedString::from(now_hhmm());
+                    this.date_label = SharedString::from(today_label());
+                    this.check_idle_lock();
                     cx.notify();
                 })
                 .ok();
@@ -409,6 +869,21 @@ impl RelayApp {
 
         Self {
             focus,
+            layout: Layout::reference(),
+            locked: false,
+            screen_off: false,
+            lock_password: String::new(),
+            lock_checking: false,
+            lock_notice: None,
+            lock_generation: 0,
+            lock_row: 0,
+            lock_col: 0,
+            lock_shift: false,
+            lock_symbols: false,
+            last_activity: std::time::Instant::now(),
+            power_menu: None,
+            power_status: None,
+            date_label: SharedString::from(today_label()),
             page: 0,
             row: Row::Continue,
             col: 0,
@@ -505,6 +980,35 @@ impl RelayApp {
                     self.message = message;
                 }
             }
+            Part::LockAuth {
+                generation,
+                outcome,
+            } => {
+                if generation != self.lock_generation || !self.locked {
+                    return;
+                }
+                self.lock_checking = false;
+                match outcome {
+                    LockOutcome::Approved => {
+                        self.unlock();
+                        self.message = SharedString::from("UNLOCKED");
+                    }
+                    LockOutcome::Rejected => {
+                        self.lock_password.clear();
+                        self.lock_notice = Some(SharedString::from("WRONG PASSWORD — TRY AGAIN"));
+                    }
+                    LockOutcome::AccountLocked => {
+                        self.lock_password.clear();
+                        self.lock_notice =
+                            Some(SharedString::from("ACCOUNT LOCKED — TOO MANY ATTEMPTS"));
+                    }
+                    LockOutcome::Failed(detail) => {
+                        eprintln!("lock: {detail}");
+                        self.lock_password.clear();
+                        self.lock_notice = Some(SharedString::from(format!("LOCK ERROR — {detail}")));
+                    }
+                }
+            }
         }
     }
 
@@ -549,27 +1053,16 @@ impl RelayApp {
         }
     }
 
-    /// (card width, card height, gap, visible cards, title size) for a scrolling strip row.
-    fn strip_spec(row: Row) -> Option<(f32, f32, f32, f32, f32)> {
-        match row {
-            Row::Continue => Some((784.0, CONTINUE_H, 28.0, 3.0, CARD_TITLE_SIZE)),
-            Row::Recommended => Some((383.0, RECOMMEND_H, 22.0, 6.0, 23.0)),
-            Row::WatchContinue | Row::WatchRecommended => {
-                Some((STRIP_CARD_W, STRIP_CARD_H, STRIP_GAP, STRIP_VISIBLE, 24.0))
-            }
-            _ => None,
-        }
-    }
-
     fn update_strip_scroll(&mut self) {
         let Some(index) = Self::strip_index(self.row) else {
             return;
         };
-        let Some((card_w, _, gap, visible, _)) = Self::strip_spec(self.row) else {
+        let Some((card_w, _, gap, visible, _)) = self.layout.strip_spec(self.row) else {
             return;
         };
         let len = self.row_len(self.row);
-        let max_scroll = ((len as f32) * (card_w + gap) - gap - CONTENT_W).max(0.0);
+        let max_scroll =
+            ((len as f32) * (card_w + gap) - gap - self.layout.content_w).max(0.0);
         let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * (card_w + gap))
             .min(max_scroll);
         self.strip_scroll_x[index] = target;
@@ -588,21 +1081,21 @@ impl RelayApp {
         }
     }
 
-    fn library_rows(&self) -> usize {
-        self.model.library.len().div_ceil(6).max(1)
-    }
-
-    fn library_height(&self) -> f32 {
-        let rows = self.library_rows() as f32;
-        rows * GAME_H + (rows - 1.0).max(0.0) * 22.0
+    /// The Home Steam row shows one full row of cards: a grid row's worth of games plus the
+    /// Big Picture tile, which keeps the section one card-row tall in every tier.
+    fn home_steam_games(&self) -> usize {
+        self.model
+            .games
+            .len()
+            .min(self.layout.game_cols.saturating_sub(1) as usize)
     }
 
     fn row_len(&self, row: Row) -> usize {
         match row {
-            Row::Top => 5,
+            Row::Top => 6,
             Row::Continue => self.model.continue_watching.len().max(1),
             Row::Recommended => self.model.recommended.len().max(1),
-            Row::Steam => self.model.games.len().max(1) + 1,
+            Row::Steam => self.home_steam_games() + 1,
             Row::Inputs => 3,
             Row::WatchContinue => self.model.continue_watching.len().max(1),
             Row::WatchRecommended => self.model.recommended.len().max(1),
@@ -615,52 +1108,84 @@ impl RelayApp {
 
     fn row_bounds(&self, row: Row) -> Option<(f32, f32, f32)> {
         // (top, bottom, total content height)
+        let l = &self.layout;
         Some(match row {
             Row::Top => return None,
             Row::Continue => (
-                CONTINUE_TOP,
-                CONTINUE_TOP + HEADING_BLOCK + CONTINUE_H + 2.0 * STRIP_PAD,
-                CONTENT_TOTAL,
+                l.continue_top,
+                l.continue_top + l.strip_block_h(Row::Continue),
+                l.content_total,
             ),
             Row::Recommended => (
-                RECOMMEND_TOP,
-                RECOMMEND_TOP + HEADING_BLOCK + RECOMMEND_H + 2.0 * STRIP_PAD,
-                CONTENT_TOTAL,
+                l.recommend_top,
+                l.recommend_top + l.strip_block_h(Row::Recommended),
+                l.content_total,
             ),
-            Row::Steam => (STEAM_TOP, STEAM_TOP + HEADING_BLOCK + GAME_H, CONTENT_TOTAL),
-            Row::Inputs => (INPUTS_TOP, CONTENT_TOTAL, CONTENT_TOTAL),
+            Row::Steam => (l.steam_top, l.steam_top + HEADING_BLOCK + l.game_h, l.content_total),
+            Row::Inputs => (l.inputs_top, l.content_total, l.content_total),
             Row::WatchContinue => (
-                WATCH_CONTINUE_TOP,
-                WATCH_CONTINUE_TOP + HEADING_BLOCK + STRIP_CARD_H + 2.0 * STRIP_PAD,
-                WATCH_TOTAL,
+                l.watch_continue_top,
+                l.watch_continue_top + l.strip_block_h(Row::WatchContinue),
+                l.watch_total,
             ),
-            Row::WatchRecommended => (WATCH_RECOMMEND_TOP, WATCH_TOTAL, WATCH_TOTAL),
+            Row::WatchRecommended => (l.watch_recommend_top, l.watch_total, l.watch_total),
             Row::GameInstalled => (
-                GAME_INSTALLED_TOP,
-                GAME_INSTALLED_TOP + HEADING_BLOCK + POSTER_H,
-                GAME_LIBRARY_TOP + HEADING_BLOCK + self.library_height(),
+                l.game_installed_top,
+                l.game_installed_top + l.installed_block_h(),
+                l.game_library_top() + HEADING_BLOCK + l.library_height(),
             ),
             Row::GameLibrary => {
-                let total = GAME_LIBRARY_TOP + HEADING_BLOCK + self.library_height();
-                (GAME_LIBRARY_TOP, total, total)
+                let total = l.game_library_top() + HEADING_BLOCK + l.library_height();
+                (l.game_library_top(), total, total)
             }
             // The IPTV workspace fills the viewport and scrolls inside its own columns.
-            Row::IptvGroups | Row::IptvChannels => (0.0, VIEWPORT_H, VIEWPORT_H),
+            Row::IptvGroups | Row::IptvChannels => (0.0, l.viewport_h, l.viewport_h),
         })
+    }
+
+    /// Bounds of the focused card when it sits inside a tall grid; `None` for rows that
+    /// fit on one screen, which scroll as a block.
+    fn focused_item_bounds(&self, row: Row) -> Option<(f32, f32)> {
+        let l = &self.layout;
+        let (block_top, cols, card_h) = match row {
+            Row::GameInstalled => (
+                l.game_installed_top + HEADING_BLOCK,
+                l.poster_cols.max(1) as usize,
+                l.poster_h,
+            ),
+            Row::GameLibrary => (
+                l.game_library_top() + HEADING_BLOCK,
+                l.library_cols.max(1) as usize,
+                l.library_h,
+            ),
+            _ => return None,
+        };
+        let grid_row = (self.col / cols) as f32;
+        let top = block_top + grid_row * (card_h + l.game_gap);
+        Some((top, top + card_h))
     }
 
     fn scroll_to(&mut self, row: Row) {
         let Some((top, bottom, total)) = self.row_bounds(row) else {
             return;
         };
-        let max_scroll = (total - VIEWPORT_H).max(0.0);
+        let viewport_h = self.layout.viewport_h;
+        let max_scroll = (total - viewport_h).max(0.0);
         let mut y = self.scroll_y;
-        if bottom - top > VIEWPORT_H {
-            // Tall grids align to their heading so the first row stays in view.
+        if let Some((item_top, item_bottom)) = self.focused_item_bounds(row) {
+            // Tall grids follow the focused card so its row stays on screen.
+            if item_bottom > y + viewport_h {
+                y = item_bottom - viewport_h;
+            }
+            if item_top < y {
+                y = item_top;
+            }
+        } else if bottom - top > viewport_h {
+            // Tall blocks align to their heading so the first row stays in view.
             y = top;
         } else {
-            if bottom > y + VIEWPORT_H {
-                y = bottom - VIEWPORT_H;
+            if bottom > y + viewport_h {
+                y = bottom - viewport_h;
             }
             if top < y {
                 y = top;
@@ -693,7 +1218,10 @@ impl RelayApp {
     fn activate(&mut self, window: &mut Window) -> SharedString {
         match self.row {
             Row::Top => {
-                if self.nav_col >= 4 {
+                if self.nav_col == 5 {
+                    self.open_power_menu();
+                    SharedString::from("POWER")
+                } else if self.nav_col == 4 {
                     toggle_fullscreen(window);
                     SharedString::from("FULLSCREEN TOGGLED")
                 } else {
@@ -712,7 +1240,7 @@ impl RelayApp {
                 SharedString::from(format!("NOT INSTALLED — {title}"))
             }
             Row::Steam => {
-                if self.col < self.model.games.len() {
+                if self.col < self.home_steam_games() {
                     let card = self.model.games[self.col].clone();
                     self.launch_card(&card)
                 } else {
@@ -761,13 +1289,117 @@ impl RelayApp {
         self.set_page(page, dir);
     }
 
+    /// Pointer hover moves the focus without running anything, so a click always
+    /// lands on the card the pointer is actually over.
+    fn hover_item(&mut self, row: Row, col: usize) -> bool {
+        self.note_activity();
+        if row == Row::Top {
+            if self.row == Row::Top && self.nav_col == col {
+                return false;
+            }
+            self.row = Row::Top;
+            self.nav_col = col;
+            return true;
+        }
+        if self.row == row && self.col == col {
+            return false;
+        }
+        self.row = row;
+        self.col = col;
+        self.scroll_to(row);
+        self.update_strip_scroll();
+        true
+    }
+
+    /// Left click: focus the card, then run the same action as A / Enter.
+    fn click_item(&mut self, row: Row, col: usize, window: &mut Window) {
+        self.note_activity();
+        self.hover_item(row, col);
+        self.message = self.activate(window);
+        sound::play(sound::Sound::Ok);
+    }
+
+    fn hover_iptv_group(&mut self, index: usize) -> bool {
+        if self.row == Row::IptvGroups && self.iptv_group == index {
+            return false;
+        }
+        self.row = Row::IptvGroups;
+        self.iptv_group = index;
+        self.col = 0;
+        self.ensure_group_logos();
+        true
+    }
+
+    /// Clicking a group is what A does there: focus it and move into its channels.
+    fn click_iptv_group(&mut self, index: usize) {
+        self.hover_iptv_group(index);
+        if self.iptv_group_len() > 0 {
+            self.row = Row::IptvChannels;
+            self.col = 0;
+            self.ensure_group_logos();
+        }
+        sound::play(sound::Sound::Ok);
+    }
+
+    fn hover_iptv_channel(&mut self, position: usize) -> bool {
+        if self.row == Row::IptvChannels && self.col == position {
+            return false;
+        }
+        self.row = Row::IptvChannels;
+        self.col = position;
+        true
+    }
+
+    fn click_iptv_channel(&mut self, position: usize) {
+        let was_focused = self.row == Row::IptvChannels && self.col == position;
+        self.hover_iptv_channel(position);
+        // Re-clicking the channel that is already playing should not reconnect to it.
+        let already_playing = self
+            .iptv_channels_of_group()
+            .get(self.col)
+            .is_some_and(|index| self.playing == Some(*index));
+        if !(was_focused && already_playing) {
+            self.tune_selected();
+        }
+        sound::play(sound::Sound::Ok);
+    }
+
     fn on_input(&mut self, input: Input, window: &mut Window) {
+        if self.power_status.is_some() {
+            return;
+        }
+        if self.power_menu.is_some() {
+            match input {
+                Input::Up | Input::PrevTab => self.power_move(-1),
+                Input::Down | Input::NextTab => self.power_move(1),
+                Input::Ok => self.power_activate(),
+                Input::Back | Input::Menu => self.power_back(),
+                _ => {}
+            }
+            return;
+        }
+        if input == Input::Menu {
+            // Gamepad Start: open the power menu from anywhere, lock screen included.
+            self.open_power_menu();
+            return;
+        }
+        if self.locked {
+            // The lock screen owns every button while it is up: nothing may move the page
+            // underneath. On a blanked screen the first press only wakes it.
+            if !self.wake_from_screen_off() {
+                self.lock_pad(input);
+            }
+            return;
+        }
+        self.note_activity();
         if self.page == 3 && matches!(self.row, Row::IptvGroups | Row::IptvChannels) {
             self.iptv_input(input);
             return;
         }
         let before = (self.row as u8, self.col, self.nav_col, self.page);
         match input {
+            // Handled before the page gets the button.
+            Input::Menu => {}
             Input::PrevTab => {
                 let target = (self.page + 3) % 4;
                 self.set_page(target, -1.0);
@@ -785,7 +1417,7 @@ impl RelayApp {
             }
             Input::Right => {
                 if self.row == Row::Top {
-                    self.nav_col = (self.nav_col + 1).min(4);
+                    self.nav_col = (self.nav_col + 1).min(5);
                 } else {
                     let len = self.row_len(self.row);
                     self.col = (self.col + 1).min(len.saturating_sub(1));
@@ -963,6 +1595,8 @@ impl RelayApp {
         let groups_len = self.iptv.as_ref().map(|iptv| iptv.groups.len()).unwrap_or(0);
         let channels_len = self.iptv_group_len();
         match input {
+            // Handled before the page gets the button.
+            Input::Menu => {}
             Input::PrevTab => {
                 let target = (self.page + 3) % 4;
                 self.set_page(target, -1.0);
@@ -1068,8 +1702,346 @@ impl RelayApp {
         }
     }
 
+    // ---- lock screen ---------------------------------------------------------
+
+    fn note_activity(&mut self) {
+        self.last_activity = std::time::Instant::now();
+    }
+
+    /// Locks the shell: playback stops, the typed password is dropped and the lock screen
+    /// takes over. Every other screen state is left untouched so unlocking resumes it.
+    fn lock_now(&mut self, notice: Option<SharedString>) {
+        if self.locked {
+            return;
+        }
+        self.stop_playback();
+        self.locked = true;
+        self.screen_off = false;
+        self.lock_password.clear();
+        self.lock_checking = false;
+        self.lock_notice = notice;
+        self.lock_generation += 1;
+        self.lock_row = 0;
+        self.lock_col = 0;
+        self.lock_shift = false;
+        self.lock_symbols = false;
+        self.note_activity();
+    }
+
+    fn unlock(&mut self) {
+        self.locked = false;
+        self.screen_off = false;
+        self.lock_password.clear();
+        self.lock_checking = false;
+        self.lock_notice = None;
+        self.lock_generation += 1;
+        self.note_activity();
+    }
+
+    /// Idle lock and, after a longer idle, the black "screen off" layer. Both live here
+    /// because the kiosk session has no way to turn the panel off itself.
+    fn check_idle_lock(&mut self) {
+        let idle = self.last_activity.elapsed();
+        if self.locked {
+            if !self.screen_off && screen_off_after().is_some_and(|after| idle >= after) {
+                self.screen_off = true;
+            }
+            return;
+        }
+        if screen_off_after().is_some_and(|after| idle >= after) {
+            self.lock_now(None);
+            self.screen_off = true;
+        } else if lock_idle_after().is_some_and(|after| idle >= after) {
+            self.lock_now(None);
+        }
+    }
+
+    /// Any input on a blanked screen only wakes it back to the lock screen.
+    fn wake_from_screen_off(&mut self) -> bool {
+        if !self.screen_off {
+            return false;
+        }
+        self.screen_off = false;
+        self.note_activity();
+        true
+    }
+
+    fn lock_append(&mut self, ch: char) {
+        if self.lock_checking {
+            return;
+        }
+        if self.lock_password.chars().count() < 128 {
+            self.lock_password.push(ch);
+        }
+        self.lock_notice = None;
+    }
+
+    fn lock_backspace(&mut self) {
+        if self.lock_checking {
+            return;
+        }
+        self.lock_password.pop();
+        self.lock_notice = None;
+    }
+
+    fn lock_clear(&mut self) {
+        if self.lock_checking {
+            return;
+        }
+        self.lock_password.clear();
+        self.lock_notice = None;
+    }
+
+    /// Hands the typed password to the setuid PAM helper on a background thread; the PAM
+    /// stack answers with an exit code (0 ok, 1 wrong, 2 error) and is slow on failure.
+    fn lock_submit(&mut self) {
+        if self.lock_checking || self.lock_password.is_empty() {
+            return;
+        }
+        self.lock_checking = true;
+        self.lock_notice = None;
+        self.lock_generation += 1;
+        let generation = self.lock_generation;
+        let inbox = self.inbox.clone();
+        let user = session_user();
+        let password = self.lock_password.clone();
+        std::thread::spawn(move || {
+            let outcome = run_lock_auth(&user, &password);
+            if let Ok(mut guard) = inbox.lock() {
+                guard.push(Part::LockAuth {
+                    generation,
+                    outcome,
+                });
+            }
+        });
+    }
+
+    // ---- power menu ---------------------------------------------------------
+
+    fn open_power_menu(&mut self) {
+        if self.power_status.is_some() {
+            return;
+        }
+        self.power_menu = Some(PowerMenu {
+            index: 0,
+            confirm: None,
+        });
+        self.note_activity();
+    }
+
+    fn power_move(&mut self, delta: i32) {
+        let Some(menu) = self.power_menu.as_mut() else {
+            return;
+        };
+        let len = power_items(menu.confirm).len() as i32;
+        if len > 0 {
+            menu.index = (menu.index as i32 + delta).rem_euclid(len) as usize;
+        }
+        self.note_activity();
+    }
+
+    fn power_back(&mut self) {
+        match self.power_menu.as_mut() {
+            Some(menu) if menu.confirm.is_some() => {
+                // Step back out of the confirm prompt onto the action that asked for it.
+                let back = match menu.confirm {
+                    Some(PowerItem::Reboot) => 1,
+                    Some(PowerItem::PowerOff) => 2,
+                    _ => 0,
+                };
+                menu.confirm = None;
+                menu.index = back;
+            }
+            _ => self.power_menu = None,
+        }
+        self.note_activity();
+    }
+
+    fn power_activate(&mut self) {
+        let Some(menu) = self.power_menu else {
+            return;
+        };
+        let items = power_items(menu.confirm);
+        let Some((item, _)) = items.get(menu.index).copied() else {
+            return;
+        };
+        match item {
+            PowerItem::Lock => {
+                self.power_menu = None;
+                self.lock_now(None);
+            }
+            PowerItem::Cancel => self.power_back(),
+            PowerItem::Reboot | PowerItem::PowerOff => {
+                if menu.confirm == Some(item) {
+                    self.power_menu = None;
+                    self.start_power_action(item);
+                } else if let Some(menu) = self.power_menu.as_mut() {
+                    menu.confirm = Some(item);
+                    // Restart and power off are destructive: the safe choice starts focused.
+                    menu.index = 0;
+                }
+            }
+        }
+        self.note_activity();
+    }
+
+    /// Hands restart / power off to the setuid-free sudo wrapper; the helpers return at once
+    /// and the system goes down right after, so the shell just shows what is happening.
+    fn start_power_action(&mut self, item: PowerItem) {
+        let (helper, status) = match item {
+            PowerItem::Reboot => (POWER_REBOOT, "RESTARTING…"),
+            PowerItem::PowerOff => (POWER_OFF, "POWERING OFF…"),
+            _ => return,
+        };
+        self.stop_playback();
+        self.power_status = Some(SharedString::from(status));
+        let helper = helper.to_string();
+        std::thread::spawn(move || {
+            use std::process::Command;
+            match Command::new("sudo").args(["-n", &helper]).status() {
+                Ok(status) if status.success() => {}
+                Ok(status) => eprintln!("power: {helper} exited with {status}"),
+                Err(err) => eprintln!("power: {helper} failed: {err}"),
+            }
+        });
+    }
+
+    fn lock_cursor_clamped(&mut self) {
+        let rows = lock_keyboard(self.lock_symbols);
+        self.lock_row = self.lock_row.min(rows.len().saturating_sub(1));
+        let width = rows.get(self.lock_row).map(|row| row.len()).unwrap_or(1);
+        self.lock_col = self.lock_col.min(width.saturating_sub(1));
+    }
+
+    fn lock_move(&mut self, input: Input) {
+        let rows = lock_keyboard(self.lock_symbols);
+        let width_of = |row: usize| rows.get(row).map(|row| row.len()).unwrap_or(1);
+        match input {
+            Input::Left => self.lock_col = self.lock_col.saturating_sub(1),
+            Input::Right => self.lock_col = (self.lock_col + 1).min(width_of(self.lock_row) - 1),
+            Input::Up => self.lock_row = self.lock_row.saturating_sub(1),
+            Input::Down => self.lock_row = (self.lock_row + 1).min(rows.len() - 1),
+            _ => {}
+        }
+        self.lock_cursor_clamped();
+    }
+
+    /// Runs the key under the on-screen keyboard cursor.
+    fn lock_press(&mut self) {
+        let rows = lock_keyboard(self.lock_symbols);
+        let Some(key) = rows
+            .get(self.lock_row)
+            .and_then(|row| row.get(self.lock_col))
+            .copied()
+        else {
+            return;
+        };
+        match key {
+            LockKey::Power => self.open_power_menu(),
+            other => {
+                match other {
+                    LockKey::Char(ch) => {
+                        let ch = if self.lock_shift && ch.is_ascii_alphabetic() {
+                            ch.to_ascii_uppercase()
+                        } else {
+                            ch
+                        };
+                        self.lock_append(ch);
+                    }
+                    LockKey::Space => self.lock_append(' '),
+                    LockKey::Shift => self.lock_shift = !self.lock_shift,
+                    LockKey::Symbols => self.lock_symbols = !self.lock_symbols,
+                    LockKey::Backspace => self.lock_backspace(),
+                    LockKey::Clear => self.lock_clear(),
+                    LockKey::Submit => self.lock_submit(),
+                    LockKey::Power => {}
+                }
+            }
+        }
+        self.lock_cursor_clamped();
+        self.note_activity();
+    }
+
+    fn lock_pad(&mut self, input: Input) {
+        match input {
+            Input::Up | Input::Down | Input::Left | Input::Right => self.lock_move(input),
+            Input::Ok => self.lock_press(),
+            Input::Back => self.lock_backspace(),
+            // LB / RB toggle the shift and symbol pages of the on-screen keyboard.
+            Input::PrevTab => self.lock_shift = !self.lock_shift,
+            Input::NextTab => {
+                self.lock_symbols = !self.lock_symbols;
+                self.lock_cursor_clamped();
+            }
+            // Start is handled before the lock screen gets the button.
+            Input::Menu => {}
+        }
+        self.note_activity();
+    }
+
+    /// Physical keyboard on the lock screen: printable characters go straight into the
+    /// password, arrows still drive the on-screen keyboard.
+    fn lock_key(&mut self, event: &KeyDownEvent) {
+        let key = event.keystroke.key.as_str();
+        match key {
+            "enter" => self.lock_submit(),
+            "backspace" => self.lock_backspace(),
+            "escape" => self.lock_clear(),
+            "up" => self.lock_move(Input::Up),
+            "down" => self.lock_move(Input::Down),
+            "left" => self.lock_move(Input::Left),
+            "right" => self.lock_move(Input::Right),
+            "space" => self.lock_append(' '),
+            _ => {
+                if let Some(text) = &event.keystroke.key_char {
+                    for ch in text.chars() {
+                        if !ch.is_control() {
+                            self.lock_append(ch);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        if self.power_status.is_some() {
+            // The machine is going down; ignore anything else.
+            return;
+        }
+        if self.power_menu.is_some() {
+            match key {
+                "up" => self.power_move(-1),
+                "down" => self.power_move(1),
+                "enter" | "space" => self.power_activate(),
+                "escape" | "backspace" => self.power_back(),
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
+        if event.keystroke.modifiers.control && key == "p" {
+            self.open_power_menu();
+            cx.notify();
+            return;
+        }
+        if self.locked {
+            if self.wake_from_screen_off() {
+                cx.notify();
+                return;
+            }
+            self.note_activity();
+            self.lock_key(event);
+            cx.notify();
+            return;
+        }
+        self.note_activity();
+        if event.keystroke.modifiers.control && key == "l" {
+            self.lock_now(None);
+            cx.notify();
+            return;
+        }
         let input = match key {
             "up" => Some(Input::Up),
             "down" => Some(Input::Down),
@@ -1089,6 +2061,14 @@ impl RelayApp {
         if key == "f" {
             toggle_fullscreen(window);
         }
+    }
+}
+
+/// GPUI reports wheel motion as a scroll delta: negative means "down / right".
+fn scroll_delta(event: &ScrollEvent) -> (f32, f32) {
+    match event.delta {
+        ScrollDelta::Pixels(delta) => (delta.x.as_f32(), delta.y.as_f32()),
+        ScrollDelta::Lines(delta) => (delta.x, delta.y),
     }
 }
 
@@ -1120,6 +2100,252 @@ fn now_hhmm() -> String {
     format!("{h:02}:{m:02}")
 }
 
+// ---- Lock screen -------------------------------------------------------------
+
+/// Seconds without any input before the shell locks itself. `RELAY_LOCK_IDLE_SECS=0`
+/// turns the idle lock off, which is handy when driving the UI by remote for tests.
+const LOCK_IDLE_DEFAULT_SECS: u64 = 600;
+/// Seconds without any input before the screen is blacked out completely.
+/// `RELAY_SCREEN_OFF_SECS=0` disables the blanking.
+const SCREEN_OFF_DEFAULT_SECS: u64 = 1800;
+
+fn lock_idle_after() -> Option<Duration> {
+    static IDLE: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
+    *IDLE.get_or_init(|| {
+        let secs = std::env::var("RELAY_LOCK_IDLE_SECS")
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(LOCK_IDLE_DEFAULT_SECS);
+        (secs > 0).then(|| Duration::from_secs(secs))
+    })
+}
+
+fn screen_off_after() -> Option<Duration> {
+    static OFF: std::sync::OnceLock<Option<Duration>> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| {
+        let secs = std::env::var("RELAY_SCREEN_OFF_SECS")
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(SCREEN_OFF_DEFAULT_SECS);
+        (secs > 0).then(|| Duration::from_secs(secs))
+    })
+}
+
+/// `kill -USR1 <pid>` locks the shell immediately: the handler only raises a flag and the
+/// frame loop turns it into a lock, so nothing but an atomic store runs in signal context.
+#[cfg(target_os = "linux")]
+mod lock_signal {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const SIGUSR1: i32 = 10;
+    static REQUESTED: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "C" {
+        fn signal(signum: i32, handler: usize) -> usize;
+    }
+
+    extern "C" fn on_usr1(_sig: i32) {
+        REQUESTED.store(true, Ordering::Relaxed);
+    }
+
+    pub fn install() {
+        // Safety: the handler only stores into an atomic, which is async-signal-safe.
+        unsafe {
+            signal(SIGUSR1, on_usr1 as usize);
+        }
+    }
+
+    pub fn take() -> bool {
+        REQUESTED.swap(false, Ordering::Relaxed)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+mod lock_signal {
+    pub fn install() {}
+    pub fn take() -> bool {
+        false
+    }
+}
+
+/// The user whose password unlocks the session. No user switching here: that is SDDM's job.
+fn session_user() -> String {
+    for name in ["USER", "LOGNAME", "USERNAME"] {
+        if let Ok(value) = std::env::var(name) {
+            let trimmed = value.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    String::from("user")
+}
+
+/// "FRIDAY, JANUARY 2" in the same UTC+8 wall clock the rest of the shell uses.
+fn today_label() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let days = ((secs + 8 * 3600) / 86_400) as i64;
+    // civil_from_days, after Howard Hinnant's date algorithms.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    const WEEKDAYS: [&str; 7] = [
+        "SUNDAY",
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY",
+        "SATURDAY",
+    ];
+    const MONTHS: [&str; 12] = [
+        "JANUARY",
+        "FEBRUARY",
+        "MARCH",
+        "APRIL",
+        "MAY",
+        "JUNE",
+        "JULY",
+        "AUGUST",
+        "SEPTEMBER",
+        "OCTOBER",
+        "NOVEMBER",
+        "DECEMBER",
+    ];
+    let weekday = (days + 4).rem_euclid(7) as usize; // 1970-01-01 was a Thursday
+    format!(
+        "{}, {} {} {}",
+        WEEKDAYS[weekday],
+        MONTHS[(month - 1) as usize],
+        day,
+        year
+    )
+}
+
+impl LockKey {
+    fn label(self, shift: bool, symbols: bool) -> SharedString {
+        match self {
+            LockKey::Char(ch) => {
+                let ch = if shift && ch.is_ascii_alphabetic() {
+                    ch.to_ascii_uppercase()
+                } else {
+                    ch
+                };
+                SharedString::from(ch.to_string())
+            }
+            LockKey::Shift => SharedString::from(if shift { "SHIFT ON" } else { "SHIFT" }),
+            LockKey::Symbols => SharedString::from(if symbols { "ABC" } else { "SYMBOLS" }),
+            LockKey::Space => SharedString::from("SPACE"),
+            LockKey::Backspace => SharedString::from("BACKSPACE"),
+            LockKey::Clear => SharedString::from("CLEAR"),
+            LockKey::Submit => SharedString::from("UNLOCK"),
+            LockKey::Power => SharedString::from("POWER"),
+        }
+    }
+
+    fn is_wide(self) -> bool {
+        !matches!(self, LockKey::Char(_))
+    }
+
+    /// Key width in character-key units, so the function row lines up with the letter rows.
+    fn width_factor(self) -> f32 {
+        match self {
+            LockKey::Char(_) => 1.0,
+            LockKey::Shift | LockKey::Symbols => 1.5,
+            LockKey::Space => 1.9,
+            LockKey::Backspace => 1.7,
+            LockKey::Clear => 1.2,
+            LockKey::Submit => 1.5,
+            LockKey::Power => 1.4,
+        }
+    }
+}
+
+/// The on-screen keyboard: digits + three letter rows, or a symbol page, plus a function row.
+fn lock_keyboard(symbols: bool) -> Vec<Vec<LockKey>> {
+    let chars = |row: &str| row.chars().map(LockKey::Char).collect::<Vec<_>>();
+    let functions = vec![
+        LockKey::Shift,
+        LockKey::Symbols,
+        LockKey::Space,
+        LockKey::Backspace,
+        LockKey::Clear,
+        LockKey::Submit,
+        LockKey::Power,
+    ];
+    if symbols {
+        vec![
+            chars("!@#$%^&*()"),
+            chars("-+=[]{}:;"),
+            chars("'\",.<>/?\\|"),
+            chars("_`~"),
+            functions,
+        ]
+    } else {
+        vec![
+            chars("1234567890"),
+            chars("qwertyuiop"),
+            chars("asdfghjkl"),
+            chars("zxcvbnm-_"),
+            functions,
+        ]
+    }
+}
+
+/// Asks the setuid PAM helper whether `password` is the `user`'s system password.
+///
+/// The helper reads `user\npassword\n` from stdin (never argv or env), so the password
+/// never shows up in `ps`, and it exits 0 (ok), 1 (wrong password), 3 (account locked by
+/// pam_faillock) or 2 (internal error). Wrong passwords are deliberately slow, which is
+/// why this runs on its own thread instead of in the render loop.
+fn run_lock_auth(user: &str, password: &str) -> LockOutcome {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let helper = std::env::var("RELAY_LOCK_AUTH")
+        .unwrap_or_else(|_| String::from("/usr/local/libexec/tvui-lock-auth"));
+    let mut child = match Command::new(&helper)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) => return LockOutcome::Failed(format!("lock auth unavailable: {helper}: {err}")),
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(user.as_bytes());
+        let _ = stdin.write_all(b"\n");
+        let _ = stdin.write_all(password.as_bytes());
+        let _ = stdin.write_all(b"\n");
+        // Dropping stdin closes the pipe, which is what tells the helper the input ended.
+    }
+    let output = match child.wait_with_output() {
+        Ok(output) => output,
+        Err(err) => return LockOutcome::Failed(format!("lock auth failed: {err}")),
+    };
+    match output.status.code() {
+        Some(0) => LockOutcome::Approved,
+        Some(1) => LockOutcome::Rejected,
+        Some(3) => LockOutcome::AccountLocked,
+        Some(code) => {
+            let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            LockOutcome::Failed(format!("lock auth error {code}: {detail}"))
+        }
+        None => LockOutcome::Failed(String::from("lock auth terminated by signal")),
+    }
+}
+
 impl Render for RelayApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Frames that left the stage are released from the GPU atlas here, where the
@@ -1128,21 +2354,42 @@ impl Render for RelayApp {
             let _ = window.drop_image(image);
         }
         let viewport_width = window.viewport_size().width.as_f32();
-        let scale = if viewport_width > 0.0 {
-            (viewport_width / DESIGN_WIDTH).clamp(0.35, 2.0)
-        } else {
-            1.0
+        let viewport_height = window.viewport_size().height.as_f32();
+        let counts = RowCounts {
+            continue_watching: self.model.continue_watching.len(),
+            recommended: self.model.recommended.len(),
+            installed: self.model.games.len(),
+            library: self.model.library.len(),
         };
+        self.layout = Layout::for_viewport(
+            viewport_width,
+            viewport_height,
+            window.scale_factor(),
+            counts,
+        );
+        let scale = self.layout.scale;
         UI_SCALE.store((scale * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed);
 
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(|| {
-            eprintln!(
-                "viewport {:?} scale {}",
-                window.viewport_size(),
-                window.scale_factor()
-            );
-        });
+        // Log one line per design size: the first frame is still the 1600x900 window, the
+        // fullscreen viewport only arrives after the 600 ms toggle.
+        {
+            static LAST: std::sync::Mutex<(u32, u32)> = std::sync::Mutex::new((0, 0));
+            let current = (self.layout.width as u32, self.layout.height as u32);
+            let mut last = LAST.lock().unwrap_or_else(|err| err.into_inner());
+            if *last != current {
+                *last = current;
+                eprintln!(
+                    "viewport {:?} scale {} -> design {}x{} scale {} compact {} chrome {}",
+                    window.viewport_size(),
+                    window.scale_factor(),
+                    self.layout.width,
+                    self.layout.height,
+                    self.layout.scale,
+                    self.layout.compact,
+                    self.layout.chrome,
+                );
+            }
+        }
 
         div()
             .id("root")
@@ -1152,24 +2399,321 @@ impl Render for RelayApp {
             .relative()
             .flex()
             .flex_col()
-            .font_family(MICRO_FONT)
+            .font_family(TEXT_FONT)
             .text_color(white())
+            .when(self.locked, |el| el.child(self.lock_screen(cx)))
+            .when(!self.locked, |el| {
+                el.child(
+                    img(mosaic_path())
+                        .absolute()
+                        .inset_0()
+                        .size_full()
+                        .object_fit(ObjectFit::Cover),
+                )
+                .child(self.topbar(cx))
+                .child(self.content(cx))
+                .child(self.status_bar())
+            })
+            .when(self.power_status.is_some() || self.power_menu.is_some(), |el| {
+                el.child(self.power_overlay(cx))
+            })
+    }
+}
+
+impl RelayApp {
+    /// Power overlay: the PS5-style menu (lock / restart / power off) with its confirm step,
+    /// or the full-screen line shown while the machine restarts or powers off.
+    fn power_overlay(&self, cx: &Context<Self>) -> Div {
+        if let Some(status) = &self.power_status {
+            return div()
+                .absolute()
+                .inset_0()
+                .bg(rgb(0x000000))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    div()
+                        .font_family(DISPLAY_FONT)
+                        .font_weight(WEIGHT_BLACK)
+                        .text_size(u(72.0))
+                        .line_height(u(94.0))
+                        .child(status.clone()),
+                );
+        }
+        let Some(menu) = self.power_menu else {
+            return div();
+        };
+        let items = power_items(menu.confirm);
+        let title = match menu.confirm {
+            None => "POWER",
+            Some(PowerItem::Reboot) => "RESTART THE TV?",
+            Some(PowerItem::PowerOff) => "TURN THE TV OFF?",
+            _ => "POWER",
+        };
+
+        div()
+            .absolute()
+            .inset_0()
+            .bg(rgba(0x06070ae6))
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(u(14.0))
+            .child(
+                div()
+                    .font_family(DISPLAY_FONT)
+                    .font_weight(WEIGHT_BLACK)
+                    .text_size(u(56.0))
+                    .line_height(u(74.0))
+                    .child(title),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(u(10.0))
+                    .children(items.iter().enumerate().map(|(index, (item, label))| {
+                        let focused = menu.index == index;
+                        let danger = matches!(item, PowerItem::Reboot | PowerItem::PowerOff);
+                        div()
+                            .id(("power-item", index))
+                            .w(u(420.0))
+                            .h(u(58.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(u(16.0))
+                            .bg(match (focused, danger) {
+                                (true, true) => red(),
+                                (true, false) => rgba(0xf5f3ed26).into(),
+                                (false, true) => rgba(0xf04b3e1f).into(),
+                                (false, false) => rgba(0x10111299).into(),
+                            })
+                            .border_1()
+                            .border_color(if focused {
+                                white()
+                            } else {
+                                white().opacity(0.12)
+                            })
+                            .cursor_pointer()
+                            .text_size(u(20.0))
+                            .text_color(if focused && danger {
+                                rgb(0x111213).into()
+                            } else if focused {
+                                white()
+                            } else {
+                                rgb(0xd3d1cb).into()
+                            })
+                            .child(*label)
+                            .on_mouse_move(cx.listener(move |this, _ev: &MouseMoveEvent, _w, cx| {
+                                if let Some(menu) = this.power_menu.as_mut() {
+                                    if menu.index != index {
+                                        menu.index = index;
+                                        this.note_activity();
+                                        cx.notify();
+                                    }
+                                }
+                            }))
+                            .on_click(cx.listener(move |this, _ev: &ClickEvent, _w, cx| {
+                                if let Some(menu) = this.power_menu.as_mut() {
+                                    menu.index = index;
+                                }
+                                this.power_activate();
+                                cx.notify();
+                            }))
+                    })),
+            )
+            .child(
+                div()
+                    .text_size(u(14.0))
+                    .text_color(muted())
+                    .child("D-PAD MOVE · A SELECT · B BACK"),
+            )
+    }
+
+    /// Lock screen: clock, session user, masked password and the on-screen keyboard. Fully
+    /// opaque, so the page underneath cannot be read while the shell is locked.
+    fn lock_screen(&self, cx: &Context<Self>) -> Div {
+        if self.screen_off {
+            // Blanked after a long idle: the kiosk has no way to turn the panel off itself.
+            return div().size_full().relative().bg(rgb(0x000000));
+        }
+
+        let rows = lock_keyboard(self.lock_symbols);
+        // A quiet, compact keyboard: small keys with real air between them, one hairline
+        // border each, and only the focused key lit.
+        let key_w = (self.layout.content_w / 26.0).clamp(38.0, 52.0);
+        let key_h = key_w * 0.88;
+        let key_gap = key_w * 0.2;
+        let typed = self.lock_password.chars().count();
+        let shown = typed.min(22);
+        let mut dots = "●".repeat(shown);
+        if typed > shown {
+            dots.push('…');
+        }
+
+        let (status, status_color): (SharedString, gpui::Hsla) = if self.lock_checking {
+            (SharedString::from("VERIFYING…"), muted())
+        } else if let Some(notice) = &self.lock_notice {
+            (notice.clone(), red())
+        } else {
+            (
+                SharedString::from("TYPE YOUR PASSWORD — OR USE THE D-PAD"),
+                muted(),
+            )
+        };
+
+        let field = div()
+            .w(u(520.0))
+            .h(u(64.0))
+            .px(u(24.0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(u(16.0))
+            .bg(rgba(0x0b0c0de0))
+            .border_1()
+            .border_color(if self.lock_checking {
+                muted()
+            } else {
+                white().opacity(0.28)
+            });
+        let field = if typed == 0 {
+            field
+                .text_size(u(17.0))
+                .text_color(muted())
+                .child("PASSWORD")
+        } else {
+            field
+                .font_family(DISPLAY_FONT)
+                .text_size(u(26.0))
+                .child(SharedString::from(dots))
+        };
+
+        let keyboard = div().flex().flex_col().gap(u(key_gap)).children(
+            rows.iter().enumerate().map(|(row_index, row)| {
+                // Letter rows are staggered like a real keyboard; the function row stays put.
+                let stagger = match row_index {
+                    1 => 0.35,
+                    2 => 0.7,
+                    3 => 1.0,
+                    _ => 0.0,
+                };
+                let mut line = div().flex().justify_center().gap(u(key_gap));
+                if stagger > 0.0 {
+                    line = line.child(div().flex_none().w(u(key_w * stagger)));
+                }
+                line.children(row.iter().enumerate().map(|(col_index, key)| {
+                    let focused = self.lock_row == row_index && self.lock_col == col_index;
+                    let wide = key.is_wide();
+                    let accent = *key == LockKey::Submit;
+                    div()
+                        .id(("lockkey", row_index * 32 + col_index))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .w(u(key_w * key.width_factor()))
+                        .h(u(key_h))
+                        .rounded(u(key_h * 0.28))
+                        .bg(match (focused, accent) {
+                            (true, true) => red(),
+                            (true, false) => rgba(0xf5f3ed26).into(),
+                            (false, true) => rgba(0xf04b3e24).into(),
+                            (false, false) => rgba(0x10111299).into(),
+                        })
+                        .border_1()
+                        .border_color(match (focused, accent) {
+                            (true, _) => white(),
+                            (false, true) => red(),
+                            (false, false) => white().opacity(0.12),
+                        })
+                        .cursor_pointer()
+                        .text_size(u(if wide { key_w * 0.26 } else { key_w * 0.44 }))
+                        .text_color(if focused && accent {
+                            rgb(0x111213).into()
+                        } else if focused {
+                            white()
+                        } else {
+                            rgb(0xd3d1cb).into()
+                        })
+                        .child(key.label(self.lock_shift, self.lock_symbols))
+                        .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                            this.lock_row = row_index;
+                            this.lock_col = col_index;
+                            this.lock_press();
+                            cx.notify();
+                        }))
+                }))
+            }),
+        );
+
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(u(12.0))
             .child(
                 img(mosaic_path())
                     .absolute()
                     .inset_0()
                     .size_full()
-                    .object_fit(ObjectFit::Cover),
+                    .object_fit(ObjectFit::Cover)
+                    .opacity(0.24),
             )
-            .child(self.topbar(cx))
-            .child(self.content())
-            .child(self.status_bar())
+            .child(div().absolute().inset_0().bg(rgba(0x06070aea)))
+            .child(
+                div()
+                    .font_family(DISPLAY_FONT)
+                    .font_weight(WEIGHT_BLACK)
+                    .text_size(u(104.0))
+                    .line_height(u(130.0))
+                    .child(self.clock.clone()),
+            )
+            .child(
+                div()
+                    .text_size(u(18.0))
+                    .text_color(muted())
+                    .child(self.date_label.clone()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(10.0))
+                    .child(
+                        div()
+                            .px(u(8.0))
+                            .py(u(3.0))
+                            .rounded_full()
+                            .bg(red())
+                            .text_size(u(12.0))
+                            .child("LOCKED"),
+                    )
+                    .child(div().text_size(u(20.0)).child(session_user())),
+            )
+            .child(div().mt(u(6.0)).child(field))
+            .child(
+                div()
+                    .text_size(u(17.0))
+                    .text_color(status_color)
+                    .child(status),
+            )
+            .child(keyboard)
+            .child(
+                div()
+                    .text_size(u(13.0))
+                    .text_color(muted())
+                    .child("A TYPE · B DELETE · LB SHIFT · RB SYMBOLS · ENTER UNLOCK"),
+            )
     }
-}
 
-impl RelayApp {
     /// IPTV page: groups column, channel column and the player stage.
-    fn iptv_page(&self) -> Div {
+    fn iptv_page(&self, cx: &Context<Self>) -> Div {
         let (playlist, group_count, channel_count) = match &self.iptv {
             Some(iptv) => (iptv.playlist.clone(), iptv.groups.len(), iptv.channels.len()),
             None => (String::from("NO LIBRARY"), 0, 0),
@@ -1187,9 +2731,9 @@ impl RelayApp {
                 div()
                     .flex()
                     .gap(u(IPTV_COL_GAP))
-                    .h(u(IPTV_WORKSPACE_H))
-                    .child(self.iptv_groups_column())
-                    .child(self.iptv_channels_column())
+                    .h(u(self.layout.iptv_workspace_h))
+                    .child(self.iptv_groups_column(cx))
+                    .child(self.iptv_channels_column(cx))
                     .child(self.iptv_stage()),
             )
     }
@@ -1229,12 +2773,12 @@ impl RelayApp {
         )
     }
 
-    fn iptv_groups_column(&self) -> Div {
-        let panel = self.iptv_panel(IPTV_GROUPS_W);
+    fn iptv_groups_column(&self, cx: &Context<Self>) -> Div {
+        let panel = self.iptv_panel(self.layout.iptv_groups_w);
         let Some(iptv) = &self.iptv else {
             return panel.child(self.iptv_notice("IPTV LIBRARY NOT FOUND"));
         };
-        let list_h = IPTV_WORKSPACE_H - IPTV_LIST_HEAD;
+        let list_h = self.layout.iptv_workspace_h - IPTV_LIST_HEAD;
         let visible = (list_h / IPTV_GROUP_H).floor().max(1.0);
         let max_scroll = ((iptv.groups.len() as f32) * IPTV_GROUP_H - list_h).max(0.0);
         let target = ((self.iptv_group as f32 - (visible - 1.0)).max(0.0) * IPTV_GROUP_H)
@@ -1261,6 +2805,8 @@ impl RelayApp {
                             let focused = self.row == Row::IptvGroups && self.iptv_group == index;
                             let active = self.iptv_group == index;
                             div()
+                                .id(("group", index))
+                                .cursor_pointer()
                                 .relative()
                                 .flex_none()
                                 .flex()
@@ -1281,7 +2827,7 @@ impl RelayApp {
                                 })
                                 .child(
                                     div()
-                                        .font_family(DISPLAY_FONT)
+                                        .font_family(TEXT_FONT)
                                         .font_weight(WEIGHT_BOLD)
                                         .text_size(u(23.))
                                         .whitespace_nowrap()
@@ -1295,6 +2841,22 @@ impl RelayApp {
                                         .text_color(muted())
                                         .child(group.channels.len().to_string()),
                                 )
+                                .on_mouse_move(cx.listener(move |this, _ev: &MouseMoveEvent, _window, cx| {
+                                    if this.hover_iptv_group(index) {
+                                        cx.notify();
+                                    }
+                                }))
+                                .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                                    this.click_iptv_group(index);
+                                    cx.notify();
+                                }))
+                                .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
+                                    if let Some(input) = this.layout.wheel_input(Row::IptvGroups, scroll_delta(event)) {
+                                        this.hover_iptv_group(index);
+                                        this.on_input(input, window);
+                                        cx.notify();
+                                    }
+                                }))
                         })),
                 ),
             )
@@ -1313,8 +2875,8 @@ impl RelayApp {
             .child(message.to_string())
     }
 
-    fn iptv_channels_column(&self) -> Div {
-        let panel = self.iptv_panel(IPTV_CHANNEL_W);
+    fn iptv_channels_column(&self, cx: &Context<Self>) -> Div {
+        let panel = self.iptv_panel(self.layout.iptv_channel_w);
         let Some(iptv) = &self.iptv else {
             return panel.child(self.iptv_notice("IPTV LIBRARY NOT FOUND"));
         };
@@ -1324,7 +2886,7 @@ impl RelayApp {
             .get(self.iptv_group)
             .map(|group| group.name.clone())
             .unwrap_or_default();
-        let list_h = IPTV_WORKSPACE_H - IPTV_LIST_HEAD;
+        let list_h = self.layout.iptv_workspace_h - IPTV_LIST_HEAD;
         let visible = (list_h / IPTV_CHANNEL_H).floor().max(1.0);
         let max_scroll = ((indices.len() as f32) * IPTV_CHANNEL_H - list_h).max(0.0);
         let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * IPTV_CHANNEL_H)
@@ -1345,12 +2907,23 @@ impl RelayApp {
                             SpringAnimation::new(SCROLL_SPRING).to(target),
                             |el, value: f32| el.top(u(-value)),
                         )
-                        .children(indices.iter().map(|&index| self.iptv_channel_row(index, now))),
+                        .children(
+                            indices
+                                .iter()
+                                .enumerate()
+                                .map(|(position, &index)| self.iptv_channel_row(cx, position, index, now)),
+                        ),
                 ),
             )
     }
 
-    fn iptv_channel_row(&self, index: usize, now: i64) -> gpui::AnyElement {
+    fn iptv_channel_row(
+        &self,
+        cx: &Context<Self>,
+        position: usize,
+        index: usize,
+        now: i64,
+    ) -> gpui::AnyElement {
         let Some(iptv) = &self.iptv else {
             return div().into_any_element();
         };
@@ -1410,6 +2983,8 @@ impl RelayApp {
         };
 
         div()
+            .id(("channel", index))
+            .cursor_pointer()
             .relative()
             .flex_none()
             .flex()
@@ -1442,7 +3017,7 @@ impl RelayApp {
                     .min_w(u(0.))
                     .child(
                         div()
-                            .font_family(DISPLAY_FONT)
+                            .font_family(TEXT_FONT)
                             .font_weight(WEIGHT_BOLD)
                             .text_size(u(22.))
                             .whitespace_nowrap()
@@ -1463,11 +3038,27 @@ impl RelayApp {
                         .child("LIVE"),
                 )
             })
+            .on_mouse_move(cx.listener(move |this, _ev: &MouseMoveEvent, _window, cx| {
+                if this.hover_iptv_channel(position) {
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                this.click_iptv_channel(position);
+                cx.notify();
+            }))
+            .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
+                if let Some(input) = this.layout.wheel_input(Row::IptvChannels, scroll_delta(event)) {
+                    this.hover_iptv_channel(position);
+                    this.on_input(input, window);
+                    cx.notify();
+                }
+            }))
             .into_any_element()
     }
 
     fn iptv_stage(&self) -> Div {
-        let width = IPTV_STAGE_W;
+        let width = self.layout.iptv_stage_w;
         let height = width * 9.0 / 16.0;
         let now = now_ms();
         let (title, group, current, next) = match (self.playing, &self.iptv) {
@@ -1534,7 +3125,7 @@ impl RelayApp {
                     )
                     .child(
                         div()
-                            .font_family(DISPLAY_FONT)
+                            .font_family(TEXT_FONT)
                             .font_weight(WEIGHT_BOLD)
                             .text_size(u(26.))
                             .child(title.clone()),
@@ -1700,13 +3291,16 @@ impl RelayApp {
     }
 
     fn topbar(&self, cx: &mut Context<Self>) -> Div {
+        // The compact tier zooms the content, not the chrome: the bar has to keep brand, four
+        // tabs, the clock and both pills on one row of a narrower design space.
+        let ch = self.layout.chrome;
         let labels = Self::nav_labels();
         let nav = div()
             .flex()
             .flex_1()
             .justify_center()
             .items_center()
-            .gap(u(48.))
+            .gap(u(48.0 * ch))
             .children(labels.iter().enumerate().map(|(index, label)| {
                 let focused = self.row == Row::Top && self.nav_col == index;
                 let active = self.page == index;
@@ -1715,12 +3309,12 @@ impl RelayApp {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .px(u(12.))
-                    .py(u(6.))
-                    .rounded(u(9.))
-                    .font_family(DISPLAY_FONT)
+                    .px(u(12.0 * ch))
+                    .py(u(6.0 * ch))
+                    .rounded(u(9.0 * ch))
+                    .font_family(TEXT_FONT)
                     .font_weight(WEIGHT_BOLD)
-                    .text_size(u(NAV_SIZE))
+                    .text_size(u(NAV_SIZE * ch))
                     .text_color(if focused || active { white() } else { rgb(0xc8c6c0).into() })
                     .child(*label);
                 if focused {
@@ -1732,32 +3326,45 @@ impl RelayApp {
                 }
                 item = item.child(
                     div()
-                        .mt(u(2.))
-                        .size(u(8.))
+                        .mt(u(2.0 * ch))
+                        .size(u(8.0 * ch))
                         .rounded_full()
                         .bg(red())
                         .with_spring(
                             ElementId::from(("navdot", index)),
                             SpringAnimation::new(POP_SPRING).to(if active { 1.0f32 } else { 0.0f32 }),
-                            |el, s: f32| {
-                                let k = s.clamp(0.0, 1.15);
-                                el.opacity(k.clamp(0.0, 1.0)).size(u((8.0 * k).max(0.5)))
+                            {
+                                let dot = 8.0 * ch;
+                                move |el, s: f32| {
+                                    let k = s.clamp(0.0, 1.15);
+                                    el.opacity(k.clamp(0.0, 1.0)).size(u((dot * k).max(0.5)))
+                                }
                             },
                         ),
                 );
-                item
+                item.id(("nav", index))
+                    .cursor_pointer()
+                    .on_mouse_move(cx.listener(move |this, _ev: &MouseMoveEvent, _window, cx| {
+                        if this.hover_item(Row::Top, index) {
+                            cx.notify();
+                        }
+                    }))
+                    .on_click(cx.listener(move |this, _ev: &ClickEvent, window, cx| {
+                        this.click_item(Row::Top, index, window);
+                        cx.notify();
+                    }))
             }));
 
         let tools = div()
             .flex()
             .items_center()
-            .gap(u(9.))
+            .gap(u(9.0 * ch))
             .child(
                 div()
-                    .font_family(DISPLAY_FONT)
+                    .font_family(TEXT_FONT)
                     .font_weight(WEIGHT_BLACK)
-                    .text_size(u(CLOCK_SIZE))
-                    .mr(u(8.))
+                    .text_size(u(CLOCK_SIZE * ch))
+                    .mr(u(8.0 * ch))
                     .child(self.clock.clone()),
             )
             .child(
@@ -1765,55 +3372,88 @@ impl RelayApp {
                     .id("tool-fullscreen")
                     .flex()
                     .items_center()
-                    .h(u(44.))
-                    .px(u(14.))
-                    .rounded(u(14.))
+                    .h(u(44.0 * ch))
+                    .px(u(14.0 * ch))
+                    .rounded(u(14.0 * ch))
                     .bg(rgb(0x242323).opacity(0.55))
                     .when(self.row == Row::Top && self.nav_col == 4, |el| {
                         el.border_2().border_dashed().border_color(white())
                     })
                     .hover(|style| style.bg(rgb(0x7d7d7d).opacity(0.75)))
                     .cursor_pointer()
-                    .font_family(MICRO_FONT)
-                    .text_size(u(10.))
+                    .font_family(TEXT_FONT)
+                    .text_size(u(10.0 * ch))
                     .child("FULLSCREEN")
-                    .on_click(cx.listener(|_this, _ev: &gpui::ClickEvent, window, _cx| {
-                        toggle_fullscreen(window);
+                    .on_mouse_move(cx.listener(|this, _ev: &MouseMoveEvent, _window, cx| {
+                        if this.hover_item(Row::Top, 4) {
+                            cx.notify();
+                        }
+                    }))
+                    .on_click(cx.listener(|this, _ev: &ClickEvent, window, cx| {
+                        this.click_item(Row::Top, 4, window);
+                        cx.notify();
                     })),
             )
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(7.))
-                    .h(u(32.))
-                    .px(u(11.))
+                    .gap(u(7.0 * ch))
+                    .h(u(32.0 * ch))
+                    .px(u(11.0 * ch))
                     .rounded_full()
                     .border_1()
                     .border_color(line())
                     .bg(rgba(0x0c0c0da0))
-                    .text_size(u(9.))
-                    .child(div().size(u(6.)).rounded_full().bg(red()))
+                    .text_size(u(9.0 * ch))
+                    .child(div().size(u(6.0 * ch)).rounded_full().bg(red()))
                     .child("LINUX"),
+            )
+            .child(
+                div()
+                    .id("tool-power")
+                    .flex()
+                    .items_center()
+                    .h(u(44.0 * ch))
+                    .px(u(14.0 * ch))
+                    .rounded(u(14.0 * ch))
+                    .bg(rgb(0x242323).opacity(0.55))
+                    .when(self.row == Row::Top && self.nav_col == 5, |el| {
+                        el.border_2().border_dashed().border_color(white())
+                    })
+                    .hover(|style| style.bg(rgb(0x7d7d7d).opacity(0.75)))
+                    .cursor_pointer()
+                    .font_family(TEXT_FONT)
+                    .text_size(u(10.0 * ch))
+                    .child("POWER")
+                    .on_mouse_move(cx.listener(|this, _ev: &MouseMoveEvent, _window, cx| {
+                        if this.hover_item(Row::Top, 5) {
+                            cx.notify();
+                        }
+                    }))
+                    .on_click(cx.listener(|this, _ev: &ClickEvent, window, cx| {
+                        this.click_item(Row::Top, 5, window);
+                        cx.notify();
+                    })),
             );
 
         div()
             .relative()
             .flex()
             .items_center()
-            .gap(u(62.))
-            .h(u(TOPBAR_H))
-            .px(u(MARGIN_X))
+            .gap(u(62.0 * ch))
+            .h(u(self.layout.topbar_h))
+            .px(u(self.layout.margin_x))
             .child(
                 div()
                     .flex()
                     .items_center()
-                    .gap(u(20.))
+                    .gap(u(20.0 * ch))
                     .child(
                         div()
                             .font_family(DISPLAY_FONT)
                             .font_weight(WEIGHT_BLACK)
-                            .text_size(u(BRAND_SIZE))
+                            .text_size(u(BRAND_SIZE * ch))
                             .child("Relay TV"),
                     ),
             )
@@ -1826,14 +3466,13 @@ impl RelayApp {
             .flex()
             .items_end()
             .justify_between()
-            .h(u(60.))
-            .mb(u(PAGE_HEAD - 60.0 - SECTION_GAP))
+            .h(u(PAGE_HEAD - SECTION_GAP))
             .child(
                 div()
                     .font_family(DISPLAY_FONT)
                     .font_weight(WEIGHT_BLACK)
                     .text_size(u(HEADING_SIZE))
-                    .line_height(u(60.))
+                    .line_height(u(HEADING_SIZE * 1.3))
                     .child(title),
             )
             .child(
@@ -1844,7 +3483,7 @@ impl RelayApp {
             )
     }
 
-    fn home_rows(&self) -> Div {
+    fn home_rows(&self, cx: &Context<Self>) -> Div {
         div()
             .relative()
             .flex()
@@ -1854,12 +3493,13 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + CONTINUE_H + 2.0 * STRIP_PAD))
+                    .h(u(self.layout.strip_block_h(Row::Continue)))
                     .child(self.row_heading(
                         "Continue watching",
                         &format!("{} TITLES", self.model.continue_total),
                     ))
                     .child(self.strip_row(
+                        cx,
                         &self.model.continue_watching,
                         Row::Continue,
                         7000,
@@ -1869,12 +3509,13 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + RECOMMEND_H + 2.0 * STRIP_PAD))
+                    .h(u(self.layout.strip_block_h(Row::Recommended)))
                     .child(self.row_heading(
                         "Recommended",
                         &format!("{} FROM LAUNCHER", self.model.recommended_total),
                     ))
                     .child(self.strip_row(
+                        cx,
                         &self.model.recommended,
                         Row::Recommended,
                         8000,
@@ -1884,12 +3525,12 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + GAME_H))
+                    .h(u(HEADING_BLOCK + self.layout.game_h))
                     .child(self.row_heading(
                         "Steam library",
                         &format!("{} INSTALLED", self.model.games_total),
                     ))
-                    .child(self.game_row()),
+                    .child(self.game_row(cx)),
             )
             .child(
                 div()
@@ -1897,11 +3538,11 @@ impl RelayApp {
                     .flex_col()
                     .h(u(HEADING_BLOCK + INPUT_H))
                     .child(self.row_heading("Inputs", "HDMI SOURCES"))
-                    .child(self.input_row()),
+                    .child(self.input_row(cx)),
             )
     }
 
-    fn watching_rows(&self) -> Div {
+    fn watching_rows(&self, cx: &Context<Self>) -> Div {
         let source = if self.model.api_online {
             "LAUNCHER"
         } else {
@@ -1923,12 +3564,13 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + STRIP_CARD_H + 2.0 * STRIP_PAD))
+                    .h(u(self.layout.strip_block_h(Row::WatchContinue)))
                     .child(self.row_heading(
                         "Continue watching",
                         &format!("{} TITLES", self.model.continue_total),
                     ))
                     .child(self.strip_row(
+                        cx,
                         &self.model.continue_watching,
                         Row::WatchContinue,
                         5000,
@@ -1938,12 +3580,13 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + STRIP_CARD_H + 2.0 * STRIP_PAD))
+                    .h(u(self.layout.strip_block_h(Row::WatchRecommended)))
                     .child(self.row_heading(
                         "Recommended",
                         &format!("{} FROM LAUNCHER", self.model.recommended_total),
                     ))
                     .child(self.strip_row(
+                        cx,
                         &self.model.recommended,
                         Row::WatchRecommended,
                         6000,
@@ -1951,17 +3594,45 @@ impl RelayApp {
             )
     }
 
-    fn strip_row(&self, cards: &[Card], row: Row, base: usize) -> Div {
+    fn strip_row(&self, cx: &Context<Self>, cards: &[Card], row: Row, base: usize) -> Div {
+        // An empty row keeps its heading and one notice line instead of a full card row of
+        // blank space, so the sections below it stay on the first screen.
+        if cards.is_empty() {
+            let notice = match row {
+                Row::Continue | Row::WatchContinue => "NOTHING IN PROGRESS YET",
+                _ => "NO RECOMMENDATIONS FROM THE LAUNCHER",
+            };
+            return div()
+                .relative()
+                .h(u(EMPTY_ROW_H))
+                .w(u(self.layout.content_w))
+                .flex()
+                .items_center()
+                .px(u(22.))
+                .rounded(u(CARD_RADIUS))
+                .border_1()
+                .border_dashed()
+                .border_color(line())
+                .bg(rgba(0x0b0c0dcc))
+                .text_size(u(16.))
+                .text_color(muted())
+                .child(notice);
+        }
         let index = Self::strip_index(row).unwrap_or(0);
-        let (card_w, card_h, gap, _, title_size) =
-            Self::strip_spec(row).unwrap_or((STRIP_CARD_W, STRIP_CARD_H, STRIP_GAP, STRIP_VISIBLE, 24.0));
+        let (card_w, card_h, gap, _, title_size) = self.layout.strip_spec(row).unwrap_or((
+            self.layout.watch_w,
+            self.layout.watch_h,
+            self.layout.watch_gap,
+            self.layout.watch_visible,
+            24.0,
+        ));
         let offset = self.strip_scroll_x[index];
         div()
             .relative()
             .h(u(card_h + 2.0 * STRIP_PAD))
             // Extend the clip region past the content gutters on both sides so a focused
             // card at either end can still pop outwards without being sliced.
-            .w(u(CONTENT_W + 2.0 * STRIP_PAD))
+            .w(u(self.layout.content_w + 2.0 * STRIP_PAD))
             .mx(u(-STRIP_PAD))
             .px(u(STRIP_PAD))
             .py(u(STRIP_PAD))
@@ -1979,18 +3650,21 @@ impl RelayApp {
                     .children(cards.iter().enumerate().map(|(card_index, card)| {
                         let selected = self.row == row && self.col == card_index;
                         self.video_card(
+                            cx,
                             card,
                             selected,
                             card_w,
                             card_h,
                             title_size,
                             base + card_index,
+                            row,
+                            card_index,
                         )
                     })),
             )
     }
 
-    fn gaming_rows(&self) -> Div {
+    fn gaming_rows(&self, cx: &Context<Self>) -> Div {
         div()
             .relative()
             .flex()
@@ -2008,17 +3682,18 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + POSTER_H))
+                    .h(u(self.layout.installed_block_h()))
                     .child(self.row_heading(
                         "Installed",
                         &format!("{} READY", self.model.games_total),
                     ))
                     .child(self.poster_grid(
+                        cx,
                         &self.model.games,
                         Row::GameInstalled,
-                        5,
-                        POSTER_W,
-                        POSTER_H,
+                        self.layout.poster_cols,
+                        self.layout.poster_w,
+                        self.layout.poster_h,
                         3000,
                     )),
             )
@@ -2026,29 +3701,30 @@ impl RelayApp {
                 div()
                     .flex()
                     .flex_col()
-                    .h(u(HEADING_BLOCK + self.library_height()))
+                    .h(u(HEADING_BLOCK + self.layout.library_height()))
                     .child(self.row_heading(
                         "Library",
                         &format!("{} GAMES NOT INSTALLED", self.model.library_total),
                     ))
                     .child(self.poster_grid(
+                        cx,
                         &self.model.library,
                         Row::GameLibrary,
-                        6,
-                        383.0,
-                        GAME_H,
+                        self.layout.library_cols,
+                        self.layout.library_w,
+                        self.layout.library_h,
                         4000,
                     )),
             )
     }
 
-    fn content(&self) -> Div {
+    fn content(&self, cx: &Context<Self>) -> Div {
         let root = div()
             .relative()
             .flex_1()
             .min_h(u(0.))
             .overflow_hidden()
-            .px(u(MARGIN_X));
+            .px(u(self.layout.margin_x));
 
         let dir = self.page_dir;
         let page_id = 100 + self.page;
@@ -2058,10 +3734,10 @@ impl RelayApp {
         };
 
         let body = match self.page {
-            0 => self.home_rows(),
-            1 => self.watching_rows(),
-            2 => self.gaming_rows(),
-            _ => self.iptv_page(),
+            0 => self.home_rows(cx),
+            1 => self.watching_rows(cx),
+            2 => self.gaming_rows(cx),
+            _ => self.iptv_page(cx),
         };
 
         let inner = body.with_spring(
@@ -2085,6 +3761,7 @@ impl RelayApp {
 
     fn poster_grid(
         &self,
+        cx: &Context<Self>,
         cards: &[Card],
         row: Row,
         cols: u16,
@@ -2095,10 +3772,10 @@ impl RelayApp {
         div()
             .grid()
             .grid_cols(cols)
-            .gap(u(22.))
+            .gap(u(self.layout.game_gap))
             .children(cards.iter().enumerate().map(|(index, card)| {
                 let selected = self.row == row && self.col == index;
-                self.game_card(card, selected, base + index, width, height)
+                self.game_card(cx, card, selected, base + index, width, height, row, index)
             }))
     }
     fn row_heading(&self, title: &'static str, meta: &str) -> Div {
@@ -2106,14 +3783,13 @@ impl RelayApp {
             .flex()
             .justify_between()
             .items_end()
-            .h(u(44.))
-            .mb(u(14.))
-            .line_height(u(44.))
+            .h(u(HEADING_BLOCK))
             .child(
                 div()
                     .font_family(DISPLAY_FONT)
                     .font_weight(WEIGHT_BOLD)
                     .text_size(u(ROW_HEADING_SIZE))
+                    .line_height(u(ROW_HEADING_SIZE * 1.3))
                     .child(title),
             )
             .child(
@@ -2126,13 +3802,35 @@ impl RelayApp {
 
     fn pop_card(
         &self,
+        cx: &Context<Self>,
         id: usize,
+        row: Row,
+        col: usize,
         width: f32,
         height: f32,
         selected: bool,
         grow: f32,
         card: Div,
     ) -> impl IntoElement {
+        let card = card
+            .id(("card-hit", id))
+            .cursor_pointer()
+            .on_mouse_move(cx.listener(move |this, _ev: &MouseMoveEvent, _window, cx| {
+                if this.hover_item(row, col) {
+                    cx.notify();
+                }
+            }))
+            .on_click(cx.listener(move |this, _ev: &ClickEvent, window, cx| {
+                this.click_item(row, col, window);
+                cx.notify();
+            }))
+            .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
+                if let Some(input) = this.layout.wheel_input(row, scroll_delta(event)) {
+                    this.hover_item(row, col);
+                    this.on_input(input, window);
+                    cx.notify();
+                }
+            }));
         div()
             .relative()
             .flex_none()
@@ -2162,12 +3860,15 @@ impl RelayApp {
 
     fn video_card(
         &self,
+        cx: &Context<Self>,
         card: &Card,
         selected: bool,
         width: f32,
         height: f32,
         title_size: f32,
         id: usize,
+        row: Row,
+        col: usize,
     ) -> impl IntoElement {
         let mut el = div()
             .absolute()
@@ -2259,29 +3960,42 @@ impl RelayApp {
             );
         }
 
-        self.pop_card(id, width, height, selected, 10.0, el)
+        self.pop_card(cx, id, row, col, width, height, selected, 10.0, el)
     }
 
-    fn game_row(&self) -> Div {
-        let big_picture_selected = self.row == Row::Steam && self.col >= self.model.games.len();
+    fn game_row(&self, cx: &Context<Self>) -> Div {
+        let shown = self.home_steam_games();
+        let big_picture_selected = self.row == Row::Steam && self.col >= shown;
         div()
             .grid()
-            .grid_cols(6)
-            .gap(u(22.))
-            .children(self.model.games.iter().enumerate().map(|(index, card)| {
+            .grid_cols(self.layout.game_cols)
+            .gap(u(self.layout.game_gap))
+            .children(self.model.games.iter().take(shown).enumerate().map(|(index, card)| {
                 let selected = self.row == Row::Steam && self.col == index;
-                self.game_card(card, selected, index, 383.0, GAME_H)
+                self.game_card(
+                    cx,
+                    card,
+                    selected,
+                    index,
+                    self.layout.game_w,
+                    self.layout.game_h,
+                    Row::Steam,
+                    index,
+                )
             }))
-            .child(self.big_picture_card(big_picture_selected))
+            .child(self.big_picture_card(cx, big_picture_selected))
     }
 
     fn game_card(
         &self,
+        cx: &Context<Self>,
         card: &Card,
         selected: bool,
         id: usize,
         width: f32,
         height: f32,
+        row: Row,
+        col: usize,
     ) -> impl IntoElement {
         let el = div()
             .absolute()
@@ -2359,10 +4073,10 @@ impl RelayApp {
                     ),
             );
 
-        self.pop_card(1000 + id, width, height, selected, 8.0, el)
+        self.pop_card(cx, 1000 + id, row, col, width, height, selected, 8.0, el)
     }
 
-    fn big_picture_card(&self, selected: bool) -> impl IntoElement {
+    fn big_picture_card(&self, cx: &Context<Self>, selected: bool) -> impl IntoElement {
         let art = div()
             .absolute()
             .overflow_hidden()
@@ -2402,10 +4116,21 @@ impl RelayApp {
                     .child("PICTURE"),
             );
 
-        self.pop_card(1900, 383.0, GAME_H, selected, 8.0, art)
+        let col = self.home_steam_games();
+        self.pop_card(
+            cx,
+            1900,
+            Row::Steam,
+            col,
+            self.layout.game_w,
+            self.layout.game_h,
+            selected,
+            8.0,
+            art,
+        )
     }
 
-    fn input_row(&self) -> Div {
+    fn input_row(&self, cx: &Context<Self>) -> Div {
         let inputs = [
             ("ANDROID TV", "HDMI 2 — CONNECTED", true),
             ("STEAM", "BIG PICTURE READY", false),
@@ -2414,7 +4139,7 @@ impl RelayApp {
         div()
             .grid()
             .grid_cols(3)
-            .gap(u(34.))
+            .gap(u(INPUT_GAP))
             .children(inputs.iter().enumerate().map(|(index, (name, state, active))| {
                 let selected = self.row == Row::Inputs && self.col == index;
                 let card = div()
@@ -2442,7 +4167,17 @@ impl RelayApp {
                                     .child(*state),
                             ),
                     );
-                self.pop_card(2000 + index, 780.0, INPUT_H, selected, 6.0, card)
+                self.pop_card(
+                    cx,
+                    2000 + index,
+                    Row::Inputs,
+                    index,
+                    self.layout.input_w,
+                    INPUT_H,
+                    selected,
+                    6.0,
+                    card,
+                )
             }))
     }
     fn status_bar(&self) -> Div {
@@ -2452,7 +4187,7 @@ impl RelayApp {
             .items_center()
             .gap(u(24.))
             .h(u(STATUS_H))
-            .px(u(MARGIN_X))
+            .px(u(self.layout.margin_x))
             .text_size(u(STATUS_SIZE))
             .text_color(rgb(0xdedcd5))
             .border_t(u(1.))
@@ -2493,6 +4228,24 @@ impl RelayApp {
     }
 }
 
+/// `RELAY_WINDOWED=1` keeps the shell in a normal window instead of going fullscreen, so
+/// a layout can be checked at one viewport; `RELAY_WINDOW_SIZE=WxH` sets that window size.
+fn windowed_preview() -> Option<(f32, f32)> {
+    let flag = std::env::var("RELAY_WINDOWED").ok()?;
+    if !matches!(flag.trim(), "1" | "true" | "yes" | "on") {
+        return None;
+    }
+    let size = std::env::var("RELAY_WINDOW_SIZE").unwrap_or_else(|_| "1600x900".to_string());
+    let (w, h) = match size.split_once('x') {
+        Some((w, h)) => (w.trim().parse::<f32>().ok(), h.trim().parse::<f32>().ok()),
+        None => (None, None),
+    };
+    Some((
+        w.unwrap_or(1600.0).max(320.0),
+        h.unwrap_or(900.0).max(240.0),
+    ))
+}
+
 fn toggle_fullscreen(window: &mut Window) {
     window.toggle_fullscreen();
 }
@@ -2511,6 +4264,7 @@ fn enable_dpi_awareness() {
 
 fn main() {
     enable_dpi_awareness();
+    lock_signal::install();
     std::panic::set_hook(Box::new(|info| {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join(".cache")
@@ -2534,7 +4288,6 @@ fn main() {
             sound::init();
             let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
                 std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Doto-Bold.ttf").as_slice()),
-                std::borrow::Cow::Borrowed(include_bytes!("../assets/fonts/Silkscreen-Regular.ttf").as_slice()),
             ];
             if let Err(err) = cx.text_system().add_fonts(fonts.into()) {
                 eprintln!("failed to load fonts: {err:#}");
@@ -2542,7 +4295,8 @@ fn main() {
 
             // Testing default: a normal 1600x900 window. The FULLSCREEN button or `F`
             // toggles native fullscreen; the layout scales to whatever the viewport is.
-            let bounds = gpui::Bounds::centered(None, size(px(1600.), px(900.)), cx);
+            let (win_w, win_h) = windowed_preview().unwrap_or((1600.0, 900.0));
+            let bounds = gpui::Bounds::centered(None, size(px(win_w), px(win_h)), cx);
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -2555,6 +4309,307 @@ fn main() {
             .detach_and_log_err(cx);
             cx.activate(true);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EPS: f32 = 0.5;
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() <= EPS
+    }
+
+    /// A TV with data in every row: five in progress, twelve recommendations, five installed
+    /// games and an eighteen-game library.
+    fn populated() -> RowCounts {
+        RowCounts {
+            continue_watching: 5,
+            recommended: 12,
+            installed: 5,
+            library: 18,
+        }
+    }
+
+    /// 4K panel at 150% reports a 2560x1440 logical viewport.
+    fn tv_4k() -> Layout {
+        Layout::for_viewport(2560.0, 1440.0, 1.5, populated())
+    }
+
+    /// The Arch VM kiosk screen: 1817x1251 guest pixels, aspect 1.452.
+    fn vm_kiosk() -> Layout {
+        Layout::for_viewport(1817.0, 1251.0, 1.0, populated())
+    }
+
+    #[test]
+    fn sixteen_nine_tv_keeps_the_reference_grid() {
+        let l = tv_4k();
+        assert!(!l.compact);
+        assert!(near(l.scale, 1.0));
+        assert!(near(l.width, 2560.0));
+        assert!(near(l.height, 1440.0));
+        assert!(near(l.content_w, 2408.0));
+        assert!(near(l.continue_w, 784.0) && near(l.continue_h, 370.0));
+        assert!(near(l.recommend_w, 383.0) && near(l.recommend_h, 210.0));
+        assert!(near(l.game_w, 383.0) && near(l.game_h, 574.0));
+        assert!(near(l.library_w, 383.0) && near(l.library_h, 574.0));
+        assert!(near(l.input_w, 780.0));
+        assert!(near(l.iptv_groups_w, 300.0));
+        assert!(near(l.iptv_channel_w, 620.0));
+        assert!(near(l.iptv_stage_w, 1444.0));
+        assert!(near(l.content_total, 1588.0));
+    }
+
+    #[test]
+    fn vm_kiosk_fills_the_whole_screen() {
+        let l = vm_kiosk();
+        assert!(l.compact, "1817px wide is a small display");
+        // Design height is the compact base, so the shell covers the screen top to bottom
+        // instead of leaving an empty band at the bottom.
+        assert!(near(l.height, DESIGN_HEIGHT / COMPACT_ZOOM));
+        assert!(near(l.scale * l.width, 1817.0));
+        assert!(near(l.scale * l.height, 1251.0));
+        assert!(((l.width / l.height) - (1817.0 / 1251.0)).abs() < 0.01);
+        // Fewer, larger cards: 2 / 3 / 3 across the strips.
+        assert_eq!(l.continue_visible, 2.0);
+        assert_eq!(l.recommend_visible, 3.0);
+        assert_eq!(l.watch_visible, 3.0);
+        assert!(l.continue_w > 500.0 && l.recommend_w > 350.0);
+        assert!(l.iptv_stage_w > 400.0, "stage {} too narrow", l.iptv_stage_w);
+        assert!(l.scale * 23.0 > 28.0, "recommend title is too small on the kiosk screen");
+    }
+
+    #[test]
+    fn compact_tier_follows_the_physical_width() {
+        assert!(!Layout::for_viewport(1920.0, 1080.0, 1.0, populated()).compact);
+        assert!(!Layout::for_viewport(2560.0, 1440.0, 1.5, populated()).compact);
+        assert!(Layout::for_viewport(1817.0, 1251.0, 1.0, populated()).compact);
+        assert!(Layout::for_viewport(1211.0, 834.0, 1.5, populated()).compact);
+        assert!(Layout::for_viewport(1600.0, 900.0, 1.0, populated()).compact);
+    }
+
+    #[test]
+    fn the_compact_top_bar_is_not_zoomed_with_the_content() {
+        let regular = tv_4k();
+        let compact = vm_kiosk();
+        assert!(near(regular.chrome, 1.0));
+        assert!(compact.chrome < 0.8, "compact chrome {}", compact.chrome);
+        assert!(near(compact.topbar_h, TOPBAR_H * compact.chrome));
+        // The bar keeps roughly the same share of the screen height as on a 16:9 TV instead
+        // of growing by the 1.6x content zoom.
+        let regular_share = regular.topbar_h / regular.height;
+        let compact_share = compact.topbar_h / compact.height;
+        assert!((compact_share - regular_share).abs() < 0.015);
+    }
+
+    #[test]
+    fn empty_strips_collapse_to_their_notice() {
+        let full = tv_4k();
+        let empty = Layout::for_viewport(2560.0, 1440.0, 1.5, RowCounts { installed: 5, library: 18, ..Default::default() });
+        assert!(near(full.continue_top, empty.continue_top));
+        assert!(empty.strip_empty(Row::Continue) && empty.strip_empty(Row::Recommended));
+        assert!(!full.strip_empty(Row::Continue));
+        assert!(near(
+            empty.recommend_top,
+            HEADING_BLOCK + EMPTY_ROW_H + SECTION_GAP
+        ));
+        assert!(empty.content_total < full.content_total);
+        assert!(empty.watch_total < full.watch_total);
+
+        // On the kiosk screen the collapsed rows bring the Steam row onto the first screen.
+        let kiosk = Layout::for_viewport(1817.0, 1251.0, 1.0, RowCounts::default());
+        assert!(
+            kiosk.steam_top + HEADING_BLOCK + kiosk.game_h < kiosk.viewport_h + 40.0,
+            "steam row ends at {} of {}",
+            kiosk.steam_top + HEADING_BLOCK + kiosk.game_h,
+            kiosk.viewport_h
+        );
+    }
+
+    #[test]
+    fn rows_fit_the_content_width_at_every_viewport() {
+        let viewports = [
+            (3840.0, 2160.0, 1.0),
+            (2560.0, 1440.0, 1.5),
+            (2560.0, 1440.0, 1.0),
+            (1920.0, 1080.0, 1.0),
+            (1600.0, 900.0, 1.0),
+            (1817.0, 1251.0, 1.0),
+            (1211.0, 834.0, 1.5),
+            (1366.0, 768.0, 1.0),
+            (1024.0, 768.0, 1.0),
+        ];
+        for (vw, vh, factor) in viewports {
+            let l = Layout::for_viewport(vw, vh, factor, populated());
+            let label = format!("{vw}x{vh}@{factor}");
+            assert!(l.viewport_h > 200.0, "{label}: content viewport {}", l.viewport_h);
+            assert!(l.iptv_workspace_h > 100.0, "{label}: iptv height");
+            assert!(
+                ((l.width / l.height) - (vw / vh)).abs() < 0.02,
+                "{label}: design aspect"
+            );
+
+            for row in [
+                Row::Continue,
+                Row::Recommended,
+                Row::WatchContinue,
+                Row::WatchRecommended,
+            ] {
+                let (w, h, gap, visible, _) = l.strip_spec(row).unwrap();
+                let used = visible * w + (visible - 1.0) * gap;
+                assert!(near(used, l.content_w), "{label} {row:?}: strip {used} != {}", l.content_w);
+                assert!(w > 100.0 && h > 60.0, "{label} {row:?}: card {w}x{h}");
+            }
+            let game_used = l.game_cols as f32 * l.game_w + (l.game_cols as f32 - 1.0) * l.game_gap;
+            assert!(near(game_used, l.content_w), "{label}: steam row {game_used}");
+            let poster_used =
+                l.poster_cols as f32 * l.poster_w + (l.poster_cols as f32 - 1.0) * l.game_gap;
+            assert!(near(poster_used, l.content_w), "{label}: poster grid {poster_used}");
+            let library_used =
+                l.library_cols as f32 * l.library_w + (l.library_cols as f32 - 1.0) * l.game_gap;
+            assert!(near(library_used, l.content_w), "{label}: library grid {library_used}");
+            let input_used = 3.0 * l.input_w + 2.0 * INPUT_GAP;
+            assert!(near(input_used, l.content_w), "{label}: inputs {input_used}");
+
+            let iptv_used =
+                l.iptv_groups_w + l.iptv_channel_w + l.iptv_stage_w + 2.0 * IPTV_COL_GAP;
+            assert!(near(iptv_used, l.content_w), "{label}: iptv columns {iptv_used}");
+            assert!(l.iptv_stage_w > 250.0, "{label}: stage {}", l.iptv_stage_w);
+            assert!(near(l.content_w + 2.0 * l.margin_x, l.width), "{label}: gutters");
+        }
+    }
+
+    #[test]
+    fn card_aspect_ratios_are_preserved() {
+        for (vw, vh, factor) in [(2560.0, 1440.0, 1.5), (1817.0, 1251.0, 1.0)] {
+            let l = Layout::for_viewport(vw, vh, factor, populated());
+            let check = |w: f32, h: f32, aspect: f32, what: &str| {
+                let got = w / h;
+                assert!((got - aspect).abs() < 0.01, "{what}: {got} != {aspect}");
+            };
+            check(l.continue_w, l.continue_h, CONTINUE_ASPECT, "continue");
+            check(l.recommend_w, l.recommend_h, RECOMMEND_ASPECT, "recommended");
+            check(l.watch_w, l.watch_h, WATCH_ASPECT, "watch strip");
+            check(l.game_w, l.game_h, GAME_ASPECT, "steam row");
+            check(l.poster_w, l.poster_h, POSTER_ASPECT, "poster grid");
+            check(l.library_w, l.library_h, GAME_ASPECT, "library grid");
+        }
+    }
+
+    #[test]
+    fn vertical_rhythm_is_ordered_and_accounted_for() {
+        for l in [tv_4k(), vm_kiosk()] {
+            assert!(l.continue_top < l.recommend_top);
+            assert!(l.recommend_top < l.steam_top);
+            assert!(l.steam_top < l.inputs_top);
+            assert!(l.inputs_top < l.content_total);
+            assert!(near(
+                l.content_total,
+                l.inputs_top + HEADING_BLOCK + INPUT_H
+            ));
+            assert!(l.watch_continue_top < l.watch_recommend_top);
+            assert!(l.watch_recommend_top < l.watch_total);
+            assert!(near(l.watch_continue_top, PAGE_HEAD));
+            assert!(near(l.game_installed_top, PAGE_HEAD));
+        }
+    }
+
+    #[test]
+    fn the_lock_keyboard_covers_password_characters() {
+        let chars_of = |symbols: bool| -> String {
+            lock_keyboard(symbols)
+                .iter()
+                .flatten()
+                .filter_map(|key| match key {
+                    LockKey::Char(ch) => Some(*ch),
+                    _ => None,
+                })
+                .collect()
+        };
+        let letters = chars_of(false);
+        for ch in "abcdefghijklmnopqrstuvwxyz0123456789-_".chars() {
+            assert!(letters.contains(ch), "letters page is missing {ch}");
+        }
+        // Shift turns the letter keys into the matching capitals.
+        let upper = LockKey::Char('a').label(true, false);
+        assert_eq!(upper.as_ref(), "A");
+        assert_eq!(LockKey::Char('a').label(false, false).as_ref(), "a");
+
+        let symbols = chars_of(true);
+        for ch in "!@#$%^&*()-_=+[]{};:'\",.<>/?\\|~`".chars() {
+            assert!(symbols.contains(ch), "symbols page is missing {ch}");
+        }
+        // Both pages carry the function row the gamepad needs.
+        for page in [false, true] {
+            let keys: Vec<LockKey> = lock_keyboard(page).into_iter().flatten().collect();
+            for key in [
+                LockKey::Shift,
+                LockKey::Symbols,
+                LockKey::Space,
+                LockKey::Backspace,
+                LockKey::Clear,
+                LockKey::Submit,
+                LockKey::Power,
+            ] {
+                assert!(keys.contains(&key), "{page} page is missing {key:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_power_menu_asks_before_restarting_or_switching_off() {
+        let main = power_items(None);
+        assert_eq!(
+            main.iter().map(|(item, _)| *item).collect::<Vec<_>>(),
+            vec![PowerItem::Lock, PowerItem::Reboot, PowerItem::PowerOff]
+        );
+        // The confirm step offers CANCEL first, so a second press on the same button is
+        // never able to take the machine down by accident.
+        for action in [PowerItem::Reboot, PowerItem::PowerOff] {
+            let confirm = power_items(Some(action));
+            assert_eq!(confirm.len(), 2);
+            assert_eq!(confirm[0].0, PowerItem::Cancel);
+            assert_eq!(confirm[1].0, action);
+        }
+    }
+
+    #[test]
+    fn the_lock_screen_date_reads_like_a_tv_clock() {
+        let label = today_label();
+        let (weekday, rest) = label.split_once(", ").expect("WEEKDAY, MONTH D YYYY");
+        assert!(
+            ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"]
+                .contains(&weekday),
+            "unexpected weekday {weekday}"
+        );
+        let parts: Vec<&str> = rest.split(' ').collect();
+        assert_eq!(parts.len(), 3, "{label}");
+        assert!(parts[2].parse::<u32>().map(|year| year >= 2024).unwrap_or(false));
+    }
+
+    #[test]
+    fn a_missing_viewport_falls_back_to_the_reference_grid() {
+        let l = Layout::for_viewport(0.0, 0.0, 1.0, populated());
+        assert!(near(l.width, 2560.0) && near(l.height, 1440.0));
+        assert!(l.scale > 0.0 && l.content_w > 0.0);
+    }
+
+    #[test]
+    fn library_and_installed_blocks_track_the_column_count() {
+        let l = vm_kiosk();
+        // 5 installed games in the compact 4-column grid wrap onto two rows.
+        assert_eq!(l.installed_rows(), 2);
+        assert!(near(l.installed_height(), 2.0 * l.poster_h + l.game_gap));
+        // 18 library games in 5 columns = 4 rows, taller than the viewport, so the
+        // Gaming page must scroll to reach them.
+        assert!(l.library_rows() == 4);
+        assert!(l.library_height() > l.viewport_h * 0.5);
+        // An empty library still reserves one row.
+        let empty = Layout::for_viewport(1817.0, 1251.0, 1.0, RowCounts::default());
+        assert_eq!(empty.library_rows(), 1);
+        assert!(empty.library_height() > 0.0);
+    }
 }
 
 

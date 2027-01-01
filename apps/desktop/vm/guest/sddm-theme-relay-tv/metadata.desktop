@@ -1,0 +1,9 @@
+[SddmGreeterTheme]
+Name=Relay TV
+Description=SDDM login screen matching the Relay TV shell's lock screen
+Type=sddm-theme
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=relay-tv
+Theme-API=2.0
+QtVersion=6

@@ -1,7 +1,10 @@
 ﻿use gpui::{FontWeight, Hsla, rgb, rgba};
 
+/// Dot-matrix display face. Titles only: brand, page and row headings, card titles.
 pub const DISPLAY_FONT: &str = "Doto";
-pub const MICRO_FONT: &str = "Silkscreen";
+/// Everything that is not a title uses the platform UI font, so metadata, list rows and
+/// the status strip stay readable instead of being drawn in dots.
+pub const TEXT_FONT: &str = ".SystemUIFont";
 
 pub const WHITE: u32 = 0xf5f3ed;
 pub const MUTED: u32 = 0xd3d1cb;

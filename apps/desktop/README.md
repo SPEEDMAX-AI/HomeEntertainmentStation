@@ -17,6 +17,12 @@
   - Linux 风格的 TV UI → 本地控制服务 → ADB Deep Link → YouTube TV 打开指定视频。
   - 通过 `dumpsys media_session` 读取当前视频标题、播放状态和位置。
   - `Return to TV UI` 模拟 HDMI 信号切回 Linux（本 PoC 不操作真实电视输入源）。
+- Android 卡片启动（`android-launch.js`）：
+  - 支持 Launcher 的三种 `launch` 描述：`deeplink`、`intent`、`app`（仅包名时用 `monkey -c LAUNCHER`）。
+  - `intent://…‌#Intent;scheme=https;…;end` 会还原成底层 URL；带 `#Intent;…;end` 后缀的 https 链接会去掉后缀、按 `component` 用 `-n` 启动（Netflix 的 deeplink 就是这种）；没有包装的裸 `intent://host/path?…` 原样透传，目标 App 自己认这个 scheme（Haystack News）。
+  - 启动前先 `force-stop` 目标 App（`com.android.*` 除外），重复点击才会重新加载而不是只把旧 Activity 调回前台。
+  - `adb shell am start` 失败时退出码仍是 0，失败只出现在 stderr，所以这里读 stderr 判定结果；`monkey` 则是非 0 退出。
+  - 判定失败后会 `pm list packages` 区分“这台设备没装这个 App”“App 装了这个内容打不开”“ADB 连不上”，界面只显示一句话（如 `NETFLIX IS NOT INSTALLED ON THIS ANDROID TV`），原始 adb 输出只进服务端日志和接口的 `detail` 字段。
 - 真实 Steam 链路：
   - 扫描本机 `libraryfolders.vdf` 和各个 `appmanifest_*.acf`。
   - 展示已安装游戏的本地名称和 Steam 封面。
@@ -111,10 +117,13 @@ GET  /api/videos
 GET  /api/games
 GET  /api/status
 POST /api/play                 { "videoId": "big-buck-bunny" }
+POST /api/android/launch       { "launch": { "uri": "…", "package": "…" }, "provider": "Netflix" }
 POST /api/games/launch         { "appid": "1222140" }
 POST /api/steam/bigpicture
 POST /api/return
 ```
+
+`POST /api/android/launch` 失败时返回 502：`{ "error": "<界面显示的一句话>", "code": "not-installed | unresolved | no-activities | device-offline | failed", "detail": "<原始 adb/am 输出，仅用于排障>" }`。
 
 ## 已实测
 
@@ -178,8 +187,8 @@ IPTV 的数据、网络请求与播放器都在 Electron 主进程/渲染进程�
 
 ### 测试状态（2026-12-31，本机实测）
 
-- `npm run check`：通过（server、main、preload、IPTV 模块、app.js、iptv.js 语法检查）。
-- `npm test`（`tests/iptv.test.cjs`，9 项）：全部通过。覆盖 XMLTV 时区换算、XMLTV 解析与坏数据、M3U 解析（BOM/CRLF/查询参数/管道参数/重复项）、URL 校验与 `Retry-After`、协议分类、抓取封装（503/HTTP 错误/超时/大小限制/网络失败/非法协议）、SQLite upsert 保留收藏/隐藏/排序与删除、EPG 映射（tvg-id 优先、归一化名称、+0800/-0500/UTC）、后台刷新失败退避、EPG 失败保留旧数据、设置校验、删除清理。
+- `npm run check`：通过（server、android-launch、main、preload、IPTV 模块、app.js、iptv.js 语法检查）。
+- `npm test`（`node --test tests/iptv.test.cjs tests/android-launch.test.cjs`，共 28 项）：全部通过。IPTV 9 项覆盖 XMLTV 时区换算、XMLTV 解析与坏数据、M3U 解析（BOM/CRLF/查询参数/管道参数/重复项）、URL 校验与 `Retry-After`、协议分类、抓取封装（503/HTTP 错误/超时/大小限制/网络失败/非法协议）、SQLite upsert 保留收藏/隐藏/排序与删除、EPG 映射（tvg-id 优先、归一化名称、+0800/-0500/UTC）、后台刷新失败退避、EPG 失败保留旧数据、设置校验、删除清理。Android 启动 19 项用 Launcher 真实返回的五种 `launch` 描述校对各转换后的 `am start` 参数在真机 `cmd package resolve-activity` 上解析到的 Activity 与 Launcher 原始描述一致（Netflix 走 `-n com.netflix.ninja/.MainActivity`，Haystack 的裸 `intent://` 原样透传），并覆盖“am 退出码为 0 但其实失败”、未安装 / 装了这个内容打不开 / ADB 连不上三种文案。
 - 真实服务：从本机 IPTVnator 数据库 `%USERPROFILE%\.iptvnator\databases\iptvnator.db` 发现已有订阅 `http://203.0.113.10:1905/interface.m3u?relay=2`（EPG `http://203.0.113.10:1905/playback.xml`；真实地址已换成示例 IP），**未硬编码任何频道**，仅将该 URL 作为本地订阅数据测试/保留在 `%APPDATA%\Relay TV\iptv.db` 中。实测 2026-12-31 服务可直接访问（HTTP 200，非 503）：M3U 解析 1068 条、按 URL 去重后 **1026 个频道 / 64 个分组**（939 个 http HLS、79 个 https HLS、3 个 MP4、5 个不支持协议）；EPG 原始 42,730 条节目，按当前时间窗口过滤后入库 **16,681 条**；前 40 个频道中 16 个匹配到 EPG 且有当前节目。`CCTV5体育` 等真实频道在 Electron 中成功出画面（`videoWidth > 0`）。
 - 本地 mock（`scripts/iptv-mock-server.cjs` + ffmpeg 生成的 H.264/HEVC HLS 与 MP4 夹具）：通过 CDP 驱动真实 Electron 页面、并通过本地后端 `POST /api/input` 模拟 XInput 手柄，共执行 **182 项断言，全部通过**。验证内容包括：双栏布局/自动播放、LB/RB 切顶级标签、方向键在列表/筛选/控制条间移动、A 切台不离开双栏、B 不退出 IPTV、静音/收藏/折叠侧栏、无 503 高频重试（503→倒计时→自动重试 1 次→手动 RETRY 成功）、订阅新增/编辑/删除/USE、1208 频道窗口化（DOM ≤ 24 行）、真实/模拟播放错误（1034、防探测、版权、HTTP 500、RTMP 不支持、MP4 原生）、HEVC `videoWidth=0` 提示回归、全屏进入/退出不重建 HLS、OSD 自动淡出、抽屉呼出/选择/切台/分组/LB-RB/自动收起/二次 B 退出、折叠侧栏状态恢复、持久化与重启后自动播放，以及 1708×960（Electron 实际 DIP）与 1920×1080 下的无溢出布局与无衬线 EPG 字体检查。
 - 浏览器预览（无 `window.iptv`）：用无头 Chrome 打开 `http://127.0.0.1:4173/` 点击 IPTV，显示“IPTV LIVES IN THE DESKTOP APP”同风格提示，无脚本错误。
@@ -233,6 +242,7 @@ node scripts\iptv-smoke.cjs --url "http://<host>:1905/interface.m3u?relay=2" --e
 
 ```text
 server.js                    本地控制服务与静态文件服务器
+android-launch.js            Android 卡片启动：描述解析、命令拼装、结果判定与错误文案
 public/index.html            TV UI 页面（含 CSP、IPTV 导航与 hls.js）
 public/style.css             TV UI 视觉样式（Home / Watching / Gaming 等）
 public/iptv.css              IPTV 双栏 / 播放器 / 全屏抽屉 / 订阅弹层样式
@@ -247,6 +257,11 @@ electron/iptv-epg.cjs        XMLTV 解析与时区换算
 scripts/iptv-smoke.cjs       真实/模拟订阅冒烟脚本
 scripts/iptv-mock-server.cjs 本地 IPTV mock 服务（仅测试）
 scripts/copy-vendor.mjs      复制 hls.js 到 public/vendor
+scripts/vm-pad-bridge.ps1    Arch VM 手柄桥（宿主侧，轮询 XInput 后经 SSH 送给 guest）
+scripts/vm-pad-bridge-guest.py Arch VM 手柄桥（guest 侧，写到 uinput 虚拟手柄）
+scripts/tvui-lock-auth.c     锁屏的 PAM 认证 helper（/usr/local/libexec/tvui-lock-auth）
+vm/                          Arch VM 亭子机实验台（kiosk 会话、SDDM 主题、电源助手），见 vm/README.md
 tests/iptv.test.cjs          IPTV 后端自动化测试（node --test）
+tests/android-launch.test.cjs Android 启动规则自动化测试（node --test）
 start-poc.ps1                一键启动模拟器和 PoC
 ```

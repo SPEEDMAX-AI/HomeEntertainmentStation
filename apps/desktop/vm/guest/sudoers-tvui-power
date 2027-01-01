@@ -1,0 +1,4 @@
+# Allow the TV shell (running as arch) to power off / restart for the PS5-style
+# power menu. The kiosk session starts no polkit agent, so `systemctl poweroff`
+# from the session would otherwise prompt for interactive authorisation.
+arch ALL=(root) NOPASSWD: /usr/local/libexec/tvui-poweroff, /usr/local/libexec/tvui-reboot

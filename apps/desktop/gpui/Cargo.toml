@@ -5,7 +5,9 @@ edition = "2024"
 
 [dependencies]
 gpui = "0.3"
-gpui_platform = "0.3"
+# gpui_platform picks the windowing backend; on Linux its x11/wayland features are
+# off by default, which builds a binary with no display connection at all.
+gpui_platform = { version = "0.3", features = ["x11", "wayland"] }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -15,6 +17,8 @@ cpal = "0.15"
 raw-window-handle = "0.6"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 image = { version = "0.25.10", default-features = false }
+# Streaming XMLTV parsing for the pure-Rust IPTV refresh (src/iptv_refresh.rs).
+quick-xml = "0.37"
 
 
 

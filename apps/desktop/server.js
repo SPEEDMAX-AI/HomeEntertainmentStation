@@ -4,6 +4,11 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import {
+  executeAndroidLaunch,
+  launchFailureMessage,
+  normalizeAndroidLaunch,
+} from './android-launch.js';
 
 const execFileAsync = promisify(execFile);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -163,21 +168,10 @@ async function getAndroidStatus() {
 
 async function playVideo(video) {
   const url = `https://www.youtube.com/watch?v=${video.youtubeId}`;
-  // Android may simply resume an already-open YouTube activity for a repeated VIEW
-  // intent. Force-stop the target app first so every Deep Link is a fresh launch.
-  await runAdb(['shell', 'am', 'force-stop', 'com.google.android.youtube.tv'], 10000).catch(() => {});
-  await runAdb([
-    'shell', 'am', 'start',
-    '-a', 'android.intent.action.VIEW',
-    '-d', url,
-    'com.google.android.youtube.tv',
-  ], 15000);
-
-  state.source = 'android';
-  state.selectedVideoId = video.id;
-  state.selectedAppId = null;
-  state.lastCommand = { action: 'play', videoId: video.id, at: new Date().toISOString() };
-  notifyAndroidLaunch();
+  await launchAndroidItem(
+    { kind: 'deeplink', uri: url, package: 'com.google.android.youtube.tv' },
+    { provider: 'YouTube', action: 'play', videoId: video.id },
+  );
   return getAndroidStatus();
 }
 
@@ -397,92 +391,68 @@ async function fetchWatchingFromLauncher(force = false) {
   }
 }
 
-function shellQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+class AndroidLaunchError extends Error {
+  constructor(message, code, detail) {
+    super(message);
+    this.code = code;
+    this.detail = detail;
+  }
 }
 
-// `am start` cannot resolve an Android `intent://...;end` URI directly on all TV
-// builds. Convert it to the underlying https/deeplink URL + package/component parts.
-function normalizeAndroidIntent(rawUri, packageHint) {
-  const result = { uri: rawUri, pkg: packageHint || '', component: '' };
-  if (!/^intent:/i.test(rawUri)) return result;
-  const hashIndex = rawUri.indexOf('#Intent;');
-  let body = '';
-  let fragment = '';
-  if (hashIndex >= 0) {
-    body = rawUri.slice('intent:'.length, hashIndex);
-    fragment = rawUri.slice(hashIndex + '#Intent;'.length).replace(/;end$/i, '');
-  } else if (/^intent:#Intent;/i.test(rawUri)) {
-    fragment = rawUri.slice('intent:#Intent;'.length).replace(/;end$/i, '');
+// `execFile` rejects on a non-zero exit, but `am start` also reports failure on
+// stderr with exit code 0. Normalise both into the shape interpretLaunchResult reads.
+async function runAdbShell(command, timeout = 15000) {
+  try {
+    const { stdout, stderr } = await execFileAsync(adb, ['-s', launchSerial, 'shell', command], {
+      timeout,
+      windowsHide: true,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    return { exitCode: 0, stdout, stderr };
+  } catch (error) {
+    return {
+      exitCode: typeof error.code === 'number' ? error.code : 1,
+      stdout: error.stdout || '',
+      stderr: error.stderr || error.message || '',
+    };
   }
-  const params = {};
-  for (const part of fragment.split(';')) {
-    const eq = part.indexOf('=');
-    if (eq > 0) params[part.slice(0, eq)] = part.slice(eq + 1);
-  }
-  if (params.package) result.pkg = params.package;
-  if (params.component) result.component = params.component;
-  if (params.scheme && body && body !== '//') {
-    result.uri = body.startsWith('/') ? `${params.scheme}:${body}` : `${params.scheme}://${body}`;
-  } else if (params['S.browser_fallback_url']) {
-    try { result.uri = decodeURIComponent(params['S.browser_fallback_url']); } catch {}
-  } else {
-    throw new Error('Unsupported Android Intent link');
-  }
-  return result;
 }
 
-function friendlyAndroidLaunchError(error) {
-  const text = String(error?.stderr || error?.message || error || '');
-  if (/unable to resolve Intent|Activity not started/i.test(text)) return 'This item is not available in the target TV app';
-  if (/does not exist|not installed|Unknown package/i.test(text)) return 'Target TV app is not installed on Android TV';
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const last = lines[lines.length - 1] || 'Android launch failed';
-  return last.replace(/^Error:\s*/i, '').replace(/^Command failed:.*$/i, 'ADB launch failed').slice(0, 180);
+async function isAndroidPackageInstalled(pkg) {
+  try {
+    const { stdout } = await runAdb(['shell', 'pm', 'list', 'packages', pkg], 8000);
+    return stdout.split(/\r?\n/).some((line) => line.trim() === `package:${pkg}`);
+  } catch {
+    // ADB itself is unreachable; do not blame the app for it.
+    return true;
+  }
 }
 
-async function launchAndroidItem(launch) {
-  if (!launch || typeof launch !== 'object') throw new Error('Missing launch descriptor');
-  let uri = typeof launch.uri === 'string' ? launch.uri.trim() : '';
-  let pkg = typeof launch.package === 'string' ? launch.package.trim() : '';
-  let component = '';
-  if (uri.length > 8000) throw new Error('Launch URI too long');
-  if (uri) {
-    const normalized = normalizeAndroidIntent(uri, pkg);
-    uri = normalized.uri;
-    pkg = normalized.pkg;
-    component = normalized.component;
-  }
-  if (pkg && !/^[A-Za-z0-9_.]+$/.test(pkg)) throw new Error('Invalid Android package');
-  if (component && !/^[A-Za-z0-9_.$/]+$/.test(component)) throw new Error('Invalid Android component');
-
-  if (uri) {
-    // Repeated external Deep Links otherwise just bring the existing Activity to front.
-    // Stop the explicit target app first so the Intent performs a fresh launch/playback.
-    if (pkg && !pkg.startsWith('com.android.')) {
-      const stopCommand = ['am', 'force-stop', pkg].map(shellQuote).join(' ');
-      await execFileAsync(adb, ['-s', launchSerial, 'shell', stopCommand], { timeout: 10000, windowsHide: true }).catch(() => {});
-    }
-    const args = ['am', 'start'];
-    if (component) {
-      args.push('-n', component);
-    } else {
-      args.push('-a', 'android.intent.action.VIEW', '-d', uri);
-      if (pkg) args.push('-p', pkg);
-    }
-    const command = args.map(shellQuote).join(' ');
-    await execFileAsync(adb, ['-s', launchSerial, 'shell', command], { timeout: 15000, windowsHide: true });
-  } else if (pkg) {
-    const command = ['monkey', '-p', pkg, '-c', 'android.intent.category.LAUNCHER', '1'].map(shellQuote).join(' ');
-    await execFileAsync(adb, ['-s', launchSerial, 'shell', command], { timeout: 15000, windowsHide: true });
-  } else {
-    throw new Error('Launch descriptor has no URI or package');
+async function launchAndroidItem(launch, meta = {}) {
+  const plan = normalizeAndroidLaunch(launch);
+  const outcome = await executeAndroidLaunch(plan, {
+    runShell: runAdbShell,
+    isInstalled: isAndroidPackageInstalled,
+  });
+  if (!outcome.ok) {
+    console.warn(`[android] launch failed (${outcome.reason}): ${outcome.detail}`);
+    throw new AndroidLaunchError(
+      launchFailureMessage(outcome.reason, { provider: meta.provider, pkg: plan.pkg }),
+      outcome.reason,
+      outcome.detail,
+    );
   }
 
   state.source = 'android';
-  state.selectedVideoId = null;
+  state.selectedVideoId = meta.videoId || null;
   state.selectedAppId = null;
-  state.lastCommand = { action: 'launch-android', uri, package: pkg || null, at: new Date().toISOString() };
+  state.lastCommand = {
+    action: meta.action || 'launch-android',
+    provider: meta.provider || null,
+    uri: plan.uri,
+    package: plan.pkg || null,
+    at: new Date().toISOString(),
+  };
   notifyAndroidLaunch();
 }
 
@@ -493,6 +463,17 @@ function launchSteam(uri, appid = null, action = 'launch') {
   state.selectedVideoId = null;
   state.selectedAppId = appid;
   state.lastCommand = { action, appid, uri, at: new Date().toISOString() };
+}
+
+// One shape for every Android launch failure: a one-line message the TV UI can
+// show, a machine-readable code, and the raw adb/am output for debugging.
+function sendAndroidFailure(res, error, provider) {
+  const known = error instanceof AndroidLaunchError;
+  sendJson(res, 502, {
+    error: known ? error.message : launchFailureMessage('failed', { provider }),
+    code: known ? error.code : 'failed',
+    detail: error.detail || error.message,
+  });
 }
 
 function sendJson(res, statusCode, value) {
@@ -569,10 +550,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/android/launch') {
       const body = await readJson(req);
       try {
-        await launchAndroidItem(body.launch);
+        await launchAndroidItem(body.launch, { provider: body.provider || null });
         sendJson(res, 200, { ok: true, source: state.source });
       } catch (error) {
-        sendJson(res, 502, { error: friendlyAndroidLaunchError(error) });
+        sendAndroidFailure(res, error, body.provider);
       }
       return;
     }
@@ -610,8 +591,12 @@ const server = http.createServer(async (req, res) => {
         sendJson(res, 400, { error: 'Unknown videoId' });
         return;
       }
-      const android = await playVideo(video);
-      sendJson(res, 200, { ok: true, source: state.source, selectedVideo: video, android });
+      try {
+        const android = await playVideo(video);
+        sendJson(res, 200, { ok: true, source: state.source, selectedVideo: video, android });
+      } catch (error) {
+        sendAndroidFailure(res, error, 'YouTube');
+      }
       return;
     }
 

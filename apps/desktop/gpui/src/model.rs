@@ -320,12 +320,31 @@ fn unescape_vdf(value: &str) -> String {
     value.replace("\\\\", "\\")
 }
 
-const DEFAULT_STEAM_APPS: &str = r"C:\Program Files (x86)\Steam\steamapps";
+/// Steam libraries this platform can be expected to have, in priority order.
+fn default_steam_apps() -> Vec<String> {
+    let mut apps: Vec<String> = Vec::new();
+    if cfg!(windows) {
+        apps.push(r"C:\Program Files (x86)\Steam\steamapps".to_string());
+        apps.push(r"C:\Program Files\Steam\steamapps".to_string());
+    } else if let Ok(home) = std::env::var("HOME") {
+        for rel in [
+            ".local/share/Steam/steamapps",
+            ".steam/steam/steamapps",
+            ".steam/root/steamapps",
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps",
+        ] {
+            apps.push(format!("{home}/{rel}"));
+        }
+    }
+    apps
+}
 
 fn steam_libraries() -> Vec<String> {
-    let vdf_path = Path::new(DEFAULT_STEAM_APPS).join("libraryfolders.vdf");
+    let defaults = default_steam_apps();
     let mut paths: Vec<String> = Vec::new();
-    if let Ok(vdf) = std::fs::read_to_string(&vdf_path) {
+    for steamapps in &defaults {
+        let vdf_path = Path::new(steamapps).join("libraryfolders.vdf");
+        let Ok(vdf) = std::fs::read_to_string(&vdf_path) else { continue };
         let mut rest = vdf.as_str();
         while let Some(index) = rest.find("\"path\"") {
             rest = &rest[index + 6..];
@@ -352,10 +371,20 @@ fn steam_libraries() -> Vec<String> {
         }
     }
     if paths.is_empty() {
-        if let Some(parent) = Path::new(DEFAULT_STEAM_APPS).parent() {
-            paths.push(parent.to_string_lossy().into_owned());
+        for steamapps in &defaults {
+            if let Some(parent) = Path::new(steamapps).parent() {
+                paths.push(parent.to_string_lossy().into_owned());
+            }
         }
     }
+    // ~/.steam/steam and ~/.steam/root are symlinks to ~/.local/share/Steam, and
+    // libraryfolders.vdf repeats the home library, so the same folder shows up
+    // several times; without this every installed game is counted once per alias.
+    let mut seen: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    paths.retain(|p| match std::fs::canonicalize(p) {
+        Ok(real) => seen.insert(real),
+        Err(_) => false,
+    });
     paths
 }
 
@@ -389,6 +418,7 @@ fn load_artwork_fallback() -> serde_json::Value {
 fn steam_installed() -> Vec<Card> {
     let fallback_map = load_artwork_fallback();
     let mut games: Vec<(String, Card)> = Vec::new();
+    let mut seen_appids: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     for library in steam_libraries() {
         let steamapps = Path::new(&library).join("steamapps");
@@ -406,6 +436,9 @@ fn steam_installed() -> Vec<Card> {
             let Some(appid) = vdf_field(&contents, "appid") else { continue };
             let Some(title) = vdf_field(&contents, "name") else { continue };
             if appid == "228980" {
+                continue;
+            }
+            if !seen_appids.insert(appid.clone()) {
                 continue;
             }
 
@@ -543,14 +576,20 @@ pub fn load() -> Model {
     }
 
     let installed = steam_installed();
+    let installed_titles: Vec<String> = installed.iter().map(|c| c.title.clone()).collect();
+    let (library, library_total) = steam_library(&installed_titles);
     if !installed.is_empty() {
         any = true;
         model.games_total = installed.len();
-        let titles: Vec<String> = installed.iter().map(|c| c.title.clone()).collect();
-        let (library, library_total) = steam_library(&titles);
-        model.library = library;
+        model.library = library.clone();
         model.library_total = library_total;
         model.games = installed.into_iter().take(5).collect();
+    } else if !library.is_empty() {
+        // A fresh Steam client has no installed games yet; the owned-library cache is
+        // still worth showing instead of falling all the way back to sample data.
+        any = true;
+        model.library = library;
+        model.library_total = library_total;
     }
 
     if !any {

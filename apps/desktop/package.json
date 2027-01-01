@@ -12,8 +12,8 @@
     "electron": "electron .",
     "dist": "electron-builder --win portable --x64",
     "pack": "electron-builder --win dir --x64",
-    "check": "node --check server.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/iptv.cjs && node --check electron/iptv-db.cjs && node --check electron/iptv-epg.cjs && node --check public/app.js && node --check public/iptv.js",
-    "test": "node --test tests/iptv.test.cjs",
+    "check": "node --check server.js && node --check android-launch.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/iptv.cjs && node --check electron/iptv-db.cjs && node --check electron/iptv-epg.cjs && node --check public/app.js && node --check public/iptv.js",
+    "test": "node --test tests/iptv.test.cjs tests/android-launch.test.cjs",
     "vendor": "node scripts/copy-vendor.mjs"
   },
   "engines": {
@@ -29,6 +29,7 @@
       "electron/**/*",
       "public/**/*",
       "server.js",
+      "android-launch.js",
       "package.json"
     ],
     "extraResources": [

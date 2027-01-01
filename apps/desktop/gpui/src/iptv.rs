@@ -46,10 +46,9 @@ pub struct Iptv {
 }
 
 fn db_path() -> Option<PathBuf> {
-    let appdata = std::env::var_os("APPDATA")?;
-    let path = PathBuf::from(appdata).join("Relay TV").join("iptv.db");
-    path.is_file().then_some(path)
+    crate::iptv_refresh::default_db_path()
 }
+
 /// Same folding as `normalizeText` in `electron/iptv-db.cjs`: lowercase and drop
 /// everything that is not a letter or a digit.
 fn normalize(value: &str) -> String {

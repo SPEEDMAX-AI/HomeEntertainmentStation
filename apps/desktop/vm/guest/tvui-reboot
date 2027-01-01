@@ -1,0 +1,5 @@
+#!/bin/sh
+# Restart the machine from the TV shell's power menu.
+# Called as `sudo -n /usr/local/libexec/tvui-reboot`; see the sudoers drop-in next
+# to this file.
+exec systemctl reboot

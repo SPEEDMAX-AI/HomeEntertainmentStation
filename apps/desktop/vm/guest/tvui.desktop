@@ -1,0 +1,6 @@
+[Desktop Entry]
+Exec=/usr/lib/plasma-dbus-run-session-if-needed /home/arch/start-tvui.sh
+Name=Relay TV UI
+Comment=KWin kiosk running the Relay TV GPUI shell fullscreen
+Type=Application
+DesktopNames=KDE

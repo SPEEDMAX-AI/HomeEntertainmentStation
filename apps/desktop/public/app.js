@@ -861,7 +861,9 @@ async function launchAndroidMedia(item) {
     await request('/api/android/launch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ launch: item.launch }),
+      // The provider name is only used to word a failure ("NETFLIX IS NOT
+      // INSTALLED ON THIS ANDROID TV") instead of showing an ADB error.
+      body: JSON.stringify({ launch: item.launch, provider: item.provider || null }),
     });
     await refreshStatus();
     setMessage(`OPENING ON ANDROID TV · ${item.title}`);

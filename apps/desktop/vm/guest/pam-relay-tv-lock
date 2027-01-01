@@ -1,0 +1,4 @@
+#%PAM-1.0
+# Lock-screen check for the Relay TV shell; same chain SDDM uses for login.
+auth        include     system-login
+account     include     system-login
