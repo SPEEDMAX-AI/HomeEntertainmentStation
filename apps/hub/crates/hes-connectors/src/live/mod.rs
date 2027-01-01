@@ -48,9 +48,31 @@ pub trait Fetcher: Send + Sync {
 }
 
 /// Blocking HTTP fetcher: one request at a time, with a floor on the gap between requests.
+///
+/// It also reads `file://` URLs (and plain paths) from disk, which is what lets a playlist and a
+/// guide be tested - by QA and by the acceptance suite - without a network. Local reads are never
+/// throttled: the rate floor is about not hammering a provider.
 pub struct HttpFetcher {
     agent: ureq::Agent,
     last_request: std::sync::Mutex<Option<Instant>>,
+}
+
+/// A local file the connector can read instead of a URL: `file:///path` or an existing path.
+pub fn local_path(url: &str) -> Option<std::path::PathBuf> {
+    let trimmed = url.trim();
+    if let Some(rest) = trimmed.strip_prefix("file://") {
+        // `file:///srv/x` -> `/srv/x`; a Windows path arrives as `file:///C:/x`.
+        return Some(std::path::PathBuf::from(rest.trim_start_matches("/")));
+    }
+    if trimmed.contains("://") {
+        return None;
+    }
+    let path = std::path::PathBuf::from(trimmed);
+    if path.is_absolute() {
+        Some(path)
+    } else {
+        None
+    }
 }
 
 impl Default for HttpFetcher {
@@ -88,6 +110,22 @@ impl HttpFetcher {
 
 impl Fetcher for HttpFetcher {
     fn get(&self, url: &str) -> Result<String, ConnectorError> {
+        // A local file is read straight off disk: no network, no throttling.
+        if url.trim_start().starts_with("file://") || !url.contains("://") {
+            let Some(path) = local_path(url) else {
+                return Err(ConnectorError::Config(format!(
+                    "{url} is not an http(s) URL or a local path"
+                )));
+            };
+            return std::fs::read_to_string(&path).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::NotFound {
+                    ConnectorError::Config(format!("{} does not exist", path.display()))
+                } else {
+                    ConnectorError::Transient(format!("{} unreadable: {err}", path.display()))
+                }
+            });
+        }
+
         self.throttle();
         let response = self.agent.get(url).call().map_err(|err| match err {
             ureq::Error::Status(code, _) if (400..500).contains(&code) => {
@@ -187,11 +225,22 @@ impl LiveConnector {
     }
 }
 
-/// Does this channel URL look like something a player can open? The old launcher's rule: only
-/// http(s) is playable by the built-in HLS player; `rtp://`/`udp://`/`rtsp://` are not.
-fn is_playable_url(url: &str) -> bool {
+/// Can the player open this channel URL? http(s) over the network and `file://` local media yes
+/// (the hub plays through mpv, which handles both); `rtp://`, `udp://`, `rtsp://` when this box
+/// has no route for them, and an empty entry, are `offline` with no play offer.
+fn is_playable_stream(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
-    lower.starts_with("http://") || lower.starts_with("https://")
+    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("file://")
+}
+
+/// Is this something the connector can fetch as a playlist or guide? http(s) URLs and local
+/// (`file://` or absolute) paths, which is how a fixture runs without a network.
+fn is_fetchable(url: &str) -> bool {
+    let trimmed = url.trim();
+    trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("file://")
+        || (!trimmed.contains("://") && std::path::Path::new(trimmed).is_absolute())
 }
 
 /// Guide key for a name: NFKC, lower case, no spaces or separators. "CCTV-1" == "cctv 1".
@@ -285,9 +334,9 @@ impl Connector for LiveConnector {
 
     fn refresh(&self, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
         let playlist_url = ctx.source.location.trim().to_owned();
-        if !is_playable_url(&playlist_url) {
+        if !is_fetchable(&playlist_url) {
             return Err(ConnectorError::Config(format!(
-                "playlist URL must be http or https, got {playlist_url:?}"
+                "playlist must be an http(s) URL or a local path, got {playlist_url:?}"
             )));
         }
 
@@ -300,7 +349,7 @@ impl Connector for LiveConnector {
         let now = (self.clock)();
         let guide_url = Self::guide_url(&ctx.source, playlist.epg_url.as_ref());
         let guide = match guide_url {
-            Some(url) if is_playable_url(&url) => match self.fetcher.get(&url) {
+            Some(url) if is_fetchable(&url) => match self.fetcher.get(&url) {
                 Ok(text) => {
                     match xmltv::parse(&text, now, GUIDE_LOOKBACK_HOURS, GUIDE_FUTURE_HOURS) {
                         Ok(epg) => GuideIndex::build(epg),
@@ -322,7 +371,7 @@ impl Connector for LiveConnector {
         let source_key = fnv1a_hex(&playlist_url);
         let mut candidates = Vec::with_capacity(playlist.channels.len());
         for channel in playlist.channels {
-            let playable = is_playable_url(&channel.url);
+            let playable = is_playable_stream(&channel.url);
             let channel_id = channel_id(&channel.tvg_id, &channel.name);
             let programmes = guide.programmes_for(
                 &channel.tvg_id,

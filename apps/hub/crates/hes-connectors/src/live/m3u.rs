@@ -61,21 +61,36 @@ fn split_extinf(line: &str) -> (&str, &str) {
 
 pub fn parse(text: &str) -> Result<M3u, ConnectorError> {
     let cleaned = text.trim_start_matches('\u{feff}');
-    let trimmed = cleaned.trim_start();
-    if !trimmed.starts_with("#EXTM3U") {
+    // The header is normally the first line, but providers do lead with comment lines. Skip
+    // leading comments and take the first line that is not one as the header; anything else
+    // (an HTML error page, a JSON body) is not a playlist.
+    let mut header_line: Option<&str> = None;
+    for line in cleaned.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("#EXTM3U") {
+            header_line = Some(trimmed);
+            break;
+        }
+        if trimmed.starts_with('#') {
+            continue;
+        }
+        break;
+    }
+    let Some(header_line) = header_line else {
         return Err(ConnectorError::Config(
             "response is not an M3U playlist (missing #EXTM3U header)".to_owned(),
         ));
-    }
+    };
 
     let mut epg_url = None;
-    if let Some(header) = trimmed.lines().next() {
-        for key in ["x-tvg-url", "url-tvg"] {
-            if let Some(value) = attr(header, key) {
-                if value.starts_with("http://") || value.starts_with("https://") {
-                    epg_url = Some(value);
-                    break;
-                }
+    for key in ["x-tvg-url", "url-tvg"] {
+        if let Some(value) = attr(header_line, key) {
+            if value.starts_with("http://") || value.starts_with("https://") {
+                epg_url = Some(value);
+                break;
             }
         }
     }
@@ -90,8 +105,15 @@ pub fn parse(text: &str) -> Result<M3u, ConnectorError> {
     }
 
     let mut channels: Vec<M3uChannel> = Vec::new();
+    // Duplicates are keyed by channel identity - `tvg-id` when the playlist has one, else the
+    // display name - and the first entry wins. Deduping by *URL* instead would be wrong in both
+    // directions: real providers list mirror streams and re-labelled feeds that share one URL,
+    // and a playlist can point hundreds of channels at a handful of URLs.
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut pending: Option<Pending> = None;
+    // `#EXTGRP:` names the group of the *next* entry only (same as the old launcher's parser).
+    // Keeping it one-shot means an ungrouped channel that follows a grouped block never inherits
+    // the previous group by accident.
     let mut pending_group: Option<String> = None;
 
     for raw in cleaned.lines() {
@@ -126,12 +148,21 @@ pub fn parse(text: &str) -> Result<M3u, ConnectorError> {
         }
         // A URL line, possibly with VLC-style pipe options we cannot honour.
         let url = line.split('|').next().unwrap_or("").trim().to_owned();
-        if url.is_empty() || !seen.insert(url.clone()) {
-            pending = None;
+        let pending = pending.take();
+        if url.is_empty() {
             pending_group = None;
             continue;
         }
-        let pending = pending.take();
+        // Identity for the duplicate check: `tvg-id` when there is one, else the display name.
+        let identity = match &pending {
+            Some(p) if !p.tvg_id.is_empty() => p.tvg_id.clone(),
+            Some(p) => p.name.clone(),
+            None => String::new(),
+        };
+        if !seen.insert(identity) {
+            pending_group = None;
+            continue;
+        }
         let mut group = pending
             .as_ref()
             .map(|p| p.group.clone())
