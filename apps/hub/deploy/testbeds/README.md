@@ -55,3 +55,30 @@ creates the admin from the env, then creates the four libraries.
 - Emby accepts `X-Emby-Token` for `/Items`, `/Library/VirtualFolders`, `/Users`; the
   `Authorization: MediaBrowser Client="…", Device="…", DeviceId="…", Version="…"` header is
   required on `Users/AuthenticateByName`.
+
+## Current state on the bench (measured)
+
+- **Emby**: `Movie 14 / Audio 15 / Photo 12`; 10 of the 14 Movies carry `ImageTags.Primary`
+  (the 4 Blender Shorts episodes do too), and `GET /Items/<id>/Images/Primary` with
+  `X-Emby-Token` answers 200 `image/jpeg`. `GET /Videos/<id>/stream?static=true&api_key=<token>`
+  answers 200 `video/mp4`.
+- **`Blender Shorts` is 4 Movies, not a Series.** Its files live in `movies/Blender Shorts/`
+  and the Emby `Movies` library is `collectionType=movies`, so Emby types each
+  `Blender Shorts S01Exx.mp4` as a Movie: `Series 0 / Season 0 / Episode 0` on this server.
+  Emby only recognises episodes in a `tvshows` library.
+- **A `TV Shows` library was created but scans nothing, and there are now two of them**
+  (both named `TV Shows`, both `collectionType=tvshows`): one points at `movies/Blender Shorts`
+  (the first attempt) and one at `movies`. After `POST /Library/Refresh` (204) and an
+  `emby-server.service` restart, `Series`/`Season`/`Episode` are still 0, the Emby log has no
+  scan line for either path, and both `DELETE /Library/VirtualFolders?name=TV Shows` and
+  `DELETE /Library/VirtualFolders/Paths` answer **500** (`Object reference not set to an
+  instance of an object`). Removing one means editing Emby's library config under
+  `/var/lib/emby`; **not worth doing** - a local `folder` source with
+  `library_kind = "series"` over `movies/Blender Shorts` exercises the series -> episode path
+  without Emby.
+- **A real progress entry exists**: `Sintel` (item `60` in the Emby `Movies` library) has
+  `UserData.PlaybackPositionTicks = 420000000` (42 s). It was written through Emby's own API:
+  `POST /Users/{uid}/Items/60/UserData {"PlaybackPositionTicks":420000000}` -> 204, then
+  `GET /Users/{uid}/Items/60` reads the same value back. That `UserData` call is the way to
+  seed progress here: **`POST /Users/{uid}/PlayingItems/{itemId}` (and `/Progress`) answer 400
+  `Value cannot be null. (Parameter 'key')` on this version**, with or without `MediaSourceId`.
