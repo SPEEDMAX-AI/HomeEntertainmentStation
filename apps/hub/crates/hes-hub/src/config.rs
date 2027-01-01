@@ -35,6 +35,18 @@ pub struct HubConfig {
     /// `hub.toml` 里，启动时 upsert 进 SQLite；以后设置页接上了，这里只留初始值。
     #[serde(default)]
     pub sources: Vec<SourceDecl>,
+    /// The read-only app list (WIRE §8): v0.1 never discovers apps from the desktop, it only
+    /// shows what the admin listed here.
+    #[serde(default)]
+    pub apps: Vec<AppDecl>,
+}
+
+/// `hub.toml` 里的一节 `[[apps]]`。`id` 缺省用 `name` 的小写连字符形式。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppDecl {
+    pub name: String,
+    #[serde(default)]
+    pub id: Option<String>,
 }
 
 /// `hub.toml` 里的一节 `[[sources]]`。
@@ -71,6 +83,7 @@ impl Default for HubConfig {
             plan_ttl_seconds: DEFAULT_PLAN_TTL_SECONDS,
             source_refresh_seconds: DEFAULT_REFRESH_SECONDS,
             sources: Vec::new(),
+            apps: Vec::new(),
         }
     }
 }

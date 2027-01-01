@@ -58,6 +58,8 @@ pub trait HubApi: Send + Sync + 'static {
     fn remove_source(&self, id: &str) -> Result<(), ApiError>;
     /// `GET /v1/items/<id>`：完整条目（内部形状）。
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
+    /// `GET /v1/apps`（WIRE §8）：只读，来自 `hub.toml` 的 `[[apps]]`。
+    fn apps(&self) -> hes_proto::AppsResponse;
 
     /// 订阅失效通知（SSE）。每个订阅者一条 `broadcast`，慢了就丢——本来也只是通知。
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic>;
@@ -143,6 +145,7 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/sources", get(sources).post(add_source))
         .route("/v1/sources/{id}", axum::routing::delete(remove_source))
         .route("/v1/items/{id}", get(item_detail))
+        .route("/v1/apps", get(apps))
         .route("/v1/appearance", get(appearance).put(put_appearance))
         .route("/v1/plugins", get(plugins))
         .route("/v1/plugins/{id}", axum::routing::put(put_plugin))
@@ -239,6 +242,10 @@ async fn remove_source(
 ) -> Result<StatusCode, ApiError> {
     state.hub.remove_source(&id)?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn apps(State(state): State<AppState>) -> Json<hes_proto::AppsResponse> {
+    Json(state.hub.apps())
 }
 
 async fn item_detail(

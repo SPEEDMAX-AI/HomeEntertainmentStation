@@ -1,0 +1,159 @@
+# Deploying the hub (and the shell) on Linux
+
+Two user-level systemd units and one config file. Nothing needs root: the hub only
+reads the user's own directories and writes under `$XDG_DATA_HOME/hes`.
+
+```text
+deploy/
+  hub.toml.example        # machine settings + initial sources + read-only app list
+  systemd/hes-hub.service # hub (user unit)
+  systemd/hes-shell.service
+  deck/hes-run.sh         # no-systemd path (Steam Deck: no sudo, nothing outside $HOME)
+  deck/mpv-flatpak.sh     # mpv wrapper for read-only rootfs (SteamOS)
+```
+
+## 1. Install (any Linux with systemd, e.g. the Arch VM)
+
+```sh
+# binaries
+install -Dm755 apps/hub/target/release/hes-hub      ~/.local/bin/hes-hub
+install -Dm755 apps/shell/target/release/hes-shell  ~/.local/bin/hes-shell
+# config (edit `sources`, `mpv`, `apps`)
+install -Dm644 apps/hub/deploy/hub.toml.example     ~/.config/hes/hub.toml
+# units
+install -Dm644 apps/hub/deploy/systemd/hes-hub.service   ~/.config/systemd/user/hes-hub.service
+install -Dm644 apps/hub/deploy/systemd/hes-shell.service ~/.config/systemd/user/hes-shell.service
+systemctl --user daemon-reload
+systemctl --user enable --now hes-hub.service
+systemctl --user start hes-shell.service
+```
+
+Check: `curl -s http://127.0.0.1:8787/v1/health` → `{"ok":true,"revision":N,"version":"0.1.0"}`.
+
+### unit environment (read this before "it does not open a window")
+
+Both units are **user** units (they must see `$XDG_RUNTIME_DIR` and the session's display).
+They hardcode the two display variables the kiosk session uses:
+
+```ini
+Environment=XDG_RUNTIME_DIR=%t
+Environment=DISPLAY=:1
+Environment=WAYLAND_DISPLAY=wayland-0
+```
+
+`wayland-0` is what KWin creates on the Arch VM. If your session creates `wayland-1`, either
+edit the unit or add a drop-in:
+
+```sh
+systemctl --user edit hes-shell.service     # [Service] Environment=WAYLAND_DISPLAY=wayland-1
+```
+
+`gpui_platform_linux` panics with `failed to connect to Wayland compositor at /run/user/UID/wayland-N`
+when the name is wrong — that is the symptom, not a missing shell.
+
+### logs / QA markers
+
+`stdout` goes to the journal, so both sides print one plain marker line (WIRE §6) that QA
+anchors on with journald's monotonic timestamp:
+
+```sh
+journalctl --user -u hes-hub   | grep -E '^hub:(start|ready)'
+journalctl --user -u hes-shell | grep -E '^shell:'
+# hub:start t=0 / hub:ready t=3
+# shell:first_frame t=394 / shell:focus kind=item row=all item=<uuid> t=394
+```
+
+Do not swallow stdout (no `StandardOutput=null`): the focus log is how acceptance 7/12/13 are
+judged.
+
+## 2. Player (mpv) — D3: an external process, never embedded libmpv
+
+`hub.toml` has `mpv = "mpv"`; the hub spawns it in **its own session** (`setsid`), so a hub
+restart or upgrade leaves an already-playing film alone (`KillMode=process` in the hub unit is
+what keeps systemd from taking it down). The hub re-attaches over the Unix socket.
+
+- Normal machine: install mpv from the distro (`pacman -S mpv` on Arch), leave `mpv = "mpv"`.
+- **Steam Deck / SteamOS (read-only rootfs, no sudo, no `steamos-readonly disable`)**:
+  ```sh
+  flatpak install flathub io.mpv.Mpv
+  install -Dm755 deploy/deck/mpv-flatpak.sh ~/.local/bin/mpv   # wrapper, see comments inside
+  ```
+  The wrapper runs `flatpak run --filesystem=xdg-run/hes --filesystem=host --device=all io.mpv.Mpv`.
+  `--filesystem=xdg-run/hes` is what lets the sandbox see the IPC socket; `--filesystem=host`
+  lets it read the media. Then `mpv = "mpv"` resolves to the wrapper, or set the absolute path.
+- No audio device (VM, unplugged HDMI): mpv runs with `--audio-fallback-to-null=yes`, so the
+  picture plays; an audio failure is classified `PLAYBACK_FAILED`, never as a source problem.
+
+## 3. Suspend (acceptance 13)
+
+Sleep is a **platform action** (CONTRACT A12): the shell runs `systemctl suspend` itself and
+never goes through `POST /v1/action-plans`. What the machine needs:
+
+- logind is running (it is, on systemd) and the shell's user session is a local seat session.
+- polkit allows the active local session to suspend — that is the default policy. Verify:
+  ```sh
+  pkcheck --action-id org.freedesktop.login1.suspend --process $(pgrep -x hes-shell) ; echo $?
+  # 0 = allowed (that is what the Arch VM reports)
+  ```
+  If it prints a denial, grant `org.freedesktop.login1.suspend` to the active session in
+  `/etc/polkit-1/rules.d/` (or use `loginctl suspend` as the same user from the session).
+- The shell must **not** be restarted across suspend: it is a user unit and its process
+  survives the sleep, so focus is still where it was (the shell keeps its own focus; the hub
+  keeps its in-memory session list). Do not "sleep" by killing the shell.
+- With the `deck/hes-run.sh` path (no systemd) `systemctl suspend` still works, the shell
+  process just keeps running in the background.
+
+## 4. Steam Deck in one page (no sudo)
+
+```sh
+# on the build machine (Arch VM): build both binaries, copy them + the scripts over a USB stick
+#   ~/.local/bin/hes-hub   (~8 MB)
+#   ~/.local/bin/hes-shell (~46 MB)
+#   ~/.local/bin/hes-run.sh, ~/.local/bin/mpv
+#   ~/.config/hes/hub.toml
+# on the Deck (Desktop Mode terminal):
+install -Dm755 hes-hub hes-shell hes-run.sh mpv ~/.local/bin/
+install -Dm644 hub.toml ~/.config/hes/hub.toml
+flatpak install flathub io.mpv.Mpv          # if not installed yet
+~/.local/bin/hes-run.sh                     # starts hub, waits for /v1/health, starts shell
+curl -s http://127.0.0.1:8787/v1/health
+```
+
+Notes for the Deck:
+
+- **Display session**: the shell uses gpui's Linux backend, which is Wayland-first; KDE Plasma
+  (Wayland, the Deck's default) is fine — set `WAYLAND_DISPLAY=wayland-0` (the default in both
+  the units and `hes-run.sh`). If a Wayland session refuses, switching the Deck's desktop
+  session to `Plasma (X11)` and exporting `DISPLAY=:0` also works; nothing in the hub cares.
+- **Steam library**: `<Steam>/steamapps/appmanifest_*.acf`; only `StateFlags == 4` counts as
+  installed (PRD §12.4). Add the source with `POST /v1/sources {"kind":"steam"}` (default root
+  `~/.local/share/Steam`) or in `hub.toml`.
+- **glibc**: the binaries are built on the Arch VM (glibc 2.44). SteamOS ships an older glibc,
+  so a binary copied from the VM will not start there; build on the Deck instead:
+
+  ```sh
+  # Deck (Desktop Mode): rustup lives in $HOME, which is writable
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+  # a linker is required; if `cc` is missing, `sudo steamos-readonly disable && sudo pacman -S --needed base-devel`
+  # (or build on a machine whose glibc is <= the Deck's)
+  cd apps/hub && cargo build --release -p hes-hub
+  cd ../shell && cargo build --release -p hes-shell
+  ```
+
+## 5. What the hub serves (v0.1, WIRE-V0.1)
+
+| endpoint | note |
+|---|---|
+| `GET /v1/health` | `{ ok, revision, version }`, revision = newest `HomeSnapshot.revision` |
+| `GET /v1/home` | `HomeSnapshot` (rows `continue` / `recent-games` / `all`, or `slots` when there is nothing) |
+| `GET /v1/sessions` | live sessions only; own revision, never bumps the home revision |
+| `GET /v1/events` | SSE `invalidate` with `topics: home / session / appearance / plugins / sources` |
+| `POST /v1/action-plans` | solve + start (hub spawns mpv / Steam; no `target == "self"` steps) |
+| `POST /v1/progress` | `{ itemId, positionMs, durationMs }` → 204 |
+| `GET /v1/search?q=` | `{ query, items: [ItemRef] }` |
+| `GET/POST /v1/sources`, `DELETE /v1/sources/<id>` | add/remove directories and Steam roots (delete = stop scanning, rows stay) |
+| `GET /v1/items/<id>` | full item |
+| `GET/PUT /v1/appearance`, `GET /v1/assets/appearance/wallpaper` | theme, wallpaper, icons (own revision) |
+| `GET /v1/plugins`, `PUT /v1/plugins/<id>`, `GET /v1/plugins/<id>/view?surface=tab\|widget` | manifest folders under `<data_dir>/plugins/<id>/` |
+| `GET /v1/apps` | read-only, from `hub.toml` `[[apps]]` (never scans the desktop) |
+| `GET /v1/media/<sessionId>/stream` | Range-capable byte source for owned assets |

@@ -702,6 +702,22 @@ pub enum Topic {
     Sources,
 }
 
+/// `GET /v1/apps` (WIRE §8): a read-only list from `hub.toml`'s `[[apps]]`, never from the
+/// desktop environment. v0.1 does not launch anything; the rows are focusable but inert.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppsResponse {
+    #[serde(default)]
+    pub apps: Vec<AppSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSummary {
+    pub id: String,
+    pub name: String,
+}
+
 /// `GET /v1/items/<id>`
 ///
 /// Not frozen in `hes-proto` yet: the hub serialises the full internal `hes_core::Item`

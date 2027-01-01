@@ -1,0 +1,5 @@
+
+# Read-only app list for the shell's apps page (WIRE §8). v0.1 never discovers apps from the
+# desktop and never launches them; an empty list is fine (the page says nobody listed any).
+# [[apps]]
+# name = "Firefox"

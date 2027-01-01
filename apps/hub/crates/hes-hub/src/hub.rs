@@ -675,6 +675,27 @@ impl HubApi for Hub {
         Ok(())
     }
 
+    fn apps(&self) -> hes_proto::AppsResponse {
+        hes_proto::AppsResponse {
+            apps: self
+                .config
+                .apps
+                .iter()
+                .map(|app| hes_proto::AppSummary {
+                    id: app.id.clone().unwrap_or_else(|| {
+                        app.name
+                            .chars()
+                            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+                            .collect::<String>()
+                            .trim_matches('-')
+                            .to_owned()
+                    }),
+                    name: app.name.clone(),
+                })
+                .collect(),
+        }
+    }
+
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, hes_http::ApiError> {
         let item = self
             .reader
