@@ -106,6 +106,7 @@ ItemRef {
 
 - **`t=<ms>` 是可选的**（壳现在带，hub 不带）：跨进程相减本来就不成立，**权威时间锚点是 journald 的 `__MONOTONIC_TIMESTAMP`**。行名（`hub:start` / `hub:ready` / `shell:first_frame` / `shell:action_sent` / `shell:focus`）与必须带的键是硬的，`t=` 不是。
 - `shell:focus` 在**焦点变化时**打一行（包括初始焦点）。验收 7（同一片在两排不跳错）、验收 3 的焦点回位、验收 12 的焦点保持靠它机判。
+- **`shell:focus` 只报首页与顶栏的焦点**（`kind` 就是上面那七个值：`item|widget|tab|search|slot|viewall|plugin|none`）。**进设置页、快捷菜单、搜索键盘、候选目录列表这些壳自己的页时，焦点变化不打 `shell:focus`**（它们不是内容焦点，`kind` 里也没有它们）；从那些页返回后如果焦点真的变了（比如焦点回到另一张卡），照打一行。那些页的焦点证据靠截图（QA 的 `ui-walk`）。
 - 验收 3 的终点不用日志：在 guest 用同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`，与 journald 的 `__MONOTONIC_TIMESTAMP` 相减。
 - 离线或 `runnable.ok == false` 时按确认不打 `shell:action_sent`；但 `shell:focus` 照打。
 - **验收 13（休眠）的机判**：不要求壳在醒来后重打一行 `shell:focus`。判据是：睡前最后一行 `shell:focus` 与**醒后没有新的 `shell:focus` 行**（焦点没变）、醒后截屏在首页且焦点同一张卡、无 `shell:action_sent`、journal 里有一对 suspend/wake 事件。壳发的是平台动作（`systemctl suspend`，logind），不进 `POST /v1/action-plans`。
