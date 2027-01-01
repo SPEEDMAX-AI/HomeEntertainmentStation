@@ -1,9 +1,10 @@
-//! Built-in connectors. v0.1 ships `folder` (local movies) and `steam`; v0.2 adds `live` (IPTV)
-//! and `retro` (ROMs + emulator core/BIOS precheck).
+//! Built-in connectors. v0.1 ships `folder` (local movies) and `steam`; v0.2 adds `live` (IPTV),
+//! `retro` (ROMs + emulator core/BIOS precheck) and `jellyfin` / `emby` (remote libraries).
 //!
 //! Registration is static: no dynamic loading, no third-party connector API (D-HUB/ARCHITECT A7).
 
 pub mod folder;
+pub mod jellyfin;
 pub mod live;
 pub mod retro;
 pub mod steam;
@@ -16,6 +17,8 @@ use hes_connector_api::Connector;
 pub fn builtin_connectors() -> Vec<Box<dyn Connector>> {
     vec![
         Box::new(folder::FolderConnector::new()),
+        Box::new(jellyfin::RemoteConnector::emby()),
+        Box::new(jellyfin::RemoteConnector::jellyfin()),
         Box::new(live::LiveConnector::new()),
         Box::new(retro::RetroConnector::new()),
         Box::new(steam::SteamConnector::new()),

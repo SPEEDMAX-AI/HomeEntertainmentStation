@@ -1,0 +1,117 @@
+//! Remote libraries (v0.2, V0.2-WIRE §4): Jellyfin, Emby and the like.
+//!
+//! The remote server owns the bytes, the artwork and the truth about progress. The hub stores no
+//! copy of anything - it catalogues items, reads the remote's "continue watching" position, and
+//! leaves writing progress back for later. Credentials never reach the shell: the connector hands
+//! the hub token-free artwork URLs and an opaque offer locator, and the hub is the one that
+//! proxies images and appends the key when it builds a play plan.
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+
+/// Progress the remote server reports for this item on the remote account.
+///
+/// `played` is the remote's own "watched to the end" flag; when it is set the hub stores a full
+/// position so existing continue-watching rules see the item as finished rather than half-seen.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteResume {
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    #[serde(default)]
+    pub played: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_played_at: Option<DateTime<Utc>>,
+}
+
+impl RemoteResume {
+    /// The position the hub should store: a finished item reads as watched to the end.
+    pub fn stored_position_ms(&self) -> u64 {
+        if self.played {
+            self.duration_ms
+        } else {
+            self.position_ms
+        }
+    }
+
+    /// Is there anything worth writing? A remote item nobody has touched reports 0 / 0.
+    pub fn is_worth_storing(&self) -> bool {
+        self.played || self.position_ms > 0
+    }
+}
+
+/// Why a remote source could not be scanned. The two cases get different copy because "the server
+/// is down" and "the password is wrong" need different fixes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RemoteErrorKind {
+    /// Not reachable: no route, timeout, connection refused.
+    Offline,
+    /// Reached, but it rejected the credentials.
+    Unauthorized,
+}
+
+impl RemoteErrorKind {
+    /// Token for `SourceEntry` diagnostics (the v0.1 `offline` / `unknown` vocabulary, WIRE §4).
+    pub fn reason_code(self) -> &'static str {
+        match self {
+            RemoteErrorKind::Offline => "offline",
+            RemoteErrorKind::Unauthorized => "unknown",
+        }
+    }
+}
+
+/// The copy the shell draws when a remote source errors (`SourceEntry.state == "error"`, WIRE §4
+/// and the `52-live-error` pattern). Same shape as [`crate::live_source_error_copy`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteSourceErrorCopy {
+    pub title: String,
+    pub body: String,
+    pub action: &'static str,
+}
+
+pub const REMOTE_SOURCE_ERROR_ACTION: &str = "Try again";
+
+/// `items_from_last_scan` is how many items the last successful scan stored (0 when there has
+/// never been one). A failed scan never deletes anything, so the body can promise the items are
+/// still listed - but it must not promise items that do not exist.
+pub fn remote_source_error_copy(
+    source_name: &str,
+    kind: RemoteErrorKind,
+    items_from_last_scan: usize,
+) -> RemoteSourceErrorCopy {
+    let name = if source_name.trim().is_empty() {
+        "The media server"
+    } else {
+        source_name.trim()
+    };
+    let (title, body) = match kind {
+        RemoteErrorKind::Offline => (
+            format!("{name} is not answering"),
+            if items_from_last_scan == 0 {
+                format!("{name} did not answer, and nothing has been scanned from it yet.")
+            } else {
+                format!(
+                    "{name} did not answer. The {} items from the last scan are still listed, but they cannot play until it is back.",
+                    crate::with_thousands(items_from_last_scan)
+                )
+            },
+        ),
+        RemoteErrorKind::Unauthorized => (
+            format!("{name} rejected the sign-in"),
+            if items_from_last_scan == 0 {
+                format!("{name} answered, but it refused the credentials. Nothing has been scanned from it yet.")
+            } else {
+                format!(
+                    "{name} answered, but it refused the credentials. The {} items from the last scan are still listed, but they cannot play until the sign-in is fixed.",
+                    crate::with_thousands(items_from_last_scan)
+                )
+            },
+        ),
+    };
+    RemoteSourceErrorCopy {
+        title,
+        body,
+        action: REMOTE_SOURCE_ERROR_ACTION,
+    }
+}

@@ -1,0 +1,534 @@
+//! `jellyfin` and `emby` connectors (v0.2, V0.2-WIRE §4): remote media libraries.
+//!
+//! Emby and Jellyfin speak the same protocol, so there is one client and two manifests: the same
+//! `X-Emby-Token` header, the same `/Users/{id}/Items` listing, the same `UserData` progress.
+//!
+//! What the remote server owns: the bytes, the artwork, the progress. The hub stores no copy. The
+//! connector therefore hands the hub
+//! - **token-free** artwork URLs (`<base>/Items/<id>/Images/Primary`): the server needs the token
+//!   to serve them, so the hub proxies them and the shell never sees a key;
+//! - an **opaque** offer locator (`item:<id>`): building
+//!   `<base>/Videos/<id>/stream?static=true&api_key=...` is the hub's job at plan time, because an
+//!   `Offer.locator` must never carry credentials (domain 02 §2.3). Playback is direct: no
+//!   download, no transcode;
+//! - `resume`: progress read from the server's `UserData`, which the hub folds into `user_state`.
+//!   Writing progress back is not v0.2.
+//!
+//! Configuration: `location` is the server base URL; `options` is
+//! `{ token?, username?, password?, userId? }`. `token` wins when both are given;
+//! username/password signs in through `POST /Users/AuthenticateByName`. Credentials never appear
+//! in `GET /v1/sources` (v0.1 secrets rule) and never reach the shell.
+
+use hes_connector_api::{
+    Connector, ConnectorError, ConnectorLimits, ConnectorManifest, RefreshMode, RefreshPolicy,
+    ScanContext, SourceConfig, PROTOCOL_VERSION,
+};
+use hes_core::{
+    ActionKind, Artwork, Availability, ConnectorId, ConnectorKind, Hosting, ItemCandidate,
+    ItemKind, Offer, RemoteErrorKind, RemoteResume,
+};
+use serde_json::Value;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Connector ids. Never change once published.
+pub const JELLYFIN_ID: &str = "jellyfin";
+pub const EMBY_ID: &str = "emby";
+
+/// The API version this client was written against; both servers accept it in the client header.
+const API_VERSION: &str = "10.9";
+/// Item types we catalogue. Seasons are not items (v0.1: a season never becomes a card).
+const ITEM_TYPES: &str = "Movie,Series,Episode,Audio,MusicAlbum,Photo";
+/// One tick is 100 ns.
+const TICKS_PER_MS: i64 = 10_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Flavour {
+    Jellyfin,
+    Emby,
+}
+
+impl Flavour {
+    fn id(self) -> &'static str {
+        match self {
+            Flavour::Jellyfin => JELLYFIN_ID,
+            Flavour::Emby => EMBY_ID,
+        }
+    }
+
+    fn display_name(self) -> &'static str {
+        match self {
+            Flavour::Jellyfin => "Jellyfin",
+            Flavour::Emby => "Emby",
+        }
+    }
+}
+
+/// How the connector talks to the server. Tests inject a fake so auth, item mapping and error
+/// handling are covered without a live Jellyfin.
+pub trait RemoteTransport: Send + Sync {
+    fn get(&self, url: &str, headers: &[(String, String)]) -> Result<String, ConnectorError>;
+    fn post_json(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        body: &Value,
+    ) -> Result<String, ConnectorError>;
+}
+
+/// Blocking HTTP transport (`ureq`). Connection problems are `Offline`; 401/403 is
+/// `Unauthorized`; other 4xx are configuration errors and 5xx is transient.
+pub struct HttpTransport {
+    agent: ureq::Agent,
+}
+
+impl Default for HttpTransport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl HttpTransport {
+    pub fn new() -> Self {
+        Self {
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(5))
+                .timeout(Duration::from_secs(30))
+                .user_agent("HomeEntertainmentStation/0.2")
+                .build(),
+        }
+    }
+
+    fn map_error(url: &str, err: ureq::Error) -> ConnectorError {
+        match err {
+            ureq::Error::Status(code, _) if code == 401 || code == 403 => ConnectorError::Remote {
+                kind: RemoteErrorKind::Unauthorized,
+                detail: format!("{url} refused the credentials (HTTP {code})"),
+            },
+            ureq::Error::Status(code, _) if (400..500).contains(&code) => {
+                ConnectorError::Config(format!("{url} answered HTTP {code}"))
+            }
+            ureq::Error::Status(code, _) => {
+                ConnectorError::Transient(format!("{url} answered HTTP {code}"))
+            }
+            ureq::Error::Transport(transport) => ConnectorError::Remote {
+                kind: RemoteErrorKind::Offline,
+                detail: format!("{url} unreachable: {transport}"),
+            },
+        }
+    }
+}
+
+impl RemoteTransport for HttpTransport {
+    fn get(&self, url: &str, headers: &[(String, String)]) -> Result<String, ConnectorError> {
+        let mut request = self.agent.get(url);
+        for (name, value) in headers {
+            request = request.set(name, value);
+        }
+        let response = request.call().map_err(|err| Self::map_error(url, err))?;
+        response
+            .into_string()
+            .map_err(|err| ConnectorError::Transient(format!("{url} could not be read: {err}")))
+    }
+
+    fn post_json(
+        &self,
+        url: &str,
+        headers: &[(String, String)],
+        body: &Value,
+    ) -> Result<String, ConnectorError> {
+        let mut request = self.agent.post(url).set("Content-Type", "application/json");
+        for (name, value) in headers {
+            request = request.set(name, value);
+        }
+        let response = request
+            .send_string(&body.to_string())
+            .map_err(|err| Self::map_error(url, err))?;
+        response
+            .into_string()
+            .map_err(|err| ConnectorError::Transient(format!("{url} could not be read: {err}")))
+    }
+}
+
+/// `POST /v1/sources` config: `location` plus `options`.
+#[derive(Debug, Clone)]
+struct RemoteConfig {
+    base_url: String,
+    token: Option<String>,
+    username: Option<String>,
+    password: Option<String>,
+    user_id: Option<String>,
+}
+
+impl RemoteConfig {
+    fn from_source(source: &SourceConfig) -> Result<Self, ConnectorError> {
+        let base_url = source.location.trim().trim_end_matches('/').to_owned();
+        if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
+            return Err(ConnectorError::Config(format!(
+                "media server URL must be http or https, got {base_url:?}"
+            )));
+        }
+        let text = |key: &str| -> Option<String> {
+            source
+                .options
+                .get(key)
+                .and_then(|value| value.as_str())
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned)
+        };
+        Ok(Self {
+            base_url,
+            token: text("token"),
+            username: text("username"),
+            // A password is taken verbatim: only the emptiness check looks at length.
+            password: source
+                .options
+                .get("password")
+                .and_then(|value| value.as_str())
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned),
+            user_id: text("userId").or_else(|| text("user_id")),
+        })
+    }
+}
+
+pub struct RemoteConnector {
+    manifest: ConnectorManifest,
+    flavour: Flavour,
+    transport: Arc<dyn RemoteTransport>,
+}
+
+impl RemoteConnector {
+    pub fn jellyfin() -> Self {
+        Self::new(Flavour::Jellyfin, Arc::new(HttpTransport::new()))
+    }
+
+    pub fn emby() -> Self {
+        Self::new(Flavour::Emby, Arc::new(HttpTransport::new()))
+    }
+
+    pub fn new(flavour: Flavour, transport: Arc<dyn RemoteTransport>) -> Self {
+        Self {
+            flavour,
+            transport,
+            manifest: ConnectorManifest {
+                id: ConnectorId::new(flavour.id()),
+                display_name: flavour.display_name().to_owned(),
+                kind: ConnectorKind::RemoteLibrary,
+                hosting: Hosting::InProcess,
+                item_types: vec![
+                    ItemKind::Movie,
+                    ItemKind::Series,
+                    ItemKind::Episode,
+                    ItemKind::Video,
+                    ItemKind::Photo,
+                    ItemKind::Album,
+                    ItemKind::Track,
+                ],
+                actions: vec![ActionKind::Play],
+                refresh: RefreshPolicy {
+                    mode: RefreshMode::Poll,
+                    interval_seconds: Some(1800),
+                },
+                config_schema: serde_json::json!({
+                    "type": "object",
+                    "required": ["location"],
+                    "properties": {
+                        "location": {
+                            "type": "string",
+                            "title": "服务器地址",
+                            "description": "例如 http://127.0.0.1:8096"
+                        },
+                        "token": { "type": "string", "title": "访问令牌" },
+                        "username": { "type": "string", "title": "用户名" },
+                        "password": { "type": "string", "title": "密码" }
+                    }
+                }),
+                // Keys the hub must keep out of `GET /v1/sources` (v0.1 secrets rule).
+                secrets: vec!["token".to_owned(), "password".to_owned()],
+                limits: ConnectorLimits {
+                    scan_concurrency: 1,
+                    call_timeout_ms: 60_000,
+                    memory_mb: 128,
+                },
+                protocol_version: PROTOCOL_VERSION,
+            },
+        }
+    }
+
+    /// The client header both servers expect on the sign-in call.
+    fn client_header(&self) -> (String, String) {
+        (
+            "X-Emby-Authorization".to_owned(),
+            format!(
+                "MediaBrowser Client=\"HomeEntertainmentStation\", Device=\"hub\", DeviceId=\"hes-hub\", Version=\"{API_VERSION}\""
+            ),
+        )
+    }
+
+    fn auth_headers(&self, token: &str) -> Vec<(String, String)> {
+        vec![
+            self.client_header(),
+            ("X-Emby-Token".to_owned(), token.to_owned()),
+            ("Accept".to_owned(), "application/json".to_owned()),
+        ]
+    }
+
+    fn json(&self, url: &str, headers: &[(String, String)]) -> Result<Value, ConnectorError> {
+        let text = self.transport.get(url, headers)?;
+        serde_json::from_str(&text)
+            .map_err(|err| ConnectorError::Config(format!("{url} did not answer with JSON: {err}")))
+    }
+
+    /// A token, either configured or obtained by signing in. Returns the token and, when the
+    /// server told us, the account's user id.
+    fn authenticate(
+        &self,
+        config: &RemoteConfig,
+    ) -> Result<(String, Option<String>), ConnectorError> {
+        if let Some(token) = &config.token {
+            return Ok((token.clone(), config.user_id.clone()));
+        }
+        let (Some(username), Some(password)) = (&config.username, &config.password) else {
+            return Err(ConnectorError::Config(
+                "this source needs a token, or a username and password".to_owned(),
+            ));
+        };
+        let url = format!("{}/Users/AuthenticateByName", config.base_url);
+        let headers = vec![
+            self.client_header(),
+            ("Accept".to_owned(), "application/json".to_owned()),
+        ];
+        let body = self.transport.post_json(
+            &url,
+            &headers,
+            &serde_json::json!({ "Username": username, "Pw": password }),
+        )?;
+        let value: Value = serde_json::from_str(&body).map_err(|err| {
+            ConnectorError::Config(format!("{url} did not answer with JSON: {err}"))
+        })?;
+        let token = value
+            .get("AccessToken")
+            .and_then(Value::as_str)
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| ConnectorError::Remote {
+                kind: RemoteErrorKind::Unauthorized,
+                detail: format!("{url} answered without an access token"),
+            })?
+            .to_owned();
+        let user_id = value
+            .get("User")
+            .and_then(|user| user.get("Id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| config.user_id.clone());
+        Ok((token, user_id))
+    }
+
+    /// Which account to list items for: `options.userId`, the one the sign-in returned, or
+    /// `/Users/Me` (what the token belongs to).
+    fn user_id(&self, config: &RemoteConfig, token: &str) -> Result<String, ConnectorError> {
+        if let Some(id) = &config.user_id {
+            return Ok(id.clone());
+        }
+        let url = format!("{}/Users/Me", config.base_url);
+        let me = self.json(&url, &self.auth_headers(token))?;
+        me.get("Id")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| ConnectorError::Config(format!("{url} carried no user id")))
+    }
+}
+
+/// Which of our kinds a server item type maps to. `None` means "not something we catalogue".
+fn kind_for(remote_type: &str) -> Option<ItemKind> {
+    match remote_type {
+        "Movie" => Some(ItemKind::Movie),
+        "Series" => Some(ItemKind::Series),
+        "Episode" => Some(ItemKind::Episode),
+        "Video" => Some(ItemKind::Video),
+        "Photo" => Some(ItemKind::Photo),
+        "MusicAlbum" => Some(ItemKind::Album),
+        "Audio" => Some(ItemKind::Track),
+        _ => None,
+    }
+}
+
+fn ticks_to_ms(ticks: i64) -> u64 {
+    if ticks <= 0 {
+        0
+    } else {
+        (ticks / TICKS_PER_MS) as u64
+    }
+}
+
+/// The server's `UserData` block is the only truth for remote progress. `None` when the account
+/// has never touched the item (nothing to store, rather than a zero progress row).
+fn resume_from(user_data: &Value, runtime_ms: Option<u64>) -> Option<RemoteResume> {
+    let position_ms = ticks_to_ms(
+        user_data
+            .get("PlaybackPositionTicks")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+    );
+    let played = user_data
+        .get("Played")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if position_ms == 0 && !played {
+        return None;
+    }
+    let last_played_at = user_data
+        .get("LastPlayedDate")
+        .and_then(Value::as_str)
+        .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
+        .map(|time| time.with_timezone(&chrono::Utc));
+    Some(RemoteResume {
+        position_ms,
+        duration_ms: runtime_ms.unwrap_or(0),
+        played,
+        last_played_at,
+    })
+}
+
+/// Map one server item to a candidate. Unknown item types (seasons, folders, persons) return
+/// `None` - they are not cards.
+fn candidate_for(item: &Value, base_url: &str, connector_id: &str) -> Option<ItemCandidate> {
+    let id = item.get("Id")?.as_str()?.to_owned();
+    let remote_type = item.get("Type")?.as_str()?.to_owned();
+    let kind = kind_for(&remote_type)?;
+    let title = item
+        .get("Name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())?
+        .to_owned();
+
+    let native_key = format!("remote:item:{id}");
+    let mut candidate = ItemCandidate::new(native_key.clone(), kind, title);
+    candidate.subtitle = item
+        .get("SeriesName")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            item.get("Album")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+        });
+    candidate.overview = item
+        .get("Overview")
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_owned);
+    candidate.release_year = item
+        .get("ProductionYear")
+        .and_then(Value::as_i64)
+        .and_then(|year| u16::try_from(year).ok());
+    let runtime_ms = item
+        .get("RunTimeTicks")
+        .and_then(Value::as_i64)
+        .map(ticks_to_ms);
+    candidate.runtime_ms = runtime_ms.filter(|ms| *ms > 0);
+    candidate.genres = item
+        .get("Genres")
+        .and_then(Value::as_array)
+        .map(|genres| {
+            genres
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    if kind == ItemKind::Episode {
+        candidate.season_number = item
+            .get("ParentIndexNumber")
+            .and_then(Value::as_i64)
+            .and_then(|season| u16::try_from(season).ok());
+        candidate.episode_number = item
+            .get("IndexNumber")
+            .and_then(Value::as_i64)
+            .and_then(|episode| u16::try_from(episode).ok());
+        // The series has to be catalogued too; the store wires the parent link by native key.
+        if let Some(series_id) = item.get("SeriesId").and_then(Value::as_str) {
+            candidate.parent_native_key = Some(format!("remote:item:{series_id}"));
+        }
+    }
+
+    // Artwork stays token-free: the hub proxies these through its own path.
+    let image_tags = item.get("ImageTags");
+    let has_primary = image_tags
+        .and_then(|tags| tags.get("Primary"))
+        .and_then(Value::as_str)
+        .is_some();
+    let has_backdrop = item
+        .get("BackdropImageTags")
+        .and_then(Value::as_array)
+        .map(|tags| !tags.is_empty())
+        .unwrap_or(false);
+    if has_primary || has_backdrop {
+        candidate.artwork = Artwork {
+            poster: has_primary.then(|| format!("{base_url}/Items/{id}/Images/Primary")),
+            backdrop: has_backdrop.then(|| format!("{base_url}/Items/{id}/Images/Backdrop/0")),
+            thumb: None,
+        };
+    }
+
+    candidate
+        .external_ids
+        .insert(connector_id.to_owned(), id.clone());
+
+    if let Some(user_data) = item.get("UserData") {
+        candidate.resume = resume_from(user_data, runtime_ms);
+    }
+
+    // One play path: the hub turns `item:<id>` into the direct stream URL with the key appended.
+    candidate.offers.push(Offer {
+        connector_id: ConnectorId::new(connector_id),
+        action: ActionKind::Play,
+        locator: format!("item:{id}"),
+        requires: None,
+        quality: None,
+        availability: Availability::Ready,
+    });
+    Some(candidate)
+}
+
+impl Connector for RemoteConnector {
+    fn manifest(&self) -> &ConnectorManifest {
+        &self.manifest
+    }
+
+    fn refresh(&self, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
+        let config = RemoteConfig::from_source(&ctx.source)?;
+        let (token, signed_in_user) = self.authenticate(&config)?;
+        let user_id = match signed_in_user {
+            Some(id) => id,
+            None => self.user_id(&config, &token)?,
+        };
+        if ctx.is_cancelled() {
+            return Err(ConnectorError::Transient("cancelled".to_owned()));
+        }
+        let url = format!(
+            "{}/Users/{user_id}/Items?Recursive=true&IncludeItemTypes={ITEM_TYPES}&Fields=Overview,Genres,ProductionYear&ImageTypeLimit=1",
+            config.base_url
+        );
+        let body = self.json(&url, &self.auth_headers(&token))?;
+        let items = body
+            .get("Items")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+
+        let mut candidates: Vec<ItemCandidate> = items
+            .iter()
+            .filter_map(|item| candidate_for(item, &config.base_url, self.flavour.id()))
+            .collect();
+        candidates.sort_by(|a, b| a.native_key.cmp(&b.native_key));
+        Ok(candidates)
+    }
+}
