@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>v0.2 · 51 Live group</title>
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="live.css">
+</head>
+<body>
+<div class="frame">
+  <div class="caption">
+    <b>SPEC</b>
+    <span class="num">v0.2 · 51</span>
+    <span class="screen-name">Live — group channels</span>
+    <em>One group's channels: number, name, the hub's now with its progress, and next. OK plays. No all-day grid and no catch-up in v0.2.</em>
+  </div>
+  <div class="screen bare">
+    <div class="caps">Live</div>
+    <h1 class="page-title">News</h1>
+    <div class="lv-list">
+      <div class="lv-ch focus">
+        <span class="bk bk-lg tl"></span><span class="bk bk-lg tr"></span><span class="bk bk-lg bl"></span><span class="bk bk-lg br"></span>
+        <span class="flag">Focus · OK plays</span>
+        <span class="n">1</span>
+        <div class="name">News 24</div>
+        <div class="lv-now">
+          <div class="t">News at nine</div>
+          <div class="at">22:00–22:30</div>
+          <span class="lv-bar"><i style="width:55%"></i></span>
+        </div>
+        <div class="lv-next"><div class="lbl">Next</div><div class="t-can">Weather</div><div class="at">22:30</div></div>
+      </div>
+      <div class="lv-ch">
+        <span class="n">2</span>
+        <div class="name">World Desk</div>
+        <div class="lv-now">
+          <div class="t">Europe tonight</div>
+          <div class="at">22:00–22:45</div>
+          <span class="lv-bar"><i style="width:45%"></i></span>
+        </div>
+        <div class="lv-next"><div class="lbl">Next</div><div class="t-can">Business day</div><div class="at">22:45</div></div>
+      </div>
+      <div class="lv-ch">
+        <span class="n">3</span>
+        <div class="name">Harbour News</div>
+        <div class="lv-now">
+          <div class="t">Tonight at six</div>
+          <div class="at">22:00–22:30</div>
+          <span class="lv-bar"><i style="width:63%"></i></span>
+        </div>
+        <div class="lv-next"><div class="lbl">Next</div><div class="t-can">Late bulletin</div><div class="at">22:30</div></div>
+      </div>
+      <div class="lv-ch">
+        <span class="n">4</span>
+        <div class="name">Weather Now</div>
+        <div class="lv-now"><div class="lv-none">No programme info</div></div>
+        <div class="lv-next"></div>
+      </div>
+      <div class="lv-ch">
+        <span class="n">5</span>
+        <div class="name">Money Hour</div>
+        <div class="lv-now">
+          <div class="t">Markets close</div>
+          <div class="at">22:00–23:00</div>
+          <span class="lv-bar"><i style="width:20%"></i></span>
+        </div>
+        <div class="lv-next"><div class="lbl">Next</div><div class="t-can">Asia open</div><div class="at">23:00</div></div>
+      </div>
+    </div>
+    <p class="hint lv-hint">Programme names, times and the progress bar all come from the hub (now / next, progressMs); the shell does not read the local clock to work them out.</p>
+  </div>
+</div>
+</body>
+</html>

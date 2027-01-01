@@ -176,6 +176,14 @@
     <p class="note">v0.2：NAS 目录只是另一个内容来源 —— 每个已接入目录一排，卡片和本地库一样；不是文件管理器，不画磁盘/共享/健康检查。</p>
     <figure><img src="42-nas-library.png" alt="NAS library"><div class="links"><a href="42-nas-library.html" target="_blank">实时 HTML</a></div></figure>
   </section>
+  <section>
+    <h2><span>v0.2 · 50–53</span>直播（首页行 / 分组频道 / 源失效 / 播放）</h2>
+    <p class="note">v0.2 第一批。<code>HomeRow.kind = LIVE</code> 一组一行，收藏和最近先出现，后面是播放列表自带分组；卡片就是频道：频道没有海报，图位用描边电视图标 + <code>live.number</code>，第二行是 hub 算好的当前节目，进度条用 <code>progressMs</code>。分组页：台号、频道名、当前节目 + 进度条 + 下一节目，焦点在列表里，确定就播；没有 EPG 的频道写 No programme info。源没应答时给可读提示（红圈 ! + 文字，沿用 12.0·6 那种），一个动作 Try again，并且写明上次扫到的频道还在、还能播。直播全屏有 LIVE 胶囊 + 频道号/名 + 当前/下一个条，没有进度条也没有暂停（v0.2 不做回看）。</p>
+    <figure><img src="50-live-rows.png" alt="Live rows"><div class="links"><a href="50-live-rows.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="51-live-channels.png" alt="Live group"><div class="links"><a href="51-live-channels.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="52-live-error.png" alt="Live source failed"><div class="links"><a href="52-live-error.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="53-live-playing.png" alt="Live playing"><div class="links"><a href="53-live-playing.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
 </main>
 </body>
 </html>

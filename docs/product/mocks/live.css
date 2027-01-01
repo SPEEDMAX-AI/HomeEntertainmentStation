@@ -1,0 +1,187 @@
+/* v0.2 live TV frames (50–53).
+   Layout only: colour, radius, fonts and the four-corner brackets come from speed.css via
+   mock.css. A channel has no poster, so the card's art box holds a stroked TV icon and the
+   channel number the hub sends (live.number) instead of a still - never a borrowed poster. */
+
+/* ---------- channel card inside a home row ---------- */
+/* a review tag sits in the flow of the row heading, as on the smart-home frame */
+.row-head .spec-tag { position: static; }
+/* the channel number lives top-left inside the art box, so the focus tag goes top-right */
+.card.lv .flag { left: auto; right: 10px; }
+.lv-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+}
+.lv-ico { width: 62px; height: 62px; color: var(--ink); }
+.lv-num {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  font-family: var(--font-label);
+  font-size: 22px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.card.lv .title { font-size: 23px; }
+.card.lv .sub { font-size: 21px; }
+/* a channel with no EPG still keeps its card: the now line just says nothing is known */
+.card.lv.no-epg .sub { color: var(--ink-3); }
+
+/* ---------- 51: one group's channels ---------- */
+.lv-list { margin-top: 44px; }
+.lv-ch {
+  position: relative;
+  display: grid;
+  grid-template-columns: 84px 430px 1fr 330px;
+  column-gap: 32px;
+  align-items: center;
+  min-height: 118px;
+  margin-top: 20px;
+  padding: 0 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+/* the group heading sits above the first row, so the tag goes above the row as on 07 */
+.lv-ch .flag { left: 0; right: auto; top: -36px; }
+.lv-ch .n { font-family: var(--font-label); font-size: 24px; font-weight: 450; color: var(--ink-3); }
+.lv-ch .name {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-now { min-width: 0; }
+.lv-now .t {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 26px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-now .at { margin-top: 4px; font-size: 20px; color: var(--ink-3); }
+.lv-bar {
+  display: block;
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 99px;
+  overflow: hidden;
+  background: var(--track-bg);
+}
+.lv-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+.lv-next { text-align: right; min-width: 0; }
+.lv-next .lbl {
+  font-family: var(--font-label);
+  font-size: 18px;
+  font-weight: 450;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv-next .t-can {
+  margin-top: 6px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 24px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lv-next .at { margin-top: 4px; font-size: 19px; color: var(--ink-3); }
+/* no programme information from the hub: the row says so instead of leaving a hole */
+.lv-none { font-size: 24px; color: var(--ink-3); }
+.lv-hint { margin-top: 26px; }
+
+/* ---------- 53: live picture with the on-air strip ---------- */
+/* the picture runs under the text; the veil follows the still, so it is --bg mixed with
+   transparent rather than mock.css's flat --mock-veil (same reason as media.css) */
+.lv-shade {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg) 58%, transparent) 0%,
+    transparent 24%,
+    transparent 60%,
+    color-mix(in srgb, var(--bg) 84%, transparent) 100%);
+}
+.lv-on-air {
+  position: absolute;
+  left: 88px;
+  top: 64px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.lv-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--font-label);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lv-live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ink); }
+.lv-on-air .chn {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 34px;
+  color: var(--ink);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.6);
+}
+.lv-on-air .chn b { font-weight: 500; color: var(--ink-2); margin-right: 12px; }
+.lv-strip {
+  position: absolute;
+  left: 88px;
+  right: 88px;
+  bottom: 88px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 40px;
+}
+.lv-strip .now-t {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.65);
+}
+.lv-strip .now-m { margin-top: 8px; font-size: 24px; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+.lv-strip .nx { text-align: right; }
+.lv-strip .nx .lbl {
+  font-family: var(--font-label);
+  font-size: 18px;
+  font-weight: 450;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.lv-strip .nx .t-can {
+  margin-top: 6px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 28px;
+  color: var(--ink-2);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+.lv-strip .nx .at { margin-top: 4px; font-size: 20px; color: var(--ink-3); }
+
+/* ---------- 52: the source-failure panel keeps the launcher behind it ---------- */
+.dialog .hit .flag { left: 100%; }
+.lv-fail-body { max-width: 980px; }
