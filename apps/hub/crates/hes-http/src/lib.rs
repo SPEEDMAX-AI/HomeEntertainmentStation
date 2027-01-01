@@ -82,6 +82,23 @@ pub trait HubApi: Send + Sync + 'static {
 
     /// 一个会话的音节字节在哪（`/v1/media/<sessionId>/stream`）。会话不在或已过期就 `None`。
     fn media_stream(&self, session_id: &str) -> Option<MediaSource>;
+
+    /// `GET /v1/lock`（V0.2-WIRE §6）：开机锁屏的状态。
+    fn lock_state(&self) -> hes_proto::LockState;
+    /// `PUT /v1/lock { enabled }`：没 PIN 时不能开（409）。
+    fn set_lock_enabled(&self, enabled: bool) -> Result<(), ApiError>;
+    /// `PUT /v1/lock/pin { pin }`：4 位数字，只存加盐哈希。
+    fn set_lock_pin(&self, pin: &str) -> Result<(), ApiError>;
+    /// `POST /v1/lock/unlock { pin }`。
+    fn unlock(&self, pin: &str) -> UnlockOutcome;
+}
+
+/// `POST /v1/lock/unlock` 的三种结果（V0.2-WIRE §6）：204 / 401 / 429。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnlockOutcome {
+    Unlocked,
+    WrongPin,
+    TooManyTries { retry_after_ms: u64 },
 }
 
 /// 壁纸图片字节（给壳画背景）。
@@ -109,6 +126,17 @@ impl ApiError {
             code,
             message: message.into(),
         }
+    }
+
+    /// 错误信封不变，但状态码由调用方定（401 这类 `ErrorCode` 表里没有的）。
+    pub fn into_response_with(self, status: StatusCode) -> Response {
+        let envelope = WireError {
+            error: ApiErrorBody {
+                code: self.code,
+                message: self.message,
+            },
+        };
+        (status, Json(envelope)).into_response()
     }
 }
 
@@ -154,6 +182,9 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/health", get(health))
         .route("/v1/home", get(home))
         .route("/v1/sessions", get(sessions))
+        .route("/v1/lock", get(lock_state).put(put_lock))
+        .route("/v1/lock/pin", axum::routing::put(put_lock_pin))
+        .route("/v1/lock/unlock", post(unlock))
         .route("/v1/sessions/{session_id}/control", post(session_control))
         .route("/v1/events", get(events))
         .route("/v1/action-plans", post(action_plans))
@@ -204,6 +235,56 @@ async fn live_groups(
 
 async fn sessions(State(state): State<AppState>) -> Json<SessionsResponse> {
     Json(state.hub.sessions())
+}
+
+/// `GET /v1/lock` (V0.2-WIRE §6): `{ enabled, pinSet, locked }` - exactly these three fields.
+async fn lock_state(State(state): State<AppState>) -> Json<hes_proto::LockState> {
+    Json(state.hub.lock_state())
+}
+
+#[derive(Debug, Deserialize)]
+struct LockBody {
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct PinBody {
+    pin: String,
+}
+
+/// `PUT /v1/lock { enabled }` -> 204, or 409 when enabling without a PIN set.
+async fn put_lock(
+    State(state): State<AppState>,
+    Json(body): Json<LockBody>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.set_lock_enabled(body.enabled)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /v1/lock/pin { pin }` -> 204; 400 when the PIN is not four digits.
+async fn put_lock_pin(
+    State(state): State<AppState>,
+    Json(body): Json<PinBody>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.set_lock_pin(&body.pin)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v1/lock/unlock { pin }`: 204 unlocked, 401 wrong PIN, 429 `{ retryAfterMs }`.
+async fn unlock(State(state): State<AppState>, Json(body): Json<PinBody>) -> Response {
+    match state.hub.unlock(&body.pin) {
+        UnlockOutcome::Unlocked => StatusCode::NO_CONTENT.into_response(),
+        UnlockOutcome::WrongPin => ApiError::new(
+            ErrorCode::InvalidArgument,
+            "PIN 不对",
+        )
+        .into_response_with(StatusCode::UNAUTHORIZED),
+        UnlockOutcome::TooManyTries { retry_after_ms } => (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(hes_proto::LockRetry { retry_after_ms }),
+        )
+            .into_response(),
+    }
 }
 
 /// `POST /v1/sessions/<sessionId>/control` (V0.2-WIRE §2): pause / resume / seek / select_track /
