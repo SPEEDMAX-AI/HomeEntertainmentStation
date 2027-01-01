@@ -130,6 +130,11 @@ impl Repeat {
         }
     }
 
+    /// Drop whatever is held - a key-up the shell could not name, or any other key.
+    pub fn cancel(&mut self) {
+        self.held = None;
+    }
+
     /// While the key is still held: the key to act on again when `now_ms` has reached the next
     /// repeat, `None` otherwise. A late tick does not queue up repeats - it fires one and moves on
     /// from `now_ms`, so a stalled frame never floods the focus with moves.
