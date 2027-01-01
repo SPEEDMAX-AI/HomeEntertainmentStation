@@ -121,6 +121,11 @@ pub fn focus_kind(screen: &Screen, id: &FocusId) -> Option<(String, String, Stri
         "live" => "live",
         "photo" => "photo",
         "album" | "artist" | "song" => "music",
+        // V0.2-WIRE §1: a game in the retro row, an input source, and the file browser. A Steam
+        // game in another row stays `item` - only the retro row's games are `retro`.
+        "game" if row.to_ascii_lowercase().contains("retro") => "retro",
+        "inputSource" => "input",
+        "folder" | "file" => "file",
         _ => return None,
     };
     Some((kind.to_string(), row.clone(), item.clone()))
@@ -694,6 +699,39 @@ mod tests {
         let card = entry.live.as_ref().expect("the live chrome");
         assert_eq!(card.number, None, "no number sent, nothing drawn");
         assert_eq!(card.now_title, None);
+    }
+
+    #[test]
+    fn every_v0_2_row_reports_its_own_focus_kind() {
+        let mut game = item("g-1", "Sonic");
+        game.kind = "game".into();
+        let mut input = item("i-1", "HDMI 1");
+        input.kind = "inputSource".into();
+        let mut folder = item("f-1", "Photos");
+        folder.kind = "folder".into();
+        let mut file = item("f-2", "clip.mp4");
+        file.kind = "file".into();
+        let mut song = item("s-1", "Track");
+        song.kind = "song".into();
+        let mut photo = item("p-1", "Beach");
+        photo.kind = "photo".into();
+        let snapshot = snapshot(vec![
+            row("retro", RowKind::Recent, vec![game], 1, None),
+            row("inputs", RowKind::Input, vec![input], 1, None),
+            row("files", RowKind::Recent, vec![folder, file], 2, None),
+            row("music", RowKind::Recent, vec![song, photo], 2, None),
+        ]);
+        let screen = Screen::build(Some(&snapshot), true);
+        let kind_of = |row: &str, item: &str| {
+            focus_kind(&screen, &FocusId::Item { row: row.into(), item: item.into() })
+                .map(|(kind, _, _)| kind)
+        };
+        assert_eq!(kind_of("retro", "g-1").as_deref(), Some("retro"));
+        assert_eq!(kind_of("inputs", "i-1").as_deref(), Some("input"));
+        assert_eq!(kind_of("files", "f-1").as_deref(), Some("file"));
+        assert_eq!(kind_of("files", "f-2").as_deref(), Some("file"));
+        assert_eq!(kind_of("music", "s-1").as_deref(), Some("music"));
+        assert_eq!(kind_of("music", "p-1").as_deref(), Some("photo"));
     }
 
     #[test]
