@@ -4,11 +4,11 @@
   "title": "换主题/壁纸/图标立即生效、重启还在、一键回默认",
   "owner": "gpui dev + linux dev",
   "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T11:18:15Z",
+  "ran_at_utc": "2027-01-01T11:24:54Z",
   "commit": {
-    "HEAD": "23111db1fbf6f6ac450e13547b80c908d853208a",
-    "origin/dev": "a2574c1433ba601f381405096c37a68b7fdff389",
-    "origin/gpui-shell-v01": "7ff386ca266e8304945df1c3cbb94af500c574cb",
+    "HEAD": "c93d074583a6179268f8ef049d4a27573d221dac",
+    "origin/dev": "696ae47da96d5527b800e4f0b81020e319c18cc4",
+    "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -24,6 +24,7 @@
     "after a hub+shell restart the changed appearance is still there",
     "restore defaults returns the initial appearance (revision aside); /v1/assets/appearance/wallpaper -> 200 for a file wallpaper"
   ],
+  "criteria_status": "ready",
   "criteria_gaps": [],
   "preconditions": [
     {
@@ -38,13 +39,13 @@
     },
     {
       "name": "restart-hook-hub",
-      "ok": false,
-      "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+      "ok": true,
+      "detail": "systemd unit hes-hub (scope=user); the runner restarts with `systemctl --user restart hes-hub` (override with --restart-all-cmd on another machine)"
     },
     {
       "name": "restart-hook-shell",
       "ok": false,
-      "detail": "systemd unit hes-shell not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+      "detail": "systemd unit hes-shell (scope=not found); the runner restarts with `systemctl restart hes-shell` (override with --restart-all-cmd on another machine)"
     }
   ],
   "checks": [],
@@ -54,12 +55,8 @@
       "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
-      "name": "restart-hook-hub",
-      "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
-    },
-    {
       "name": "restart-hook-shell",
-      "detail": "systemd unit hes-shell not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+      "detail": "systemd unit hes-shell (scope=not found); the runner restarts with `systemctl restart hes-shell` (override with --restart-all-cmd on another machine)"
     }
   ],
   "evidence": []

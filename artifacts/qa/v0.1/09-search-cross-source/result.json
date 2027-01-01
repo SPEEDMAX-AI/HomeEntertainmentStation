@@ -4,11 +4,11 @@
   "title": "搜索跨影视库与 Steam，确认即执行",
   "owner": "ip tv dev + linux dev + gpui dev",
   "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T11:18:15Z",
+  "ran_at_utc": "2027-01-01T11:24:54Z",
   "commit": {
-    "HEAD": "23111db1fbf6f6ac450e13547b80c908d853208a",
-    "origin/dev": "a2574c1433ba601f381405096c37a68b7fdff389",
-    "origin/gpui-shell-v01": "7ff386ca266e8304945df1c3cbb94af500c574cb",
+    "HEAD": "c93d074583a6179268f8ef049d4a27573d221dac",
+    "origin/dev": "696ae47da96d5527b800e4f0b81020e319c18cc4",
+    "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -23,6 +23,7 @@
     "GET /v1/search?q=<token> returns both movie and game items",
     "OK on a movie result starts playback (mpv time-pos>0); OK on an installed game result issues launch_steam / rungameid"
   ],
+  "criteria_status": "pending-markers",
   "criteria_gaps": [
     {
       "what": "scripted entry of the search term through the on-screen keyboard (steps documented, keycodes TBD)",

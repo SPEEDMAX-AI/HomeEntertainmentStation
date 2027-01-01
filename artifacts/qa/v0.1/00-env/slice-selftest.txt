@@ -1,85 +1,25 @@
 exit_code=0
 --- stdout ---
-## ref=dev
-## dev sha=a2574c1433ba601f381405096c37a68b7fdff389
-### dev apps/hub exit=101 log=/home/arch/qa/v01/slices/dev-hub.log
+## ref=fix/store-item-actions
+## fix/store-item-actions sha=e2f5e37be5844f023115dfb8b208afffaa4b671d
+### fix/store-item-actions apps/hub exit=0 log=/home/arch/qa/v01/slices/fix-store-item-actions-hub.log
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-thread 'folder_groups_episodes_under_a_series' (11561) panicked at crates/hes-connectors/tests/connectors.rs:92:5:
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-error: test failed, to rerun pass `-p hes-connectors --test connectors`
-### last 25 lines of /home/arch/qa/v01/slices/dev-hub.log:
-
-     Running tests/connectors.rs (target/debug/build/hes-connectors/ebc70458aa05d776/out/connectors-ebc70458aa05d776)
-
-running 3 tests
-test folder_reads_title_year_poster_and_skips_empty_files ... ok
-test steam_only_offers_launch_for_fully_installed_games ... ok
-test folder_groups_episodes_under_a_series ... FAILED
-
-failures:
-
----- folder_groups_episodes_under_a_series stdout ----
-
-thread 'folder_groups_episodes_under_a_series' (11561) panicked at crates/hes-connectors/tests/connectors.rs:92:5:
-assertion `left == right` failed
-  left: Some(2)
- right: Some(1)
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    folder_groups_episodes_under_a_series
-
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-error: test failed, to rerun pass `-p hes-connectors --test connectors`
-### dev apps/shell exit=0 log=/home/arch/qa/v01/slices/dev-shell.log
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+### fix/store-item-actions apps/shell exit=0 log=/home/arch/qa/v01/slices/fix-store-item-actions-shell.log
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-## ref=gpui-shell-v01
-## gpui-shell-v01 sha=7ff386ca266e8304945df1c3cbb94af500c574cb
-### gpui-shell-v01 apps/shell exit=0 log=/home/arch/qa/v01/slices/gpui-shell-v01-shell.log
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-## ref=hes-data-layer
-## hes-data-layer sha=f16e7b2f811bb95a1f72a05ef6938896366e3d28
-### hes-data-layer apps/hub exit=101 log=/home/arch/qa/v01/slices/hes-data-layer-hub.log
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-thread 'folder_groups_episodes_under_a_series' (16978) panicked at crates/hes-connectors/tests/connectors.rs:92:5:
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-error: test failed, to rerun pass `-p hes-connectors --test connectors`
-### last 25 lines of /home/arch/qa/v01/slices/hes-data-layer-hub.log:
-
-     Running tests/connectors.rs (target/debug/build/hes-connectors/e0b13b09951bea47/out/connectors-e0b13b09951bea47)
-
-running 3 tests
-test folder_reads_title_year_poster_and_skips_empty_files ... ok
-test folder_groups_episodes_under_a_series ... FAILED
-test steam_only_offers_launch_for_fully_installed_games ... ok
-
-failures:
-
----- folder_groups_episodes_under_a_series stdout ----
-
-thread 'folder_groups_episodes_under_a_series' (16978) panicked at crates/hes-connectors/tests/connectors.rs:92:5:
-assertion `left == right` failed
-  left: Some(2)
- right: Some(1)
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-
-failures:
-    folder_groups_episodes_under_a_series
-
-test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
-
-error: test failed, to rerun pass `-p hes-connectors --test connectors`
 
 --- stderr ---
 

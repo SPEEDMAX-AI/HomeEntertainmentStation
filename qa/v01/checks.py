@@ -19,6 +19,24 @@ def parse_markers(rows: list[dict[str, Any]], prefix: str) -> list[dict[str, Any
     return [row for row in rows if str(row.get("message", "")).startswith(prefix)]
 
 
+def hub_start_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The hub's start anchor: the frozen `hub:start` line, or the hub's own tracing line.
+
+    linux dev's hub logs `INFO starting hes-hub config=... data_dir=...` before it binds;
+    accepting either keeps acceptance 1 runnable without waiting for a renamed line.
+    """
+    return [row for row in rows
+            if str(row.get("message", "")).startswith("hub:start")
+            or "starting hes-hub" in str(row.get("message", ""))]
+
+
+def hub_ready_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The hub's ready anchor: `hub:ready`, or the tracing line where it starts listening."""
+    return [row for row in rows
+            if str(row.get("message", "")).startswith("hub:ready")
+            or "hes-hub listening" in str(row.get("message", ""))]
+
+
 def parse_kv(message: str) -> dict[str, str]:
     """`shell:action_sent item=abc t=123` -> {'item': 'abc', 't': '123'} (the `key:` token is dropped)."""
     out: dict[str, str] = {}
@@ -45,7 +63,7 @@ def marker_delta_ms(start_row: dict[str, Any], end_row: dict[str, Any]) -> int |
 
 def first_frame_ms_after(rows: list[dict[str, Any]], start_prefix: str, since_us: int | None = None) -> int | None:
     """find the first `shell:first_frame` after the first ``start_prefix`` marker."""
-    starts = parse_markers(rows, start_prefix)
+    starts = hub_start_rows(rows) if start_prefix in ("hub:start", "hub") else parse_markers(rows, start_prefix)
     if not starts:
         return None
     start = starts[0]
@@ -65,6 +83,21 @@ def action_sent_rows(rows: list[dict[str, Any]], item_id: str | None = None) -> 
         return out
     wanted = "".join("_" if c.isspace() else c for c in item_id)
     return [r for r in out if parse_kv(r.get("message", "")).get("item") == wanted]
+
+
+def focus_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`shell:focus kind=<...> row=<rowId|-> item=<itemId|-> t=<ms>` lines (WIRE §6)."""
+    return parse_markers(rows, "shell:focus")
+
+
+def focus_on_items(rows: list[dict[str, Any]], item_id: str) -> list[dict[str, str]]:
+    """[(row, item)...] for every `shell:focus` line that landed on this item."""
+    out: list[dict[str, str]] = []
+    for row in focus_rows(rows):
+        kv = parse_kv(row.get("message", ""))
+        if kv.get("item") == item_id:
+            out.append(kv)
+    return out
 
 
 def action_to_first_frame_ms(action_row: dict[str, Any], first_frame_monotonic_us: int) -> int | None:
