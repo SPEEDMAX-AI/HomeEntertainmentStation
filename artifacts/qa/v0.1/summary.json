@@ -1,28 +1,28 @@
 {
-  "ran_at_utc": "2027-01-01T12:11:04Z",
+  "ran_at_utc": "2027-01-01T12:49:48Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
   "env": {
-    "ran_at_utc": "2027-01-01T12:11:00Z",
+    "ran_at_utc": "2027-01-01T12:46:58Z",
     "screen": "screen.png",
     "summary": {
       "hub_url": "http://127.0.0.1:8787",
       "hub_health_http_code": 200,
       "hub_health": {
         "ok": true,
-        "revision": 5,
+        "revision": 2,
         "version": "0.1.0"
       },
       "hub_ok": true,
-      "shell_first_frame_markers": 43,
-      "hub_start_markers": 142,
-      "hub_ready_markers": 96,
-      "shell_focus_markers": 73,
+      "shell_first_frame_markers": 63,
+      "hub_start_markers": 208,
+      "hub_ready_markers": 162,
+      "shell_focus_markers": 140,
       "mpv_path": "/usr/bin/mpv",
       "unit_hes_hub": true,
       "unit_hes_shell": true,
@@ -38,146 +38,86 @@
     {
       "item": "01",
       "slug": "cold-start-home",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "gpui dev + linux dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "02",
       "slug": "empty-rows-no-sources",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "linux dev + ip tv dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "03",
       "slug": "play-under-2s-continue",
-      "verdict": "blocked",
+      "verdict": "fail",
       "owner": "linux dev + ip tv dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "04",
       "slug": "steam-not-installed",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "linux dev + ip tv dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "05",
       "slug": "steam-downloading",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "linux dev + ip tv dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "06",
       "slug": "kill-hub-keeps-playing",
-      "verdict": "blocked",
+      "verdict": "fail",
       "owner": "linux dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "07",
       "slug": "same-title-two-rows",
-      "verdict": "blocked",
+      "verdict": "pass",
       "owner": "gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "08",
       "slug": "restart-rename-identity",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "ip tv dev + linux dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "09",
       "slug": "search-cross-source",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "ip tv dev + linux dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "10",
       "slug": "no-app-icons-no-password",
-      "verdict": "blocked",
+      "verdict": "criteria-tbd",
       "owner": "全体",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "11",
       "slug": "appearance",
-      "verdict": "blocked",
+      "verdict": "pass",
       "owner": "gpui dev + linux dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "12",
       "slug": "plugins",
-      "verdict": "blocked",
+      "verdict": "pass",
       "owner": "linux dev + gpui dev",
-      "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        }
-      ]
+      "blockers": []
     },
     {
       "item": "13",
@@ -185,10 +125,6 @@
       "verdict": "blocked",
       "owner": "linux dev + gpui dev",
       "blockers": [
-        {
-          "name": "build-commits",
-          "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
-        },
         {
           "name": "logind-suspend",
           "detail": "journal this boot has 0 suspend/resume event(s) (the sleep half is the platform's, not the player's); last: "

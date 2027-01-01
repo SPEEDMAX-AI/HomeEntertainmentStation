@@ -249,8 +249,12 @@ class Ctx:
         return http, body
 
     def qa_hub_request(self, method: str, path: str, dest: Path, body: Any = None,
-                       content_type: str = "application/json") -> tuple[int, Any]:
-        """One write request against the isolated QA hub (PUT/POST/DELETE)."""
+                       content_type: str = "application/json",
+                       base: str | None = None) -> tuple[int, Any]:
+        """One write request against the isolated QA hub (PUT/POST/DELETE).
+
+        Pass `base=` to write to another hub (the dev hub, WIRE §5 progress seeding).
+        """
         if body is None:
             payload = ""
         elif isinstance(body, (bytes, bytearray)):
@@ -268,7 +272,7 @@ class Ctx:
                 sftp.close()
             payload = f"--data-binary '@{guest_file}'"
         cmd = (f"curl -sS -m 10 -X {method} -o /tmp/hes-qa-body -w '%{{http_code}}' "
-               f"{sender} {payload} '{self.args.qa_hub_url}{path}'")
+               f"{sender} {payload} '{base or self.args.qa_hub_url}{path}'")
         code, out, err = self.guest(cmd, timeout=40)
         http = int(out.strip()) if out.strip().isdigit() else 0
         parsed: Any = None
@@ -280,6 +284,25 @@ class Ctx:
                 parsed = text
         self.guest("rm -f /tmp/hes-qa-body /tmp/hes-qa-upload")
         return http, parsed
+
+    def hub_get(self, path: str, dest: Path) -> tuple[int, Any]:
+        """GET one endpoint of the *dev* hub (the one the shell is talking to)."""
+        code, out, err = self.guest(
+            f"curl -sS -m 8 -o /tmp/hes-qa-body -w '%{{http_code}}' '{self.args.hub_url}{path}'",
+            timeout=30)
+        http = int(out.strip()) if out.strip().isdigit() else 0
+        body: Any = None
+        if http and self.pull("/tmp/hes-qa-body", dest):
+            try:
+                body = json.loads(dest.read_text(encoding="utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                body = None
+        self.guest("rm -f /tmp/hes-qa-body")
+        return http, body
+
+    def hub_post(self, path: str, body: Any, dest: Path) -> tuple[int, Any]:
+        """POST to the dev hub (used to seed progress per WIRE §5)."""
+        return self.qa_hub_request("POST", path, dest, body, base=self.args.hub_url)
 
     def qa_hub(self, mode: str, outdir: Path, seed_progress: bool = False) -> dict[str, Any]:
         """Bring up the isolated QA hub (port 8788) in <mode>, snapshot its API, stop it.
@@ -401,6 +424,23 @@ class Env:
         self.hub_starts = checks.hub_start_rows(self.markers)
         self.hub_readies = checks.hub_ready_rows(self.markers)
         self.focus_lines = checks.focus_rows(self.markers)
+
+    def refresh_api(self) -> None:
+        """Re-read the hub's endpoints.
+
+        An earlier item in the same run can change them: playing a movie writes progress, which
+        changes /v1/home (and so whether a Continue row exists for acceptance 7).
+        """
+        self.api = self.ctx.api_probe(self.ctx.evidence_root / "00-env")
+        self.health_code = self.api.get("health", {}).get("http_code", 0)
+        self.hub_ok = self.health_code == 200
+        home = self.api.get("home", {})
+        self.home = None
+        if home.get("http_code") == 200:
+            try:
+                self.home = json.loads(home["body"])
+            except json.JSONDecodeError:
+                self.home = None
 
     def unit_scope(self, which: str) -> str | None:
         if which == "hub":
@@ -775,9 +815,6 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
                         "detail": f"continue first item: "
                                   f"{cont_items[0].get('title') if cont_items else None!r} "
                                   f"progress={prog} (seeded 60000 of 300000)"})
-            out.append({"name": "interactive-play-under-2s", "ok": None,
-                        "detail": "OK on the card starts mpv within 2000 ms of shell:action_sent; the "
-                                  "press is written out in docs/qa/v0.1-acceptance.md"})
             short = hub.get("home_short") or {}
             short_cont = [i for r in short.get("rows", []) if r.get("kind") == "CONTINUE"
                           for i in r.get("items", [])]
@@ -793,9 +830,6 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
             out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
                         "detail": f"item id in >1 row: {dup!r}; rows: "
                                   f"{[(r.get('id'), r.get('kind'), [i.get('title') for i in r.get('items', [])]) for r in rows]}"})
-            out.append({"name": "interactive-focus-move", "ok": None,
-                        "detail": "Down from the Continue card must keep item=<id> and change row=<rowId>; "
-                                  "requires a clean screen and key injection"})
         return out
 
     grouped = checks.game_items_by_state(home)
@@ -883,7 +917,7 @@ def _item_preconditions(env: Env, item_id: str) -> list[dict[str, Any]]:
 
 # Items whose interactive probe is scripted in this runner. Anything else records its
 # API-level checks as observations (ok=None) so a partial look never reads as a pass.
-PROBED_ITEMS = {"01", "07", "11", "12"}
+PROBED_ITEMS = {"01", "03", "06", "07", "11", "12"}
 
 
 def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
@@ -952,6 +986,421 @@ def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     return checks_out, evidence
 
 
+def _latest_focus_line(ctx: Ctx) -> str:
+    """The newest `shell:focus` message the shell logged (cheap: last few journal lines)."""
+    _, out, _ = ctx.guest("journalctl --user -u hes-shell -n 8 --no-pager -o cat "
+                          "| grep 'shell:focus' | tail -1")
+    return out.strip()
+
+
+def _image_stats(path: Path) -> tuple[float, bytes]:
+    """(mean luminance, downscaled grayscale bytes) of a screenshot for before/after comparison."""
+    from PIL import Image
+    with Image.open(path) as im:
+        small = im.convert("L").resize((160, 110))
+        data = small.tobytes()
+    return sum(data) / max(1, len(data)), data
+
+
+def _image_diff(a: bytes, b: bytes) -> float:
+    """Mean absolute luminance difference (0-255) between two downscaled screenshots."""
+    if not a or not b:
+        return 0.0
+    return sum(abs(x - y) for x, y in zip(a, b)) / max(1, len(a))
+
+
+def _image_diff_fraction(a: bytes, b: bytes, thresh: int = 5) -> float:
+    """Fraction of pixels whose luminance moved by more than `thresh` (0-255).
+
+    A small widget card is only ~1% of the frame and its card is nearly background-coloured, so a
+    whole-frame mean washes out to 0.2 - counting moved pixels keeps the check honest.
+    """
+    if not a or not b:
+        return 0.0
+    moved = sum(1 for x, y in zip(a, b) if abs(x - y) > thresh)
+    return moved / max(1, len(a))
+
+
+def _shell_pid(ctx: Ctx) -> str:
+    return ctx.guest_ok("pgrep -x hes-shell | head -1").strip()
+
+
+def _ensure_item_focus(ctx: Ctx, presses: int = 6) -> str:
+    """Put the home focus on a content card, so Back/OK mean what the checklist means.
+
+    The shell only logs focus for the home screen and the top bar (WIRE §6), so the newest
+    `shell:focus` line says what OK would hit. Down walks from the top bar back into the rows.
+    If a press produces no new focus line at all, the shell is not rendering the home screen
+    (a playback can leave it on the black PLAYING page - F-23); restart it and try again.
+    """
+    line = _latest_focus_line(ctx)
+    for attempt in range(presses):
+        if checks.parse_kv(line).get("kind") == "item":
+            break
+        ctx.press(108, settle=0.6)  # KEY_DOWN
+        new_line = _latest_focus_line(ctx)
+        if new_line == line and attempt == 0:
+            ctx.guest("systemctl --user restart hes-shell")
+            time.sleep(3.0)
+            line = _latest_focus_line(ctx)
+            continue
+        line = new_line
+    return line
+
+
+def _start_mpv_probe(ctx: Ctx, name: str, args: str = "", timeout_s: float = 40.0) -> dict[str, Any] | None:
+    """Start mpv_probe.py on the guest in the background and wait for the JSON it writes."""
+    ctx.guest(f"rm -f /tmp/qa-mpv-{name}.json")
+    ctx.guest(f"nohup python3 {ctx.guest_dir}/mpv_probe.py --timeout 20 "
+              f"--out /tmp/qa-mpv-{name}.json {args} >/tmp/qa-mpv-{name}.log 2>&1 &")
+    time.sleep(1.0)  # let the probe attach its socket watcher before OK is pressed
+    return None
+
+
+def _wait_mpv_probe(ctx: Ctx, name: str, outdir: Path, timeout_s: float = 40.0) -> dict[str, Any] | None:
+    """Poll the guest for the probe's JSON (mpv_probe.py writes it when it is done)."""
+    deadline = time.time() + timeout_s
+    while time.time() < deadline:
+        time.sleep(0.8)
+        code, out, _ = ctx.guest(f"cat /tmp/qa-mpv-{name}.json 2>/dev/null")
+        if not out.strip().startswith("{"):
+            continue
+        try:
+            probe = json.loads(out)
+        except json.JSONDecodeError:
+            continue
+        (outdir / f"mpv{name}.json").write_text(
+            json.dumps(probe, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return probe
+    return None
+
+
+def _monotonic_us(ctx: Ctx) -> int:
+    """The guest CLOCK_MONOTONIC in microseconds - the clock journald and mpv_probe use."""
+    return int(ctx.guest_ok("python3 -c 'import time; print(time.monotonic_ns()//1000)'").strip())
+
+
+def _seed_play_position(ctx: Ctx, home: dict[str, Any], item_id: str, outdir: Path,
+                        tag: str) -> tuple[int, int | None]:
+    """Put a card at a known, non-final position so every playback run starts mid-clip.
+
+    A card whose progress already reached its duration plays for zero seconds (mpv seeks to the
+    end and exits), which would make the timing run measure an end-of-file instead of a start.
+    WIRE §5 `POST /v1/progress {itemId, positionMs, durationMs}` is the same call the QA hub
+    seeding uses; an untouched card (no progress) already plays from 0 and needs no seeding.
+    """
+    for row in home.get("rows", []):
+        for item in row.get("items", []):
+            if item.get("id") != item_id:
+                continue
+            prog = item.get("progress") or {}
+            dur = prog.get("durationMs")
+            if not dur:
+                return 0, None
+            http, _ = ctx.hub_post("/v1/progress",
+                                   {"itemId": item_id, "positionMs": 1000, "durationMs": dur},
+                                   outdir / f"seed-progress-{tag}.json")
+            time.sleep(1.0)  # the shell picks the new snapshot up before OK arrives
+            return (1000, dur) if http in (200, 204) else (0, dur)
+    return 0, None
+
+
+def _sessions(ctx: Ctx, outdir: Path, tag: str) -> list[dict[str, Any]]:
+    """The dev hub's live sessions (WIRE §5)."""
+    _, body = ctx.hub_get("/v1/sessions", outdir / f"sessions-{tag}.json")
+    return (body or {}).get("sessions") or []
+
+
+def _end_playback(ctx: Ctx, outdir: Path, tag: str, settle: float = 2.0):
+    """Leave the player the way the checklist says (BACK), then make sure playback really stopped.
+
+    Returns (back_exited, sessions_after_back). If BACK did not end the session, mpv is killed so
+    the next run starts from a quiet hub - and the check records that BACK did nothing.
+    """
+    ctx.press(1, settle=settle)  # BACK
+    live = _sessions(ctx, outdir, f"after-back-{tag}")
+    back_exited = not live
+    if live:
+        ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+        for _ in range(8):
+            time.sleep(0.6)
+            if not _sessions(ctx, outdir, f"after-kill-{tag}"):
+                break
+    return back_exited, live
+
+
+def probe_03(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 3: OK on a home card starts mpv within 2 s, and the return leg updates Continue.
+
+    Start point: the shell's own `shell:action_sent item=<hashed id>` line (WIRE §6).
+    End point: mpv's first `time-pos > 0`, read over mpv IPC by mpv_probe.py together with the
+    guest CLOCK_MONOTONIC in microseconds - the same clock as journald's __MONOTONIC_TIMESTAMP,
+    so the two subtract directly. Three runs, median vs the 2000 ms limit.
+    """
+    evidence: list[str] = []
+    checks_out: list[dict[str, Any]] = []
+    runs: list[dict[str, Any]] = []
+    played: str | None = None
+
+    # A leftover mpv would make the first frame belong to someone else's session.
+    ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    time.sleep(0.5)
+
+    for i in (1, 2, 3):
+        _end_playback(ctx, outdir, f"pre{i}", settle=0.2)  # drain anything still playing
+        focus_line = _ensure_item_focus(ctx)
+        target = checks.parse_kv(focus_line).get("item")
+        _, home_now = ctx.hub_get("/v1/home", outdir / f"home-before-run{i}.json")
+        seed_ms, seed_dur = _seed_play_position(ctx, home_now or {}, target or "", outdir, str(i))
+        since = ctx.guest_ok("date -u +'%Y-%m-%d %H:%M:%S UTC'").strip()
+        _start_mpv_probe(ctx, str(i), "--sample 10 --interval 1")
+        ctx.press(28, settle=0.0)  # OK on the focused card
+        time.sleep(2.5)  # first frame is ~0.3 s after OK; the rest is the session being live
+
+        # While it plays: the session is listed as playing and mpv is a real process with IPC.
+        sessions_http, sessions = ctx.hub_get("/v1/sessions", outdir / f"sessions-run{i}.json")
+        playing_ids = [s.get("itemId") or s.get("item_id") for s in (sessions or {}).get("sessions", [])]
+        playing_states = [s.get("state") for s in (sessions or {}).get("sessions", [])]
+        _, mpv_cmd_out, _ = ctx.guest("pgrep -a mpv | grep -v defunct | head -1")
+        mpv_cmd = mpv_cmd_out.strip()
+        if i == 1:
+            shot = ctx.screenshot(outdir / "playing.png")
+            if shot:
+                evidence.append(shot)
+
+        # BACK is the checklist's way out; _end_playback records whether it actually ended the
+        # session and then makes sure mpv is gone so the next run starts quiet.
+        back_exited, sessions_after_back = _end_playback(ctx, outdir, str(i))
+        probe = _wait_mpv_probe(ctx, str(i), outdir)
+        rows = ctx.logs_dump(outdir, since=since, name=f"markers-run{i}.jsonl")
+        actions = [r for r in checks.parse_markers(rows, "shell:action_sent")]
+        action = actions[-1] if actions else None
+        action_item = checks.parse_kv(action["message"]).get("item") if action else None
+        first = (probe or {}).get("first_frame") or None
+        delta = checks.action_to_first_frame_ms(action, first["monotonic_us"]) \
+            if action and first else None
+        samples = (probe or {}).get("samples") or []
+        _, home_after = ctx.hub_get("/v1/home", outdir / f"home-after-run{i}.json")
+        first_row = (home_after or {}).get("rows", [{}])[0] if home_after else {}
+        first_card = (first_row.get("items") or [{}])[0] if first_row else {}
+        last_pos = samples[-1]["time_pos"] if samples else None
+        prog = (first_card.get("progress") or {}).get("positionMs") if first_card else None
+        runs.append({
+            "run": i,
+            "focused_item": target,
+            "seeded_position_ms": seed_ms,
+            "seeded_duration_ms": seed_dur,
+            "action_item": action_item,
+            "action_monotonic_us": action.get("monotonic_us") if action else None,
+            "first_frame_us": first["monotonic_us"] if first else None,
+            "delta_ms": delta,
+            "last_time_pos_s": last_pos,
+            "sessions_http": sessions_http,
+            "playing_item_ids": playing_ids,
+            "playing_states": playing_states,
+            "mpv_process": mpv_cmd[:200],
+            "back_exited": back_exited,
+            "sessions_after_back": sessions_after_back,
+            "continue_row_kind": first_row.get("kind"),
+            "continue_first_item": first_card.get("id"),
+            "continue_first_progress_ms": prog,
+        })
+        if delta is not None and target:
+            played = target
+
+    deltas = [r["delta_ms"] for r in runs if r["delta_ms"] is not None]
+    median = sorted(deltas)[len(deltas) // 2] if deltas else None
+    timing = {"runs": runs, "median_ms": median, "max_ms": max(deltas) if deltas else None,
+              "passing_limit_ms": 2000}
+    (outdir / "timing.json").write_text(json.dumps(timing, indent=2, ensure_ascii=False) + "\n",
+                                        encoding="utf-8")
+    evidence += ["timing.json", "markers-run1.jsonl", "markers-run2.jsonl", "markers-run3.jsonl",
+                 "sessions-run1.json", "sessions-run2.json", "sessions-run3.json",
+                 "home-after-run1.json", "home-after-run2.json", "home-after-run3.json"]
+
+    checks_out.append({"name": "play-starts-under-2s",
+                       "ok": bool(deltas) and median is not None and median <= 2000,
+                       "detail": f"action_sent -> mpv first frame: {deltas} ms (median {median} ms, "
+                                 f"limit 2000); runs={json.dumps(runs, ensure_ascii=False)[:400]}"})
+    checks_out.append({"name": "action-matches-focused-card",
+                       "ok": all(r["action_item"] and r["action_item"] == r["focused_item"] for r in runs),
+                       "detail": f"shell:action_sent item vs the card the focus marker named: "
+                                 f"{[(r['focused_item'], r['action_item']) for r in runs]}"})
+    checks_out.append({"name": "session-listed-while-playing",
+                       "ok": all(bool(r["playing_item_ids"])
+                                 and "playing" in [str(s).lower() for s in r["playing_states"]]
+                                 for r in runs),
+                       "detail": "GET /v1/sessions during playback: "
+                                 + str([(r["playing_item_ids"], r["playing_states"]) for r in runs])})
+    checks_out.append({"name": "session-cleared-after-back",
+                       "ok": all(not (r["sessions_after_back"] or []) for r in runs),
+                       "detail": f"sessions after BACK: {[r['sessions_after_back'] for r in runs]}"})
+    checks_out.append({"name": "mpv-runs-with-ipc-socket",
+                       "ok": all("--input-ipc-server" in (r["mpv_process"] or "") for r in runs),
+                       "detail": f"pgrep -a mpv during playback: {[r['mpv_process'] for r in runs]}"})
+    checks_out.append({"name": "continue-row-first-after-return",
+                       "ok": all(r["continue_row_kind"] == "CONTINUE" and r["continue_first_item"] == r["focused_item"]
+                                 for r in runs if r["focused_item"]),
+                       "detail": "after BACK, rows[0] and its first card vs the played item: "
+                                 + str([(r["continue_row_kind"], r["continue_first_item"], r["focused_item"])
+                                        for r in runs])})
+    progress_ok = []
+    for r in runs:
+        if r["last_time_pos_s"] is None or r["continue_first_progress_ms"] is None:
+            progress_ok.append(None)
+            continue
+        progress_ok.append(abs(r["continue_first_progress_ms"] - r["last_time_pos_s"] * 1000) <= 2000)
+    checks_out.append({"name": "progress-matches-exit-position",
+                       "ok": all(progress_ok) if all(p is not None for p in progress_ok) else None,
+                       "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): "
+                                 + str([(r["continue_first_progress_ms"], r["last_time_pos_s"]) for r in runs])})
+
+    # Criterion 5: the row and the position survive a hub + shell restart.
+    if played:
+        ctx.guest(ctx.args.restart_all_cmd, timeout=90)
+        time.sleep(3.0)
+        _, home_restart = ctx.hub_get("/v1/home", outdir / "home-after-restart.json")
+        first_row = (home_restart or {}).get("rows", [{}])[0] if home_restart else {}
+        first_card = (first_row.get("items") or [{}])[0] if first_row else {}
+        prog = (first_card.get("progress") or {}).get("positionMs") if first_card else None
+        before = next((r["continue_first_progress_ms"] for r in reversed(runs)
+                       if r["focused_item"] == played), None)
+        checks_out.append({"name": "continue-row-survives-restart",
+                           "ok": first_row.get("kind") == "CONTINUE" and first_card.get("id") == played,
+                           "detail": f"after restarting hub+shell: rows[0]={first_row.get('kind')} "
+                                     f"first={first_card.get('id')} (played {played}) "
+                                     f"progress={prog} (before restart {before})"})
+        evidence.append("home-after-restart.json")
+    return checks_out, evidence
+
+
+def probe_06(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 6: stop the hub mid-playback - mpv must keep going, and once the hub is back
+    the session and the progress are still there.
+
+    The samples are mpv's own `time-pos` with CLOCK_MONOTONIC timestamps, so `time-pos` can be
+    checked against the moment the hub died instead of against wall-clock guesses.
+
+    Two QA fixtures make this repeatable: the play is requested through `POST /v1/action-plans`
+    (the same call the shell makes on OK) so QA can pick the item, and that item is a 90 s clip
+    dropped into the hub's media folder - the library's own 8-12 s clips hit EOF while the hub is
+    down, which ends the session for reasons that have nothing to do with acceptance 6.
+    """
+    evidence: list[str] = []
+    checks_out: list[dict[str, Any]] = []
+    long_item = _ensure_long_movie(ctx, outdir)
+    ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    time.sleep(0.5)
+    since = ctx.guest_ok("date -u +'%Y-%m-%d %H:%M:%S UTC'").strip()
+    _start_mpv_probe(ctx, "6", "--sample 30 --interval 1")
+    plan_http, plan = ctx.qa_hub_request("POST", "/v1/action-plans", outdir / "action-plan.json",
+                                        {"itemId": long_item, "action": "play"},
+                                        base=ctx.args.hub_url)
+    time.sleep(4.0)  # playback is up and sampling
+    stop_us = _monotonic_us(ctx)
+    ctx.guest("systemctl --user stop hes-hub", timeout=60)
+    _, mpv_during_down, _ = ctx.guest("pgrep -a mpv | grep -v defunct | head -1")
+    mpv_during_down = mpv_during_down.strip()
+    time.sleep(6.0)
+    ctx.guest("systemctl --user start hes-hub", timeout=60)
+    time.sleep(5.0)
+    sessions_http, sessions = ctx.hub_get("/v1/sessions", outdir / "sessions-after-restart.json")
+    live = (sessions or {}).get("sessions") or []
+    sessions_ok = any(str(s.get("state", "")).lower() == "playing" for s in live)
+    _, home_after = ctx.hub_get("/v1/home", outdir / "home-after-restart.json")
+    shot = ctx.screenshot(outdir / "playing.png")
+    if shot:
+        evidence.append(shot)
+    ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    probe = _wait_mpv_probe(ctx, "6", outdir, timeout_s=30.0) or {}
+    samples = probe.get("samples") or []
+    before = [s for s in samples if s["monotonic_us"] <= stop_us]
+    after = [s for s in samples if s["monotonic_us"] > stop_us]
+    seq = [s["time_pos"] for s in samples]
+    increasing = all(b is not None and a is not None and b > a for a, b in zip(seq, seq[1:]))
+    spans = bool(before) and len(after) >= 3 and increasing and bool(seq) and seq[0] > 0
+
+    prog = None
+    for row in (home_after or {}).get("rows", []):
+        for item in row.get("items", []):
+            if item.get("id") == long_item:
+                prog = (item.get("progress") or {}).get("positionMs")
+    last_pos = seq[-1] if seq else None
+    progress_ok = (prog is not None and last_pos is not None
+                   and abs(prog - last_pos * 1000) <= 2000)
+
+    report = {
+        "item": long_item,
+        "action_plan_http": plan_http,
+        "hub_stopped_monotonic_us": stop_us,
+        "samples": samples,
+        "samples_before_stop": len(before),
+        "samples_after_stop": len(after),
+        "mpv_alive_while_hub_down": mpv_during_down[:200],
+        "sessions_http": sessions_http,
+        "sessions_after_restart": live,
+        "progress_ms": prog,
+        "last_time_pos_s": last_pos,
+    }
+    (outdir / "kill-hub.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+                                          encoding="utf-8")
+    ctx.logs_dump(outdir, since=since, name="markers.jsonl")
+    evidence += ["kill-hub.json", "mpv6.json", "markers.jsonl", "action-plan.json",
+                 "sessions-after-restart.json", "home-after-restart.json"]
+
+    checks_out.append({"name": "time-pos-keeps-growing-over-dead-hub",
+                       "ok": spans,
+                       "detail": f"{len(before)} sample(s) before / {len(after)} after the hub stop at "
+                                 f"monotonic {stop_us} us; time-pos sequence={seq[:6]}...{seq[-3:]}"})
+    checks_out.append({"name": "mpv-alive-while-hub-down",
+                       "ok": "mpv" in mpv_during_down,
+                       "detail": f"pgrep -a mpv with the hub stopped: {mpv_during_down[:160]!r}"})
+    checks_out.append({"name": "session-survives-hub-restart",
+                       "ok": sessions_ok,
+                       "detail": f"GET /v1/sessions after the hub came back: {live}"})
+    checks_out.append({"name": "progress-matches-time-pos-after-restart",
+                       "ok": progress_ok,
+                       "detail": f"item {long_item}: progress={prog} ms vs last time-pos "
+                                 f"{last_pos} s (<=2000 ms)"})
+    _drop_long_movie(ctx)
+    return checks_out, evidence
+
+
+def _ensure_long_movie(ctx: Ctx, outdir: Path) -> str:
+    """Drop a 90 s clip into the hub's media folder and return its item id.
+
+    Acceptance 6 needs playback to survive a hub stop + restart (~10 s). The fixture library's
+    clips are 8-12 s, so QA adds its own long clip, finds the item through /v1/search and
+    removes the file again when the probe is done (`_drop_long_movie`).
+    """
+    path = "/home/arch/media/movies/QALong Movie (2022).mp4"
+    _, have, _ = ctx.guest(f"test -f '{path}' && echo have || echo make")
+    if "make" in have:
+        has_x264 = ctx.guest_ok(
+            "ffmpeg -hide_banner -encoders 2>/dev/null | grep -c libx264 || true").strip()
+        venc = ("-c:v libx264 -pix_fmt yuv420p -preset ultrafast"
+                if has_x264 not in ("", "0") else "-c:v mpeg4 -q:v 4")
+        ctx.guest(
+            "ffmpeg -hide_banner -loglevel error -y "
+            "-f lavfi -i 'testsrc=size=320x180:rate=24:duration=90' "
+            "-f lavfi -i 'sine=frequency=440:duration=90' "
+            f"{venc} -c:a aac -b:a 64k -movflags +faststart '{path}'", timeout=180)
+    ctx.guest("systemctl --user restart hes-hub", timeout=60)
+    time.sleep(3.0)
+    _, body = ctx.hub_get("/v1/search?q=QALong", outdir / "search-long.json")
+    for item in (body or {}).get("items", []):
+        if "QALong" in str(item.get("title", "")):
+            return str(item.get("id"))
+    return ""
+
+
+def _drop_long_movie(ctx: Ctx) -> None:
+    ctx.guest("rm -f '/home/arch/media/movies/QALong Movie (2022).mp4'")
+    ctx.guest("systemctl --user restart hes-hub", timeout=60)
+    time.sleep(2.0)
+
+
+
 def probe_07(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """Acceptance 7: on the home screen, moving between two rows that hold the same item
     must keep item=<id> and change row=<rowId> in the shell:focus lines (WIRE §6).
@@ -961,6 +1410,7 @@ def probe_07(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     """
     evidence: list[str] = []
     checks_out: list[dict[str, Any]] = []
+    _ensure_item_focus(ctx)  # a playback can leave the shell off the home screen (F-23)
     before = ctx.logs_dump(outdir, name="markers-before.jsonl")
     seen_before = {str(r.get("monotonic_us")) for r in checks.focus_rows(before)}
     last_us = max((r.get("monotonic_us") or 0 for r in before), default=0)
@@ -1081,11 +1531,46 @@ def probe_11(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                            "detail": f"restored={(restored or {}).get('themeId')!r} "
                                      f"wallpaper={(restored or {}).get('wallpaper')} "
                                      f"vs start={(before or {}).get('themeId')!r}"})
-        checks_out.append({"name": "interactive-screen-change", "ok": None,
-                           "detail": "the shell must repaint with the new theme/wallpaper without a restart "
-                                     "and the Appearance page must open (F-19: the subpage currently renders "
-                                     "only a section heading); run from the TV path once the shell has "
-                                     "both fixes - the checks above are the data half only"})
+        # Screen half (WIRE §10): the shell talks to the dev hub, so the theme is switched there
+        # and the screen is compared before / after / restored - a screenshot pair is the only
+        # objective record of "changed on screen without a restart".
+        _ensure_item_focus(ctx)  # be on the home screen, not in a menu or the player
+        _, dev_appearance = ctx.hub_get("/v1/appearance", outdir / "dev-appearance-before.json")
+        current = (dev_appearance or {}).get("themeId", "dark")
+        other = "light" if current == "dark" else "dark"
+        pid_before = _shell_pid(ctx)
+        before_shot = ctx.screenshot(outdir / "ui-theme-before.png")
+        lum_before, bytes_before = _image_stats(outdir / "ui-theme-before.png") \
+            if before_shot else (0.0, b"")
+        ctx.qa_hub_request("PUT", "/v1/appearance", outdir / "dev-theme-put.json",
+                           {"themeId": other}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        after_shot = ctx.screenshot(outdir / "ui-theme-after.png")
+        lum_after, bytes_after = _image_stats(outdir / "ui-theme-after.png") \
+            if after_shot else (0.0, b"")
+        pid_after = _shell_pid(ctx)
+        ctx.qa_hub_request("PUT", "/v1/appearance", outdir / "dev-theme-restore.json",
+                           {"themeId": current}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        ctx.screenshot(outdir / "ui-theme-restored.png")
+        lum_restored, _ = _image_stats(outdir / "ui-theme-restored.png") \
+            if (outdir / "ui-theme-restored.png").exists() else (0.0, b"")
+        evidence += [x for x in (before_shot, after_shot) if x] + \
+                    ["ui-theme-restored.png", "dev-appearance-before.json", "dev-theme-put.json"]
+        checks_out.append({"name": "screen-repaints-on-theme-change",
+                           "ok": bool(before_shot and after_shot) and abs(lum_after - lum_before) >= 20,
+                           "detail": f"theme {current} -> {other} through PUT /v1/appearance on the dev hub: "
+                                     f"mean luminance {lum_before:.1f} -> {lum_after:.1f} "
+                                     f"(diff {abs(lum_after - lum_before):.1f}; >= 20 means the screen changed) "
+                                     f"screenshots ui-theme-before.png / ui-theme-after.png"})
+        checks_out.append({"name": "repaint-without-shell-restart",
+                           "ok": bool(pid_before) and pid_before == pid_after,
+                           "detail": f"hes-shell pid before={pid_before} after={pid_after} "
+                                     "(same process -> the repaint did not come from a restart)"})
+        checks_out.append({"name": "theme-restored-on-screen",
+                           "ok": bool(before_shot) and abs(lum_restored - lum_before) <= 10,
+                           "detail": f"after PUT back to {current}: mean luminance {lum_restored:.1f} "
+                                     f"vs the original {lum_before:.1f}"})
     finally:
         ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
     evidence += ["appearance-before.body", "appearance-after.body", "appearance-after-restart.body",
@@ -1155,11 +1640,86 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                            "ok": b_http in (200, 404) and (unavailable is not None or b_http == 404),
                            "detail": f"qa-broken view -> HTTP {b_http}, unavailable={unavailable!r} "
                                      "(a bad manifest/view must not take the other plugins down)"})
-        checks_out.append({"name": "interactive-screen-half", "ok": None,
-                           "detail": "the plugin tab and widget must draw on the home screen and be turned "
-                                     "off from Settings > Plugins with the remote, with playback carrying on; "
-                                     "the dev hub has no plugins installed, so the screen half needs a shell "
-                                     "pointed at a hub that has them"})
+        # Screen half (WIRE §1): the shell talks to the dev hub, which has the repo's example
+        # plugins installed (reminders = widget, library-tab = tab). Turning one off through
+        # PUT /v1/plugins/<id> must change the home screen - and a plugin change must not stop
+        # a movie that is already playing (D6: plugins have no process of their own).
+        _ensure_item_focus(ctx)
+        # Start from a known state: an interrupted earlier run can leave the widget switched off.
+        ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-ensure-on.json",
+                           {"enabled": True}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        pid_before = _shell_pid(ctx)
+        ctx.screenshot(outdir / "ui-plugins-on.png")
+        on_lum, on_bytes = _image_stats(outdir / "ui-plugins-on.png") \
+            if (outdir / "ui-plugins-on.png").exists() else (0.0, b"")
+        ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-off.json",
+                           {"enabled": False}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        _, home_widget_off = ctx.hub_get("/v1/home", outdir / "dev-home-widget-off.json")
+        off_widgets = [w.get("pluginId") for w in (home_widget_off or {}).get("widgets", [])]
+        off_tabs = [t.get("pluginId") for t in (home_widget_off or {}).get("tabs", [])]
+        ctx.screenshot(outdir / "ui-plugins-widget-off.png")
+        _, off_bytes = _image_stats(outdir / "ui-plugins-widget-off.png") \
+            if (outdir / "ui-plugins-widget-off.png").exists() else (0.0, b"")
+        diff_widget = _image_diff_fraction(on_bytes, off_bytes)
+        ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-on.json",
+                           {"enabled": True}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        ctx.screenshot(outdir / "ui-plugins-back-on.png")
+        _, back_bytes = _image_stats(outdir / "ui-plugins-back-on.png") \
+            if (outdir / "ui-plugins-back-on.png").exists() else (0.0, b"")
+        diff_back = _image_diff_fraction(on_bytes, back_bytes)
+        checks_out.append({"name": "screen-shows-plugin-on-and-off",
+                           "ok": diff_widget >= 0.003 and off_widgets == [],
+                           "detail": f"turning the widget plugin off on the dev hub changed the home screen "
+                                     f"({diff_widget * 100:.2f}% of pixels moved by >5/255; >= 0.30% expected for "
+                                     f"a one-row widget) while the tab stayed: "
+                                     f"tabs={off_tabs} widgets={off_widgets}; screenshots ui-plugins-*.png"})
+        checks_out.append({"name": "screen-returns-when-plugin-back",
+                           "ok": diff_back < diff_widget / 2,
+                           "detail": f"after enabling reminders again the home screen matches its plugin-on "
+                                     f"state again ({diff_back * 100:.2f}% moved vs "
+                                     f"{diff_widget * 100:.2f}% for the off state)"})
+        checks_out.append({"name": "plugin-screen-without-shell-restart",
+                           "ok": bool(pid_before) and pid_before == _shell_pid(ctx),
+                           "detail": f"hes-shell pid before={pid_before} after={_shell_pid(ctx)}"})
+
+        # A plugin change must not interrupt playback (D6: no plugin process to crash).
+        long_item = _ensure_long_movie(ctx, outdir)
+        ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+        time.sleep(0.5)
+        _start_mpv_probe(ctx, "12", "--sample 12 --interval 1")
+        plan_http, _ = ctx.qa_hub_request("POST", "/v1/action-plans", outdir / "dev-action-plan.json",
+                                          {"itemId": long_item, "action": "play"},
+                                          base=ctx.args.hub_url)
+        time.sleep(3.0)
+        toggle_us = _monotonic_us(ctx)
+        ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-off-playing.json",
+                           {"enabled": False}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-on-playing.json",
+                           {"enabled": True}, base=ctx.args.hub_url)
+        time.sleep(2.0)
+        _, sessions_mid = ctx.hub_get("/v1/sessions", outdir / "dev-sessions-after-toggle.json")
+        live_mid = (sessions_mid or {}).get("sessions") or []
+        ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+        probe = _wait_mpv_probe(ctx, "12", outdir, timeout_s=30.0) or {}
+        samples = probe.get("samples") or []
+        before_t = [s["time_pos"] for s in samples if s["monotonic_us"] <= toggle_us]
+        after_t = [s["time_pos"] for s in samples if s["monotonic_us"] > toggle_us]
+        seq = [s["time_pos"] for s in samples]
+        growing = all(b > a for a, b in zip(seq, seq[1:]))
+        checks_out.append({"name": "plugin-toggle-does-not-interrupt-playback",
+                           "ok": bool(before_t) and len(after_t) >= 3 and growing
+                                 and any(str(s.get("state", "")).lower() == "playing" for s in live_mid),
+                           "detail": f"action-plans HTTP {plan_http}; plugin toggled off+on at monotonic "
+                                     f"{toggle_us} us: {len(before_t)} time-pos sample(s) before / "
+                                     f"{len(after_t)} after, strictly increasing={growing} "
+                                     f"({seq[:3]}...{seq[-2:]}); sessions after the toggle={live_mid}"})
+        evidence += ["ui-plugins-on.png", "ui-plugins-widget-off.png", "ui-plugins-back-on.png",
+                     "dev-home-widget-off.json", "dev-sessions-after-toggle.json", "mpv12.json"]
+        _drop_long_movie(ctx)
     finally:
         ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
     evidence += ["plugins.json", "home-plugin-on.body", "view-qa-tab.json",
@@ -1175,36 +1735,41 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
 
     if item_id in MARKER_ITEMS:
         env.refresh_markers()
+        env.refresh_api()
     pre = preconditions_for(env, item_id)
     blocked = [p for p in pre if not p["ok"]]
     checks_out = item_checks(env, item_id)
     evidence: list[str] = []
-    if not blocked and item_id in PROBED_ITEMS:
-        if item_id == "01":
-            probe_checks, evidence = probe_01(ctx, env, outdir)
-            checks_out = checks_out + probe_checks
-        elif item_id == "07":
-            probe_checks, evidence = probe_07(ctx, env, outdir)
-            checks_out = checks_out + probe_checks
-        elif item_id == "11":
-            probe_checks, evidence = probe_11(ctx, env, outdir)
-            checks_out = checks_out + probe_checks
-        elif item_id == "12":
-            probe_checks, evidence = probe_12(ctx, env, outdir)
-            checks_out = checks_out + probe_checks
-    elif not blocked:
+    if not blocked:
+        # Items in QA_HUB_ITEMS get their fixture state built on the isolated QA hub (8788),
+        # whether or not they also have a probe against the dev hub below.
         if item_id in QA_HUB_ITEMS:
             hub = ctx.qa_hub(QA_HUB_ITEMS[item_id], outdir, seed_progress=item_id in QA_HUB_SEED)
             checks_out = checks_out + qa_hub_checks(item_id, hub)
             evidence += ["qa-hub.json", "qa-hub-start.txt", "qa-hub-home.body",
                          "qa-hub-sources.body", "qa-hub-search.body", "qa-hub-add-source.txt",
                          "qa-hub-home-after-add.body"]
-        checks_out = checks_out + [{
-            "name": "interactive-probe",
-            "ok": None,
-            "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md "
-                      "but not scripted in the runner yet; the checks above are observations only",
-        }]
+        if item_id in PROBED_ITEMS:
+            if item_id == "01":
+                probe_checks, evidence = probe_01(ctx, env, outdir)
+            elif item_id == "03":
+                probe_checks, evidence = probe_03(ctx, env, outdir)
+            elif item_id == "06":
+                probe_checks, evidence = probe_06(ctx, env, outdir)
+            elif item_id == "07":
+                probe_checks, evidence = probe_07(ctx, env, outdir)
+            elif item_id == "11":
+                probe_checks, evidence = probe_11(ctx, env, outdir)
+            elif item_id == "12":
+                probe_checks, evidence = probe_12(ctx, env, outdir)
+            checks_out = checks_out + probe_checks
+        else:
+            checks_out = checks_out + [{
+                "name": "interactive-probe",
+                "ok": None,
+                "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md "
+                          "but not scripted in the runner yet; the checks above are observations only",
+            }]
     if blocked:
         verdict = "blocked"
     else:

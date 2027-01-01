@@ -1,6 +1,6 @@
-{"monotonic_us": 3253142365, "realtime_us": 1798805199731964, "unit": "hes-hub.service", "pid": "181503", "message": "hub:start t=0"}
-{"monotonic_us": 3253151272, "realtime_us": 1798805199740871, "unit": "hes-hub.service", "pid": "181503", "message": "2027-01-01T12:06:39.732067Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
-{"monotonic_us": 3253151272, "realtime_us": 1798805199740871, "unit": "hes-hub.service", "pid": "181503", "message": "2027-01-01T12:06:39.734356Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
-{"monotonic_us": 3253151272, "realtime_us": 1798805199740871, "unit": "hes-hub.service", "pid": "181503", "message": "hub:ready t=2"}
-{"monotonic_us": 3253352683, "realtime_us": 1798805199942282, "unit": "hes-shell.service", "pid": "181504", "message": "shell:first_frame t=209"}
-{"monotonic_us": 3253352683, "realtime_us": 1798805199942282, "unit": "hes-shell.service", "pid": "181504", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=209"}
+{"monotonic_us": 5676492159, "realtime_us": 1798807623081758, "unit": "hes-hub.service", "pid": "210218", "message": "hub:start t=0 commit=156801c"}
+{"monotonic_us": 5676492480, "realtime_us": 1798807623082080, "unit": "hes-hub.service", "pid": "210218", "message": "2027-01-01T12:47:03.081836Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 5676494664, "realtime_us": 1798807623084263, "unit": "hes-hub.service", "pid": "210218", "message": "2027-01-01T12:47:03.084220Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 5676494664, "realtime_us": 1798807623084263, "unit": "hes-hub.service", "pid": "210218", "message": "hub:ready t=2"}
+{"monotonic_us": 5676707621, "realtime_us": 1798807623297220, "unit": "hes-shell.service", "pid": "210219", "message": "shell:first_frame t=214 commit=156801c"}
+{"monotonic_us": 5676707621, "realtime_us": 1798807623297220, "unit": "hes-shell.service", "pid": "210219", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=214"}

@@ -1,0 +1,103 @@
+{
+  "runs": [
+    {
+      "run": 1,
+      "focused_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "seeded_position_ms": 1000,
+      "seeded_duration_ms": 12000,
+      "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "action_monotonic_us": 5688091269,
+      "first_frame_us": 5688364588,
+      "delta_ms": 273,
+      "last_time_pos_s": 5.8,
+      "sessions_http": 200,
+      "playing_item_ids": [
+        "f8300631-238a-40a1-a49d-2e9304fcaf57"
+      ],
+      "playing_states": [
+        "playing"
+      ],
+      "mpv_process": "210525 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/",
+      "back_exited": false,
+      "sessions_after_back": [
+        {
+          "sessionId": "ses_f25b6d3edaaf",
+          "itemId": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-01T12:47:14Z"
+        }
+      ],
+      "continue_row_kind": "CONTINUE",
+      "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "continue_first_progress_ms": 5800
+    },
+    {
+      "run": 2,
+      "focused_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "seeded_position_ms": 1000,
+      "seeded_duration_ms": 12000,
+      "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "action_monotonic_us": 5701074418,
+      "first_frame_us": 5701351315,
+      "delta_ms": 277,
+      "last_time_pos_s": 5.266667,
+      "sessions_http": 200,
+      "playing_item_ids": [
+        "f8300631-238a-40a1-a49d-2e9304fcaf57"
+      ],
+      "playing_states": [
+        "playing"
+      ],
+      "mpv_process": "210661 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/",
+      "back_exited": false,
+      "sessions_after_back": [
+        {
+          "sessionId": "ses_de0ebf53beda",
+          "itemId": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-01T12:47:27Z"
+        }
+      ],
+      "continue_row_kind": "CONTINUE",
+      "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "continue_first_progress_ms": 5267
+    },
+    {
+      "run": 3,
+      "focused_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "seeded_position_ms": 1000,
+      "seeded_duration_ms": 12000,
+      "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "action_monotonic_us": 5714386742,
+      "first_frame_us": 5714675249,
+      "delta_ms": 289,
+      "last_time_pos_s": 5.266667,
+      "sessions_http": 200,
+      "playing_item_ids": [
+        "f8300631-238a-40a1-a49d-2e9304fcaf57"
+      ],
+      "playing_states": [
+        "playing"
+      ],
+      "mpv_process": "210799 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/",
+      "back_exited": false,
+      "sessions_after_back": [
+        {
+          "sessionId": "ses_6398d8265e42",
+          "itemId": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-01T12:47:40Z"
+        }
+      ],
+      "continue_row_kind": "CONTINUE",
+      "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "continue_first_progress_ms": 5267
+    }
+  ],
+  "median_ms": 277,
+  "max_ms": 289,
+  "passing_limit_ms": 2000
+}

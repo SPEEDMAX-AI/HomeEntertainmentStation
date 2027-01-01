@@ -1,1 +1,1 @@
-[{"id":"demo-widget","title":"示例小组件","enabled":false,"provides":["widget"],"permissions":["display"]}]
+[{"id":"library-tab","title":"全部影片","enabled":true,"provides":["tab"],"permissions":["read-library","display"]},{"id":"reminders","title":"提醒","enabled":true,"provides":["widget"],"permissions":["display","data"]}]
