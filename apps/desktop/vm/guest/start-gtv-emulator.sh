@@ -45,17 +45,14 @@ echo "$(date '+%F %T') started $AVD (pid $emu_pid, gpu $GPU)" >> "$LOG"
 # The emulator rewrites its own window size while it boots, so re-apply the
 # layout until it settles, then hide it until something asks for it.
 #
-# KWin's title bar cannot be turned off with _MOTIF_WM_HINTS on this Xwayland
-# window, and the emulator drops _NET_WM_STATE_FULLSCREEN again within a frame
-# (its Qt UI re-fits its own 16:9 window). What does stick: re-typing the window
-# as a notification - KWin then treats it as decoration-less - and sizing it to
-# the screen.
+# It stays a normal window here (not a notification) because KWin will not
+# minimise a notification-typed window; `relay-tv-focus.py present` re-types it
+# to get rid of the title bar while it is on screen, and `return` re-types it
+# back and minimises it again.
 for i in $(seq 1 240); do
   wid=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | head -1)
   if [ -n "$wid" ]; then
     read -r sw sh < <(xdotool getdisplaygeometry)
-    xprop -id "$wid" -f _NET_WM_WINDOW_TYPE 32a \
-      -set _NET_WM_WINDOW_TYPE _NET_WM_WINDOW_TYPE_NOTIFICATION 2>/dev/null
     xdotool windowsize "$wid" "$sw" "$sh" 2>/dev/null
     xdotool windowmove "$wid" 0 0 2>/dev/null
     # The emulator draws its control strip (power / volume / rotate / back ...) in a
@@ -73,6 +70,21 @@ for i in $(seq 1 240); do
       fi
       xdotool windowminimize "$wid" 2>/dev/null
       echo "$(date '+%F %T') window $wid ready and hidden" >> "$LOG"
+      # Android keeps booting after the window exists, and the emulator maps its
+      # window again at that point. Wait for boot_completed and hide it once more,
+      # otherwise it lands on top of the shell a minute after the session started.
+      for _ in $(seq 1 90); do
+        booted=$(/usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+        [ "$booted" = "1" ] && break
+        sleep 2
+      done
+      sleep 3
+      wid2=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | head -1)
+      if [ -n "${wid2:-}" ]; then
+        python3 "$HOME/relay-tv-focus.py" hide-helper "$WINDOW_NAME" >/dev/null 2>&1
+        xdotool windowminimize "$wid2" 2>/dev/null
+        echo "$(date '+%F %T') booted; window $wid2 hidden again" >> "$LOG"
+      fi
       exit 0
     fi
   fi

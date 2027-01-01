@@ -109,6 +109,16 @@ def return_to_shell():
         return False
     print("relay-tv-focus: return to shell (%s)" % windows[0], flush=True)
     run("xdotool", "windowactivate", windows[0])
+    # Windows we re-typed as notifications to drop their frame (the Android
+    # emulator) go back to a normal type and are minimised: KWin will not
+    # minimise a notification window, so it would otherwise stay on screen.
+    for window in run("xdotool", "search", "--name", "").split():
+        if window in windows:
+            continue
+        if "_NET_WM_WINDOW_TYPE_NOTIFICATION" in run("xprop", "-id", window, "_NET_WM_WINDOW_TYPE"):
+            run("xprop", "-id", window, "-f", "_NET_WM_WINDOW_TYPE", "32a",
+                "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL")
+            run("xdotool", "windowminimize", window)
     return True
 
 
@@ -167,6 +177,12 @@ def present(needle):
         # reverts it within a frame (see start-gtv-emulator.sh).
         run("xdotool", "windowactivate", window)
         time.sleep(0.3)
+        # A window that insists on its own 16:9 geometry (the Android emulator) gets
+        # a frame from KWin and cannot be made fullscreen; re-typing it as a
+        # notification is what removes the title bar. `return_to_shell` undoes it.
+        if "mulator" in cls or "qemu" in cls:
+            run("xprop", "-id", window, "-f", "_NET_WM_WINDOW_TYPE", "32a",
+                "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NOTIFICATION")
         hide_helper_windows(window)
         size = run("xdotool", "getdisplaygeometry").split()
         if len(size) == 2:
