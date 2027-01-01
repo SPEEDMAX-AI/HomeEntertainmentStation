@@ -1776,6 +1776,30 @@ impl RelayApp {
             }
         }
     }
+    /// The slice of a long channel list that is actually on screen. GPUI lays out every element
+    /// it is handed, so a 1019-channel group rendered whole (plus a per-row scan of the group to
+    /// find the focused one) pegged the UI thread as soon as the library loaded.
+    fn iptv_visible_window(len: usize, col: usize, list_h: f32) -> (usize, usize) {
+        if len == 0 {
+            return (0, 0);
+        }
+        let visible = (list_h / IPTV_CHANNEL_H).floor().max(1.0) as usize;
+        let first = col.saturating_sub(visible.saturating_sub(1)).min(len);
+        // One extra row below so a partially visible row is drawn while scrolling.
+        let last = (first + visible + 1).min(len);
+        (first, last)
+    }
+
+    /// Logos are only fetched for the rows near the focus - at most this many either side.
+    fn iptv_logo_window(len: usize, col: usize) -> (usize, usize) {
+        if len == 0 {
+            return (0, 0);
+        }
+        let first = col.saturating_sub(6);
+        let last = (col + 12).min(len);
+        (first.min(len), last)
+    }
+
     /// Channel indices of the group selected in the IPTV sidebar, narrowed by the sidebar
     /// search box when it has a query.
     fn iptv_channels_of_group(&self) -> Vec<usize> {
@@ -1829,11 +1853,14 @@ impl RelayApp {
         self.reload_iptv();
     }
 
-    /// Fetches the logos of the selected group in the background.
+    /// Fetches the logos of the channels near the focus in the background. Asking for every
+    /// logo of an "all channels" group (1000+ remote requests, each one decoded and repainted)
+    /// is what made the page freeze while loading; only the rows on screen matter.
     fn ensure_group_logos(&mut self) {
-        let indices: Vec<usize> = self.iptv_channels_of_group().to_vec();
+        let indices: Vec<usize> = self.iptv_channels_of_group();
+        let (first, last) = Self::iptv_logo_window(indices.len(), self.col);
         let mut jobs: Vec<(usize, String)> = Vec::new();
-        for index in indices {
+        for index in indices.get(first..last).unwrap_or(&[]).iter().copied() {
             let Some(channel) = self.iptv.as_ref().and_then(|iptv| iptv.channels.get(index)) else {
                 continue;
             };
@@ -4159,6 +4186,7 @@ impl RelayApp {
         let visible = (list_h / IPTV_CHANNEL_H).floor().max(1.0);
         let max_scroll = ((indices.len() as f32) * IPTV_CHANNEL_H - list_h).max(0.0);
         let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * IPTV_CHANNEL_H).min(max_scroll);
+        let (first, last) = Self::iptv_visible_window(indices.len(), self.col, list_h);
         div()
             .absolute()
             .top(u(0.))
@@ -4201,8 +4229,22 @@ impl RelayApp {
                             SpringAnimation::new(SCROLL_SPRING).to(target),
                             |el, value: f32| el.top(u(-value)),
                         )
-                        .children(indices.iter().enumerate().map(|(position, &index)| {
-                            self.iptv_channel_row(cx, position, index, now)
+                        .children((first > 0).then(|| {
+                            div().flex_none().h(u(first as f32 * IPTV_CHANNEL_H))
+                        }))
+                        .children(
+                            indices
+                                .get(first..last)
+                                .unwrap_or(&[])
+                                .iter()
+                                .enumerate()
+                                .map(|(offset, &index)| {
+                                    let focused = indices.get(self.col).copied() == Some(index);
+                                    self.iptv_channel_row(cx, first + offset, index, focused, now)
+                                }),
+                        )
+                        .children((last < indices.len()).then(|| {
+                            div().flex_none().h(u((indices.len() - last) as f32 * IPTV_CHANNEL_H))
                         })),
                 ),
             )
@@ -4466,6 +4508,7 @@ impl RelayApp {
         let max_scroll = ((indices.len() as f32) * IPTV_CHANNEL_H - list_h).max(0.0);
         let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * IPTV_CHANNEL_H)
             .min(max_scroll);
+        let (first, last) = Self::iptv_visible_window(indices.len(), self.col, list_h);
         let now = now_ms();
         let meta = if self.iptv_search.trim().is_empty() {
             format!("{} CHANNELS", indices.len())
@@ -4502,20 +4545,38 @@ impl RelayApp {
                             |el, value: f32| el.top(u(-value)),
                         )
                         .children(
+                            (first > 0).then(|| {
+                                // Rows above the window are empty space of the right height.
+                                div().flex_none().h(u(first as f32 * IPTV_CHANNEL_H))
+                            }),
+                        )
+                        .children(
                             indices
+                                .get(first..last)
+                                .unwrap_or(&[])
                                 .iter()
                                 .enumerate()
-                                .map(|(position, &index)| self.iptv_channel_row(cx, position, index, now)),
-                        ),
+                                .map(|(offset, &index)| {
+                                    let focused = indices.get(self.col).copied() == Some(index);
+                                    self.iptv_channel_row(cx, first + offset, index, focused, now)
+                                }),
+                        )
+                        .children((last < indices.len()).then(|| {
+                            div().flex_none().h(u((indices.len() - last) as f32 * IPTV_CHANNEL_H))
+                        })),
                 ),
             )
     }
 
+    /// One channel row. `focused` is decided by the caller, which already holds the group's
+    /// index list (it used to be looked up here, once per row, which is O(rows x channels)).
+    /// `position` is the row's place in that list, which the mouse handlers move the focus to.
     fn iptv_channel_row(
         &self,
         cx: &Context<Self>,
         position: usize,
         index: usize,
+        focused: bool,
         now: i64,
     ) -> gpui::AnyElement {
         let Some(iptv) = &self.iptv else {
@@ -4524,8 +4585,6 @@ impl RelayApp {
         let Some(channel) = iptv.channels.get(index) else {
             return div().into_any_element();
         };
-        let focused = (self.row == Row::IptvChannels || self.iptv_drawer)
-            && self.iptv_channels_of_group().get(self.col) == Some(&index);
         let playing = self.playing == Some(index);
         let (current, _) = iptv.now_next(index, now);
 
@@ -6637,6 +6696,26 @@ mod tests {
                 IptvControl::Sources,
             ]
         );
+    }
+
+    #[test]
+    fn a_long_channel_list_only_builds_the_rows_on_screen() {
+        // 1019 channels, 8 rows fit: the window is those rows plus one below for scrolling.
+        assert_eq!(RelayApp::iptv_visible_window(1019, 0, 8.0 * IPTV_CHANNEL_H), (0, 9));
+        assert_eq!(RelayApp::iptv_visible_window(1019, 500, 8.0 * IPTV_CHANNEL_H), (493, 502));
+        let (first, last) = RelayApp::iptv_visible_window(1019, 1018, 8.0 * IPTV_CHANNEL_H);
+        assert_eq!(last, 1019);
+        assert!(last - first <= 10, "never more than the screen holds");
+        // An empty group renders no rows at all.
+        assert_eq!(RelayApp::iptv_visible_window(0, 0, 500.0), (0, 0));
+    }
+
+    #[test]
+    fn logos_are_only_fetched_around_the_focus() {
+        assert_eq!(RelayApp::iptv_logo_window(1019, 0), (0, 12));
+        assert_eq!(RelayApp::iptv_logo_window(1019, 500), (494, 512));
+        assert_eq!(RelayApp::iptv_logo_window(3, 0), (0, 3));
+        assert_eq!(RelayApp::iptv_logo_window(0, 0), (0, 0));
     }
 
     #[test]
