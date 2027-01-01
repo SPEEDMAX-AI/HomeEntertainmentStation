@@ -49,6 +49,12 @@ impl Timeline {
         )
     }
 
+    /// `shell:control op=<pause|resume|seek|select_track|stop> t=<ms>`: a control-bar action that
+    /// really went to the hub (V0.2-WIRE §3). No line means the key never reached the bar.
+    pub fn control(&self, op: &str) -> String {
+        format!("shell:control op={} t={}", clean(op), self.ms())
+    }
+
     /// `shell:action_sent item=<itemId> t=<ms>`: the moment the confirm key sends this plan's steps.
     pub fn action_sent(&self, item: &str) -> String {
         format!("shell:action_sent item={} t={}", clean(item), self.ms())
@@ -122,6 +128,14 @@ mod tests {
         assert!(sent.starts_with("shell:action_sent item=item-1 t="), "got {sent}");
         let rest = sent.trim_start_matches("shell:action_sent item=item-1 t=");
         assert!(rest.chars().all(|c| c.is_ascii_digit()), "got {sent}");
+    }
+
+    #[test]
+    fn a_control_line_names_the_op() {
+        let timeline = Timeline::start();
+        let line = timeline.control("pause");
+        assert!(line.starts_with("shell:control op=pause t="), "got {line}");
+        assert!(timeline.control("seek").starts_with("shell:control op=seek t="));
     }
 
     #[test]

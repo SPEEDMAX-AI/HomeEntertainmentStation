@@ -139,6 +139,23 @@ impl HubClient {
         self.get_json(&path)
     }
 
+    /// `POST /v1/sessions/<id>/control` (V0.2-WIRE §2): play control from the shell's control bar.
+    /// The hub turns it into an mpv IPC command and answers 204.
+    pub fn session_control(
+        &self,
+        session_id: &str,
+        control: &SessionControl,
+    ) -> Result<(), ClientError> {
+        let body = serde_json::to_string(control)
+            .map_err(|error| ClientError::Decode(error.to_string()))?;
+        self.agent
+            .post(&self.url(&endpoints::session_control(session_id)))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map(|_| ())
+            .map_err(|error| ClientError::Http(error.to_string()))
+    }
+
     /// `GET /v1/appearance/options` (WIRE §10). A hub that does not serve it yet answers 404; the
     /// caller marks the Wallpaper and Icons rows as not changeable rather than failing silently.
     pub fn appearance_options(&self) -> Result<AppearanceOptions, ClientError> {
