@@ -1,0 +1,3 @@
+[workspace]
+resolver = "3"
+members = ["crates/hes-client", "crates/hes-shell"]

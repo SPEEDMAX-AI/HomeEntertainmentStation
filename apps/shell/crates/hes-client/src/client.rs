@@ -1,0 +1,460 @@
+//! The shell's only way to reach the hub: HTTP against `/v1/*` (HUB-RUNTIME §1: "壳不得依赖
+//! `store` / `connectors` / `actions`——壳只能说 HTTP").
+//!
+//! Blocking calls (ureq), meant to be made from the shell's worker thread rather than the render
+//! thread, matching HUB-RUNTIME §7.3.
+
+use std::fmt;
+use std::path::PathBuf;
+use std::time::SystemTime;
+
+use crate::endpoints;
+use crate::snapshot::{CachedSnapshot, SnapshotStore};
+use crate::sse::SseReader;
+use hes_proto::*;
+
+/// Where the hub listens by default (`HUB-RUNTIME` §4).
+#[derive(Debug, Clone)]
+pub enum ClientError {
+    /// Could not reach the hub, or it answered with an error status.
+    Http(String),
+    /// The hub answered, but not with what the contract says.
+    Decode(String),
+}
+
+impl fmt::Display for ClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ClientError::Http(message) => write!(f, "hub unreachable: {message}"),
+            ClientError::Decode(message) => write!(f, "unexpected answer from hub: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for ClientError {}
+
+pub struct HubClient {
+    base: String,
+    cache: SnapshotStore,
+    agent: ureq::Agent,
+}
+
+impl HubClient {
+    /// `base` is the hub's origin, e.g. `http://127.0.0.1:8787`. `cache_path` is where the D2
+    /// offline copy of the last `HomeSnapshot` lives.
+    pub fn new(base: impl Into<String>, cache_path: impl Into<PathBuf>) -> Self {
+        let base = base.into();
+        let base = base.trim_end_matches('/').to_string();
+        Self {
+            base,
+            cache: SnapshotStore::new(cache_path),
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_secs(2))
+                .timeout(std::time::Duration::from_secs(10))
+                .build(),
+        }
+    }
+
+    pub fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub fn cache(&self) -> &SnapshotStore {
+        &self.cache
+    }
+
+    /// `GET /v1/home`. A good answer is also written to the offline cache (D2).
+    pub fn fetch_home(&self) -> Result<HomeSnapshot, ClientError> {
+        let snapshot: HomeSnapshot = self.get_json(endpoints::HOME)?;
+        self.cache.save(&snapshot, SystemTime::now());
+        Ok(snapshot)
+    }
+
+    /// D2 offline fallback: the last snapshot the hub sent, if it is younger than
+    /// [`crate::snapshot::OFFLINE_TTL`]. Older entries are dropped.
+    pub fn cached_home(&self, now: SystemTime) -> Option<HomeSnapshot> {
+        self.cache.load_fresh(now).map(|cached| cached.snapshot)
+    }
+
+    pub fn cached_bundle(&self, now: SystemTime) -> Option<CachedSnapshot> {
+        self.cache.load_fresh(now)
+    }
+
+    /// `GET /v1/health`. The revision is what the poll fallback compares (CONTRACT §1.5).
+    pub fn health(&self) -> Result<Health, ClientError> {
+        self.get_json(endpoints::HEALTH)
+    }
+
+    /// `GET /v1/appearance` (D10: has its own revision, outside `HomeSnapshot.revision`).
+    pub fn appearance(&self) -> Result<Appearance, ClientError> {
+        self.get_json(endpoints::APPEARANCE)
+    }
+
+    /// `GET /v1/plugins`.
+    pub fn plugins(&self) -> Result<Vec<PluginSummary>, ClientError> {
+        self.get_json(endpoints::PLUGINS)
+    }
+
+    /// `GET /v1/plugins/<id>/view?surface=tab|widget`.
+    pub fn plugin_view(
+        &self,
+        plugin_id: &str,
+        surface: PluginSurface,
+    ) -> Result<PluginView, ClientError> {
+        self.get_json(&endpoints::plugin_view(plugin_id, surface))
+    }
+
+    /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
+    pub fn request_plan(&self, item_id: &str, action: &str) -> Result<ActionPlan, ClientError> {
+        let body = serde_json::json!({ "itemId": item_id, "action": action }).to_string();
+        let response = self
+            .agent
+            .post(&self.url(endpoints::ACTION_PLANS))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        serde_json::from_str::<ActionPlan>(&text).map_err(|error| ClientError::Decode(error.to_string()))
+    }
+
+    /// `POST /v1/progress` (WIRE §1). The hub owns progress; the shell only hands over what the
+    /// player reported (CONTRACT §1.1, PRD §12.2 rule 6).
+    pub fn post_progress(&self, report: &ProgressReport) -> Result<(), ClientError> {
+        let body = serde_json::to_string(report).map_err(|error| ClientError::Decode(error.to_string()))?;
+        self.agent
+            .post(&self.url(endpoints::PROGRESS))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        Ok(())
+    }
+
+    /// `GET /v1/search?q=` -> `{ query, items }` (WIRE §1).
+    pub fn search(&self, query: &str) -> Result<SearchResponse, ClientError> {
+        let path = format!("{}?q={}", endpoints::SEARCH, encode(query));
+        self.get_json(&path)
+    }
+
+    /// Opens the SSE invalidation stream. The caller owns the returned reader and reads events
+    /// until it hits `None`, then reconnects (or falls back to the revision poll).
+    pub fn events(&self) -> Result<SseReader<Box<dyn std::io::BufRead + Send + Sync>>, ClientError> {
+        let response = self
+            .agent
+            .get(&self.url(endpoints::EVENTS))
+            .set("accept", "text/event-stream")
+            .call()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let reader = std::io::BufReader::new(response.into_reader());
+        Ok(SseReader::new(Box::new(reader) as Box<dyn std::io::BufRead + Send + Sync>))
+    }
+
+    /// Any image the hub serves under `/v1/...` (wallpaper, artwork), as bytes.
+    pub fn asset(&self, path: &str) -> Result<Vec<u8>, ClientError> {
+        let url = if path.starts_with("http://") || path.starts_with("https://") {
+            path.to_string()
+        } else {
+            self.url(path)
+        };
+        let response = self
+            .agent
+            .get(&url)
+            .call()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let mut bytes = Vec::new();
+        use std::io::Read;
+        response
+            .into_reader()
+            .take(32 * 1024 * 1024)
+            .read_to_end(&mut bytes)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        Ok(bytes)
+    }
+
+    /// `PUT /v1/appearance` - the settings screen writes the whole object back ("一键回默认" is
+    /// writing the built-in default object, D10).
+    pub fn put_appearance(&self, appearance: &Appearance) -> Result<Appearance, ClientError> {
+        let body = serde_json::to_string(appearance).map_err(|error| ClientError::Decode(error.to_string()))?;
+        let response = self
+            .agent
+            .put(&self.url(endpoints::APPEARANCE))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        serde_json::from_str::<Appearance>(&text).map_err(|error| ClientError::Decode(error.to_string()))
+    }
+
+    /// `PUT /v1/plugins/<id>` - only the enabled flag; the directory stays (§1.5). The hub answers
+    /// with the updated `PluginSummary`.
+    pub fn set_plugin_enabled(&self, plugin_id: &str, enabled: bool) -> Result<PluginSummary, ClientError> {
+        let body = serde_json::json!({ "enabled": enabled }).to_string();
+        let response = self
+            .agent
+            .put(&self.url(&format!("{}/{plugin_id}", endpoints::PLUGINS)))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        serde_json::from_str::<PluginSummary>(&text).map_err(|error| ClientError::Decode(error.to_string()))
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{}", self.base, path)
+    }
+
+    fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ClientError> {
+        let response = self
+            .agent
+            .get(&self.url(path))
+            .call()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        serde_json::from_str::<T>(&text).map_err(|error| ClientError::Decode(error.to_string()))
+    }
+}
+
+/// Percent-encoding for the one query the shell sends (`/v1/search?q=`).
+fn encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.as_bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(*byte as char),
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, Write};
+    use std::net::TcpListener;
+    use std::time::Duration;
+
+    const HOME_JSON: &str = r#"{
+        "revision": 7,
+        "role": "hub",
+        "slots": [],
+        "rows": [{
+            "id": "continue",
+            "kind": "CONTINUE",
+            "title": "Continue watching",
+            "metaCount": 2,
+            "cardShape": "LANDSCAPE",
+            "items": [{"id": "item-1", "kind": "movie", "title": "Dune", "sourceId": "library", "actions": ["play"]}],
+            "total": 2
+        }],
+        "widgets": [{"pluginId": "clock", "title": "Clock"}],
+        "tabs": [{"pluginId": "notes", "title": "Notes"}]
+    }"#;
+
+    /// A hub on localhost that answers each request from `routes`, matched by path prefix.
+    fn fake_hub(routes: Vec<(&'static str, &'static str)>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().take(12).flatten() {
+                let mut stream = stream;
+                let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                let mut request = String::new();
+                let _ = reader.read_line(&mut request);
+                let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    if reader.read_line(&mut line).map(|size| size == 0).unwrap_or(true) {
+                        break;
+                    }
+                    if line == "\r\n" || line == "\n" {
+                        break;
+                    }
+                }
+                let body = routes
+                    .iter()
+                    .find(|(prefix, _)| path.starts_with(prefix))
+                    .map(|(_, body)| *body)
+                    .unwrap_or("{}");
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        format!("http://127.0.0.1:{port}")
+    }
+
+    fn temp_cache() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "hes-client-cache-{}",
+            SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("home.json")
+    }
+
+    #[test]
+    fn the_home_snapshot_parses_and_is_cached_for_offline() {
+        let base = fake_hub(vec![(endpoints::HOME, HOME_JSON)]);
+        let client = HubClient::new(&base, temp_cache());
+        let snapshot = client.fetch_home().expect("home snapshot");
+        assert_eq!(snapshot.revision, 7);
+        assert_eq!(snapshot.role, Role::Hub);
+        assert_eq!(snapshot.rows.len(), 1);
+        assert_eq!(snapshot.rows[0].kind, RowKind::Continue);
+        assert_eq!(snapshot.rows[0].card_shape, CardShape::Landscape);
+        assert_eq!(snapshot.rows[0].items[0].title, "Dune");
+        assert_eq!(snapshot.widgets[0].plugin_id, "clock");
+        assert_eq!(snapshot.tabs[0].plugin_id, "notes");
+
+        // D2: the same snapshot is available offline, read-only.
+        let offline = client.cached_home(SystemTime::now()).expect("cached snapshot");
+        assert_eq!(offline.revision, 7);
+    }
+
+    #[test]
+    fn an_unreachable_hub_fails_the_fetch_but_keeps_the_cache() {
+        let base = fake_hub(vec![(endpoints::HOME, HOME_JSON)]);
+        let cache = temp_cache();
+        let client = HubClient::new(&base, cache.clone());
+        client.fetch_home().expect("home snapshot");
+
+        // A port nothing listens on: the hub is gone.
+        let dead_port = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let offline = HubClient::new(format!("http://127.0.0.1:{dead_port}"), cache);
+        assert!(matches!(offline.fetch_home(), Err(ClientError::Http(_))));
+        assert_eq!(offline.cached_home(SystemTime::now()).map(|s| s.revision), Some(7));
+    }
+
+    #[test]
+    fn health_appearance_plugins_and_the_plugin_view_are_read() {
+        let base = fake_hub(vec![
+            (endpoints::HEALTH, r#"{"ok":true,"revision":9,"version":"0.1.0"}"#),
+            (
+                endpoints::APPEARANCE,
+                r#"{"revision":3,"themeId":"dark","wallpaper":{"source":"builtin"},"icons":{"overrides":[]}}"#,
+            ),
+            // The view route is listed before `/v1/plugins`: routes match by prefix, so the more
+            // specific path has to win.
+            (
+                "/v1/plugins/clock/view",
+                r#"{"pluginId":"clock","title":"Clock","root":{"type":"column","children":[{"type":"text","text":"17:00"},{"type":"action","id":"refresh","label":"Refresh","focusable":true}]}}"#,
+            ),
+            (endpoints::PLUGINS, r#"[{"id":"clock","title":"Clock","enabled":true,"provides":["widget"]}]"#),
+        ]);
+        let client = HubClient::new(&base, temp_cache());
+        let health = client.health().unwrap();
+        assert!(health.ok);
+        assert_eq!(health.revision, 9);
+        assert_eq!(health.version, "0.1.0");
+        assert_eq!(client.appearance().unwrap().theme_id, "dark");
+        assert_eq!(client.plugins().unwrap()[0].provides, vec![PluginSurface::Widget]);
+        let view = client.plugin_view("clock", PluginSurface::Widget).unwrap();
+        assert_eq!(view.title, "Clock");
+        let Some(PluginNode::Column(column)) = view.root else {
+            panic!("a column root, got {:?}", view.root);
+        };
+        assert_eq!(column.children.len(), 2);
+        assert!(matches!(column.children[1], PluginNode::Action(_)));
+    }
+
+    #[test]
+    fn the_action_plan_keeps_only_the_shells_own_steps() {
+        let plan: ActionPlan = serde_json::from_str(
+            r#"{
+                "planId": "p1", "action": "play", "itemId": "item-1", "itemKind": "movie",
+                "issuedAt": "2027-01-01T12:00:00Z", "expiresAt": "2027-01-01T12:00:30Z",
+                "session": {"sessionId": "s1", "mode": "new", "controller": "hub", "focusDevice": "hub"},
+                "steps": [
+                    {"id": "s1", "target": "self", "op": "play", "timeoutMs": 15000, "params": {"media": {"url": "http://hub/v1/media/s1/stream"}}},
+                    {"id": "s2", "target": "tv-1", "op": "select_input", "when": "after:s1", "timeoutMs": 5000, "params": {"strategy": "native"}}
+                ],
+                "onStepFailure": "abort"
+            }"#,
+        )
+        .expect("plan parses");
+        assert_eq!(plan.plan_id, "p1");
+        assert_eq!(plan.action, ActionKind::Play);
+        assert_eq!(plan.issued_at, "2027-01-01T12:00:00Z");
+        assert_eq!(plan.session.as_ref().unwrap().session_id, "s1");
+        let own: Vec<&str> = plan.steps.iter().filter(|step| step.is_self()).map(|s| s.id.as_str()).collect();
+        assert_eq!(own, vec!["s1"]);
+        // `when` names the step id, not "the previous step" (WIRE §4.2).
+        assert_eq!(plan.steps[1].when.after_id(), Some("s1"));
+        assert_eq!(plan.steps[0].when, StepWhen::Immediate);
+        assert_eq!(plan.steps[0].timeout_ms, 15000);
+        assert_eq!(plan.steps[0].params["media"]["url"], "http://hub/v1/media/s1/stream");
+    }
+
+    #[test]
+    fn a_plan_the_hub_plays_has_no_shell_steps() {
+        // linux dev: in v0.1 the hub starts mpv itself, so a play plan is all `target: "hub"`.
+        let plan: ActionPlan = serde_json::from_str(
+            r#"{
+                "planId": "p3", "action": "play", "itemId": "item-1", "itemKind": "movie",
+                "issuedAt": "2027-01-01T12:00:00Z", "expiresAt": "2027-01-01T12:00:30Z",
+                "session": {"sessionId": "s9", "mode": "new", "controller": "hub", "focusDevice": "hub"},
+                "steps": [{"id": "play", "target": "hub", "op": "play", "timeoutMs": 15000, "params": {}}],
+                "onStepFailure": "abort"
+            }"#,
+        )
+        .expect("plan parses");
+        assert_eq!(plan.action, ActionKind::Play);
+        assert!(plan.steps.iter().all(|step| !step.is_self()));
+        assert!(plan.session.is_some(), "a play plan carries a session, so the shell enters playback");
+    }
+
+    #[test]
+    fn the_confirm_key_gets_a_plan_back() {
+        let base = fake_hub(vec![(
+            endpoints::ACTION_PLANS,
+            r#"{"planId":"p2","action":"play","itemId":"item-1","itemKind":"movie","issuedAt":"2027-01-01T12:00:00Z","expiresAt":"2027-01-01T12:00:30Z","steps":[]}"#,
+        )]);
+        let client = HubClient::new(&base, temp_cache());
+        let plan = client.request_plan("item-1", "play").expect("plan");
+        assert_eq!(plan.plan_id, "p2");
+        assert_eq!(plan.item_id, "item-1");
+    }
+
+    #[test]
+    fn search_encodes_the_query() {
+        assert_eq!(encode("the batman"), "the+batman");
+        assert_eq!(encode("星际/1"), "%E6%98%9F%E9%99%85%2F1");
+        let base = fake_hub(vec![
+            (endpoints::SEARCH, r#"{"query":"dune","items":[{"id":"item-1","kind":"movie","title":"Dune","actions":["play"]},{"id":"app-1","kind":"game","title":"Dune game","actions":["play"],"runnable":{"ok":false,"reasonCode":"not-installed"}}]}"#),
+        ]);
+        let client = HubClient::new(&base, temp_cache());
+        let hits = client.search("dune").expect("hits");
+        assert_eq!(hits.query, "dune");
+        assert_eq!(hits.items.len(), 2);
+        assert_eq!(hits.items[1].kind, "game");
+        // The hub said this game cannot run, so the card is not actionable and the token is what
+        // the shell reads (WIRE §2).
+        assert!(!hits.items[1].is_runnable());
+        assert_eq!(hits.items[1].runnable.as_ref().unwrap().reason_code.as_deref(), Some(hes_proto::reason::NOT_INSTALLED));
+        // `runnable` missing means runnable.
+        assert!(hits.items[0].is_runnable());
+    }
+
+    #[test]
+    fn the_default_poll_interval_is_five_seconds() {
+        assert_eq!(crate::revision::POLL_EVERY, Duration::from_secs(5));
+    }
+}
