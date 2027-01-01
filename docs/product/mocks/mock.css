@@ -82,7 +82,14 @@ html, body {
 
 /* ---------- top bar ---------- */
 .tv-brand.plain { border-right: 0; padding-right: 0; margin-right: 0; }
-.tv-brand .wm { font-size: 30px; }
+/* the wordmark is the screen's title in the dot-matrix voice, as in the earlier frames */
+.tv-brand .wm {
+  font-family: var(--font-dot);
+  font-weight: 800;
+  font-size: 34px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
 .tv-clock { font-variant-numeric: tabular-nums; }
 
 /* the top bar sits straight on the wallpaper, so its text carries the same shadow as a row title */
@@ -115,12 +122,17 @@ html, body {
 
 /* ---------- content rows ---------- */
 .row-head { display: flex; align-items: baseline; gap: 16px; }
+/* Row titles keep the earlier frames' dot-matrix voice. The design system allows Doto for the
+   one or two loud moments per screen (.dot-txt / --hero-font); these titles are that moment,
+   and it stays uppercase dot type - never the uppercase serif titles the design system retired. */
 .row h2, .widget h2 {
-  font-family: var(--font-title);
-  font-weight: 500;
-  font-size: 32px;
+  font-family: var(--font-dot);
+  font-variation-settings: 'ROND' 20;
+  font-weight: 700;
+  font-size: 26px;
   line-height: 1.15;
-  letter-spacing: -0.025em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--ink);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
 }
@@ -283,7 +295,7 @@ html, body {
 .screen.dense .card { width: 236px; }
 .screen.dense .title { font-size: 21px; }
 .screen.dense .scroller { gap: 28px; padding: 16px 10px 18px; }
-.screen.dense .row h2 { font-size: 26px; }
+.screen.dense .row h2 { font-size: 23px; }
 .screen.dense .meta { font-size: 18px; }
 .screen.dense .widget { margin-bottom: 16px; }
 .screen.dense .widget-body { height: 70px; font-size: 26px; }

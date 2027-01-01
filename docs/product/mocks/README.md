@@ -21,6 +21,8 @@ apps/web-launcher-mock/design-system/
 
 **Focus** is the design system's four-corner dot-matrix half-bracket: `bk bk-lg` (32 px arms) on a card, panel or dialog, the smaller `bk` (15 px arms) on a button or a choice. One focus per screen. A card that can be reached but not run keeps the same mark smaller and at 45 % (`--focus_weak_alpha`) — the design system has no weak focus, so that rule is ours. **Accent** (`#C7102C`) means “this is it”: the active search entry, the selected option, playback progress. The non-focusable network status in the top bar is a green `ok-dot` with `Online`, and turns a `--status-err-ink` dot with `Offline` when the hub is away.
 
+**Titles** keep two voices. The wordmark (`STATION`, 34 px) and the content-row titles (`CONTINUE WATCHING`, `RECENTLY PLAYED`, `ALL`, `RESULTS`) use the design system's dot-matrix emphasis (`.dot-txt`, `--font-dot`, uppercase) — that is the one or two loud moments a screen gets, and it is the earlier frames' title language. Everything else follows the design system: card titles, page titles, dialog titles and group headings are `Instrument Sans` 500 in natural case, values and body copy are the narrow serif. Uppercase *serif* titles stay retired.
+
 ## What the frames follow from the v0.1 shell
 
 These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appearance.rs`, `plugin_view.rs`) and the architect's decisions, not guesses:
@@ -83,10 +85,10 @@ The dev side changed to the new design system is one file. Current values there 
 | `metrics` | was | now |
 | --- | --- | --- |
 | `TOP_BAR_H` | `64.0` | `76.0`, with `TOP_BAR_TOP 44.0` and `TOP_BAR_INSET_X 88.0` |
-| `BRAND_SIZE` | `34.0` | `30.0` (Doto, `.06em`) |
+| `BRAND_SIZE` | `34.0` | `34.0` (Doto, `.12em`, uppercase) — unchanged by the new design system |
 | `CLOCK_SIZE` | `30.0` | `26.0` |
 | `TAB_SIZE` / `TAB_H` / `TAB_RADIUS` | `22` / `52` / `10` | tabs are plain text with an accent dot under the active one; no chip, no radius |
-| `ROW_TITLE_SIZE` | `24.0` | `32.0` (dense rows `26.0`), weight 500, `-0.025em` |
+| `ROW_TITLE_SIZE` | `24.0` | `26.0` dot-matrix (`--font-dot`, `.dot-txt`, uppercase, `0.08em`, weight 700; dense rows `23.0`), weight 500, `-0.025em` |
 | `CARD_W` / `CARD_ART_H` / `CARD_GAP` | `300` / `156` / `40` | unchanged |
 | `SCROLLER_PAD_TOP` / `_BOTTOM` | `40` / `34` | `30` / `18` (dense `16` / `18`) |
 | `CARD_TITLE_SIZE` | `26.0` | `23.0` (dense `21.0`) |
