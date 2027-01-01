@@ -25,6 +25,12 @@ pub fn session_control(session_id: &str) -> String {
     format!("/v1/sessions/{session_id}/control")
 }
 
+/// V0.2-WIRE §2: every child of an item or a row - folder browsing, the photos in an album and
+/// the channels of a live row all use this one endpoint.
+pub fn item_children(id: &str) -> String {
+    format!("/v1/items/{id}/children")
+}
+
 /// WIRE §10: the themes, wallpapers and icon packs the Appearance page may choose from.
 pub const APPEARANCE_OPTIONS: &str = "/v1/appearance/options";
 

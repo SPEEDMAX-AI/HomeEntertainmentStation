@@ -651,6 +651,15 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
+/// `GET /v1/items/<id>/children` (V0.2-WIRE §2) -> `{ items }`: folders, the photos in an album
+/// and the channels of a live row all come back as `ItemRef`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChildrenResponse {
+    #[serde(default)]
+    pub items: Vec<ItemRef>,
+}
+
 /// `GET /v1/appearance/options` (WIRE §10): what the Appearance page may choose from.
 /// `Appearance` itself is unchanged - the shell fills `Wallpaper { source, id }` /
 /// `Icons { packId }` from these ids and PUTs it back.

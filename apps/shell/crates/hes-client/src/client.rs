@@ -106,6 +106,12 @@ impl HubClient {
         self.get_json(&endpoints::plugin_view(plugin_id, surface))
     }
 
+    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the children of an item or a row. A hub that
+    /// does not serve the endpoint answers 404, and the caller degrades.
+    pub fn children(&self, id: &str) -> Result<ChildrenResponse, ClientError> {
+        self.get_json(&endpoints::item_children(id))
+    }
+
     /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
     pub fn request_plan(&self, item_id: &str, action: &str) -> Result<ActionPlan, ClientError> {
         let body = serde_json::json!({ "itemId": item_id, "action": action }).to_string();
