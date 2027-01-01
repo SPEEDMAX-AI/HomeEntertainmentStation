@@ -125,6 +125,7 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - **`DELETE` 是解除扫描，不是删条目**：source 标 `disabled`，它的条目从 `/v1/home` 消失，但**条目行与进度保留**；重新添加同一 root 复用原 source id 与条目（按路径/指纹），进度还在。
 - QA 造 fixture 用**独立 hub 实例**（自己的 `--config`、data_dir、端口），不碰 linux dev 正在用的那个库。
 - `GET /v1/sources` 的 `revision` 是 **sources 自己的 revision**，不必等于 `HomeSnapshot.revision`；壳每次进 07 页拉一次，不靠它做增量。
+- **v0.1 没有「停用」这个状态**（产品口径）：`DELETE` 之后那一行**不再出现在 `GET /v1/sources` 里**（`disabled` 是内部存储状态，不再进列表）——所以 07 页只有「源行（`N items` 或 `Error`）+ `Add folder`」，没有 `Off`。行还在库里，重新添加同 root 仍复用原 source id 与进度。
 - 未安装 Steam 游戏的来源（F-08）：`appmanifest_*.acf` 只能给已安装；v0.1 不做账号/云服务，所以不能用 Steam Web API。先看本机可信数据（`userdata/*/config/localconfig.vdf` 的 apps / librarycache）能不能给出 owned-but-not-installed；拿不到就以 fixture 为准，在 PRD 里记这条限制。
 
 ## 8. 插件 widget 有它自己的行标题（用户口径，2027-01-01）
