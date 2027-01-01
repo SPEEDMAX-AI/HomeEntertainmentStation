@@ -3,7 +3,106 @@
 //! Pure helpers so the wording and the edit rules can be tested without a window: what a source
 //! row says, and what "toggle the theme / restore defaults" does to an `Appearance`.
 
-use hes_client::{Appearance, SourceEntry, SourceState, Wallpaper, WallpaperSource};
+use hes_client::{
+    Appearance, AppearanceChoice, AppearanceOptions, Icons, SourceEntry, SourceState, Wallpaper,
+    WallpaperSource,
+};
+
+/// The four rows of the Appearance page, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppearanceRow {
+    Theme,
+    Wallpaper,
+    Icons,
+    RestoreDefaults,
+}
+
+pub const APPEARANCE_ROWS: [AppearanceRow; 4] = [
+    AppearanceRow::Theme,
+    AppearanceRow::Wallpaper,
+    AppearanceRow::Icons,
+    AppearanceRow::RestoreDefaults,
+];
+
+impl AppearanceRow {
+    pub fn label(self) -> &'static str {
+        match self {
+            AppearanceRow::Theme => "Theme",
+            AppearanceRow::Wallpaper => "Wallpaper",
+            AppearanceRow::Icons => "Icons",
+            AppearanceRow::RestoreDefaults => "Restore defaults",
+        }
+    }
+}
+
+/// Whether a row can be changed right now.
+///
+/// The theme is always editable (dark / light are the shell's own). Wallpaper and Icons need the
+/// options list from `GET /v1/appearance/options` (WIRE §10); until the hub serves it (404) they
+/// are marked as not changeable - visibly, never a silent no-op.
+pub fn row_editable(row: AppearanceRow, options: Option<&AppearanceOptions>) -> bool {
+    match row {
+        AppearanceRow::Theme | AppearanceRow::RestoreDefaults => true,
+        AppearanceRow::Wallpaper => options
+            .map(|options| !options.wallpapers.is_empty())
+            .unwrap_or(false),
+        AppearanceRow::Icons => options
+            .map(|options| !options.icon_packs.is_empty())
+            .unwrap_or(false),
+    }
+}
+
+/// The choice after `current` in the list, wrapping. `None` when there is nothing to pick.
+pub fn next_choice<'a>(
+    choices: &'a [AppearanceChoice],
+    current: Option<&str>,
+) -> Option<&'a AppearanceChoice> {
+    if choices.is_empty() {
+        return None;
+    }
+    let index = current
+        .and_then(|id| choices.iter().position(|choice| choice.id == id))
+        .map(|position| (position + 1) % choices.len())
+        .unwrap_or(0);
+    choices.get(index)
+}
+
+/// `Appearance` with `choice` picked: `builtin` keeps the built-in source, `own` marks the
+/// wallpaper as a file the hub holds (the bytes came from a phone, WIRE §10).
+pub fn with_wallpaper(appearance: &Appearance, choice: &AppearanceChoice) -> Appearance {
+    let mut next = appearance.clone();
+    next.wallpaper = Wallpaper {
+        source: if choice.kind == "own" {
+            WallpaperSource::File
+        } else {
+            WallpaperSource::Builtin
+        },
+        id: Some(choice.id.clone()),
+        path: None,
+    };
+    next
+}
+
+pub fn with_icon_pack(appearance: &Appearance, choice: &AppearanceChoice) -> Appearance {
+    let mut next = appearance.clone();
+    next.icons = Icons {
+        pack_id: Some(choice.id.clone()),
+        overrides: appearance.icons.overrides.clone(),
+    };
+    next
+}
+
+/// What the Theme row shows when the options list is there: the hub's own name for the theme.
+pub fn theme_name(appearance: &Appearance, options: Option<&AppearanceOptions>) -> String {
+    if let Some(themes) = options {
+        if let Some(theme) = themes.themes.iter().find(|theme| theme.id == appearance.theme_id) {
+            if !theme.name.is_empty() {
+                return theme.name.clone();
+            }
+        }
+    }
+    theme_label(appearance).to_string()
+}
 
 /// What one source row says under its name: state and item count, in the hub's numbers.
 pub fn source_subtitle(entry: &SourceEntry) -> String {
@@ -95,6 +194,66 @@ mod tests {
             last_scan_at: None,
             item_count: count,
         }
+    }
+
+    #[test]
+    fn wallpaper_and_icons_are_only_editable_when_the_options_answered() {
+        use AppearanceRow::*;
+        // 404 / no answer yet: the two rows are not changeable, the other two still are.
+        assert!(!row_editable(Wallpaper, None));
+        assert!(!row_editable(Icons, None));
+        assert!(row_editable(Theme, None));
+        assert!(row_editable(RestoreDefaults, None));
+
+        // An options list with nothing in it is the same situation.
+        let empty = AppearanceOptions::default();
+        assert!(!row_editable(Wallpaper, Some(&empty)));
+        assert!(!row_editable(Icons, Some(&empty)));
+
+        let options = AppearanceOptions {
+            themes: vec![hes_client::AppearanceTheme {
+                id: "dark".to_string(),
+                name: "Dark".to_string(),
+            }],
+            wallpapers: vec![
+                AppearanceChoice {
+                    id: "builtin".to_string(),
+                    name: "Built-in".to_string(),
+                    kind: "builtin".to_string(),
+                },
+                AppearanceChoice {
+                    id: "own-1".to_string(),
+                    name: "My photo".to_string(),
+                    kind: "own".to_string(),
+                },
+            ],
+            icon_packs: vec![AppearanceChoice {
+                id: "mono".to_string(),
+                name: "Mono".to_string(),
+                kind: "builtin".to_string(),
+            }],
+        };
+        assert!(row_editable(Wallpaper, Some(&options)));
+        assert!(row_editable(Icons, Some(&options)));
+
+        // Picking cycles and writes only the fields WIRE §10 names (Appearance shape unchanged).
+        let start = appearance();
+        let first = next_choice(&options.wallpapers, None).unwrap();
+        assert_eq!(first.id, "builtin");
+        let second = next_choice(&options.wallpapers, Some("builtin")).unwrap();
+        assert_eq!(second.id, "own-1");
+        let wrapped = next_choice(&options.wallpapers, Some("own-1")).unwrap();
+        assert_eq!(wrapped.id, "builtin", "the list wraps");
+        assert!(next_choice(&[], None).is_none());
+
+        let own = with_wallpaper(&start, second);
+        assert_eq!(own.wallpaper.id.as_deref(), Some("own-1"));
+        assert_eq!(own.wallpaper.source, WallpaperSource::File);
+        let builtin = with_wallpaper(&start, first);
+        assert_eq!(builtin.wallpaper.source, WallpaperSource::Builtin);
+        let packed = with_icon_pack(&start, &options.icon_packs[0]);
+        assert_eq!(packed.icons.pack_id.as_deref(), Some("mono"));
+        assert_eq!(start.icons.pack_id, None, "the original is untouched");
     }
 
     #[test]

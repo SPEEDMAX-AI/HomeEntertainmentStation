@@ -139,6 +139,12 @@ impl HubClient {
         self.get_json(&path)
     }
 
+    /// `GET /v1/appearance/options` (WIRE §10). A hub that does not serve it yet answers 404; the
+    /// caller marks the Wallpaper and Icons rows as not changeable rather than failing silently.
+    pub fn appearance_options(&self) -> Result<AppearanceOptions, ClientError> {
+        self.get_json(endpoints::APPEARANCE_OPTIONS)
+    }
+
     /// `GET /v1/sources` (WIRE §7): the sources the hub scans right now.
     pub fn sources(&self) -> Result<SourcesResponse, ClientError> {
         self.get_json(endpoints::SOURCES)
