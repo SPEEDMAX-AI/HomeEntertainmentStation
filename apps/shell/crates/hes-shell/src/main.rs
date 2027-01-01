@@ -15,9 +15,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    AnimationExt, App, AppContext, Context, Div, ElementId, FontWeight, FocusHandle, KeyDownEvent,
-    KeyUpEvent, Render, SpringAnimation, SpringConfig, Window, WindowBackgroundAppearance,
-    WindowBounds,
+    Animation, AnimationExt, App, AppContext, Context, Div, ElementId, FontWeight, FocusHandle,
+    KeyDownEvent, KeyUpEvent, Render, SpringAnimation, SpringConfig, Window,
+    WindowBackgroundAppearance, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
@@ -2433,6 +2433,19 @@ impl Render for Shell {
                 }
             }
         };
+        // MOTION-SOUND.md §3: every page fades in and rises the last 16 px (`PAGE_FADE`, 340 ms
+        // ease_out_quint). The id is the page's own name, so moving the focus inside a page does
+        // not restart it and moving to another page does.
+        let body = body.with_animation(
+            ElementId::from(format!("page-{}", self.page_name())),
+            Animation::new(Duration::from_millis(hes_shell::motion::PAGE_FADE_MS))
+                .with_easing(gpui::ease_out_quint()),
+            |el, t: f32| {
+                let (opacity, offset) = hes_shell::motion::page_fade(Some(t));
+                // `relative` so `top` moves it: the page starts 16 px low and rises into place.
+                el.relative().opacity(opacity).top(px(offset))
+            },
+        );
         let notice = self.notice.clone().map(|text| {
             div()
                 .absolute()
@@ -2556,6 +2569,35 @@ impl Shell {
             pad = pad.child(strip);
         }
         column.child(pad)
+    }
+
+    /// The page's name, for the `PAGE_FADE` animation id: stable while the focus moves inside a
+    /// page, different when the page changes.
+    fn page_name(&self) -> &'static str {
+        if self.lock.is_some() {
+            return "lock";
+        }
+        match &self.page {
+            Page::Home => "home",
+            Page::Search => "search",
+            Page::Error { .. } => "error",
+            Page::Settings { .. } => "settings",
+            Page::Plugins { .. } => "plugins",
+            Page::Apps { .. } => "apps",
+            Page::Sources { .. } => "sources",
+            Page::Candidates { .. } => "candidates",
+            Page::Appearance { .. } => "appearance",
+            Page::Children { .. } => "children",
+            Page::PluginView { .. } => "plugin-view",
+            Page::LockSettings { .. } => "lock-settings",
+            Page::PinEntry { stage } => {
+                if *stage == 0 {
+                    "pin-1"
+                } else {
+                    "pin-2"
+                }
+            }
+        }
     }
 
     fn render_top_bar(&self, u: U) -> Div {
