@@ -45,6 +45,8 @@ pub struct LiveCard {
     pub number: Option<String>,
     /// `now.title`; `None` means the hub had no EPG for this channel.
     pub now_title: Option<String>,
+    /// `next.title` for the channel page / the live playback screen (V0.2-WIRE §1).
+    pub next_title: Option<String>,
 }
 
 /// V0.2-WIRE §1: the second line of a live card without EPG.
@@ -116,6 +118,10 @@ pub fn live_card(item: &ItemRef) -> Option<LiveCard> {
         number: live.and_then(|live| live.number).map(|number| number.to_string()),
         now_title: live
             .and_then(|live| live.now.as_ref())
+            .map(|program| program.title.clone())
+            .filter(|title| !title.is_empty()),
+        next_title: live
+            .and_then(|live| live.next.as_ref())
             .map(|program| program.title.clone())
             .filter(|title| !title.is_empty()),
     })
