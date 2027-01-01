@@ -13,6 +13,7 @@ mod home;
 mod hub;
 mod live_rows;
 mod lock;
+mod lock_pin;
 mod plugins;
 mod wallpapers;
 mod supervisor;
