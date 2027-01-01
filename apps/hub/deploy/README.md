@@ -103,6 +103,20 @@ what keeps systemd from taking it down). The hub re-attaches over the Unix socke
 - No audio device (VM, unplugged HDMI): mpv runs with `--audio-fallback-to-null=yes`, so the
   picture plays; an audio failure is classified `PLAYBACK_FAILED`, never as a source problem.
 
+What the hub puts in the runtime dir (`$XDG_RUNTIME_DIR/hes/`, or `<data_dir>/run` without one):
+
+| file | who writes it | why |
+|---|---|---|
+| `input.conf` | hub, before every spawn | the only keys that work while a film plays: `ESC`, `q`, remote Back (`GO_BACK`), Home (`HOMEPAGE`), Menu (`MENU`) → `quit`. mpv is fullscreen and holds the keyboard, so the shell never sees those keys; the player quits itself and the session ends. Passed with `--input-conf` (mpv key names measured on the VM with `mpv --input-test`, not guessed) |
+| `mpv-<short>.sock` | mpv | the IPC socket for that session; removed when the session ends |
+| `mpv-<short>.session.json` | hub | who is playing what: `sessionId`, `itemId`, `deviceId`, `profileId`, `startedAt`, `returnTo`. After a hub restart `Hub::open` reads these, asks each live socket for `time-pos`, and adopts the session back (so `/v1/sessions` shows it playing again and progress keeps flowing). A descriptor whose socket does not answer is deleted |
+| `mpv-<short>.log` | mpv's stdout/stderr | failure classification reads its tail |
+
+The mpv child is reaped by a wait thread (a dropped `Child` without `wait()` leaves one
+`<defunct>` per playback). `KillMode=process` in the hub unit still leaves the player running
+when the hub stops — systemd prints `Found left-over process (mpv) in control group ...
+Ignoring.` at the next start, which is expected: the film is supposed to outlive the hub.
+
 ## 3. Suspend (acceptance 13)
 
 Sleep is a **platform action** (CONTRACT A12): the shell runs `systemctl suspend` itself and
