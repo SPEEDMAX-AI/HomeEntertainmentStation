@@ -3,11 +3,11 @@
   "slug": "play-under-2s-continue",
   "title": "按确定 2 秒内开始播；退出再进在继续看第一排且进度正确",
   "owner": "linux dev + ip tv dev + gpui dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:11:00Z",
+  "verdict": "fail",
+  "ran_at_utc": "2027-01-01T12:47:55Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -31,14 +31,14 @@
     }
   ],
   "build_commits": {
-    "hub": null,
-    "shell": null
+    "hub": "156801c",
+    "shell": "156801c"
   },
   "preconditions": [
     {
       "name": "build-commits",
-      "ok": false,
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "ok": true,
+      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -48,7 +48,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 66 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -66,12 +66,76 @@
       "detail": "mpv must run with --input-ipc-server for the first-frame timestamp"
     }
   ],
-  "checks": [],
-  "blockers": [
+  "checks": [
     {
-      "name": "build-commits",
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "name": "continue-row-first",
+      "ok": true,
+      "detail": "row order: [('continue', 'CONTINUE'), ('recent-games', 'RECENT'), ('all', 'DISCOVERY')]"
+    },
+    {
+      "name": "continue-progress-matches-seed",
+      "ok": true,
+      "detail": "continue first item: 'QARename Movie' progress={'positionMs': 60000, 'durationMs': 300000} (seeded 60000 of 300000)"
+    },
+    {
+      "name": "short-clip-at-41pct-still-in-continue",
+      "ok": true,
+      "detail": "a 12 s clip at 5000/12000 (41%) must stay in CONTINUE (F-16: the old `is_untouched` cut off at 15 s position and dropped every short clip); continue items: ['QARename Movie'] progress={'positionMs': 5000, 'durationMs': 12000}"
+    },
+    {
+      "name": "play-starts-under-2s",
+      "ok": true,
+      "detail": "action_sent -> mpv first frame: [273, 277, 289] ms (median 277 ms, limit 2000); runs=[{\"run\": 1, \"focused_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"seeded_position_ms\": 1000, \"seeded_duration_ms\": 12000, \"action_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"action_monotonic_us\": 5688091269, \"first_frame_us\": 5688364588, \"delta_ms\": 273, \"last_time_pos_s\": 5.8, \"sessions_http\": 200, \"playing_item_ids\": [\"f8300631-238a-40a1-a49d-2e9304fcaf57\"], \"playing_states\": [\"playing\"],"
+    },
+    {
+      "name": "action-matches-focused-card",
+      "ok": true,
+      "detail": "shell:action_sent item vs the card the focus marker named: [('f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57'), ('f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57'), ('f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57')]"
+    },
+    {
+      "name": "session-listed-while-playing",
+      "ok": true,
+      "detail": "GET /v1/sessions during playback: [(['f8300631-238a-40a1-a49d-2e9304fcaf57'], ['playing']), (['f8300631-238a-40a1-a49d-2e9304fcaf57'], ['playing']), (['f8300631-238a-40a1-a49d-2e9304fcaf57'], ['playing'])]"
+    },
+    {
+      "name": "session-cleared-after-back",
+      "ok": false,
+      "detail": "sessions after BACK: [[{'sessionId': 'ses_f25b6d3edaaf', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:14Z'}], [{'sessionId': 'ses_de0ebf53beda', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:27Z'}], [{'sessionId': 'ses_6398d8265e42', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:40Z'}]]"
+    },
+    {
+      "name": "mpv-runs-with-ipc-socket",
+      "ok": true,
+      "detail": "pgrep -a mpv during playback: ['210525 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/', '210661 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/', '210799 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/']"
+    },
+    {
+      "name": "continue-row-first-after-return",
+      "ok": true,
+      "detail": "after BACK, rows[0] and its first card vs the played item: [('CONTINUE', 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57'), ('CONTINUE', 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57'), ('CONTINUE', 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'f8300631-238a-40a1-a49d-2e9304fcaf57')]"
+    },
+    {
+      "name": "progress-matches-exit-position",
+      "ok": true,
+      "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): [(5800, 5.8), (5267, 5.266667), (5267, 5.266667)]"
+    },
+    {
+      "name": "continue-row-survives-restart",
+      "ok": true,
+      "detail": "after restarting hub+shell: rows[0]=CONTINUE first=f8300631-238a-40a1-a49d-2e9304fcaf57 (played f8300631-238a-40a1-a49d-2e9304fcaf57) progress=5267 (before restart 5267)"
     }
   ],
-  "evidence": []
+  "blockers": [],
+  "evidence": [
+    "playing.png",
+    "timing.json",
+    "markers-run1.jsonl",
+    "markers-run2.jsonl",
+    "markers-run3.jsonl",
+    "sessions-run1.json",
+    "sessions-run2.json",
+    "sessions-run3.json",
+    "home-after-run1.json",
+    "home-after-run2.json",
+    "home-after-run3.json",
+    "home-after-restart.json"
+  ]
 }

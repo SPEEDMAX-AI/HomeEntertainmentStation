@@ -3,11 +3,11 @@
   "slug": "same-title-two-rows",
   "title": "同一片在两排，上下移动不跳错",
   "owner": "gpui dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:11:02Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T12:48:59Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -26,14 +26,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": null,
-    "shell": null
+    "hub": "156801c",
+    "shell": "156801c"
   },
   "preconditions": [
     {
       "name": "build-commits",
-      "ok": false,
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "ok": true,
+      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -65,19 +65,39 @@
     {
       "name": "focus-log-marker",
       "ok": true,
-      "detail": "73 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
+      "detail": "145 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
     },
     {
       "name": "focus-row-changes-item-stays",
       "ok": true,
       "detail": "item='f8300631-238a-40a1-a49d-2e9304fcaf57' focus rows seen: ['all', 'continue']"
-    }
-  ],
-  "blockers": [
+    },
     {
-      "name": "build-commits",
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "name": "continue-row-first",
+      "ok": true,
+      "detail": "row order: [('continue', 'CONTINUE'), ('recent-games', 'RECENT'), ('all', 'DISCOVERY')]"
+    },
+    {
+      "name": "fixture-same-item-two-rows",
+      "ok": true,
+      "detail": "item id in >1 row: 'cb2ce4b0-44a9-4f6e-befe-2af3d84deaed'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
+    },
+    {
+      "name": "home-focus-logs-every-move",
+      "ok": true,
+      "detail": "5 new `shell:focus` line(s) after 9 home key presses; items seen: ['f8300631-238a-40a1-a49d-2e9304fcaf57']"
+    },
+    {
+      "name": "focus-row-changes-item-stays",
+      "ok": true,
+      "detail": "same item id focused in >=2 rows: {'f8300631-238a-40a1-a49d-2e9304fcaf57': ['all', 'continue']}"
     }
   ],
-  "evidence": []
+  "blockers": [],
+  "evidence": [
+    "markers-before.jsonl",
+    "markers-after.jsonl",
+    "focus-lines.jsonl",
+    "home-moved.png"
+  ]
 }

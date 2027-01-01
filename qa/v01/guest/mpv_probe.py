@@ -99,7 +99,15 @@ def main() -> int:
     deadline = time.monotonic() + args.timeout
     ipc = None
     while time.monotonic() < deadline and ipc is None:
-        for path in sockets:
+        # Re-discover on every pass: the socket of THIS playback only exists after mpv
+        # started, and stale sockets from earlier sessions linger in /run/user/*/hes/.
+        # Newest first, so a stale sibling does not shadow the live one.
+        candidates = [args.socket] if args.socket else discover_sockets()
+        candidates.sort(key=lambda p: os.path.getmtime(p) if os.path.exists(p) else 0,
+                        reverse=True)
+        for path in candidates:
+            if path not in result["sockets_tried"]:
+                result["sockets_tried"].append(path)
             if not os.path.exists(path):
                 continue
             try:
@@ -119,7 +127,10 @@ def main() -> int:
     ipc.send({"command": ["observe_property", 1, "time-pos"]})
     deadline = time.monotonic() + args.timeout
     while time.monotonic() < deadline:
-        event = ipc.read_event(deadline)
+        try:
+            event = ipc.read_event(deadline)
+        except OSError:
+            break  # mpv closed the socket (clip ended / session stopped)
         if event is None:
             break
         if event.get("event") == "property-change" and event.get("name") == "time-pos":
@@ -135,18 +146,24 @@ def main() -> int:
         return 3
 
     if args.sample > 0:
+        # The `observe_property` subscription from above is still active, so mpv keeps sending
+        # property-change events for time-pos: just collect them (a get_property round trip is
+        # not needed and its reply shape differs between mpv builds).
         end = time.monotonic() + args.sample
         while time.monotonic() < end:
-            ipc.send({"command": ["get_property", "time-pos"]})
-            stop = time.monotonic() + max(1.0, args.interval)
-            while time.monotonic() < stop:
-                event = ipc.read_event(time.monotonic() + args.interval)
-                if event is None:
-                    break
-                if event.get("command") == ["get_property", "time-pos"] and event.get("error") == "success":
-                    result["samples"].append({"time_pos": event.get("data"), "monotonic_us": now_us()})
-                    break
-            time.sleep(max(0.0, stop - time.monotonic()))
+            try:
+                event = ipc.read_event(min(end, time.monotonic() + max(1.0, args.interval)))
+            except OSError as err:
+                # mpv went away while we were sampling (the clip ended): keep what we have and
+                # say so, instead of dying with a traceback and leaving no JSON at all.
+                result["sampling_stopped_early"] = f"{type(err).__name__}: {err}"
+                break
+            if event is None:
+                continue
+            if event.get("event") == "property-change" and event.get("name") == "time-pos":
+                value = event.get("data")
+                if isinstance(value, (int, float)):
+                    result["samples"].append({"time_pos": value, "monotonic_us": now_us()})
 
     ipc.close()
     _write(args.out, result)

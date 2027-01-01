@@ -3,11 +3,11 @@
   "slug": "cold-start-home",
   "title": "冷启动首页 3 秒内出现；后端不在线也能画首页",
   "owner": "gpui dev + linux dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:11:00Z",
+  "verdict": "criteria-tbd",
+  "ran_at_utc": "2027-01-01T12:47:06Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -26,14 +26,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": null,
-    "shell": null
+    "hub": "156801c",
+    "shell": "156801c"
   },
   "preconditions": [
     {
       "name": "build-commits",
-      "ok": false,
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "ok": true,
+      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 63 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -58,15 +58,25 @@
     {
       "name": "hub-start-marker",
       "ok": true,
-      "detail": "142 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
+      "detail": "208 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
     }
   ],
-  "checks": [],
-  "blockers": [
+  "checks": [
     {
-      "name": "build-commits",
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "name": "cold-start-median<=3000ms",
+      "ok": true,
+      "detail": "deltas=[144, 215, 169] median=169 ms (limit 3000)"
+    },
+    {
+      "name": "offline-branch",
+      "ok": null,
+      "detail": "not run this round: the VM screen is occupied by a Steam game (INSIDE), so the offline indicator / confirm-key-does-nothing half cannot be judged on the shell"
     }
   ],
-  "evidence": []
+  "blockers": [],
+  "evidence": [
+    "home.png",
+    "timing.json",
+    "markers.jsonl"
+  ]
 }

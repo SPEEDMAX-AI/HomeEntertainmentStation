@@ -3,11 +3,11 @@
   "slug": "kill-hub-keeps-playing",
   "title": "播中杀 hub 继续播；重启后进度补上",
   "owner": "linux dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:11:01Z",
+  "verdict": "fail",
+  "ran_at_utc": "2027-01-01T12:48:47Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -26,14 +26,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": null,
-    "shell": null
+    "hub": "156801c",
+    "shell": "156801c"
   },
   "preconditions": [
     {
       "name": "build-commits",
-      "ok": false,
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "ok": true,
+      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -61,12 +61,36 @@
       "detail": "systemd unit hes-hub (scope=user); the runner restarts with `systemctl --user restart hes-hub` (override with --restart-all-cmd on another machine)"
     }
   ],
-  "checks": [],
-  "blockers": [
+  "checks": [
     {
-      "name": "build-commits",
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "name": "time-pos-keeps-growing-over-dead-hub",
+      "ok": true,
+      "detail": "86 sample(s) before / 367 after the hub stop at monotonic 5744316514 us; time-pos sequence=[0.083333, 0.125, 0.166667, 0.208333, 0.25, 0.291667]...[18.833333, 18.875, 18.916667]"
+    },
+    {
+      "name": "mpv-alive-while-hub-down",
+      "ok": true,
+      "detail": "pgrep -a mpv with the hub stopped: '211195 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all'"
+    },
+    {
+      "name": "session-survives-hub-restart",
+      "ok": false,
+      "detail": "GET /v1/sessions after the hub came back: []"
+    },
+    {
+      "name": "progress-matches-time-pos-after-restart",
+      "ok": false,
+      "detail": "item 168222f4-bb43-4857-ab98-85410b52389b: progress=5000 ms vs last time-pos 18.916667 s (<=2000 ms)"
     }
   ],
-  "evidence": []
+  "blockers": [],
+  "evidence": [
+    "playing.png",
+    "kill-hub.json",
+    "mpv6.json",
+    "markers.jsonl",
+    "action-plan.json",
+    "sessions-after-restart.json",
+    "home-after-restart.json"
+  ]
 }

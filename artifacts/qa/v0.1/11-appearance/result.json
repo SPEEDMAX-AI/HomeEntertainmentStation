@@ -3,11 +3,11 @@
   "slug": "appearance",
   "title": "换主题/壁纸/图标立即生效、重启还在、一键回默认",
   "owner": "gpui dev + linux dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:11:03Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T12:49:09Z",
   "commit": {
-    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
-    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
+    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -27,14 +27,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": null,
-    "shell": null
+    "hub": "156801c",
+    "shell": "156801c"
   },
   "preconditions": [
     {
       "name": "build-commits",
-      "ok": false,
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "ok": true,
+      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -44,7 +44,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -62,13 +62,65 @@
       "name": "appearance-options-endpoint",
       "ok": true,
       "detail": "GET /v1/appearance/options -> HTTP 200; options present (WIRE §10)"
-    }
-  ],
-  "blockers": [
+    },
     {
-      "name": "build-commits",
-      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+      "name": "appearance-options",
+      "ok": true,
+      "detail": "GET /v1/appearance/options -> HTTP 200; themes=['dark', 'light'] wallpapers=['default'] iconPacks=['default']"
+    },
+    {
+      "name": "put-theme-round-trips",
+      "ok": true,
+      "detail": "PUT themeId='light' -> HTTP 200; GET themeId='light' (was 'dark')"
+    },
+    {
+      "name": "theme-survives-hub-restart",
+      "ok": true,
+      "detail": "after restart: themeId='light', revision=1"
+    },
+    {
+      "name": "wallpaper-upload-and-list",
+      "ok": true,
+      "detail": "POST /v1/appearance/wallpaper -> HTTP 201; options wallpapers now: ['default', 'own-1798807743']"
+    },
+    {
+      "name": "wallpaper-asset-served",
+      "ok": true,
+      "detail": "GET /v1/assets/appearance/wallpaper -> HTTP 200, 584 bytes"
+    },
+    {
+      "name": "restore-defaults",
+      "ok": true,
+      "detail": "restored='dark' wallpaper={'source': 'builtin', 'id': None, 'path': None} vs start='dark'"
+    },
+    {
+      "name": "screen-repaints-on-theme-change",
+      "ok": true,
+      "detail": "theme light -> dark through PUT /v1/appearance on the dev hub: mean luminance 123.4 -> 7.2 (diff 116.3; >= 20 means the screen changed) screenshots ui-theme-before.png / ui-theme-after.png"
+    },
+    {
+      "name": "repaint-without-shell-restart",
+      "ok": true,
+      "detail": "hes-shell pid before=210902 after=210902 (same process -> the repaint did not come from a restart)"
+    },
+    {
+      "name": "theme-restored-on-screen",
+      "ok": true,
+      "detail": "after PUT back to light: mean luminance 123.4 vs the original 123.4"
     }
   ],
-  "evidence": []
+  "blockers": [],
+  "evidence": [
+    "qa-hub-start.txt",
+    "ui-theme-before.png",
+    "ui-theme-after.png",
+    "ui-theme-restored.png",
+    "dev-appearance-before.json",
+    "dev-theme-put.json",
+    "appearance-before.body",
+    "appearance-after.body",
+    "appearance-after-restart.body",
+    "options.body",
+    "appearance-restored.body"
+  ]
 }

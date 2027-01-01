@@ -4,34 +4,34 @@
       "run": 1,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 360,
-      "hub_ready_delta_ms": 28,
-      "shell_t_ms": "351",
-      "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798805198008157
+      "delta_ms": 144,
+      "hub_ready_delta_ms": 9,
+      "shell_t_ms": "144",
+      "start_marker": "hub:start t=0 commit=156801c",
+      "first_frame_utc": 1798807621171017
     },
     {
       "run": 2,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 210,
-      "hub_ready_delta_ms": 9,
-      "shell_t_ms": "209",
-      "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798805199942282
+      "delta_ms": 215,
+      "hub_ready_delta_ms": 3,
+      "shell_t_ms": "214",
+      "start_marker": "hub:start t=0 commit=156801c",
+      "first_frame_utc": 1798807623297220
     },
     {
       "run": 3,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 279,
-      "hub_ready_delta_ms": 14,
-      "shell_t_ms": "270",
-      "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798805201643943
+      "delta_ms": 169,
+      "hub_ready_delta_ms": 3,
+      "shell_t_ms": "168",
+      "start_marker": "hub:start t=0 commit=156801c",
+      "first_frame_utc": 1798807624849243
     }
   ],
-  "median_ms": 279,
-  "max_ms": 360,
+  "median_ms": 169,
+  "max_ms": 215,
   "passing_limit_ms": 3000
 }
