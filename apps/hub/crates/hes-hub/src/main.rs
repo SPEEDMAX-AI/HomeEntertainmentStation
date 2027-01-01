@@ -43,9 +43,11 @@ fn main() {
 
 async fn run() -> Result<(), String> {
     init_tracing();
-    // QA hooks (docs/qa/v0.1-acceptance.md): two plain lines on stdout, so journald gives them
-    // a monotonic timestamp to measure cold start against. Keep the exact prefixes.
-    println!("hub:start");
+    // QA hooks (WIRE-V0.1 §6): one plain line each on stdout so journald stamps them with a
+    // monotonic timestamp. `t=` is milliseconds since this process started - two processes'
+    // `t` values are not on the same clock; QA subtracts the journald timestamps instead.
+    let started = std::time::Instant::now();
+    println!("hub:start t=0");
 
     // 1. 读 hub.toml（HUB-RUNTIME §4 第 1 步）。
     let config_path = config_path();
@@ -79,11 +81,7 @@ async fn run() -> Result<(), String> {
         .local_addr()
         .map_err(|e| format!("local_addr: {e}"))?;
     tracing::info!(%local_addr, version = hes_http::HUB_VERSION, "hes-hub listening");
-    println!(
-        "hub:ready port={} revision={}",
-        local_addr.port(),
-        hub.bus().home_revision()
-    );
+    println!("hub:ready t={}", started.elapsed().as_millis());
 
     let api: Arc<dyn HubApi> = hub.clone();
     let router = hes_http::router(api);

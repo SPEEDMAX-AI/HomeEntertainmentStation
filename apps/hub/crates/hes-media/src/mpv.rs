@@ -52,6 +52,9 @@ pub fn mpv_args(config: &PlayerConfig, req: &PlayRequest, socket: &Path) -> Vec<
         "--no-config".into(),
         "--no-terminal".into(),
         "--idle=no".into(),
+        // 没有声卡/HDMI 拔掉时别把整部片子弄挂：音频出不去就退到 null 输出继续放画面
+        // （HUB-RUNTIME / PRD：播不了要有画面和原因码，不是黑屏）。
+        "--audio-fallback-to-null=yes".into(),
         // 有声音有画面才有意义；没有字节就报错退出，不要停在黑窗口上。
         "--force-window=yes".into(),
         "--keep-open=no".into(),

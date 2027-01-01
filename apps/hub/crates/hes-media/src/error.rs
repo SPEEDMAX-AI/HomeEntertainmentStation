@@ -80,6 +80,16 @@ impl MediaFailure {
         {
             return MediaFailure::UnsupportedFormat;
         }
+        // 音频输出打不开（没声卡、HDMI 断、设备被占）不是字节的问题：
+        // ALSA 的报错里也会带 "No such file or directory"，所以必须在下面那组之前判。
+        if has("couldn't open play stream")
+            || has("could not open audio device")
+            || has("failed to open audio device")
+            || has("audio device")
+            || has("audio output")
+        {
+            return MediaFailure::PlaybackFailed;
+        }
         if has("failed to open")
             || has("no such file")
             || has("connection refused")
@@ -132,6 +142,15 @@ mod tests {
             MediaFailure::classify("Could not open decoder for hevc: unsupported profile"),
             MediaFailure::DecoderFailed
         );
+    }
+
+    #[test]
+    fn audio_output_failure_is_not_a_source_problem() {
+        // ALSA 在没有声卡的机器上会说 "No such file or directory"；那是音频输出打不开，
+        // 不能把一部好片子归成 SOURCE_UNREADABLE（F-12）。
+        let text = "ALSA lib pcm.c:2722 Unknown PCM default
+couldn't open play stream: No such file or directory";
+        assert_eq!(MediaFailure::classify(text), MediaFailure::PlaybackFailed);
     }
 
     #[test]
