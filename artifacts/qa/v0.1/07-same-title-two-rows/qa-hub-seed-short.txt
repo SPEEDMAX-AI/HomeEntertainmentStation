@@ -1,2 +1,2 @@
-POST /v1/progress item=cb2ce4b0-44a9-4f6e-befe-2af3d84deaed positionMs=5000 http=204
-seeded_movie=cb2ce4b0-44a9-4f6e-befe-2af3d84deaed
+POST /v1/progress item=bf443a22-a29f-451c-9fa2-55583658dc0e positionMs=5000 http=204
+seeded_movie=bf443a22-a29f-451c-9fa2-55583658dc0e

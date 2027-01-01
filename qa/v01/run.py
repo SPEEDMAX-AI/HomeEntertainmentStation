@@ -650,12 +650,19 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
                 src_body = {}
             taken = {str((s.get("config") or {}).get("root")) for s in src_body.get("sources", [])}
             overlap = [c.get("path") for c in (clist or []) if c.get("path") in taken]
-            out.append({"name": "candidates-exclude-added-sources",
-                        "ok": False if overlap else None,
-                        "detail": (f"candidates already added as sources: {overlap} "
-                                   f"(WIRE §11 says the endpoint filters them; linux dev has not "
-                                   f"changed it yet -> criteria-tbd)") if overlap else
-                                  f"no candidate overlaps the {len(taken)} existing source root(s)"})
+            # Empty list with sources present = every candidate folder is already a source,
+            # which is exactly the WIRE §11 filter ("No folders to add yet." on the shell).
+            if overlap:
+                detail = f"candidates already added as sources: {overlap} (WIRE §11 filters them)"
+                ok = False
+            elif not clist:
+                detail = (f"candidates=[] while {len(taken)} source(s) exist -> every folder under "
+                          f"the hub's media root is already a source")
+                ok = bool(taken)
+            else:
+                detail = f"no candidate overlaps the {len(taken)} existing source root(s)"
+                ok = True
+            out.append({"name": "candidates-exclude-added-sources", "ok": ok, "detail": detail})
     if item_id == "11":
         opts = env.api.get("appearance_options", {})
         code = opts.get("http_code", 0)
@@ -980,9 +987,89 @@ def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     ok_online = bool(deltas) and timing["median_ms"] is not None and timing["median_ms"] <= 3000
     checks_out.append({"name": "cold-start-median<=3000ms", "ok": ok_online,
                        "detail": f"deltas={deltas} median={timing['median_ms']} ms (limit 3000)"})
-    checks_out.append({"name": "offline-branch", "ok": None,
-                       "detail": "not run this round: the VM screen is occupied by a Steam game (INSIDE), "
-                                 "so the offline indicator / confirm-key-does-nothing half cannot be judged on the shell"})
+
+    # --- offline branch (checklist §3 acceptance 1): the hub is down, the shell must still draw
+    # a home screen from its cached snapshot (D2) and confirming a card must not send anything.
+    # `systemctl restart hes-shell` would start the hub again (the shell unit has
+    # `Wants=hes-hub.service`), so the restart is issued with --job-mode=ignore-dependencies -
+    # that is the "hub does not come up" case the offline branch is about.
+    _ensure_item_focus(ctx)
+    ctx.screenshot(outdir / "online-home.png")
+    _, online_bytes = _image_stats(outdir / "online-home.png") \
+        if (outdir / "online-home.png").exists() else (0.0, b"")
+    ctx.guest("systemctl --user stop hes-hub", timeout=60)
+    since_off = ctx.guest_ok("date -u +'%Y-%m-%d %H:%M:%S UTC'").strip()
+    ctx.guest("systemctl --user --job-mode=ignore-dependencies restart hes-shell", timeout=60)
+    off_rows: list[dict[str, Any]] = []
+    for _ in range(4):
+        time.sleep(1.5)
+        off_rows = ctx.logs_dump(outdir, since=since_off, name="markers-offline.jsonl")
+        if checks.parse_markers(off_rows, "shell:first_frame"):
+            break
+    _, hub_ps, _ = ctx.guest("pgrep -a hes-hub | head -1")
+    _, health_code, _ = ctx.guest("curl -s -m 2 -o /dev/null -w '%{http_code}' "
+                                  f"{ctx.args.hub_url}/v1/health")
+    off_frame = checks.parse_markers(off_rows, "shell:first_frame")
+    off_t = checks.parse_kv(off_frame[0]["message"]).get("t") if off_frame else None
+    off_focus = checks.parse_markers(off_rows, "shell:focus")
+    off_focus_kind = checks.parse_kv(off_focus[-1]["message"]).get("kind") if off_focus else None
+    ctx.screenshot(outdir / "offline-home.png")
+    _, offline_bytes = _image_stats(outdir / "offline-home.png") \
+        if (outdir / "offline-home.png").exists() else (0.0, b"")
+    indicator_diff = _image_diff_fraction(online_bytes, offline_bytes)
+    evidence += ["online-home.png", "offline-home.png", "markers-offline.jsonl"]
+    time.sleep(1.0)
+    ctx.press(28, settle=0.0)  # ENTER on the first card while the hub is down
+    time.sleep(10.0)
+    after_rows = ctx.logs_dump(outdir, since=since_off, name="markers-offline-after.jsonl")
+    sent_after = checks.parse_markers(after_rows, "shell:action_sent")
+    ctx.press(106, settle=1.2)  # Right: proves the key injection itself reaches the shell
+    key_rows = ctx.logs_dump(outdir, since=since_off, name="markers-offline-after.jsonl")
+    focus_after = checks.parse_markers(key_rows, "shell:focus")
+    (outdir / "offline-confirm.txt").write_text(
+        f"ENTER on the first card with hes-hub stopped\n"
+        f"action_sent lines after ENTER={len(sent_after)}\n"
+        f"shell:focus lines in the window={len(focus_after)} "
+        f"last={focus_after[-1]['message'] if focus_after else None}\n"
+        f"hub process while offline={hub_ps.strip()!r} /v1/health HTTP={health_code.strip()!r}\n",
+        encoding="utf-8")
+    evidence += ["markers-offline-after.jsonl", "offline-confirm.txt"]
+    checks_out.append({"name": "offline-hub-really-down",
+                       "ok": "hes-hub" not in hub_ps and health_code.strip().startswith("0"),
+                       "detail": f"while the offline half ran: pgrep hes-hub={hub_ps.strip()!r}, "
+                                 f"/v1/health HTTP={health_code.strip()!r}"})
+    checks_out.append({"name": "offline-first-frame<=3000ms",
+                       "ok": off_t is not None and int(off_t) <= 3000,
+                       "detail": f"hes-hub stopped, hes-shell restarted (ignore-dependencies): "
+                                 f"shell:first_frame t={off_t} ms (limit 3000; the shell's own t=, "
+                                 f"the hub is down so there is no hub:start to subtract)"})
+    checks_out.append({"name": "offline-home-drawn-from-snapshot",
+                       "ok": off_focus_kind in ("item", "tab", "widget"),
+                       "detail": f"with the hub down the shell still focused a card "
+                                 f"(shell:focus kind={off_focus_kind}) = a home screen was drawn "
+                                 f"from the D2 snapshot (~/.cache/hes-shell/home-snapshot.json)"
+                       })
+    checks_out.append({"name": "offline-indicator-shown",
+                       "ok": indicator_diff >= 0.0005,
+                       "detail": f"offline home differs from the online home by "
+                                 f"{indicator_diff * 100:.2f}% of pixels (>5/255); the visible form "
+                                 f"(an `OFFLINE` pill in the top bar, cards dimmed) is judged from "
+                                 f"offline-home.png - the mock also asks for a red dot"})
+    checks_out.append({"name": "offline-confirm-sends-nothing",
+                       "ok": len(sent_after) == 0 and len(focus_after) >= 1,
+                       "detail": f"ENTER on the first card with the hub down: shell:action_sent "
+                                 f"lines={len(sent_after)} (want 0); a Right press afterwards did "
+                                 f"reach the shell ({len(focus_after)} shell:focus line(s))"})
+    # back to the online state so the next probe runs against a live hub
+    ctx.guest("systemctl --user start hes-hub", timeout=60)
+    time.sleep(3.0)
+    ctx.guest("systemctl --user restart hes-shell", timeout=60)
+    for _ in range(4):
+        time.sleep(1.5)
+        _, code, _ = ctx.guest(f"curl -s -m 2 -o /dev/null -w '%{{http_code}}' "
+                               f"{ctx.args.hub_url}/v1/health")
+        if code.strip() == "200":
+            break
     return checks_out, evidence
 
 
@@ -1251,7 +1338,7 @@ def probe_03(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
             "sessions_http": sessions_http,
             "playing_item_ids": playing_ids,
             "playing_states": playing_states,
-            "mpv_process": mpv_cmd[:200],
+            "mpv_process": mpv_cmd,  # full argv: `--input-ipc-server` comes late in the line
             "back_exited": back_exited,
             "sessions_after_back": sessions_after_back,
             "continue_row_kind": first_row.get("kind"),
@@ -1290,7 +1377,8 @@ def probe_03(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                        "detail": f"sessions after BACK: {[r['sessions_after_back'] for r in runs]}"})
     checks_out.append({"name": "mpv-runs-with-ipc-socket",
                        "ok": all("--input-ipc-server" in (r["mpv_process"] or "") for r in runs),
-                       "detail": f"pgrep -a mpv during playback: {[r['mpv_process'] for r in runs]}"})
+                       "detail": f"pgrep -a mpv during playback (truncated): "
+                                 f"{[r['mpv_process'][:110] for r in runs]}"})
     checks_out.append({"name": "continue-row-first-after-return",
                        "ok": all(r["continue_row_kind"] == "CONTINUE" and r["continue_first_item"] == r["focused_item"]
                                  for r in runs if r["focused_item"]),
@@ -1308,28 +1396,33 @@ def probe_03(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                        "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): "
                                  + str([(r["continue_first_progress_ms"], r["last_time_pos_s"]) for r in runs])})
 
-    # F-23, shell half (architect 2027-01-01): when playback ends on its own (here: mpv is killed,
-    # exactly what the checklist's "BACK" looks like today), the shell must leave the PLAYING page
-    # and render the home screen again by itself - no black screen, no `restart hes-shell`.
-    focus_line = _ensure_item_focus(ctx)
+    # F-23, shell half (architect 2027-01-01): when playback ends without the shell being told
+    # (here: `pkill -x mpv`), the shell must leave the PLAYING page and render the home screen
+    # again by itself - no black screen, no `restart hes-shell`. Compared by screenshot, because
+    # the focus comes back to the same card and WIRE §6 only logs focus on a *change*.
+    _ensure_item_focus(ctx)
+    focus_line = _latest_focus_line(ctx)
     _, home_now = ctx.hub_get("/v1/home", outdir / "home-before-f23.json")
     _seed_play_position(ctx, home_now or {}, checks.parse_kv(focus_line).get("item") or "",
                         outdir, "f23")
-    focus_before_kill = _latest_focus_line(ctx)
+    ctx.screenshot(outdir / "f23-home-before.png")
+    _, f23_home = _image_stats(outdir / "f23-home-before.png") \
+        if (outdir / "f23-home-before.png").exists() else (0.0, b"")
     ctx.press(28, settle=2.5)  # OK -> the shell shows its PLAYING page, mpv plays
+    ctx.screenshot(outdir / "f23-playing.png")
+    _, f23_playing = _image_stats(outdir / "f23-playing.png") \
+        if (outdir / "f23-playing.png").exists() else (0.0, b"")
+    playing_diff = _image_diff_fraction(f23_home, f23_playing)
     ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
-    came_back = False
-    for _ in range(12):  # up to ~10 s for the shell to notice the session is gone
-        time.sleep(0.8)
-        if _latest_focus_line(ctx) != focus_before_kill:
-            came_back = True
-            break
+    back_diff, _ = _wait_screen(ctx, outdir, "f23-home-after.png", f23_home, want_change=False,
+                               tol=0.01, timeout=10.0)
     checks_out.append({"name": "shell-returns-home-after-mpv-killed",
-                       "ok": came_back,
-                       "detail": f"after `pkill -x mpv` the shell logged a new `shell:focus` line "
-                                 f"(= rendered the home screen again) within 10 s: {came_back}; "
-                                 f"before: {focus_before_kill[:80]!r} after: "
-                                 f"{_latest_focus_line(ctx)[:80]!r}"})
+                       "ok": playing_diff >= 0.05 and back_diff <= 0.01,
+                       "detail": f"OK put the PLAYING page up ({playing_diff * 100:.1f}% of the screen "
+                                 f"away from home); `pkill -x mpv` then brought the home screen back "
+                                 f"within 10 s ({back_diff * 100:.2f}% away from the home baseline) "
+                                 f"without restarting the shell; screenshots f23-*.png"})
+    evidence += ["f23-home-before.png", "f23-playing.png", "f23-home-after.png"]
 
     # Criterion 5: the row and the position survive a hub + shell restart.
     if played:
@@ -1379,15 +1472,21 @@ def probe_06(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     mpv_during_down = mpv_during_down.strip()
     time.sleep(6.0)
     ctx.guest("systemctl --user start hes-hub", timeout=60)
+    restart_us = _monotonic_us(ctx)  # the hub adopts the running mpv right after this
     time.sleep(5.0)
     sessions_http, sessions = ctx.hub_get("/v1/sessions", outdir / "sessions-after-restart.json")
     live = (sessions or {}).get("sessions") or []
     sessions_ok = any(str(s.get("state", "")).lower() == "playing" for s in live)
+    # WIRE §5 (architect 2027-01-01): while a movie plays, home is only bumped at session
+    # boundaries (start / adopt / end) - so the progress to check is the one written when the
+    # hub adopted the player, not whatever mpv's time-pos is now.
     _, home_after = ctx.hub_get("/v1/home", outdir / "home-after-restart.json")
     shot = ctx.screenshot(outdir / "playing.png")
     if shot:
         evidence.append(shot)
     ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    time.sleep(1.5)
+    _, home_end = ctx.hub_get("/v1/home", outdir / "home-after-end.json")  # end-of-session bump
     probe = _wait_mpv_probe(ctx, "6", outdir, timeout_s=30.0) or {}
     samples = probe.get("samples") or []
     before = [s for s in samples if s["monotonic_us"] <= stop_us]
@@ -1396,14 +1495,23 @@ def probe_06(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     increasing = all(b is not None and a is not None and b > a for a, b in zip(seq, seq[1:]))
     spans = bool(before) and len(after) >= 3 and increasing and bool(seq) and seq[0] > 0
 
-    prog = None
-    for row in (home_after or {}).get("rows", []):
-        for item in row.get("items", []):
-            if item.get("id") == long_item:
-                prog = (item.get("progress") or {}).get("positionMs")
+    def _progress_of(home: dict[str, Any] | None) -> int | None:
+        for row in (home or {}).get("rows", []):
+            for item in row.get("items", []):
+                if item.get("id") == long_item:
+                    return (item.get("progress") or {}).get("positionMs")
+        return None
+
+    prog = _progress_of(home_after)
+    prog_end = _progress_of(home_end)
+    # the sample mpv reported around the moment the hub restarted (adopt boundary)
+    near = min(samples, key=lambda s: abs(s["monotonic_us"] - restart_us)) if samples else None
+    adopt_pos = near["time_pos"] if near else None
+    adopt_ok = (prog is not None and adopt_pos is not None
+                and abs(prog - adopt_pos * 1000) <= 2000)
     last_pos = seq[-1] if seq else None
-    progress_ok = (prog is not None and last_pos is not None
-                   and abs(prog - last_pos * 1000) <= 2000)
+    end_ok = (prog_end is not None and last_pos is not None
+              and abs(prog_end - last_pos * 1000) <= 2000)
 
     report = {
         "item": long_item,
@@ -1415,14 +1523,17 @@ def probe_06(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
         "mpv_alive_while_hub_down": mpv_during_down[:200],
         "sessions_http": sessions_http,
         "sessions_after_restart": live,
-        "progress_ms": prog,
+        "hub_restarted_monotonic_us": restart_us,
+        "progress_at_adopt_ms": prog,
+        "time_pos_near_restart_s": adopt_pos,
+        "progress_at_end_ms": prog_end,
         "last_time_pos_s": last_pos,
     }
     (outdir / "kill-hub.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                                           encoding="utf-8")
     ctx.logs_dump(outdir, since=since, name="markers.jsonl")
     evidence += ["kill-hub.json", "mpv6.json", "markers.jsonl", "action-plan.json",
-                 "sessions-after-restart.json", "home-after-restart.json"]
+                 "sessions-after-restart.json", "home-after-restart.json", "home-after-end.json"]
 
     checks_out.append({"name": "time-pos-keeps-growing-over-dead-hub",
                        "ok": spans,
@@ -1434,10 +1545,16 @@ def probe_06(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     checks_out.append({"name": "session-survives-hub-restart",
                        "ok": sessions_ok,
                        "detail": f"GET /v1/sessions after the hub came back: {live}"})
-    checks_out.append({"name": "progress-matches-time-pos-after-restart",
-                       "ok": progress_ok,
-                       "detail": f"item {long_item}: progress={prog} ms vs last time-pos "
-                                 f"{last_pos} s (<=2000 ms)"})
+    checks_out.append({"name": "progress-at-adopt-matches-time-pos",
+                       "ok": adopt_ok,
+                       "detail": f"item {long_item}: /v1/home progress right after the hub came back "
+                                 f"= {prog} ms vs mpv's time-pos around the restart = {adopt_pos} s "
+                                 f"(<=2000 ms; WIRE §5 bumps home at the adopt boundary, not "
+                                 f"continuously while playing)"})
+    checks_out.append({"name": "progress-at-end-matches-time-pos",
+                       "ok": end_ok,
+                       "detail": f"item {long_item}: /v1/home progress after the session ended "
+                                 f"= {prog_end} ms vs mpv's last time-pos = {last_pos} s (<=2000 ms)"})
     _drop_long_movie(ctx)
     return checks_out, evidence
 
@@ -1819,8 +1936,10 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
         tab_diff, _ = _wait_screen(ctx, outdir, "ui-tab-open.png", tab_focus_bytes, want_change=True,
                                    tol=VIEW_FLOOR)
         ctx.press(1, settle=1.2)  # Back out of the tab view
-        tab_back_diff, _ = _wait_screen(ctx, outdir, "ui-tab-back.png", card_bytes, want_change=False,
-                                        tol=0.01)
+        # the focus returns to the tab, so the screen to come back to is ui-tab-focus.png, not
+        # the card-focused one (1.96% apart, exactly the focus ring)
+        tab_back_diff, _ = _wait_screen(ctx, outdir, "ui-tab-back.png", tab_focus_bytes,
+                                        want_change=False, tol=0.01)
         tab_back_kind = checks.parse_kv(_latest_focus_line(ctx)).get("kind")
         checks_out.append({"name": "tab-confirm-opens-plugin-view",
                            "ok": None if not view_free else (tab_diff >= VIEW_FLOOR),
@@ -1829,10 +1948,10 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                                      f"(>= {VIEW_FLOOR * 100:.2f}% means a rendered view, not the "
                                      f"`TAB <id>` notice line; ui-tab-focus.png -> ui-tab-open.png)"})
         checks_out.append({"name": "tab-back-returns-home-and-focus",
-                           "ok": None if not view_free else (tab_back_diff <= 0.01 and tab_back_kind == "item"),
-                           "detail": f"BACK from the tab view: screen {tab_back_diff * 100:.2f}% from the "
-                                     f"home baseline, focus kind={tab_back_kind} "
-                                     f"(item = back on the card it left from)"})
+                           "ok": None if not view_free else (tab_back_diff <= 0.01 and tab_back_kind == "tab"),
+                           "detail": f"BACK from the tab view: screen {tab_back_diff * 100:.2f}% from "
+                                     f"the tab-focused home screen (ui-tab-focus.png), focus "
+                                     f"kind={tab_back_kind} (tab = back on the tab it was opened from)"})
 
         widget_line = _focus_kind(ctx, "widget", 108)  # Down walks into the widget row
         ctx.screenshot(outdir / "ui-widget-focus.png")
