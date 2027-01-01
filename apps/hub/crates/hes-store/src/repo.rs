@@ -210,12 +210,13 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         i.game_last_played, i.data,
         u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id,
         i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes,
-        i.retro_core, i.retro_core_state, i.retro_bios_state
+        i.retro_core, i.retro_core_state, i.retro_bios_state,
+        i.input_device_id, i.input_input_id, i.input_label, i.input_strategy
    FROM items i";
 
-/// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 are the live-channel
-/// columns and 37..40 the retro-game columns (v0.2). The v0.2 columns sit after user_state so
-/// the earlier indices stay put.
+/// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 the live-channel columns,
+/// 37..40 the retro-game columns and 40..44 the input-source columns (v0.2). The v0.2 columns sit
+/// after user_state so the earlier indices stay put.
 fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: ItemKind = from_json_col(row, 2)?;
     let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
@@ -262,6 +263,7 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         game,
         live: map_live_row(row)?,
         retro: map_retro_row(row)?,
+        input: map_input_row(row)?,
         data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
     })
 }
@@ -304,6 +306,24 @@ fn map_retro_row(row: &Row<'_>) -> rusqlite::Result<Option<hes_core::RetroInfo>>
         core: row.get(37)?,
         core_state: serde_json::from_str(&core_state).unwrap_or(hes_core::RetroState::Missing),
         bios_state,
+    }))
+}
+
+fn map_input_row(row: &Row<'_>) -> rusqlite::Result<Option<hes_core::InputInfo>> {
+    let Some(device_id) = row.get::<_, Option<String>>(40)? else {
+        return Ok(None);
+    };
+    let Some(strategy) = row
+        .get::<_, Option<String>>(43)?
+        .and_then(|token| serde_json::from_str(&token).ok())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(hes_core::InputInfo {
+        device_id,
+        input_id: row.get::<_, Option<String>>(41)?.unwrap_or_default(),
+        label: row.get::<_, Option<String>>(42)?.unwrap_or_default(),
+        strategy,
     }))
 }
 
@@ -677,6 +697,16 @@ fn upsert_item(
         ),
         None => (None, None, None),
     };
+    // Input-source columns (migration v4). `None` for every other kind.
+    let (input_device, input_input, input_label, input_strategy) = match &candidate.input {
+        Some(input) => (
+            Some(input.device_id.clone()),
+            Some(input.input_id.clone()),
+            Some(input.label.clone()),
+            Some(to_json(&input.strategy)?),
+        ),
+        None => (None, None, None, None),
+    };
 
     conn.execute(
         "INSERT INTO items (
@@ -685,8 +715,9 @@ fn upsert_item(
             genres, original_language, parent_id, season_number, episode_number, game_platform,
             game_runnable, game_related_ids, game_last_played, data, updated_at,
             live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes,
-            retro_core, retro_core_state, retro_bios_state
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34)
+            retro_core, retro_core_state, retro_bios_state,
+            input_device_id, input_input_id, input_label, input_strategy
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38)
          ON CONFLICT(id) DO UPDATE SET
             canonical_id = excluded.canonical_id,
             kind = excluded.kind,
@@ -720,7 +751,11 @@ fn upsert_item(
             live_programmes = excluded.live_programmes,
             retro_core = excluded.retro_core,
             retro_core_state = excluded.retro_core_state,
-            retro_bios_state = excluded.retro_bios_state",
+            retro_bios_state = excluded.retro_bios_state,
+            input_device_id = excluded.input_device_id,
+            input_input_id = excluded.input_input_id,
+            input_label = excluded.input_label,
+            input_strategy = excluded.input_strategy",
         params![
             item_id.as_str(),
             canonical_id.as_ref().map(|c| c.as_str()),
@@ -756,6 +791,10 @@ fn upsert_item(
             retro_core,
             retro_core_state,
             retro_bios_state,
+            input_device,
+            input_input,
+            input_label,
+            input_strategy,
         ],
     )?;
 

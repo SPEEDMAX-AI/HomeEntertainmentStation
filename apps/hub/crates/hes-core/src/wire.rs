@@ -8,10 +8,10 @@ pub use hes_proto::{
     reason as wire_reason, ActionKind as WireActionKind, ActionPlan, ApiError, ApiErrorBody,
     Appearance, Artwork as WireArtwork, Badge, BadgeTone, CardShape, ErrorCode as WireErrorCode,
     FailureStep, Health, HomeRow, HomeSnapshot, HomeTab, HomeWidget, IconOverride, IconTarget,
-    Icons, Invalidate, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary, PluginSurface,
-    PluginView, Program, Progress as WireProgress, ProgressReport, RetroRef, Role, RowKind,
-    Runnable, SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic, ViewTarget,
-    Wallpaper, WallpaperSource,
+    Icons, InputRef, Invalidate, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary,
+    PluginSurface, PluginView, Program, Progress as WireProgress, ProgressReport, RetroRef, Role,
+    RowKind, Runnable, SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic,
+    ViewTarget, Wallpaper, WallpaperSource,
 };
 
 use crate::item::Item;
@@ -88,6 +88,14 @@ pub fn retro_ref(retro: &crate::RetroInfo) -> RetroRef {
     }
 }
 
+/// Project an input source (V0.2-WIRE §1).
+pub fn input_ref(input: &crate::InputInfo) -> InputRef {
+    InputRef {
+        device_id: input.device_id.clone(),
+        label: input.label.clone(),
+    }
+}
+
 /// Project a domain item plus the caller's platform state into the frozen card shape.
 ///
 /// `progress` is the hub folding `userState` in; the item itself never carries platform state.
@@ -143,6 +151,7 @@ pub fn item_ref_at(
             .collect(),
         live: item.live.as_ref().map(|live| live_ref(live, now)),
         retro: item.retro.as_ref().map(retro_ref),
+        input: item.input.as_ref().map(input_ref),
     }
 }
 

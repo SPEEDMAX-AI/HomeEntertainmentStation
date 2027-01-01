@@ -149,10 +149,21 @@ username/password signs in through `POST /Users/AuthenticateByName`, and `userId
 id the sign-in returned, then `/Users/Me`). `secrets` lists `token` and `password` so the hub keeps
 them out of `GET /v1/sources`.
 
-- **The connector never hands out a key**: artwork URLs are plain `<base>/Items/<id>/Images/...`
-  (only when the item carries image tags), the play offer locator is opaque (`item:<id>`), and the
-  hub is what proxies images and appends `api_key` when it builds the stream URL. Playback is
-  direct: no download, no transcode.
+- **The connector never hands out a key**: artwork is an **opaque key** - `remote:primary:<itemId>`
+  for a poster, `remote:backdrop:<itemId>` for a backdrop - and the play offer locator is opaque
+  too (`item:<id>`). The hub builds `/v1/remote/<sourceId>/image/<key>` for images (adding
+  `X-Emby-Token` itself) and `<base>/Videos|Audio/<id>/stream?static=true&api_key=<token>` at plan
+  time, so the shell never sees a server address or a token. Playback is direct: no download, no
+  transcode. When the hub needs a token for a username/password source it calls
+  `jellyfin::resolve_token(base_url, options)` instead of re-implementing the sign-in; tokens are
+  never stored on an item or sent on the wire.
+- **Checked against a live Emby 4.10.3**: `/Users/{id}/Items?Recursive=true` answers
+  `{ Items, TotalRecordCount }`; `StartIndex`/`Limit` paginate; `UserData` carries
+  `PlaybackPositionTicks` / `Played` (no `LastPlayedDate` until the item has been played, no
+  `PlayedPercentage` at all); `ImageTags` is `{}` for items without art; `MediaSources` is null
+  unless asked for. **`/Users/Me` answers HTTP 500 on that build**, so a token-only source falls
+  back to the first account `/Users` lists (or `options.userId`). Jellyfin 12.4 has not been
+  checked yet - the same fields are expected, not verified.
 - **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
   season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
   persons, folders and other server item types are not cards.
@@ -165,6 +176,41 @@ them out of `GET /v1/sources`.
   token) → `ConnectorError::Remote { Unauthorized }`, other 4xx → `Config`, 5xx → `Transient`.
   `hes_core::remote_source_error_copy(name, kind, items_from_last_scan)` builds the `error{title,
   body, action}` copy with the two cases told apart (`offline` / `unknown` reason tokens).
+
+`android-tv` (v0.2, V0.2-WIRE §5.1): pulls the TV's Watch Next snapshot (`GET <url>/v1/watching`,
+read-only) and turns it into ordinary cards in v0.1 rows - there is no "GTV row". The hub owns
+`hub.toml`'s `[[devices]]` and builds the source config: `location` is the device URL, `options` is
+`{ deviceId, token? }` (`secrets = ["token"]`); the connector never reads a config file.
+
+- **Kinds** from the payload's `contentType`: `movie`/`series`/`episode`/`live`/`video`/`app`/`game`;
+  `unknown` is not a card. One card per entry even when the TV lists it on several shelves;
+  `native_key = android-tv:<deviceId>:<payload id>`. `provider` becomes a genre tag and the TV's
+  `/v1/assets/...` URLs are passed through as artwork (the hub may proxy them).
+- **Progress**: the entry's `progress` becomes `ItemCandidate.resume`, so `CONTINUE` works on the
+  same path as every other source.
+- **Playback is a deeplink**: the entry's `launch` (`kind = deeplink|app|intent`, `uri`, `package`)
+  becomes an offer whose locator is `launch:<json>`, and `Connector::device_step` turns that into
+  the `open_intent` step of `04-device-protocol` §2.4.3(2) - `uri` / `package` / `component: null` /
+  `extras: {}` plus a **step-level** `onFailure` back to opening the package alone (never
+  `params.fallback`). The hub fills `target` and executes it; this connector never talks to
+  `/d1/*`. An entry whose `launch` has neither `uri` nor `package` gets no offer and no card. Apps
+  get `action: open`, everything else `play`.
+- `Connector::device_step` defaults to an `Unsupported` error, so every non-device connector
+  answers "no device steps" without implementing anything.
+
+`inputs` (v0.2, PRD F-08): HDMI (or any other) inputs as cards whose confirm switches to them.
+`location` is the device id (`self` for the hub's own box) and `options.inputs` is what the device
+declared in its capability document: `[ { id, label, type?, switch? } ]`.
+
+- **`switch` decides whether a card exists at all**: `native` → `strategy: "native"`,
+  `system_picker` → `strategy: "system_picker"` (the hub adds `ui.hint`), `none` or a missing
+  `switch` → **no card and no offer**, because CONTRACT 1.2 forbids generating a `select_input`
+  step the device cannot perform.
+- The card is `kind: inputSource` carrying `input: { deviceId, label }`; the offer is
+  `action: open` with an opaque `select:<json>` locator (`inputId`, `label`, `strategy`), and
+  `device_step` turns it into `DeviceStep { op: "select_input", params: { inputId, label,
+  strategy }, on_failure: null }`. `device_step` refuses any other strategy, so `none` can never
+  reach a plan even through a hand-built locator.
 
 ## Tests
 
@@ -185,4 +231,6 @@ mapping, token-free artwork keys, opaque offer locators, progress read-out folde
 `/Users/Me` → `/Users` fallback; and for `android-tv`: watch-next entries becoming cards
 (duplicates, unknown types and launch-less entries dropped), device-scoped native keys, progress
 read-out, and `device_step` producing the documented `open_intent` step with its step-level
-`onFailure`.
+`onFailure`; and for `inputs`: the `switch` rule (`none` produces neither card nor offer), the
+`select_input` step and its strategy guard, and the store round trip of the input columns
+(migration v4).

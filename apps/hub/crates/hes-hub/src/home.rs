@@ -231,6 +231,7 @@ mod tests {
             game: None,
             live: None,
             retro: None,
+            input: None,
             data: serde_json::Value::Null,
         }
     }

@@ -139,6 +139,18 @@ pub struct ItemRef {
     /// core and its BIOS files were there when the library was catalogued.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<RetroRef>,
+    /// Set when `kind == "inputSource"` (V0.2-WIRE §1): which device the input lives on and what
+    /// to call it on screen. Which input to switch to is the offer's business, not the card's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<InputRef>,
+}
+
+/// `ItemRef.input` (V0.2-WIRE §1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputRef {
+    pub device_id: String,
+    pub label: String,
 }
 
 /// `ItemRef.retro` (V0.2-WIRE §1). Both states are required: a retro game always says whether

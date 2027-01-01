@@ -37,6 +37,7 @@ fn movie() -> Item {
         game: None,
         live: None,
         retro: None,
+        input: None,
         data: serde_json::Value::Null,
     }
 }

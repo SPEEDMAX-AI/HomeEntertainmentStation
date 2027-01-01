@@ -152,6 +152,7 @@ mod tests {
                 episode_number: None,
                 game: None,
                 retro: None,
+                input: None,
                 data: Default::default(),
                 live: Some(LiveInfo {
                     channel_id: format!("c-{id}"),

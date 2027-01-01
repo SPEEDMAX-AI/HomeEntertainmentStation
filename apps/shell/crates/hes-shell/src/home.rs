@@ -587,6 +587,7 @@ mod tests {
             actions: vec!["play".into()],
             live: None,
             retro: None,
+            input: None,
         }
     }
 
