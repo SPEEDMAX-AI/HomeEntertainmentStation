@@ -62,6 +62,7 @@
 - 启动后初始焦点永远在内容行第一张，不在顶栏、不在设置。
 - 设置与外观入口不占首页默认焦点路径（CONTRACT A23）。
 - 快捷菜单里「设置」进设置首页（四行：内容来源 / 外观 / 插件 / 应用），子页 `Back` 回设置首页并落在刚才那一行。
+- **Linux/Wayland 上的键名（VM 实测，GPUI 用 xkb keysym 名）**：Menu 键是 `xf86menukb`、摇控器 Home 是 `xf86homepage`、Back 是 `back`；键盘的 `home` / `escape` / `m` 照旧保留。**`KEY_SEARCH`(217) 在 kwin keymap 里不发 keysym** → v0.1 的搜索入口是顶栏 Search 和 `/`，遥控器 Search 键无绑定（不当缺陷记）。
 
 ### D5.1 播放中的按键（v0.2 播放器控制条）
 
