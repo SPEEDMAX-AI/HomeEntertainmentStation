@@ -2,7 +2,7 @@
 
 1920×1080 frames for a 10-foot remote UI. Open `index.html` in a browser for the gallery, or any screen file on its own. Screenshots of each frame sit next to it as `.png`.
 
-The magenta strip along the bottom edge of each frame is a review annotation, not UI. Pink tags are spec marks.
+The strip along the bottom edge of each frame is a review annotation, not UI, and the light pill tags (`Focus`, `Plugin tab`, …) are spec marks; both are drawn from design-system tokens, not from a colour of their own.
 
 ## Visual layer: the Speed Design System
 
@@ -31,9 +31,9 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 - A plugin widget is its own strip, not a content row: the widget's name sits inside its block (`widgets` row has `title: ""`).
 - Empty state copy is the hub's slot strings: `Add content` / `No movie folder is connected yet.`
 - An error always carries an icon **and** text (design system rule): the red circled `!` next to the title on 12.0·6. Focus sits on `Back`, and the remote's Back key does the same, so the button is not the only way out.
-- Wallpaper sits under titles and focus brackets. The frames veil it at 66–78 % (the same range the design system's own `ex-02-watching` uses) and give titles and brackets a shadow; in the shell the scrim is computed per wallpaper for contrast (D10), so the fixed veil here is illustrative.
+- Wallpaper sits under titles and focus brackets. The frames veil it at 80–88 %, which is what the shell's adaptive scrim lands on for this bright collage (D10); the colour is the design system's `--scrim` colour.
 
-Assumptions still ours, printed on each frame's magenta strip where they matter: progress bars on Continue watching, the sample `Reminders` plugin, and the film/game titles used as placeholder library content.
+Assumptions still ours, printed on each frame's bottom annotation where they matter: progress bars on Continue watching, the sample `Reminders` plugin, and the film/game titles used as placeholder library content.
 
 ## Checklist for `apps/shell/crates/hes-shell/src/appearance.rs`
 

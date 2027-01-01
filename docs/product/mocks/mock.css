@@ -2,18 +2,17 @@
    The visual layer is the Speed Design System, vendored in the repo at
    apps/web-launcher-mock/design-system. Tokens, fonts, wallpapers and the
    four-corner focus brackets come from there; this file adds only the frames'
-   layout, TV-scale type sizes, and the review annotations (the magenta caption
-   strip and the pink spec tags), which are not part of the UI. */
+   layout, TV-scale type sizes, and the review annotations (the caption strip at
+   the bottom edge and the light-pill spec tags), which are not part of the UI.
+   Every colour below is either a speed.css token or a value copied from it. */
 
 @import url('../../../apps/web-launcher-mock/design-system/speed.css');
 
 :root {
-  --spec: #ff5cbe;
-  --spec-ink: #2a0a1c;
-  /* ex-02-watching in the design system scrims its wallpaper at .62–.72 and puts rows
-     straight on it with a text shadow. Same here: the wallpaper stays visible, and
-     titles plus the focus brackets carry a shadow so they never sink into it. */
-  --mock-veil: linear-gradient(180deg, rgba(11, 12, 12, 0.66) 0%, rgba(11, 12, 12, 0.66) 42%, rgba(11, 12, 12, 0.78) 100%);
+  /* The shell computes the scrim from the wallpaper's own brightness (D10); on this bright
+     red/orange collage that lands around 80 %, which is what the frames show. Colour is the
+     design system's scrim colour (--scrim is rgba(11,12,12,.16)); only the alpha is higher. */
+  --mock-veil: linear-gradient(180deg, rgba(11, 12, 12, 0.80) 0%, rgba(11, 12, 12, 0.82) 42%, rgba(11, 12, 12, 0.88) 100%);
   /* --wallpaper in speed.css is a URL relative to that sheet; these frames are
      opened straight from disk, so they point at the same file from here. */
   --frame-wallpaper: url('../../../apps/web-launcher-mock/design-system/assets/wallpapers/wallpaper-crop.jpg');
@@ -30,7 +29,9 @@ html, body {
 
 .frame { width: 1920px; height: 1080px; position: relative; }
 
-/* ---------- review annotation, not UI ---------- */
+/* ---------- review annotation, not UI ----------
+   Drawn with design-system tokens only: a panel strip and the same light pill the design
+   system uses for a selected chip. No colour is invented outside speed.css. */
 .caption {
   position: absolute;
   left: 0;
@@ -42,23 +43,26 @@ html, body {
   align-items: center;
   gap: 14px;
   padding: 0 24px;
-  background: rgba(74, 18, 56, 0.94);
-  color: #ffe4f4;
+  background: var(--panel);
+  backdrop-filter: blur(var(--panel-blur));
+  -webkit-backdrop-filter: blur(var(--panel-blur));
+  border-top: 1px solid var(--panel-border);
+  color: var(--ink-2);
   font-family: var(--font-label);
   font-size: 20px;
   font-weight: 450;
 }
 .caption b {
   flex: none;
-  background: var(--spec);
-  color: var(--spec-ink);
+  background: var(--pill-active);
+  color: var(--pill-active-ink);
   padding: 3px 8px;
   border-radius: 4px;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0.04em;
 }
-.caption .num, .caption .screen-name { flex: none; color: #fff; font-size: 22px; font-weight: 500; }
+.caption .num, .caption .screen-name { flex: none; color: var(--ink); font-size: 22px; font-weight: 500; }
 .caption em { font-style: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- screen: wallpaper under everything ---------- */
@@ -178,8 +182,8 @@ html, body {
 .flag, .same, .inert-tag, .spec-tag {
   position: absolute;
   z-index: 4;
-  background: var(--spec);
-  color: var(--spec-ink);
+  background: var(--pill-active);
+  color: var(--pill-active-ink);
   font-family: var(--font-label);
   font-size: 15px;
   font-weight: 500;
@@ -202,7 +206,7 @@ html, body {
   height: 6px;
   border-radius: 99px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--track-bg);
 }
 .prog i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
 
@@ -214,7 +218,7 @@ html, body {
   height: 8px;
   border-radius: 99px;
   overflow: hidden;
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--track-bg);
 }
 .dl i { display: block; height: 100%; width: 42%; background: var(--ink); border-radius: 99px; }
 
@@ -242,9 +246,10 @@ html, body {
   z-index: 2;
   padding: 6px 12px;
   border-radius: 8px;
-  background: rgba(12, 13, 12, 0.78);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  backdrop-filter: blur(var(--panel-blur));
+  -webkit-backdrop-filter: blur(var(--panel-blur));
   font-family: var(--font-label);
   font-size: 18px;
   font-weight: 450;
@@ -455,7 +460,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 8px, transparent 8px 16px);
+  background: repeating-linear-gradient(45deg, var(--quiet-hover) 0 8px, transparent 8px 16px);
   border: 1px dashed var(--border-strong);
   font-size: 26px;
   color: var(--ink-3);
@@ -470,13 +475,14 @@ html, body {
   justify-content: center;
   gap: 10px;
 }
-.themeswatch.dark { background: #0B0C0C; border: 1px solid var(--border-strong); }
+.themeswatch.dark { background: var(--bg); border: 1px solid var(--border-strong); }
+/* the light swatch previews [data-theme="light"] from speed.css */
 .themeswatch.light { background: #F3F2EE; }
 .themeswatch i { width: 18px; height: 18px; border-radius: 50%; }
-.themeswatch.dark i { border: 3px dotted #F2F1EC; }
+.themeswatch.dark i { border: 3px dotted var(--bracket-ink); }
 .themeswatch.light i { border: 3px dotted #141615; }
 .themeswatch b { width: 44px; height: 7px; border-radius: 4px; }
-.themeswatch.dark b { background: #F2F1EC; }
+.themeswatch.dark b { background: var(--ink); }
 .themeswatch.light b { background: #141615; }
 
 .glyphs { display: flex; gap: 12px; margin-bottom: 10px; color: var(--ink); }
