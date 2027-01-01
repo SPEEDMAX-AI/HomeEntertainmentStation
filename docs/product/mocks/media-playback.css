@@ -1,0 +1,202 @@
+/* Screen-specific styles for the four v0.2 media frames:
+   12.0 · 12 photos, 12.0 · 13 music, 12.0 · 14 now playing, 12.0 · 15 player.
+   They sit on top of mock.css and the Speed Design System: every colour, type face,
+   size and radius below is a speed.css token, and the only literal colours are the
+   two patterns mock.css already uses - the black text shadow rgba(0, 0, 0, .) and
+   the --scrim colour rgba(11, 12, 12, .) at a higher alpha. */
+
+/* ---------- shared ---------- */
+
+/* a row head that can carry a spec pill next to its count */
+.row-head { position: relative; width: fit-content; }
+.row-head .spec-tag { left: 100%; right: auto; top: 4px; margin-left: 20px; }
+
+/* running times and counts use the design system's narrow serif, tabular */
+.val { font-family: var(--font-serif); font-variant-numeric: tabular-nums; }
+.val.muted { color: var(--ink-2); }
+
+/* A thumbnail frames one tile of an existing 6x2 wallpaper sheet: the repo has no
+   photo or album-cover assets, only movie art, two photographs and these sheets.
+   Scaling the 16:9 sheet by 6 about the chosen tile's own corner puts that single
+   tile in the box at its natural aspect, and the wrapper's aspect ratio crops it
+   the way object-fit: cover crops a photograph. --tx picks the tile column (0-5),
+   counting from the sheet's top row. */
+.tilecrop {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: auto;
+  display: block;
+  transform: scale(6) translateY(var(--cy, 0%));
+  transform-origin: calc(var(--tx) * 20%) 0;
+}
+/* --cy slides the tile up so the box shows the middle of the tile instead of its top
+   edge: the scaled tile is three times the sheet's height, so the offset for a box of
+   aspect A is (3 - 1/A) / 6.75 of the sheet box - one value per box shape. */
+.r43 { --cy: -13.9%; }
+.r32 { --cy: -15.1%; }
+.r169 { --cy: -16.7%; }
+.screen.music .art, .np-cover { --cy: -10.2%; }
+
+/* round control button, shared by now playing and the player */
+.ctl {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--r-pill);
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.ctl > .ico { width: 38px; height: 38px; fill: currentColor; stroke: none; }
+/* the one outline glyph: the back chevron */
+.ctl > .ico.line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ctl > .num { font-family: var(--font-label); font-size: 20px; font-weight: 500; line-height: 1; }
+.ctl.lg { width: 116px; height: 116px; }
+.ctl.lg > .ico { width: 46px; height: 46px; }
+
+/* the focus tag sits under its control so it never covers the glyph */
+.np-controls .flag, .pl-controls .flag {
+  left: 50%;
+  top: 100%;
+  margin-top: 14px;
+  transform: translateX(-50%);
+}
+
+/* accent marks how far in you are - same meaning as on the home cards */
+.track {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  background: var(--track-bg);
+}
+.track i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--accent); }
+
+/* ---------- 12.0 · 12 photos ---------- */
+.screen.photos .row { margin-top: 4px; }
+/* 3 columns, each photo keeping its own aspect ratio - the grid the gallery already
+   draws, not a wall of squares. Columns balance, so the grid scrolls down. */
+.photo-grid { column-count: 3; column-gap: 40px; margin-top: 26px; padding: 0 10px; }
+.photo { position: relative; break-inside: avoid; margin-bottom: 40px; }
+.photo.focus { z-index: 5; }
+.thumb {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+  background: var(--surface);
+}
+/* a real photograph fills its thumbnail; a tile crop keeps the sheet's own aspect */
+.photo .thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photo .thumb > img.tilecrop { height: auto; }
+.r43 { aspect-ratio: 4 / 3; }
+.r32 { aspect-ratio: 3 / 2; }
+.r169 { aspect-ratio: 16 / 9; }
+/* ---------- 12.0 · 13 music ---------- */
+.album-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 300px);
+  gap: 34px 40px;
+  margin-top: 26px;
+  padding: 0 10px;
+}
+/* the cover is square, like a record sleeve */
+.screen.music .art { height: 300px; }
+
+/* ---------- 12.0 · 14 now playing ---------- */
+.np { display: flex; align-items: center; gap: 64px; height: 100%; }
+.np-cover {
+  position: relative;
+  flex: none;
+  width: 440px;
+  height: 440px;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--surface);
+}
+.np-body { flex: 1; min-width: 0; }
+.np .page-title, .np-artist, .np-progress .val, .np .caps {
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+.np-artist { margin-top: 4px; font-size: 34px; color: var(--ink-2); }
+.np-progress { display: flex; align-items: center; gap: 22px; margin-top: 48px; }
+.np-progress .val { font-size: 26px; color: var(--ink); }
+.np-progress .val.muted { color: var(--ink-2); }
+.np-controls { display: flex; align-items: center; gap: 26px; margin-top: 52px; }
+
+.np-queue { flex: none; width: 470px; padding: 30px 34px 24px; }
+.np-queue h3 {
+  margin-top: 6px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 28px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.q-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--border);
+}
+.q-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.q-name {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 24px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.q-row .val { flex: none; font-size: 22px; color: var(--ink-3); }
+
+/* ---------- 12.0 · 15 player, controls summoned ---------- */
+/* the controls rise over the picture on a scrim, so the video behind them stays whole */
+.pl-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 560px;
+  background: linear-gradient(0deg,
+    rgba(11, 12, 12, 0.92) 0%,
+    rgba(11, 12, 12, 0.88) 62%,
+    rgba(11, 12, 12, 0) 100%);
+}
+/* the bar clears the caption strip, so the focus pill under the pause button has room */
+.pl-ui { position: absolute; left: 88px; right: 88px; bottom: 120px; }
+.pl-head { display: flex; align-items: baseline; gap: 18px; }
+.pl-name {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 44px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+.pl-ep { font-family: var(--font-label); font-size: 24px; font-weight: 450; color: var(--ink-2); }
+.pl-progress { display: flex; align-items: center; gap: 24px; margin-top: 26px; }
+.pl-progress .val { font-size: 26px; color: var(--ink); }
+.pl-progress .val.muted { color: var(--ink-2); }
+.pl-controls { display: flex; align-items: center; gap: 24px; margin-top: 28px; }
+/* the two track pickers sit apart from the transport - they open a list, they do not seek */
+.pl-tracks { display: flex; align-items: center; gap: 18px; margin-left: 34px; }
+.pl-chip { font-size: 22px; padding: 14px 26px; color: var(--ink); }
