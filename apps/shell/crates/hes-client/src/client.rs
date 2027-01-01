@@ -139,6 +139,21 @@ impl HubClient {
         self.get_json(&path)
     }
 
+    /// `GET /v1/sources` (WIRE §7): the sources the hub scans right now.
+    pub fn sources(&self) -> Result<SourcesResponse, ClientError> {
+        self.get_json(endpoints::SOURCES)
+    }
+
+    /// `DELETE /v1/sources/<id>`: stops scanning that folder. The items and their progress stay
+    /// in the database (WIRE §7) - nothing is deleted here.
+    pub fn remove_source(&self, id: &str) -> Result<(), ClientError> {
+        self.agent
+            .delete(&self.url(&format!("{}/{id}", endpoints::SOURCES)))
+            .call()
+            .map(|_| ())
+            .map_err(|error| ClientError::Http(error.to_string()))
+    }
+
     /// `GET /v1/apps` (WIRE §9): the names the hub is configured with. Read-only in v0.1.
     pub fn apps(&self) -> Result<AppsResponse, ClientError> {
         self.get_json(endpoints::APPS)

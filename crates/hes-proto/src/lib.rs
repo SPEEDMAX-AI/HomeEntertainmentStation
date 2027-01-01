@@ -615,7 +615,54 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
-/// `GET /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
+/// `GET /v1/sources` (WIRE §7): the folders and Steam libraries the hub scans.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesResponse {
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub sources: Vec<SourceEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceEntry {
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub display_name: String,
+    #[serde(default)]
+    pub config: serde_json::Value,
+    #[serde(default)]
+    pub state: SourceState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_count: Option<u64>,
+}
+
+/// `active` / `disabled` / `error`. Removing a source marks it `disabled` - the items and the
+/// progress stay in the database (WIRE §7).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceState {
+    #[default]
+    Active,
+    Disabled,
+    Error,
+}
+
+/// `POST /v1/sources` body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSource {
+    pub kind: String,
+    pub config: serde_json::Value,
+}
+
+/// `POST /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
 /// v0.1 reads it and starts nothing - no icon grid, no launching.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

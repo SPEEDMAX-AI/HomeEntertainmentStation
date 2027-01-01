@@ -13,4 +13,5 @@ pub mod menu;
 pub mod plugin_view;
 pub mod plan;
 pub mod search;
+pub mod settings;
 pub mod timeline;

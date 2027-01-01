@@ -20,6 +20,9 @@ pub const PROGRESS: &str = "/v1/progress";
 /// `GET /v1/search?q=` -> `{ query, items }`.
 pub const SEARCH: &str = "/v1/search";
 
+/// WIRE §7: the scanned folders and Steam libraries.
+pub const SOURCES: &str = "/v1/sources";
+
 /// WIRE §9: the hub's configured app list (names only, read-only in v0.1).
 pub const APPS: &str = "/v1/apps";
 /// `GET /v1/sessions` -> `{ revision, sessions }` (WIRE §5).

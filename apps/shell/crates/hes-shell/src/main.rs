@@ -54,6 +54,10 @@ enum Page {
     Plugins { focus: usize },
     /// 12.0·14: names only, read-only in v0.1.
     Apps { focus: usize },
+    /// 12.0·7: content sources. `confirm` holds the row that asked to be removed.
+    Sources { focus: usize, confirm: Option<usize> },
+    /// 12.0·8: appearance. Rows: Theme, Wallpaper, Icons, Restore defaults.
+    Appearance { focus: usize },
 }
 
 /// What the worker threads send back to the UI thread.
@@ -71,6 +75,7 @@ enum Msg {
     Search(hes_client::SearchResponse),
     Plugins(Vec<hes_client::PluginSummary>),
     Apps(hes_client::AppsResponse),
+    Sources(hes_client::SourcesResponse),
     Notice(String),
 }
 
@@ -290,6 +295,9 @@ struct Shell {
     plugins: Vec<hes_client::PluginSummary>,
     apps: Vec<hes_client::AppEntry>,
     apps_loaded: bool,
+    appearance: hes_client::Appearance,
+    sources: Vec<hes_client::SourceEntry>,
+    sources_loaded: bool,
 }
 
 impl Shell {
@@ -332,6 +340,18 @@ impl Shell {
             plugins: Vec::new(),
             apps: Vec::new(),
             apps_loaded: false,
+            appearance: hes_client::Appearance {
+                revision: 0,
+                theme_id: "dark".to_string(),
+                wallpaper: hes_client::Wallpaper {
+                    source: hes_client::WallpaperSource::Builtin,
+                    id: None,
+                    path: None,
+                },
+                icons: hes_client::Icons::default(),
+            },
+            sources: Vec::new(),
+            sources_loaded: false,
         }
     }
 
@@ -386,6 +406,7 @@ impl Shell {
             }
             Msg::Appearance(appearance) => {
                 self.theme = appearance::theme(&appearance.theme_id);
+                self.appearance = appearance;
             }
             Msg::Plan(plan) => {
                 if plan.session.is_some() {
@@ -434,6 +455,10 @@ impl Shell {
                 self.apps = apps.apps;
                 self.apps_loaded = true;
             }
+            Msg::Sources(sources) => {
+                self.sources = sources.sources;
+                self.sources_loaded = true;
+            }
             Msg::Input(control) => {
                 self.apply_control(control);
             }
@@ -470,6 +495,14 @@ impl Shell {
         }
         if let Page::Apps { focus } = self.page {
             self.apply_apps_control(focus, control);
+            return;
+        }
+        if let Page::Sources { focus, confirm } = self.page {
+            self.apply_sources_control(focus, confirm, control);
+            return;
+        }
+        if let Page::Appearance { focus } = self.page {
+            self.apply_appearance_control(focus, control);
             return;
         }
         match control {
@@ -584,8 +617,11 @@ impl Shell {
                     self.page = Page::Apps { focus: 0 };
                     self.load_apps();
                 }
-                SettingsRow::ContentSources => self.notice = Some("CONTENT SOURCES".to_string()),
-                SettingsRow::Appearance => self.notice = Some("APPEARANCE".to_string()),
+                SettingsRow::ContentSources => {
+                    self.page = Page::Sources { focus: 0, confirm: None };
+                    self.load_sources();
+                }
+                SettingsRow::Appearance => self.page = Page::Appearance { focus: 0 },
             },
             Control::Back | Control::Home => self.page = Page::Home,
             Control::Menu => self.page = Page::Home,
@@ -593,8 +629,98 @@ impl Shell {
         }
     }
 
-    fn load_plugins(&mut self) {
+    /// 12.0·7: the sources the hub scans. OK on a source asks first (`Remove?`), then DELETEs it;
+    /// OK on the last row explains where a folder is picked. Removing never deletes files.
+    fn apply_sources_control(&mut self, focus: usize, confirm: Option<usize>, control: Control) {
+        use hes_shell::settings;
+        let rows = self.sources.len() + 1;
+        match control {
+            Control::Nav(Step::Up) if confirm.is_none() => {
+                self.page = Page::Sources { focus: focus.saturating_sub(1), confirm: None };
+            }
+            Control::Nav(Step::Down) if confirm.is_none() => {
+                self.page = Page::Sources { focus: (focus + 1).min(rows - 1), confirm: None };
+            }
+            Control::Confirm => match confirm {
+                Some(index) => {
+                    if let Some(source) = self.sources.get(index).map(|s| s.id.clone()) {
+                        let client = self.client.clone();
+                        let inbox = self.inbox.clone();
+                        std::thread::spawn(move || match client.remove_source(&source) {
+                            Ok(()) => {}
+                            Err(error) => push(&inbox, Msg::Notice(format!("SOURCE: {error}"))),
+                        });
+                        self.load_sources();
+                    }
+                    self.page = Page::Sources { focus, confirm: None };
+                }
+                None => {
+                    if focus < self.sources.len() {
+                        self.page = Page::Sources { focus, confirm: Some(focus) };
+                    } else {
+                        self.notice = Some(settings::SOURCES_PICKER_NOTE.to_string());
+                    }
+                }
+            },
+            Control::Back if confirm.is_some() => {
+                self.page = Page::Sources { focus, confirm: None };
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 0 },
+            _ => {}
+        }
+    }
+
+    fn load_sources(&mut self) {
         let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.sources() {
+            Ok(sources) => push(&inbox, Msg::Sources(sources)),
+            Err(error) => push(&inbox, Msg::Notice(format!("SOURCES: {error}"))),
+        });
+    }
+
+    /// 12.0·8: theme / wallpaper / icons / restore defaults. Only the theme and restore write,
+    /// both through `PUT /v1/appearance`; the other two rows say what is chosen now.
+    fn apply_appearance_control(&mut self, focus: usize, control: Control) {
+        use hes_shell::settings;
+        match control {
+            Control::Nav(Step::Up) => {
+                self.page = Page::Appearance { focus: focus.saturating_sub(1) };
+            }
+            Control::Nav(Step::Down) => {
+                self.page = Page::Appearance { focus: (focus + 1).min(3) };
+            }
+            Control::Confirm => {
+                let next = match focus {
+                    0 => Some(settings::with_theme(&self.appearance, self.appearance.theme_id != "dark")),
+                    3 => Some(settings::restored(&self.appearance)),
+                    _ => None,
+                };
+                match next {
+                    Some(next) => {
+                        self.appearance = next.clone();
+                        self.theme = appearance::theme(&next.theme_id);
+                        let client = self.client.clone();
+                        let inbox = self.inbox.clone();
+                        std::thread::spawn(move || match client.put_appearance(&next) {
+                            Ok(saved) => push(&inbox, Msg::Appearance(saved)),
+                            Err(error) => push(&inbox, Msg::Notice(format!("APPEARANCE: {error}"))),
+                        });
+                    }
+                    None => {
+                        self.notice = Some(match focus {
+                            1 => settings::wallpaper_label(&self.appearance),
+                            _ => settings::icons_label(&self.appearance),
+                        });
+                    }
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 1 },
+            _ => {}
+        }
+    }
+
+    fn load_plugins(&mut self) {        let client = self.client.clone();
         let inbox = self.inbox.clone();
         std::thread::spawn(move || match client.plugins() {
             Ok(plugins) => push(&inbox, Msg::Plugins(plugins)),
@@ -896,6 +1022,8 @@ impl Render for Shell {
             Page::Settings { focus } => self.render_settings(*focus, u, tokens),
             Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
             Page::Apps { focus } => self.render_apps(*focus, u, tokens),
+            Page::Sources { focus, confirm } => self.render_sources(*focus, *confirm, u, tokens),
+            Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
             Page::Home => {
                 if !self.screen.backend_ready {
                     self.render_backend_not_ready(u, tokens)
@@ -1019,6 +1147,168 @@ impl Shell {
                             .child("Start the hub on this machine and it will appear here."),
                     ),
             )
+    }
+
+    /// 12.0·7: the sources the hub scans, then the add-folder row, then the two notes product
+    /// confirmed (removing stops scanning and never deletes files; paths are entered on a phone).
+    fn render_sources(
+        &self,
+        focus: usize,
+        confirm: Option<usize>,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        use hes_shell::settings;
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Content sources"),
+            );
+        if self.sources_loaded && self.sources.is_empty() {
+            column = column.child(
+                div()
+                    .mt(u.px(24.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("No folder is connected yet."),
+            );
+        }
+        for (index, source) in self.sources.iter().enumerate() {
+            let focused = focus == index && confirm.is_none();
+            let asking = confirm == Some(index);
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(112.0))
+                .px(u.px(28.0))
+                .mt(u.px(14.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(u.px(6.0))
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                .child(source.display_name.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                                .text_color(rgb(tokens.text_muted))
+                                .child(settings::source_subtitle(source)),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(if asking { rgb(tokens.danger_ink) } else { rgb(tokens.text_muted) })
+                        .child(if asking { "Remove?" } else { "" }),
+                );
+            if focused || asking {
+                row = row
+                    .border_2()
+                    .border_color(rgb(if asking { tokens.danger_ink } else { tokens.focus_ring }))
+                    .m(u.px(metrics::BRACKET_INSET_LG));
+            }
+            column = column.child(row);
+        }
+        // The add-folder row: a picker, not path typing (the remote cannot type a path).
+        let add_focused = focus == self.sources.len();
+        let mut add = div()
+            .flex()
+            .items_center()
+            .w_full()
+            .h(u.px(104.0))
+            .px(u.px(28.0))
+            .mt(u.px(14.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.surface))
+            .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .child("Add folder");
+        if add_focused {
+            add = add
+                .border_2()
+                .border_color(rgb(tokens.focus_ring))
+                .m(u.px(metrics::BRACKET_INSET_LG));
+        }
+        column
+            .child(add)
+            .child(
+                div()
+                    .mt(u.px(20.0))
+                    .text_size(u.px(metrics::KIND_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child(settings::SOURCES_NOTE),
+            )
+            .child(
+                div()
+                    .mt(u.px(8.0))
+                    .text_size(u.px(metrics::KIND_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child(settings::SOURCES_PICKER_NOTE),
+            )
+    }
+
+    /// 12.0·8: theme, wallpaper, icons and restore defaults.
+    fn render_appearance(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::settings;
+        let rows = [
+            ("Theme".to_string(), settings::theme_label(&self.appearance).to_string()),
+            ("Wallpaper".to_string(), settings::wallpaper_label(&self.appearance)),
+            ("Icons".to_string(), settings::icons_label(&self.appearance)),
+            ("Restore defaults".to_string(), String::new()),
+        ];
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Appearance"),
+            );
+        for (index, (label, value)) in rows.iter().enumerate() {
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(104.0))
+                .px(u.px(28.0))
+                .mt(u.px(14.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                        .child(label.clone()),
+                )
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(rgb(tokens.accent))
+                        .child(value.clone()),
+                );
+            if index == focus {
+                row = row
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .m(u.px(metrics::BRACKET_INSET_LG));
+            }
+            column = column.child(row);
+        }
+        column
     }
 
     /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,
