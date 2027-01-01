@@ -15,7 +15,7 @@ pub mod revision;
 pub mod snapshot;
 pub mod sse;
 
-pub use client::{ClientError, HubClient};
+pub use client::{ClientError, HubClient, SetLockOutcome, UnlockOutcome};
 pub use hes_proto::*;
 pub use revision::RevisionPoll;
 pub use snapshot::{CachedSnapshot, SnapshotStore, OFFLINE_TTL};
