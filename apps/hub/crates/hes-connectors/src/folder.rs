@@ -24,6 +24,20 @@ const VIDEO_EXTENSIONS: [&str; 14] = [
     "iso",
 ];
 
+/// Photos a phone or camera drop into a folder. No EXIF decoding in v0.2: the file's mtime is
+/// the timeline date (documented in the README).
+const IMAGE_EXTENSIONS: [&str; 9] = [
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif",
+];
+
+/// Audio files that make a song. Tags are not read in v0.2 - the album directory and the file
+/// name are the metadata (see `scan_music`).
+const AUDIO_EXTENSIONS: [&str; 8] = ["mp3", "flac", "m4a", "aac", "ogg", "opus", "wav", "wma"];
+
+/// Album name used for loose files sitting directly in the root of a photo/music source.
+const ROOT_ALBUM_TITLE: &str = "Photos";
+const ROOT_MUSIC_ALBUM_TITLE: &str = "Music";
+
 const POSTER_NAMES: [&str; 6] = [
     "poster.jpg",
     "poster.png",
@@ -58,6 +72,10 @@ impl FolderConnector {
                     ItemKind::Series,
                     ItemKind::Episode,
                     ItemKind::Video,
+                    ItemKind::Album,
+                    ItemKind::Photo,
+                    ItemKind::Track,
+                    ItemKind::Artist,
                 ],
                 actions: vec![ActionKind::Play],
                 refresh: RefreshPolicy {
@@ -71,7 +89,7 @@ impl FolderConnector {
                         "location": { "type": "string", "title": "\u{76ee}\u{5f55}" },
                         "libraryKind": {
                             "type": "string",
-                            "enum": ["movie", "series", "video"],
+                            "enum": ["movie", "series", "video", "photo", "music"],
                             "title": "\u{7c7b}\u{578b}",
                             "description": "Declared by the user, never guessed (domain 05 3.1)"
                         }
@@ -108,6 +126,12 @@ impl Connector for FolderConnector {
             .library_kind
             .clone()
             .unwrap_or_else(|| "movie".to_owned());
+
+        match library_kind.as_str() {
+            "photo" => return scan_photos(&root, ctx),
+            "music" => return scan_music(&root, ctx),
+            _ => {}
+        }
 
         let mut files = Vec::new();
         collect_videos(&root, &root, 0, ctx, &mut files)?;
@@ -214,6 +238,332 @@ fn base_candidate(
     });
 
     candidate
+}
+
+/// A directory that directly holds media files of one kind, with those files: the unit an album
+/// is built from (domain 05: one album per directory).
+pub(crate) struct MediaDir {
+    relative: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+/// Directories under `dir` (depth-limited) that directly hold at least one file with an extension
+/// in `extensions`. Hidden entries and zero-byte files are skipped, same rule as video scanning.
+pub(crate) fn collect_media_dirs(
+    root: &Path,
+    dir: &Path,
+    depth: usize,
+    ctx: &ScanContext,
+    extensions: &[&str],
+    out: &mut Vec<MediaDir>,
+) {
+    if depth > MAX_DEPTH || ctx.is_cancelled() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if file_type.is_dir() {
+            subdirs.push(path);
+        } else if file_type.is_file() {
+            let matches = path
+                .extension()
+                .map(|ext| ext.to_string_lossy().to_lowercase())
+                .map(|ext| extensions.contains(&ext.as_str()))
+                .unwrap_or(false);
+            if !matches {
+                continue;
+            }
+            // Zero bytes is not content (same rule as the video scanner).
+            match entry.metadata() {
+                Ok(meta) if meta.len() > 0 => {}
+                _ => continue,
+            }
+            if let Ok(relative) = path.strip_prefix(root) {
+                files.push(relative.to_path_buf());
+            }
+        }
+    }
+    subdirs.sort();
+    files.sort();
+    if !files.is_empty() {
+        out.push(MediaDir {
+            relative: dir
+                .strip_prefix(root)
+                .unwrap_or(Path::new(""))
+                .to_path_buf(),
+            files,
+        });
+    }
+    for subdir in subdirs {
+        collect_media_dirs(root, &subdir, depth + 1, ctx, extensions, out);
+    }
+}
+
+/// Cover art found in an album directory (`cover.jpg`, `folder.jpg`, `poster.jpg`, ...).
+fn album_poster(dir: &Path) -> Option<String> {
+    for name in POSTER_NAMES {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+/// Is this file the album's cover art rather than a photo of its own? `folder.jpg`, `cover.png`,
+/// `fanart.jpg` and `<name>-poster.jpg` are artwork (the same names `find_artwork` uses).
+fn is_cover_art(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if POSTER_NAMES.contains(&name.as_str()) {
+        return true;
+    }
+    let stem = name.rsplit_once('.').map(|(stem, _)| stem).unwrap_or(&name);
+    stem == "fanart" || stem.ends_with("-poster") || stem.ends_with("-thumb")
+}
+
+/// The album title for a directory: its own name, or the given fallback for the source root.
+fn album_title(relative: &Path, fallback: &str) -> String {
+    relative
+        .file_name()
+        .map(|name| name.to_string_lossy().trim().to_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| fallback.to_owned())
+}
+
+/// `library_kind = "photo"`: one album per directory, one `photo` card per image.
+///
+/// No EXIF decoding (domain 05 §3 / architect call): the file's mtime becomes `data.takenAt`
+/// (ISO 8601 UTC) and the year lands in `release_year`, which is what the timeline sorts on.
+fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
+    let mut dirs: Vec<MediaDir> = Vec::new();
+    collect_media_dirs(root, root, 0, ctx, &IMAGE_EXTENSIONS, &mut dirs);
+    // The source root first, so a loose photo's album is stable regardless of walk order.
+    dirs.sort_by(|a, b| a.relative.cmp(&b.relative));
+
+    let mut candidates: Vec<ItemCandidate> = Vec::new();
+    for dir in dirs {
+        let dir_path = root.join(&dir.relative);
+        // Cover art is not a photo.
+        let dir = MediaDir {
+            relative: dir.relative,
+            files: dir
+                .files
+                .into_iter()
+                .filter(|file| !is_cover_art(file))
+                .collect(),
+        };
+        if dir.files.is_empty() {
+            continue;
+        }
+        let album_key = format!(
+            "album:photo:{}",
+            normalize_path_key(&dir.relative.to_string_lossy())
+        );
+        let mut album = ItemCandidate::new(
+            album_key.clone(),
+            ItemKind::Album,
+            album_title(&dir.relative, ROOT_ALBUM_TITLE),
+        );
+        let cover = album_poster(&dir_path);
+        let first_image = dir
+            .files
+            .first()
+            .map(|file| root.join(file).to_string_lossy().to_string());
+        album.artwork = Artwork {
+            poster: cover.clone(),
+            backdrop: None,
+            thumb: cover.or(first_image),
+        };
+        album.data = serde_json::json!({ "photoCount": dir.files.len() });
+        // An album is opened through the group page (its children), not played as one item.
+        candidates.push(album);
+
+        for relative in dir.files {
+            let absolute = root.join(&relative);
+            let source = absolute.to_string_lossy().to_string();
+            let stem = absolute
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let mut photo = ItemCandidate::new(
+                format!("photo:{}", normalize_path_key(&relative.to_string_lossy())),
+                ItemKind::Photo,
+                if stem.trim().is_empty() {
+                    "Photo".to_owned()
+                } else {
+                    stem.trim().to_owned()
+                },
+            );
+            photo.parent_native_key = Some(album_key.clone());
+            photo.artwork = Artwork {
+                poster: Some(source.clone()),
+                backdrop: None,
+                thumb: Some(source.clone()),
+            };
+            photo.fingerprint = read_fingerprint(&absolute);
+            if let Ok(metadata) = fs::metadata(&absolute) {
+                if let Ok(modified) = metadata.modified() {
+                    let taken: chrono::DateTime<chrono::Utc> = modified.into();
+                    photo.release_year = Some(chrono::Datelike::year(&taken).max(0) as u16);
+                    photo.data = serde_json::json!({
+                        "takenAt": taken.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                    });
+                }
+            }
+            // A photo is opened, not played (PRD §14).
+            photo.offers.push(Offer {
+                connector_id: ConnectorId::new(CONNECTOR_ID),
+                action: ActionKind::Open,
+                locator: source,
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+            candidates.push(photo);
+        }
+    }
+    Ok(candidates)
+}
+
+/// `NN - Title` -> (track number, title). Only the first ` - ` is the separator, so
+/// `01 - Ballade no. 1 - Op. 23` is track 1 titled `Ballade no. 1 - Op. 23`.
+fn parse_track_name(stem: &str) -> (Option<u16>, String) {
+    let trimmed = stem.trim();
+    if let Some((track, rest)) = trimmed.split_once(" - ") {
+        let digits: String = track.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if !digits.is_empty() && digits.len() == track.trim().len() {
+            if let Ok(number) = digits.parse::<u16>() {
+                let title = rest.trim();
+                if !title.is_empty() {
+                    return (Some(number), title.to_owned());
+                }
+            }
+        }
+    }
+    (None, trimmed.to_owned())
+}
+
+/// `Chopin - Nocturnes` -> (`Chopin`, `Nocturnes`). A directory without ` - ` is all album.
+fn split_artist_album(dir_name: &str) -> (Option<String>, String) {
+    match dir_name.split_once(" - ") {
+        Some((artist, album)) if !artist.trim().is_empty() && !album.trim().is_empty() => {
+            (Some(artist.trim().to_owned()), album.trim().to_owned())
+        }
+        _ => (None, dir_name.trim().to_owned()),
+    }
+}
+
+/// `library_kind = "music"`: one album per directory, one `song` per audio file, and an `artist`
+/// card when the directory name says who it is (`Artist - Album`).
+///
+/// Tags are not read in v0.2: the directory and the file name are the metadata, which is what the
+/// fixture material looks like (`Chopin - Nocturnes/01 - Ballade no. 1 - Op. 23.mp3`).
+fn scan_music(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
+    let mut dirs: Vec<MediaDir> = Vec::new();
+    collect_media_dirs(root, root, 0, ctx, &AUDIO_EXTENSIONS, &mut dirs);
+    dirs.sort_by(|a, b| a.relative.cmp(&b.relative));
+
+    let mut candidates: Vec<ItemCandidate> = Vec::new();
+    let mut artists_seen: BTreeMap<String, ()> = BTreeMap::new();
+    for dir in dirs {
+        let dir_path = root.join(&dir.relative);
+        let dir_name = album_title(&dir.relative, ROOT_MUSIC_ALBUM_TITLE);
+        let (artist, title) = if dir.relative.as_os_str().is_empty() {
+            (None, ROOT_MUSIC_ALBUM_TITLE.to_owned())
+        } else {
+            split_artist_album(&dir_name)
+        };
+        let album_key = format!(
+            "album:music:{}",
+            normalize_path_key(&dir.relative.to_string_lossy())
+        );
+        let cover = album_poster(&dir_path);
+
+        let mut artist_key = None;
+        if let Some(name) = &artist {
+            let key = format!("artist:{}", normalize_path_key(name));
+            if artists_seen.insert(key.clone(), ()).is_none() {
+                let mut card = ItemCandidate::new(key.clone(), ItemKind::Artist, name.clone());
+                card.artwork = Artwork {
+                    poster: cover.clone(),
+                    backdrop: None,
+                    thumb: cover.clone(),
+                };
+                candidates.push(card);
+            }
+            artist_key = Some(key);
+        }
+
+        let mut album = ItemCandidate::new(album_key.clone(), ItemKind::Album, title);
+        album.parent_native_key = artist_key;
+        album.artwork = Artwork {
+            poster: cover.clone(),
+            backdrop: None,
+            thumb: cover.clone(),
+        };
+        album.data = serde_json::json!({ "trackCount": dir.files.len() });
+        candidates.push(album);
+
+        for relative in dir.files {
+            let absolute = root.join(&relative);
+            let source = absolute.to_string_lossy().to_string();
+            let stem = absolute
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let (track, song_title) = parse_track_name(&stem);
+            let title = if song_title.is_empty() {
+                if stem.trim().is_empty() {
+                    "Track".to_owned()
+                } else {
+                    stem.trim().to_owned()
+                }
+            } else {
+                song_title
+            };
+            let mut song = ItemCandidate::new(
+                format!("song:{}", normalize_path_key(&relative.to_string_lossy())),
+                ItemKind::Track,
+                title,
+            );
+            song.parent_native_key = Some(album_key.clone());
+            song.artwork = Artwork {
+                poster: cover.clone(),
+                backdrop: None,
+                thumb: cover.clone(),
+            };
+            song.fingerprint = read_fingerprint(&absolute);
+            if let Some(number) = track {
+                // The track number is ordering metadata, not an episode number.
+                song.data = serde_json::json!({ "track": number });
+            }
+            song.offers.push(Offer {
+                connector_id: ConnectorId::new(CONNECTOR_ID),
+                action: ActionKind::Play,
+                locator: source,
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+            candidates.push(song);
+        }
+    }
+    Ok(candidates)
 }
 
 fn collect_videos(

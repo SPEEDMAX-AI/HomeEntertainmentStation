@@ -211,12 +211,13 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id,
         i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes,
         i.retro_core, i.retro_core_state, i.retro_bios_state,
-        i.input_device_id, i.input_input_id, i.input_label, i.input_strategy
+        i.input_device_id, i.input_input_id, i.input_label, i.input_strategy,
+        (SELECT p.kind FROM items p WHERE p.id = i.parent_id)
    FROM items i";
 
 /// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 the live-channel columns,
-/// 37..40 the retro-game columns and 40..44 the input-source columns (v0.2). The v0.2 columns sit
-/// after user_state so the earlier indices stay put.
+/// 37..40 the retro-game columns, 40..44 the input-source columns and 44 the parent's kind
+/// (a correlated subquery, so it works with every `LEFT JOIN` the callers add).
 fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: ItemKind = from_json_col(row, 2)?;
     let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
@@ -254,10 +255,18 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         runtime_ms: row.get::<_, Option<i64>>(13)?.map(|v| v as u64),
         genres,
         original_language: row.get(15)?,
-        parent_ref: row.get::<_, Option<String>>(16)?.map(|id| ParentRef {
-            item_id: ItemId::new(id),
-            kind: ItemKind::Series,
-        }),
+        parent_ref: match row.get::<_, Option<String>>(16)? {
+            Some(id) => Some(ParentRef {
+                item_id: ItemId::new(id),
+                // A season is no longer the only kind of parent: an album owns songs and photos,
+                // an artist owns albums. The kind is the parent row's own kind.
+                kind: row
+                    .get::<_, Option<String>>(44)?
+                    .and_then(|token| serde_json::from_str(&token).ok())
+                    .unwrap_or(ItemKind::Series),
+            }),
+            None => None,
+        },
         season_number: row.get::<_, Option<i64>>(17)?.map(|v| v as u16),
         episode_number: row.get::<_, Option<i64>>(18)?.map(|v| v as u16),
         game,

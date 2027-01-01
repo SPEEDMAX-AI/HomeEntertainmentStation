@@ -55,6 +55,29 @@ items, nothing is deleted - a disconnected mount must not wipe the library.
 title and year from the file name, reads a sibling poster and an optional `.nfo`, skips zero-byte
 files and `extras` folders, and fingerprints every video. Online scraping is not v0.1.
 
+Since v0.2 the same connector serves photos and music by `library_kind` (PRD §13.2: photo albums,
+music albums with a track list - and **local music plays with no network**, which is why this is
+not left to Jellyfin/Emby):
+
+- `library_kind = "photo"`: **one album per directory** (`kind: album`), one `photo` per image
+  (`action: open`, not play). Loose images in the source root get an album titled `Photos`. Cover
+  art files (`poster.jpg`, `folder.jpg`, `cover.png`, `fantart.*`, `*-poster.*`) are artwork, not
+  photos. No EXIF decoding: the file's mtime becomes `data.takenAt` (ISO 8601 UTC) and its year
+  `release_year`, which is what a timeline sorts on. The album takes `data.photoCount` and its
+  poster from the cover file (falling back to the first image) and carries no offer of its own -
+  it is opened through its children.
+- `library_kind = "music"`: **one album per directory**, one `song` per audio file,
+  `Artist - Album` directory names also produce an `artist` card (no separator → no artist).
+  `01 - Ballade no. 1 - Op. 23.mp3` splits on the **first** ` - ` only: track 1, title
+  `Ballade no. 1 - Op. 23`. The track number goes in `data.track` (it is ordering metadata, not an
+  episode number), songs inherit their album cover, and the album carries the cover plus
+  `data.trackCount`. Loose audio in the root gets an album titled `Music`.
+- Tags (ID3 / Vorbis) are **not** read in v0.2: directory and file names are the metadata, which
+  is what the fixture material looks like. Reading them is a follow-up, not a silent gap.
+- Parent links are real: `album → song`, `album → photo`, `artist → album`, `series → episode`.
+  The store used to write every `parent_ref.kind` as `series`; it now reads the parent row's own
+  kind (a correlated subquery on `items`, so no join has to change).
+
 `steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf`. `StateFlags == 4` is fully installed;
 any other value with a manifest is `not-ready` (downloading / updating) and **gets no play offer**,
 so `steam://rungameid/<appid>` can never be handed out for it. A manifest carrying `StateFlags & 1`
@@ -233,4 +256,6 @@ mapping, token-free artwork keys, opaque offer locators, progress read-out folde
 read-out, and `device_step` producing the documented `open_intent` step with its step-level
 `onFailure`; and for `inputs`: the `switch` rule (`none` produces neither card nor offer), the
 `select_input` step and its strategy guard, and the store round trip of the input columns
-(migration v4).
+(migration v4); and for local photos/music: one album per directory, the root album, cover art not
+becoming a photo, `takenAt` from mtime, `NN - Title` split, the artist card, and `parent_ref.kind`
+keeping the parent's own kind (album / artist / series).
