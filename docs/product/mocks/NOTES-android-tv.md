@@ -47,3 +47,22 @@ PRD §13.1（Android 端 v0.2 不改代码）——所以这三帧画的是 **Li
 - 待拍板：
   1. 已连上的设备掉线时：首页那排直接消失（与空行隐藏同规则）还是变灰带原因？
   2. 要不要给一个「Forget this TV」的入口（现在只有 `Connect`/`Try again`）。
+
+---
+
+## 与 `V0.2-WIRE §5`（Google TV 整合）的核对 —— 2027-01-01
+
+架构后来把 GTV 整合写进了 `V0.2-WIRE §5`，三帧逐条对过：
+
+| 线形要求 | 三帧 | 结论 |
+|---|---|---|
+| 条目不新开 kind，就是普通内容行（`CONTINUE` / `DISCOVERY`）+ 正常卡片 | `71` 的 `Watch next` 行，行头标注改成 `a v0.1 CONTINUE row, no new row kind`，卡片是普通内容卡 | 一致（只改了标注与 caption，版面未动） |
+| 现有 `70–72` 的连接屏 | `70` 发现 / `71` 连上后多一排 / `72` 连不上 | 一致 |
+| 连不上走 `52` 同一个对话框：`state = error` + `error{title, body, action}` + `refresh` | `72` 用的就是 12.0·6 / `52` 那个对话框，按钮 `Try again` | 一致（按钮就是 refresh 的入口） |
+| deeplink 拉起失败 `INTENT_UNRESOLVED`（目标应用不在了）落到 v0.1 通用失败文案，不新造屏 | 无新帧；文案定在 `design-system/FAILURE-COPY.md` | 一致 |
+
+两条要记一下：
+
+1. **发现不是我画的「搜索」而是 mDNS**：`§5.1` 说设备来源以 `hub.toml` 的 `[[devices]]` 为准，mDNS 做最好努力、不进验收。所以 `70` 里那句「show up on their own」是 PRD §13.2 验收的原话，**但 v0.2 实际可能先在 `hub.toml` 里填一次**（QA 就是填 AVD 的 8788）。如果上线前 mDNS 没做成，建议把这句改成 `Already known to this box · not connected`，并去掉 hint 里的「show up on their own」——等你们定。
+2. **deeplink 失败提示里的设备名**：`Can’t open this on the TV` 里的 `TV` 是占位（`<设备名>`）；壳拿 hub 给的 `error.title/body` 原句上屏，不自己拼。
+
