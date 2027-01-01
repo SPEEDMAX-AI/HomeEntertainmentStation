@@ -103,3 +103,57 @@ impl LiveInfo {
         (current, upcoming)
     }
 }
+
+/// The copy the shell draws for `52-live-error`: a live source stopped answering.
+///
+/// The shell paints this verbatim (title, body, one primary button); every number in it comes
+/// from the hub, so the sentence never claims channels the store does not have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveSourceErrorCopy {
+    pub title: &'static str,
+    pub body: String,
+    pub action: &'static str,
+}
+
+pub const LIVE_SOURCE_ERROR_TITLE: &str = "Live source is not answering";
+pub const LIVE_SOURCE_ERROR_ACTION: &str = "Try again";
+
+/// `channels_from_last_scan` is how many channels the last successful scan stored (0 when there
+/// has never been one). Nothing from the last scan is dropped when a scan fails - the store keeps
+/// the items, so the copy can promise that they still play.
+pub fn live_source_error_copy(
+    source_name: &str,
+    channels_from_last_scan: usize,
+) -> LiveSourceErrorCopy {
+    let name = if source_name.trim().is_empty() {
+        "The live source"
+    } else {
+        source_name.trim()
+    };
+    let body = if channels_from_last_scan == 0 {
+        format!("{name} did not answer, and nothing has been scanned from it yet.")
+    } else {
+        format!(
+            "{name} did not answer. The {} channels and their programmes from the last scan are still here, and they still play.",
+            with_thousands(channels_from_last_scan)
+        )
+    };
+    LiveSourceErrorCopy {
+        title: LIVE_SOURCE_ERROR_TITLE,
+        body,
+        action: LIVE_SOURCE_ERROR_ACTION,
+    }
+}
+
+/// `1026` -> `1,026`.
+fn with_thousands(value: usize) -> String {
+    let digits = value.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (index, ch) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}

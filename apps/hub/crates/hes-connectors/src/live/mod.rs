@@ -21,8 +21,8 @@ use hes_connector_api::{
     ScanContext, SourceConfig, PROTOCOL_VERSION,
 };
 use hes_core::{
-    ActionKind, Artwork, Availability, ConnectorId, ConnectorKind, Hosting, ItemCandidate,
-    ItemKind, LiveInfo, LiveStreamKind, Offer, Programme, RunnableState,
+    ActionKind, Availability, ConnectorId, ConnectorKind, Hosting, ItemCandidate, ItemKind,
+    LiveInfo, LiveStreamKind, Offer, Programme, RunnableState,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -333,12 +333,8 @@ impl Connector for LiveConnector {
                 ItemKind::Channel,
                 channel.name.clone(),
             );
-            if is_playable_url(&channel.tvg_logo) {
-                candidate.artwork = Artwork {
-                    thumb: Some(channel.tvg_logo.clone()),
-                    ..Artwork::default()
-                };
-            }
+            // No artwork: a live card draws the TV icon, the channel number and the programme
+            // title (V0.2-WIRE §1). `tvg-logo` is parsed but deliberately not projected.
             candidate.live = Some(LiveInfo {
                 channel_id,
                 number: channel.number,

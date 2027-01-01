@@ -3,8 +3,8 @@
 
 use chrono::{DateTime, TimeZone, Utc};
 use hes_core::{
-    item_ref_at, ActionKind, Availability, ConnectorId, Item, ItemId, ItemKind, LiveInfo,
-    LiveStreamKind, Offer, ProfileId, Programme, RunnableState, UserState,
+    item_ref_at, live_source_error_copy, ActionKind, Availability, ConnectorId, Item, ItemId,
+    ItemKind, LiveInfo, LiveStreamKind, Offer, ProfileId, Programme, RunnableState, UserState,
 };
 use std::collections::BTreeSet;
 
@@ -153,6 +153,26 @@ fn the_wire_card_carries_the_guide_with_iso_utc_times_and_progress() {
     assert_eq!(live_json["now"]["startsAt"], "2027-01-01T12:00:00Z");
     assert_eq!(live_json["now"]["endsAt"], "2027-01-01T13:00:00Z");
     assert_eq!(live_json["now"]["progressMs"], 1_200_000);
+}
+
+#[test]
+fn the_source_failure_copy_quotes_the_channels_the_last_scan_kept() {
+    let copy = live_source_error_copy("Home IPTV", 1026);
+    assert_eq!(copy.title, "Live source is not answering");
+    assert_eq!(
+        copy.body,
+        "Home IPTV did not answer. The 1,026 channels and their programmes from the last scan \
+         are still here, and they still play."
+    );
+    assert_eq!(copy.action, "Try again");
+
+    // Nothing scanned yet: the sentence must not promise channels that do not exist.
+    let empty = live_source_error_copy("Home IPTV", 0);
+    assert_eq!(
+        empty.body,
+        "Home IPTV did not answer, and nothing has been scanned from it yet."
+    );
+    assert!(!empty.body.contains("0 channels"));
 }
 
 #[test]

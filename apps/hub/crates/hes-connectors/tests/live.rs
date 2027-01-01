@@ -106,7 +106,7 @@ fn playlist_and_guide() -> Arc<FakeFetcher> {
 }
 
 #[test]
-fn playlist_yields_channels_with_group_number_and_logo() {
+fn playlist_yields_channels_with_group_number_and_stream() {
     let candidates = refresh(playlist_and_guide(), "http://provider/playlist.m3u", None).unwrap();
 
     // 6 URL lines, one of them a duplicate URL -> 5 cards.
@@ -117,10 +117,8 @@ fn playlist_yields_channels_with_group_number_and_logo() {
     assert_eq!(live.number, Some(1));
     assert_eq!(live.group.as_deref(), Some("央视频"));
     assert_eq!(live.stream, LiveStreamKind::Hub);
-    assert_eq!(
-        cctv1.artwork.thumb.as_deref(),
-        Some("http://provider/logo.png")
-    );
+    // Live cards draw the TV icon, never a poster: the connector projects no artwork.
+    assert!(cctv1.artwork.is_empty(), "live channels carry no poster");
     assert_eq!(cctv1.offers.len(), 1);
     assert_eq!(
         cctv1.offers[0].locator,
