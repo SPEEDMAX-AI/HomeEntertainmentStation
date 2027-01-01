@@ -251,26 +251,31 @@ pub mod metrics {
     pub const BRACKET_ARM: f32 = 15.0;
     pub const BRACKET_GRID_LG: f32 = 8.0;
     pub const BRACKET_GRID: f32 = 5.0;
+    /// Dot **radius** (CSS `radial-gradient(circle, ink 1.5px, ...)`).
     pub const BRACKET_DOT_LG: f32 = 2.2;
     pub const BRACKET_DOT: f32 = 1.5;
+    /// How far **outside** the element the corner box starts (`tl { left:-8px; top:-8px }`).
     pub const BRACKET_INSET_LG: f32 = 12.0;
     pub const BRACKET_INSET: f32 = 8.0;
 }
 
-/// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots
-/// whose two sides are `arm` long, on a `grid` pitch. Returns the dot offsets inside the corner
-/// box, measured from its own top-left; the corner box is `arm` by `arm`.
+/// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots on a
+/// `grid` pitch, inside a corner box `arm` square. Returns the dot **centres** inside that box.
 ///
-/// The shell draws four of these - one per corner, flipped - and nothing else: focus is the
-/// bracket, there is no ring and no scale.
+/// The first dot sits at `grid / 2` (the CSS paints the dots as a `radial-gradient` of
+/// `grid x grid` tiles, so each dot is centred in its tile), and the two arms are `arm x grid`
+/// and `grid x arm`: `1 + arm/grid` dots in total, the corner dot shared.
+///
+/// The corner box itself sits **outside** the element by `inset` (`tl { left:-8px; top:-8px }`;
+/// large `-12px`), which the caller applies.
 pub fn bracket_geometry(arm: f32, grid: f32) -> Vec<(f32, f32)> {
-    let count = ((arm / grid).round() as usize).max(2);
-    let mut dots = Vec::with_capacity(count * 2 - 1);
-    for index in 0..count {
-        dots.push((index as f32 * grid, 0.0));
+    let count = ((arm / grid).round() as usize).max(1);
+    let mut dots = Vec::with_capacity(count + 1);
+    for index in 0..=count {
+        dots.push((index as f32 * grid + grid / 2.0, grid / 2.0));
     }
-    for index in 1..count {
-        dots.push((0.0, index as f32 * grid));
+    for index in 1..=count {
+        dots.push((grid / 2.0, index as f32 * grid + grid / 2.0));
     }
     dots
 }
@@ -363,18 +368,19 @@ mod tests {
 
     #[test]
     fn the_focus_bracket_is_an_l_of_dots_on_the_design_systems_grid() {
-        // 32px arm on an 8px grid: 4 dots along each side, sharing the corner dot.
+        // 32px arm on an 8px grid: the corner dot plus 4 along each arm, centred in their tiles.
         let large = bracket_geometry(metrics::BRACKET_ARM_LG, metrics::BRACKET_GRID_LG);
-        assert_eq!(large.len(), 7);
-        assert_eq!(large[0], (0.0, 0.0));
-        assert_eq!(large[3], (24.0, 0.0), "the arm ends 32px out on an 8px pitch");
-        assert_eq!(large[6], (0.0, 24.0));
-        // 15px arm on a 5px grid: 3 dots a side.
+        assert_eq!(large.len(), 9);
+        assert_eq!(large[0], (4.0, 4.0), "first dot at grid/2, not at 0");
+        assert_eq!(large[4], (36.0, 4.0), "the arm runs 32px out: 4 + 4 * 8");
+        assert_eq!(large[8], (4.0, 36.0));
+        // 15px arm on a 5px grid.
         let small = bracket_geometry(metrics::BRACKET_ARM, metrics::BRACKET_GRID);
-        assert_eq!(small.len(), 5);
-        assert!(small.iter().all(|(x, y)| *x <= metrics::BRACKET_ARM && *y <= metrics::BRACKET_ARM));
+        assert_eq!(small.len(), 7);
+        assert_eq!(small[0], (2.5, 2.5));
+        assert_eq!(small[3], (17.5, 2.5));
         // Every dot sits on the pitch and no dot is repeated.
-        for window in large.windows(2) {
+        for window in small.windows(2) {
             assert_ne!(window[0], window[1]);
         }
     }
