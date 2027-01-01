@@ -24,10 +24,20 @@ use hes_client::{ActionPlan, Appearance, HomeSnapshot, HubClient, RevisionPoll};
 use hes_shell::appearance::{self, Theme, metrics};
 use hes_shell::focus::FocusId;
 use hes_shell::home::{Confirm, Entry, Focus, NetworkMark, Screen, Step};
-use hes_shell::keymap::{self, Command, Key};
+use hes_shell::keymap::{self, Command, Key, PadCommand, PadKey};
 use hes_shell::timeline::{self, Timeline};
 
 const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
+
+/// One thing the user asked for, from the keyboard or the gamepad alike.
+enum Control {
+    Nav(Step),
+    Confirm,
+    Back,
+    Menu,
+    Home,
+    Search,
+}
 
 /// What the worker threads send back to the UI thread.
 enum Msg {
@@ -36,6 +46,11 @@ enum Msg {
     Appearance(Appearance),
     Plan(ActionPlan),
     Sessions(hes_client::SessionsResponse),
+    Art {
+        url: String,
+        path: PathBuf,
+    },
+    Input(Control),
     Notice(String),
 }
 
@@ -122,6 +137,88 @@ fn spawn_poller(client: Arc<HubClient>, inbox: Arc<Mutex<Vec<Msg>>>, dirty: Arc<
     });
 }
 
+/// The gamepad thread: gilrs on evdev (the Deck's built-in pad included). Directions, A and B act
+/// on press; Start and Guide wait, so a long press becomes Home instead of firing Menu first
+/// (D5: Start short = Menu, Start/Guide long = Home).
+fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
+    use gilrs::EventType;
+    std::thread::spawn(move || {
+        let Ok(mut gilrs) = gilrs::Gilrs::new() else {
+            return;
+        };
+        // (key, pressed at, already fired Home while held)
+        let mut held: Vec<(PadKey, Instant, bool)> = Vec::new();
+        loop {
+            while let Some(event) = gilrs.next_event() {
+                let button = match event.event {
+                    EventType::ButtonPressed(button, _) => Some((button, true)),
+                    EventType::ButtonReleased(button, _) => Some((button, false)),
+                    _ => None,
+                };
+                let Some((button, pressed)) = button else { continue };
+                let Some(key) = map_button(button) else { continue };
+                if pressed {
+                    let waits = matches!(key, PadKey::Start | PadKey::Guide);
+                    held.push((key, Instant::now(), false));
+                    if !waits {
+                        if let Some(PadCommand::Nav(step)) = keymap::pad_command(key, 0) {
+                            push(&inbox, Msg::Input(Control::Nav(step)));
+                        } else if key == PadKey::Confirm {
+                            push(&inbox, Msg::Input(Control::Confirm));
+                        } else if key == PadKey::Back {
+                            push(&inbox, Msg::Input(Control::Back));
+                        }
+                    }
+                } else if let Some(position) = held.iter().position(|(held_key, _, _)| *held_key == key) {
+                    let (_, since, fired) = held.remove(position);
+                    let hold_ms = since.elapsed().as_millis() as u32;
+                    if !fired {
+                        if let Some(PadCommand::Global(command)) = keymap::pad_command(key, hold_ms) {
+                            push(&inbox, Msg::Input(control_for(command)));
+                        }
+                    }
+                }
+            }
+            // Start / Guide held past the threshold is Home, straight away (not on release).
+            for (key, since, fired) in held.iter_mut() {
+                if !*fired
+                    && matches!(key, PadKey::Start | PadKey::Guide)
+                    && since.elapsed().as_millis() as u32 >= keymap::LONG_PRESS_MS
+                {
+                    *fired = true;
+                    push(&inbox, Msg::Input(Control::Home));
+                }
+            }
+            std::thread::sleep(Duration::from_millis(16));
+        }
+    });
+}
+
+fn map_button(button: gilrs::Button) -> Option<PadKey> {
+    use gilrs::Button;
+    match button {
+        Button::DPadUp => Some(PadKey::Up),
+        Button::DPadDown => Some(PadKey::Down),
+        Button::DPadLeft => Some(PadKey::Left),
+        Button::DPadRight => Some(PadKey::Right),
+        Button::South => Some(PadKey::Confirm),
+        Button::East => Some(PadKey::Back),
+        Button::Start => Some(PadKey::Start),
+        // gilrs names the Guide / home button `Mode`.
+        Button::Mode => Some(PadKey::Guide),
+        _ => None,
+    }
+}
+
+fn control_for(command: Command) -> Control {
+    match command {
+        Command::Home => Control::Home,
+        Command::Back => Control::Back,
+        Command::Search => Control::Search,
+        Command::Menu => Control::Menu,
+    }
+}
+
 /// 1080p design units scaled to the live viewport.
 #[derive(Clone, Copy)]
 struct U(f32);
@@ -150,10 +247,26 @@ struct Shell {
     playing: Option<ActionPlan>,
     notice: Option<String>,
     ui_scale: f32,
+    /// Where downloaded artwork is kept.
+    art_dir: PathBuf,
+    /// Hub artwork already downloaded, keyed by the URL the snapshot named.
+    art: std::collections::HashMap<String, PathBuf>,
+    /// Artwork requests already on their way, so one URL is fetched once.
+    art_requested: std::collections::HashSet<String>,
+    /// The focus the last `shell:focus` line reported; `focus_logged` says whether one went out
+    /// yet, so "nothing is focusable" is reported once too.
+    logged_focus: Option<FocusId>,
+    focus_logged: bool,
 }
 
 impl Shell {
-    fn new(window: &mut Window, cx: &mut Context<Self>, client: Arc<HubClient>, timeline: Arc<Timeline>) -> Self {
+    fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        client: Arc<HubClient>,
+        timeline: Arc<Timeline>,
+        art_dir: PathBuf,
+    ) -> Self {
         // The window has to focus the handle the root element tracks, or no key ever arrives.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -172,7 +285,30 @@ impl Shell {
             playing: None,
             notice: None,
             ui_scale: 1.0,
+            art_dir,
+            art: std::collections::HashMap::new(),
+            art_requested: std::collections::HashSet::new(),
+            logged_focus: None,
+            focus_logged: false,
         }
+    }
+
+    /// Worker threads put messages in the inbox but cannot wake the UI thread; this tick is what
+    /// turns "there is something new" into a repaint. Without it the first frame was whoever
+    /// happened to repaint next - a hub that answered after the window opened never reached the
+    /// screen at all.
+    fn spawn_wake_up(&self, cx: &mut Context<Self>) {
+        let inbox = self.inbox.clone();
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(Duration::from_millis(33))
+                .await;
+            let waiting = inbox.lock().map(|guard| !guard.is_empty()).unwrap_or(false);
+            if waiting {
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }
+        })
+        .detach();
     }
 
     fn apply(&mut self, message: Msg) {
@@ -193,6 +329,7 @@ impl Shell {
                 self.decided = true;
                 // A new home snapshot after a play plan means the session ended.
                 self.playing = None;
+                self.request_artwork();
             }
             Msg::Offline => {
                 self.online = false;
@@ -235,7 +372,68 @@ impl Shell {
             Msg::Notice(text) => {
                 self.notice = Some(text);
             }
+            Msg::Art { url, path } => {
+                self.art.insert(url, path);
+            }
+            Msg::Input(control) => {
+                self.apply_control(control);
+            }
         }
+    }
+
+    /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
+    fn apply_control(&mut self, control: Control) {
+        match control {
+            Control::Nav(step) => {
+                if self.playing.is_none() {
+                    if let Some(focus) = self.focus_pos {
+                        self.focus_pos = Some(self.screen.step(focus, step));
+                    }
+                }
+            }
+            Control::Confirm => {
+                if self.playing.is_none() {
+                    self.confirm();
+                }
+            }
+            Control::Back => self.run_command(Command::Back),
+            Control::Menu => self.run_command(Command::Menu),
+            Control::Home => self.run_command(Command::Home),
+            Control::Search => self.run_command(Command::Search),
+        }
+    }
+
+    /// Starts a download for every artwork URL the screen mentions that is not on disk yet.
+    fn request_artwork(&mut self) {
+        let Some(snapshot) = &self.snapshot else {
+            return;
+        };
+        let mut wanted: Vec<String> = Vec::new();
+        for row in &snapshot.rows {
+            for item in &row.items {
+                let Some(artwork) = &item.artwork else { continue };
+                for url in [&artwork.poster, &artwork.thumb, &artwork.backdrop].into_iter().flatten() {
+                    if !self.art.contains_key(url) && self.art_requested.insert(url.clone()) {
+                        wanted.push(url.clone());
+                    }
+                }
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        let dir = self.art_dir.clone();
+        std::thread::spawn(move || {
+            for url in wanted {
+                let Ok(bytes) = client.asset(&url) else { continue };
+                let path = dir.join(format!("{:016x}.img", fnv1a(&url)));
+                if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, bytes).is_ok() {
+                    push(&inbox, Msg::Art { url, path });
+                }
+            }
+        });
     }
 
     fn run_command(&mut self, command: Command) {
@@ -284,36 +482,26 @@ impl Shell {
         }
     }
 
+    /// The keyboard (and the Deck's Steam Input "keyboard" fallback) goes through the same
+    /// controls the gamepad thread sends.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
-        let command = match key {
-            "home" => keymap::global_command(Key::RemoteHome, 0),
-            "escape" | "backspace" => keymap::global_command(Key::RemoteBack, 0),
+        let control = match key {
+            "home" => keymap::global_command(Key::RemoteHome, 0).map(control_for),
+            "escape" | "backspace" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            "left" => Some(Control::Nav(Step::Left)),
+            "right" => Some(Control::Nav(Step::Right)),
+            "up" => Some(Control::Nav(Step::Up)),
+            "down" => Some(Control::Nav(Step::Down)),
+            "enter" | "space" => Some(Control::Confirm),
+            "m" => Some(Control::Menu),
+            "/" => Some(Control::Search),
             _ => None,
         };
-        if let Some(command) = command {
-            self.run_command(command);
+        if let Some(control) = control {
+            self.apply_control(control);
             cx.notify();
-            return;
         }
-        if self.playing.is_some() {
-            return;
-        }
-        let step = match key {
-            "left" => Some(Step::Left),
-            "right" => Some(Step::Right),
-            "up" => Some(Step::Up),
-            "down" => Some(Step::Down),
-            _ => None,
-        };
-        if let Some(step) = step {
-            if let Some(focus) = self.focus_pos {
-                self.focus_pos = Some(self.screen.step(focus, step));
-            }
-        } else if key == "enter" || key == "space" {
-            self.confirm();
-        }
-        cx.notify();
     }
 }
 
@@ -330,6 +518,16 @@ impl Render for Shell {
         if self.decided && !self.first_frame_logged {
             timeline::emit(&self.timeline.first_frame());
             self.first_frame_logged = true;
+        }
+        // One `shell:focus` line per focus change, initial focus included (acceptance 3, 7, 12).
+        let focus_id = self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned());
+        if !self.focus_logged || self.logged_focus != focus_id {
+            match &focus_id {
+                Some(id) => timeline::emit(&self.timeline.focus(id)),
+                None => timeline::emit(&self.timeline.focus_none()),
+            }
+            self.logged_focus = focus_id;
+            self.focus_logged = true;
         }
 
         let viewport = window.viewport_size();
@@ -531,7 +729,7 @@ impl Shell {
         u: U,
     ) -> Div {
         let tokens = self.theme.tokens;
-        let art = match shape {
+        let art_h = match shape {
             hes_client::CardShape::Landscape => metrics::CARD_ART_H,
             hes_client::CardShape::Poster => metrics::CARD_ART_H * 1.5,
         };
@@ -545,11 +743,11 @@ impl Shell {
             div()
                 .relative()
                 .w(u.px(metrics::CARD_W))
-                .h(u.px(art))
+                .h(u.px(art_h))
                 .rounded(u.px(tokens.card_radius))
                 .bg(rgb(tokens.surface))
                 .overflow_hidden()
-                .children(artwork_image(entry, self.client.base(), u))
+                .children(artwork_image(entry, &self.art, u))
                 .when_some(entry.progress, |el, progress| {
                     el.child(
                         div()
@@ -612,40 +810,34 @@ impl Shell {
     }
 }
 
-/// Artwork is drawn only from a local file the hub named; a remote URL is left to the next pass
-/// (it needs the download cache). The surface behind it shows through either way.
-fn artwork_image(
-    entry: &Entry,
-    base: &str,
-    u: U,
-) -> Option<gpui::AnyElement> {
+/// Artwork: the local copy the artwork cache downloaded for this URL, or a plain file path the
+/// hub named. Nothing is fetched here - `request_artwork` does that off the UI thread - so a card
+/// without its picture yet simply shows its surface.
+fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>, u: U) -> Option<gpui::AnyElement> {
     let url = entry.artwork.as_ref().and_then(|art| {
         art.poster.clone().or_else(|| art.backdrop.clone()).or_else(|| art.thumb.clone())
     })?;
-    let path = if let Some(rest) = url.strip_prefix("file://") {
-        PathBuf::from(rest)
-    } else if url.starts_with("http://") || url.starts_with("https://") {
-        return None;
-    } else if url.starts_with('/') {
-        // A hub asset path: not downloaded yet.
-        let _ = base;
-        return None;
-    } else {
-        PathBuf::from(&url)
-    };
-    if !path.is_file() {
-        return None;
-    }
+    let path = art.get(&url).cloned().or_else(|| {
+        let local = url.strip_prefix("file://").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&url));
+        local.is_file().then_some(local)
+    })?;
     Some(
         gpui::img(path)
             .w(u.px(metrics::CARD_W))
-            .h(u.px(metrics::CARD_ART_H * match entry.focus {
-                FocusId::Item { .. } => 1.0,
-                _ => 1.0,
-            }))
+            .h(u.px(metrics::CARD_ART_H))
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
+}
+
+/// FNV-1a of a URL, for naming its cached file. Stable across runs, no crate needed.
+fn fnv1a(text: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
 }
 
 fn windowed() -> bool {
@@ -680,7 +872,11 @@ fn main() {
                 .unwrap_or_else(std::env::temp_dir);
             base.join("hes-shell").join("home-snapshot.json")
         });
-    let client = Arc::new(HubClient::new(hub, cache));
+    let client = Arc::new(HubClient::new(hub, cache.clone()));
+    let art_dir = cache
+        .parent()
+        .map(|dir| dir.join("art"))
+        .unwrap_or_else(|| std::env::temp_dir().join("hes-shell-art"));
 
     let dirty = Arc::new(AtomicBool::new(false));
 
@@ -688,9 +884,11 @@ fn main() {
         let inbox = Arc::new(Mutex::new(Vec::new()));
         spawn_events(client.clone(), inbox.clone(), dirty.clone());
         spawn_poller(client.clone(), inbox.clone(), dirty.clone());
+        spawn_pad(inbox.clone());
 
         let client = client.clone();
         let timeline = timeline.clone();
+        let art_dir = art_dir.clone();
         let bounds = gpui::Bounds::centered(None, size(px(1600.0), px(900.0)), cx);
         cx.open_window(
             WindowOptions {
@@ -706,8 +904,11 @@ fn main() {
             },
             move |window, cx| {
                 let shell = cx.new(|cx| {
-                    let mut shell = Shell::new(window, cx, client.clone(), timeline.clone());
+                    let client = client.clone();
+                    let timeline = timeline.clone();
+                    let mut shell = Shell::new(window, cx, client, timeline, art_dir.clone());
                     shell.inbox = inbox.clone();
+                    shell.spawn_wake_up(cx);
                     shell
                 });
                 if !windowed() {
