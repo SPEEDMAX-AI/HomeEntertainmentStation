@@ -613,6 +613,9 @@ impl HubApi for Hub {
                 Vec::new()
             })
             .iter()
+            // v0.1 has no "off" state: a deleted source is a storage detail, not a row in the
+            // list (WIRE §7). Its items and progress stay in the database.
+            .filter(|record| record.enabled)
             .map(|record| self.summarize_source(record))
             .collect();
         hes_proto::SourcesResponse {
