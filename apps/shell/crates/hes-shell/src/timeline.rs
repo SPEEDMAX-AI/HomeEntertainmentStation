@@ -95,6 +95,13 @@ impl Timeline {
         )
     }
 
+    /// `shell:sound name=<move|edge|ok|back|tab> t=<ms>`: one line per sound the shell plays
+    /// (V0.2-MERGE). Sound is local to the shell - it never reaches the hub or the wire - and this
+    /// line is how QA checks the trigger table with `HES_SOUND=0` on.
+    pub fn sound(&self, name: &str) -> String {
+        format!("shell:sound name={} t={}", clean(name), self.ms())
+    }
+
     /// `shell:focus kind=none ...`: nothing can take the focus (the backend is not ready yet).
     pub fn focus_none(&self) -> String {
         format!("shell:focus kind=none row=- item=- t={}", self.ms())
@@ -167,6 +174,10 @@ mod tests {
         assert!(tab.starts_with("shell:focus kind=tab row=- item=notes t="), "got {tab}");
         let search = timeline.focus(&FocusId::Search);
         assert!(search.starts_with("shell:focus kind=search row=- item=- t="), "got {search}");
+        // V0.2-MERGE: one `shell:sound` line per sound, with the sound's own name.
+        let sound = timeline.sound("move");
+        assert!(sound.starts_with("shell:sound name=move t="), "got {sound}");
+        assert_eq!(crate::sound::Sound::Ok.name(), "ok");
         let none = timeline.focus_none();
         assert!(none.starts_with("shell:focus kind=none row=- item=- t="), "got {none}");
     }

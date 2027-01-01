@@ -16,6 +16,8 @@ hes-client = { path = "../hes-client" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 gpui = "0.3"
+# The key sounds (V0.2-MERGE): the shell opens its own output stream; mpv keeps its own.
+cpal = "0.15"
 # gpui_platform picks the windowing backend; on Linux its x11/wayland features are
 # off by default, which builds a binary with no display connection at all.
 gpui_platform = { version = "0.3", features = ["x11", "wayland"] }
