@@ -8,6 +8,7 @@
 mod error;
 mod identity;
 mod ids;
+mod input;
 mod item;
 mod kind;
 mod live;
@@ -19,6 +20,7 @@ mod wire;
 pub use error::*;
 pub use identity::*;
 pub use ids::*;
+pub use input::*;
 pub use item::*;
 pub use kind::*;
 pub use live::*;

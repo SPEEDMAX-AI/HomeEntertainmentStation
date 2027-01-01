@@ -138,6 +138,18 @@ pub const MIGRATIONS: &[Migration] = &[
     ALTER TABLE items ADD COLUMN retro_bios_state TEXT;
     ",
     },
+    Migration {
+        // v0.2: input sources (HDMI cards, F-08) carry the device, the device's own input id, the
+        // label and how the device can switch to it. Additive only, so no backup is taken.
+        version: 4,
+        destructive: false,
+        sql: "
+    ALTER TABLE items ADD COLUMN input_device_id TEXT;
+    ALTER TABLE items ADD COLUMN input_input_id TEXT;
+    ALTER TABLE items ADD COLUMN input_label TEXT;
+    ALTER TABLE items ADD COLUMN input_strategy TEXT;
+    ",
+    },
 ];
 
 /// Bring the database up to the latest schema version.

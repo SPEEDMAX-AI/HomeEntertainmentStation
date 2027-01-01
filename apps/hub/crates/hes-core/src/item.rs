@@ -129,6 +129,9 @@ pub struct Item {
     /// Retro-game data (v0.2): emulator core and BIOS precheck.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<crate::RetroInfo>,
+    /// Input-source data (v0.2, F-08): the device, the device's input id and how it switches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<crate::InputInfo>,
     /// Kind-specific extras that do not deserve a first-class field yet.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub data: serde_json::Value,
@@ -193,6 +196,9 @@ pub struct ItemCandidate {
     /// Retro-game data (v0.2): core + BIOS precheck done at catalogue time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<crate::RetroInfo>,
+    /// Input-source data (v0.2, F-08).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<crate::InputInfo>,
     /// Progress the remote server reports for this item (v0.2 remote libraries). The hub folds it
     /// into `user_state`, which is where platform state lives - an item never carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -228,6 +234,7 @@ impl ItemCandidate {
             game: None,
             live: None,
             retro: None,
+            input: None,
             resume: None,
             fingerprint: None,
             aliases: Vec::new(),
