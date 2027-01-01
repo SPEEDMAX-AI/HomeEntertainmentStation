@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+"""v0.1 acceptance runner, host side.
+
+Drives the Arch QA VM over SSH, runs the guest probes in qa/v01/guest/, and writes one
+`result.json` per acceptance item plus a summary into `artifacts/qa/v0.1/`.
+
+The rules behind every pass/fail live in `qa/v01/checks.py` (unit-tested by test_checks.py);
+the written acceptance contract is `docs/qa/v0.1-acceptance.md`.
+
+Examples:
+    python qa/v01/run.py --all
+    python qa/v01/run.py --item 02 --item 07
+    python qa/v01/run.py --env-only
+    python qa/v01/run.py --list
+
+A rule the runner keeps: a missing prerequisite is recorded as `blocked` with the exact
+missing piece, never as a pass and never as a failure.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+QA_DIR = Path(__file__).resolve().parent
+REPO_ROOT = QA_DIR.parents[1]
+sys.path.insert(0, str(QA_DIR))
+
+import checks  # noqa: E402
+import vmssh  # noqa: E402
+
+DEFAULT_CAPTURE = r"C:\Users\xjttt\vms\arch\capture-vdd.ps1"
+
+# (id, slug, title, owner) - the 12 acceptance items of PRD §13.1
+ITEMS: list[tuple[str, str, str, str]] = [
+    ("01", "cold-start-home", "冷启动首页 3 秒内出现；后端不在线也能画首页", "gpui dev + linux dev"),
+    ("02", "empty-rows-no-sources", "空行不出现；无源时显示去接入内容入口", "linux dev + ip tv dev + gpui dev"),
+    ("03", "play-under-2s-continue", "按确定 2 秒内开始播；退出再进在继续看第一排且进度正确", "linux dev + ip tv dev + gpui dev"),
+    ("04", "steam-not-installed", "未安装 Steam 游戏确认不启动，Steam 无变化", "linux dev + ip tv dev + gpui dev"),
+    ("05", "steam-downloading", "下载/更新中显示不可用，确认不重启下载", "linux dev + ip tv dev + gpui dev"),
+    ("06", "kill-hub-keeps-playing", "播中杀 hub 继续播；重启后进度补上", "linux dev"),
+    ("07", "same-title-two-rows", "同一片在两排，上下移动不跳错", "gpui dev"),
+    ("08", "restart-rename-identity", "重启后位置不变；视频改名进度不丢", "ip tv dev + linux dev"),
+    ("09", "search-cross-source", "搜索跨影视库与 Steam，确认即执行", "ip tv dev + linux dev + gpui dev"),
+    ("10", "no-app-icons-no-password", "无应用图标；从不需要遥控器输密码", "全体"),
+    ("11", "appearance", "换主题/壁纸/图标立即生效、重启还在、一键回默认", "gpui dev + linux dev"),
+    ("12", "plugins", "插件 tab/widget 加载、关掉消失、崩溃不中断播放", "linux dev + gpui dev"),
+]
+
+SLUG = {item[0]: item[1] for item in ITEMS}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def git_refs(root: Path) -> dict[str, str]:
+    """Record the commits this run is evidence for (the QA branch plus the dev branches)."""
+    refs: dict[str, str] = {}
+    try:
+        refs["HEAD"] = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True
+        ).stdout.strip()
+        for name in ("origin/dev", "origin/gpui-shell-v01", "origin/hes-data-layer", "origin/main"):
+            out = subprocess.run(
+                ["git", "rev-parse", "--verify", "-q", name],
+                cwd=root, capture_output=True, text=True,
+            ).stdout.strip()
+            if out:
+                refs[name] = out
+    except OSError:
+        pass
+    return refs
+
+
+class Ctx:
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+        self.evidence_root = Path(args.evidence_dir)
+        if not self.evidence_root.is_absolute():
+            self.evidence_root = (Path.cwd() / self.evidence_root).resolve()
+        self.evidence_root.mkdir(parents=True, exist_ok=True)
+        self.client = vmssh.connect()
+        self.guest_dir = args.guest_dir
+        self.guest_scripts = ["env_baseline.sh", "api_probe.sh", "logs_dump.py", "mpv_probe.py", "fixtures.sh"]
+        self.push_guest_scripts()
+
+    def resolve_guest_path(self, path: str) -> str:
+        """Expand a leading ~ on the guest - sftp does not do it for us."""
+        if path == "~" or path.startswith("~/"):
+            home = self.guest_ok("echo $HOME").strip()
+            return home + path[1:]
+        return path
+
+    # ---- guest plumbing ------------------------------------------------- #
+    def guest(self, command: str, timeout: int = 120) -> tuple[int, str, str]:
+        return vmssh.run(self.client, command, timeout=timeout)
+
+    def guest_ok(self, command: str, timeout: int = 60) -> str:
+        code, out, err = self.guest(command, timeout=timeout)
+        if code != 0:
+            raise RuntimeError(f"guest command failed ({code}): {command}\n{err}")
+        return out
+
+    def push_guest_scripts(self) -> None:
+        self.guest_dir = self.resolve_guest_path(self.guest_dir)
+        self.guest_ok(f"mkdir -p '{self.guest_dir}'")
+        sftp = self.client.open_sftp()
+        try:
+            for name in self.guest_scripts:
+                local = QA_DIR / "guest" / name
+                remote = f"{self.guest_dir}/{name}"
+                # Upload LF regardless of how the host checkout landed on disk: a CRLF .sh
+                # dies on the guest with `set: -: invalid option` (seen on Windows).
+                text = local.read_text(encoding="utf-8").replace("\r\n", "\n")
+                with sftp.open(remote, "wb") as handle:
+                    handle.write(text.encode("utf-8"))
+                sftp.chmod(remote, 0o755)
+        finally:
+            sftp.close()
+
+    def pull(self, remote: str, local: Path) -> bool:
+        local.parent.mkdir(parents=True, exist_ok=True)
+        sftp = self.client.open_sftp()
+        try:
+            sftp.get(remote, str(local))
+            return True
+        except OSError:
+            return False
+        finally:
+            sftp.close()
+
+    def run_to(self, command: str, local: Path, timeout: int = 120) -> bool:
+        """Run a guest command that writes a file to {remote}, then pull it locally."""
+        remote = f"/tmp/hes-qa-{os.getpid()}-{local.name}"
+        code, out, err = self.guest(command.format(remote=remote), timeout=timeout)
+        ok = self.pull(remote, local)
+        self.guest(f"rm -f '{remote}'")
+        if code != 0 and not ok:
+            local.write_text(f"# command failed ({code})\n{command}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
+        return ok
+
+    def press(self, key: int, settle: float = 0.5) -> None:
+        self.guest(f"bash {self.resolve_guest_path(self.args.ydo)} {key}")
+        time.sleep(settle)
+
+    def screenshot(self, dest: Path) -> str | None:
+        """Grab the VM's display from the Windows host side, when the capture script exists."""
+        capture = self.args.capture_script
+        if not capture or not Path(capture).exists():
+            return None
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        raw = dest.with_name(dest.stem + ".tmp.png")
+        cmd = [
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", capture,
+            "-Out", str(raw), "-ResizeWidth", str(self.args.capture_resize),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        if proc.returncode != 0:
+            (dest.parent / f"{dest.stem}.capture.err").write_text(
+                proc.stdout + proc.stderr, encoding="utf-8")
+            return None
+        # capture-vdd.ps1 -ResizeWidth writes <out without extension>-<width>.png next to -Out.
+        scaled = dest.with_name(f"{dest.stem}.tmp-{self.args.capture_resize}.png")
+        if scaled.exists():
+            shutil.move(str(scaled), str(dest))
+            raw.unlink(missing_ok=True)
+        elif raw.exists():
+            shutil.move(str(raw), str(dest))
+        return dest.name if dest.exists() else None
+
+    # ---- probes --------------------------------------------------------- #
+    def env_baseline(self, outdir: Path) -> dict[str, str]:
+        outdir.mkdir(parents=True, exist_ok=True)
+        dest = outdir / "env.txt"
+        self.run_to(f"bash {self.guest_dir}/env_baseline.sh {{remote}}", dest)
+        data: dict[str, str] = {}
+        if dest.exists():
+            for line in dest.read_text(encoding="utf-8", errors="replace").splitlines():
+                if "=" in line:
+                    key, value = line.split("=", 1)
+                    data[key] = value
+        return data
+
+    def logs_dump(self, outdir: Path, since: str = "", name: str = "markers.jsonl") -> list[dict[str, Any]]:
+        dest = outdir / name
+        since_arg = f"--since '{since}'" if since else ""
+        self.run_to(
+            f"python3 {self.guest_dir}/logs_dump.py {{remote}} {since_arg} 2>/dev/null", dest
+        )
+        rows: list[dict[str, Any]] = []
+        if dest.exists():
+            for line in dest.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = line.strip()
+                if not line.startswith("{"):
+                    continue
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    continue
+        return rows
+
+    def api_probe(self, outdir: Path, query: str = "QA") -> dict[str, dict[str, Any]]:
+        """Hit every v0.1 endpoint; returns {name: {endpoint, http_code, bytes, body}}."""
+        remote_dir = f"/tmp/hes-qa-api-{os.getpid()}"
+        out = self.guest_ok(
+            f"bash {self.guest_dir}/api_probe.sh '{self.args.hub_url}' {remote_dir} '{query}'"
+        )
+        outdir.mkdir(parents=True, exist_ok=True)
+        results: dict[str, dict[str, Any]] = {}
+        for line in out.splitlines():
+            fields = dict(token.split("=", 1) for token in line.split() if "=" in token)
+            name = fields.get("name")
+            if not name:
+                continue
+            local = outdir / f"{name}.body"
+            pulled = self.pull(f"{remote_dir}/{name}.body", local)
+            results[name] = {
+                "endpoint": fields.get("endpoint", ""),
+                "http_code": int(fields.get("http_code", "0") or 0),
+                "bytes": int(fields.get("bytes", "0") or 0),
+                "body": local.read_text(encoding="utf-8", errors="replace") if pulled else "",
+            }
+        self.guest(f"rm -rf '{remote_dir}'")
+        return results
+
+
+def need(name: str, ok: bool, detail: str) -> dict[str, Any]:
+    return {"name": name, "ok": bool(ok), "detail": detail}
+
+
+class Env:
+    """One probe of the machine state that every item test starts from."""
+
+    def __init__(self, ctx: Ctx):
+        self.ctx = ctx
+        self.baseline = ctx.env_baseline(ctx.evidence_root / "00-env")
+        self.api = ctx.api_probe(ctx.evidence_root / "00-env")
+        self.markers = ctx.logs_dump(ctx.evidence_root / "00-env", since=ctx.args.logs_since)
+
+        health = self.api.get("health", {})
+        try:
+            health_body = json.loads(health.get("body") or "{}")
+        except json.JSONDecodeError:
+            health_body = {}
+        self.health_code = health.get("http_code", 0)
+        self.health = health_body
+        self.hub_ok = self.health_code == 200 and health_body.get("ok") is True
+
+        self.first_frames = checks.parse_markers(self.markers, "shell:first_frame")
+        self.hub_starts = checks.parse_markers(self.markers, "hub:start")
+        self.mpv_path = self.baseline.get("mpv_path", "")
+        self.unit_hub = self.baseline.get("unit_hes_hub", "no") == "yes"
+        self.unit_shell = self.baseline.get("unit_hes_shell", "no") == "yes"
+
+        self.home: dict[str, Any] | None = None
+        home = self.api.get("home", {})
+        if home.get("http_code") == 200:
+            try:
+                self.home = json.loads(home["body"])
+            except json.JSONDecodeError:
+                self.home = None
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "hub_url": self.ctx.args.hub_url,
+            "hub_health_http_code": self.health_code,
+            "hub_health": self.health,
+            "hub_ok": self.hub_ok,
+            "shell_first_frame_markers": len(self.first_frames),
+            "hub_start_markers": len(self.hub_starts),
+            "mpv_path": self.mpv_path or None,
+            "unit_hes_hub": self.unit_hub,
+            "unit_hes_shell": self.unit_shell,
+            "game_items": ({k: [i.get("id") for i in v]
+                            for k, v in checks.game_items_by_state(self.home).items()}
+                           if self.home else None),
+            "rows": len(self.home.get("rows", [])) if self.home else None,
+        }
+
+
+def pre_hub(env: Env) -> dict[str, Any]:
+    return need("hub-api", env.hub_ok,
+                f"GET {env.ctx.args.hub_url}/v1/health -> HTTP {env.health_code}; ok={env.health.get('ok')!r}")
+
+
+def pre_shell(env: Env) -> dict[str, Any]:
+    return need("v0.1-shell", bool(env.first_frames),
+                f"journal has {len(env.first_frames)} `shell:first_frame` line(s); "
+                "the v0.1 shell logs it once per process (hes-shell timeline.rs). "
+                "The pre-v0.1 relay-tv-gpui never prints it.")
+
+
+def pre_mpv(env: Env) -> dict[str, Any]:
+    return need("mpv-installed", bool(env.mpv_path), f"`command -v mpv` -> {env.mpv_path or 'not found'}")
+
+
+def pre_restart(env: Env, which: str) -> dict[str, Any]:
+    if which == "hub":
+        ok, unit = env.unit_hub, "hes-hub"
+    else:
+        ok, unit = env.unit_shell, "hes-shell"
+    return need(f"restart-hook-{which}", ok,
+                f"systemd unit {unit} {'exists' if ok else 'not found on the guest'}; "
+                "the runner restarts the pair via `systemctl restart hes-hub hes-shell` "
+                "(override with --restart-all-cmd on another machine)")
+
+
+def pre_home(env: Env) -> dict[str, Any]:
+    ok = env.home is not None and bool(env.home.get("rows"))
+    detail = "GET /v1/home -> " + ("200" if env.home is not None else
+                                    f"HTTP {env.api.get('home', {}).get('http_code')}")
+    if env.home is not None:
+        detail += f"; rows={len(env.home.get('rows', []))}"
+    return need("home-snapshot", ok, detail)
+
+
+# ------------------------------------------------------------------------- #
+# Criteria (rendered into every result.json so an item is readable on its own)
+# ------------------------------------------------------------------------- #
+
+def criteria_for(item_id: str) -> list[str]:
+    return {
+        "01": [
+            "journal __MONOTONIC_TIMESTAMP(shell:first_frame) - __MONOTONIC_TIMESTAMP(hub:start) <= 3000 ms; 3 runs, median reported",
+            "offline branch: with hub stopped the shell still draws the cached snapshot, prints shell:first_frame with t<=3000, shows offline in the top bar, and OK sends no shell:action_sent",
+        ],
+        "02": [
+            "/v1/home rows[] contains no row with items.length == 0",
+            "zero-source state: rows/tabs/widgets all empty; screen shows the single 去接入内容 card (mock 03-no-sources) and OK opens Settings > Content sources",
+        ],
+        "03": [
+            "journal __MONOTONIC_TIMESTAMP(shell:action_sent item=<id>) to mpv IPC first time-pos>0 <= 2000 ms on CLOCK_MONOTONIC; 3 runs",
+            "after Back, the Continue watching row's first card is that item and progress.positionMs is within 2000 ms of the position at exit",
+        ],
+        "04": [
+            "game card carries runnable.ok=false reasonCode=not-installed",
+            "OK on it: no shell:action_sent line, no rungameid in hub/steam logs, Steam processes and the appmanifest are unchanged",
+        ],
+        "05": [
+            "game card carries runnable.ok=false reasonCode=not-ready",
+            "OK on it: no shell:action_sent line; appmanifest StateFlags/BytesDownloaded unchanged (download not restarted)",
+        ],
+        "06": [
+            "mpv time-pos keeps increasing across the hub kill",
+            "after hub restart, /v1/home Continue row progress for that item is within 2000 ms of mpv time-pos",
+        ],
+        "07": [
+            "same itemId in two rows: moving Down changes rowId and keeps itemId (shell:focus line + screenshot)",
+            "focus lands on the copy in the row moved to, not the other copy",
+        ],
+        "08": [
+            "/v1/home row sequence (rowId + itemIds) identical before/after a hub+shell restart",
+            "after renaming the movie file and rescanning, the same item id still carries its progress",
+        ],
+        "09": [
+            "GET /v1/search?q=<token> returns both movie and game items",
+            "OK on a movie result starts playback (mpv time-pos>0); OK on an installed game result issues launch_steam / rungameid",
+        ],
+        "10": [
+            "every v0.1 screen screenshot has no app icon grid; Settings is not on the home focus path",
+            "no screen in the v0.1 flows asks for a password or credential on the remote",
+        ],
+        "11": [
+            "PUT /v1/appearance then GET returns the new value and the screen changes without a restart",
+            "after a hub+shell restart the changed appearance is still there",
+            "restore defaults returns the initial appearance (revision aside); /v1/assets/appearance/wallpaper -> 200 for a file wallpaper",
+        ],
+        "12": [
+            "fixture plugins under <hub-data>/plugins appear in /v1/home tabs/widgets and on screen after a hub restart",
+            "PUT /v1/plugins/<id> enabled=false removes the tab and widget; home goes back to content rows only",
+            "a broken manifest/view marks that block unavailable while mpv time-pos keeps moving",
+        ],
+    }.get(item_id, [])
+
+
+CRITERIA_GAPS: dict[str, list[dict[str, str]]] = {
+    "01": [{"what": "hub:start / hub:ready marker lines", "owner": "linux dev"},
+           {"what": "shell:first_frame emitted from the GPUI window binary (today only the model crate has it)", "owner": "gpui dev"}],
+    "03": [{"what": "mpv on the QA VM + --input-ipc-server, and the hub-side action anchor", "owner": "linux dev"},
+           {"what": "shell:action_sent emitted from the GPUI window binary", "owner": "gpui dev"}],
+    "07": [{"what": "shell:focus row=<rowId> item=<itemId> marker line", "owner": "gpui dev"}],
+    "09": [{"what": "scripted entry of the search term through the on-screen keyboard (steps documented, keycodes TBD)", "owner": "gpui dev"}],
+}
+
+
+def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
+    """Checks that need only the current API snapshot; available whenever the hub is up."""
+    out: list[dict[str, Any]] = []
+    home = env.home
+    if home is None:
+        return out
+    if item_id == "02":
+        empty = checks.empty_rows(home)
+        out.append({"name": "no-empty-row", "ok": not empty,
+                    "detail": f"rows with zero items: {[r.get('id') for r in empty]}"})
+    if item_id in ("04", "05"):
+        grouped = checks.game_items_by_state(home)
+        if item_id == "04":
+            items = grouped.get("not-installed", [])
+            out.append({"name": "uninstalled-game-marked", "ok": bool(items),
+                        "detail": f"games with reasonCode=not-installed: {[i.get('title') for i in items]}"})
+            if items:
+                out.append({"name": "uninstalled-game-has-no-play",
+                            "ok": "play" not in items[0].get("actions", []),
+                            "detail": f"actions={items[0].get('actions')}"})
+        else:
+            items = grouped.get("not-ready", [])
+            out.append({"name": "downloading-game-marked", "ok": bool(items),
+                        "detail": f"games with reasonCode=not-ready: {[i.get('title') for i in items]}"})
+    if item_id == "07":
+        dup = checks.item_in_two_rows(home)
+        out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
+                    "detail": f"item id appearing in >1 row: {dup!r} (needs a watched movie in Continue and All)"})
+        out.append({"name": "focus-log-marker", "ok": None,
+                    "detail": "no `shell:focus row=<> item=<>` line exists yet; acceptance 7 cannot be "
+                              "judged without it (same gap for the 3-return and 12 focus restore)"})
+    if item_id == "09":
+        search = env.api.get("search", {})
+        if search.get("http_code") == 200:
+            try:
+                body = json.loads(search["body"])
+            except json.JSONDecodeError:
+                body = {}
+            kinds = checks.search_kinds(body)
+            sources = checks.search_source_ids(body)
+            out.append({"name": "search-hits-movie-and-game", "ok": {"movie", "game"} <= kinds,
+                        "detail": f"kinds={sorted(kinds)} sourceIds={sorted(sources)}"})
+        else:
+            out.append({"name": "search-hits-movie-and-game", "ok": False,
+                        "detail": f"GET /v1/search -> HTTP {search.get('http_code')}"})
+    return out
+
+
+def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
+    hub = pre_hub(env)
+    shell = pre_shell(env)
+    home = pre_home(env)
+    mpv = pre_mpv(env)
+    if item_id == "01":
+        return [hub, shell, pre_restart(env, "hub"), pre_restart(env, "shell"),
+                need("hub-start-marker", bool(env.hub_starts),
+                     "journal has no `hub:start` line; the start anchor for the 3 s budget is "
+                     "linux dev's hub:start/hub:ready marker (not yet delivered)")]
+    if item_id == "02":
+        return [hub, shell, home]
+    if item_id == "03":
+        return [hub, shell, home, mpv,
+                need("mpv-ipc", bool(env.mpv_path),
+                     "mpv must run with --input-ipc-server for the first-frame timestamp")]
+    if item_id in ("04", "05"):
+        return [hub, shell, home]
+    if item_id == "06":
+        return [hub, shell, home, mpv, pre_restart(env, "hub")]
+    if item_id == "07":
+        return [hub, shell, home]
+    if item_id == "08":
+        return [hub, shell, home, pre_restart(env, "hub"), pre_restart(env, "shell")]
+    if item_id in ("09", "10"):
+        return [hub, shell, home]
+    if item_id == "11":
+        return [hub, shell, pre_restart(env, "hub"), pre_restart(env, "shell")]
+    if item_id == "12":
+        return [hub, shell, home, pre_restart(env, "hub")]
+    return [hub]
+
+
+def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
+    slug = SLUG[item_id]
+    title, owner = next((t, o) for i, _, t, o in ITEMS if i == item_id)
+    outdir = ctx.evidence_root / f"{item_id}-{slug}"
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    pre = preconditions_for(env, item_id)
+    blocked = [p for p in pre if not p["ok"]]
+    checks_out = item_checks(env, item_id)
+    if blocked:
+        verdict = "blocked"
+    elif any(c.get("ok") is None for c in checks_out) or not checks_out:
+        verdict = "criteria-tbd"
+    elif any(c.get("ok") is False for c in checks_out):
+        verdict = "fail"
+    else:
+        verdict = "pass"
+
+    result = {
+        "item": item_id,
+        "slug": slug,
+        "title": title,
+        "owner": owner,
+        "verdict": verdict,
+        "ran_at_utc": utc_now(),
+        "commit": git_refs(REPO_ROOT),
+        "vm": {"host": vmssh.HOST, "port": vmssh.PORT, "user": vmssh.USER,
+               "uname": env.baseline.get("uname"), "boot_id": env.baseline.get("boot_id")},
+        "criteria": criteria_for(item_id),
+        "criteria_gaps": CRITERIA_GAPS.get(item_id, []),
+        "preconditions": pre,
+        "checks": checks_out,
+        "blockers": [{"name": b["name"], "detail": b["detail"]} for b in blocked],
+        "evidence": [],
+    }
+
+    (outdir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
+
+
+def env_only(ctx: Ctx, env: Env) -> dict[str, Any]:
+    outdir = ctx.evidence_root / "00-env"
+    outdir.mkdir(parents=True, exist_ok=True)
+    shot = ctx.screenshot(outdir / "screen.png")
+    fixtures = None
+    if ctx.args.fixtures:
+        code, out, err = ctx.guest(
+            f"bash {ctx.guest_dir}/fixtures.sh {ctx.guest_dir}/fixtures", timeout=180)
+        fixtures = {"exit_code": code, "stdout": out, "stderr": err}
+        (outdir / "fixtures.txt").write_text(
+            f"exit_code={code}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
+    payload = {
+        "ran_at_utc": utc_now(),
+        "commit": git_refs(REPO_ROOT),
+        "vm": {"host": vmssh.HOST, "port": vmssh.PORT, "user": vmssh.USER},
+        "baseline": env.baseline,
+        "api": {k: {"endpoint": v["endpoint"], "http_code": v["http_code"], "bytes": v["bytes"],
+                     "body_head": v["body"][:400]} for k, v in env.api.items()},
+        "summary": env.summary(),
+        "screen": shot,
+        "fixtures": fixtures,
+    }
+    (outdir / "env.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+                                       encoding="utf-8")
+    return {"ran_at_utc": utc_now(), "screen": shot, "summary": env.summary()}
+
+
+def write_summary(ctx: Ctx, env_info: dict[str, Any], results: list[dict[str, Any]]) -> None:
+    summary = {
+        "ran_at_utc": utc_now(),
+        "commit": git_refs(REPO_ROOT),
+        "env": env_info,
+        "results": [{k: r[k] for k in ("item", "slug", "verdict", "owner", "blockers")}
+                    for r in results],
+    }
+    (ctx.evidence_root / "summary.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    lines = ["# v0.1 acceptance run", "",
+             f"- ran at (UTC): {summary['ran_at_utc']}",
+             f"- commits: {json.dumps(summary['commit'], ensure_ascii=False)}",
+             f"- VM: {vmssh.USER}@{vmssh.HOST}:{vmssh.PORT}",
+             f"- hub /v1/health: HTTP {env_info['summary'].get('hub_health_http_code')}",
+             f"- shell:first_frame markers: {env_info['summary'].get('shell_first_frame_markers')}",
+             f"- mpv: {env_info['summary'].get('mpv_path') or 'not installed'}",
+             "", "| # | verdict | slug | owner | first blocker |", "|---|---|---|---|---|"]
+    for r in results:
+        first = r["blockers"][0]["name"] if r["blockers"] else "-"
+        lines.append(f"| {r['item']} | {r['verdict']} | {r['slug']} | {r['owner']} | {first} |")
+    (ctx.evidence_root / "SUMMARY.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--item", action="append", default=[], help="run one item (01..12); repeatable")
+    ap.add_argument("--all", action="store_true", help="run all 12 items")
+    ap.add_argument("--env-only", action="store_true", help="baseline + env evidence only")
+    ap.add_argument("--list", action="store_true", help="list the item ids and exit")
+    ap.add_argument("--evidence-dir", default=str(REPO_ROOT / "artifacts" / "qa" / "v0.1"))
+    ap.add_argument("--hub-url", default=os.environ.get("HES_QA_HUB_URL", "http://127.0.0.1:8787"))
+    ap.add_argument("--guest-dir", default=os.environ.get("HES_QA_GUEST_DIR", "~/qa/v01"))
+    ap.add_argument("--ydo", default=os.environ.get("HES_QA_YDO", "~/ydo.sh"))
+    ap.add_argument("--capture-script", default=os.environ.get("HES_CAPTURE_SCRIPT", DEFAULT_CAPTURE))
+    ap.add_argument("--capture-resize", type=int, default=int(os.environ.get("HES_CAPTURE_RESIZE", "1600")))
+    ap.add_argument("--logs-since", default=os.environ.get("HES_QA_LOGS_SINCE", ""),
+                    help="systemd time bound for the marker dump (default: this boot)")
+    ap.add_argument("--fixtures", action="store_true",
+                    help="(re)build the QA movie/steam/plugin fixtures on the guest first")
+    ap.add_argument("--restart-all-cmd", default=os.environ.get("HES_QA_RESTART_ALL",
+                                                               "systemctl restart hes-hub hes-shell"))
+    ap.add_argument("--key-enter", type=int, default=int(os.environ.get("HES_QA_KEY_ENTER", "28")))
+    ap.add_argument("--key-back", type=int, default=int(os.environ.get("HES_QA_KEY_BACK", "1")))
+    return ap.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    if args.list:
+        for item_id, slug, title, owner in ITEMS:
+            print(f"{item_id}  {slug:28s}  {title}  [{owner}]")
+        return 0
+
+    ctx = Ctx(args)
+    try:
+        env = Env(ctx)
+        env_info = env_only(ctx, env)
+        if args.env_only:
+            print(json.dumps(env_info, indent=2, ensure_ascii=False))
+            write_summary(ctx, env_info, [])
+            return 0
+
+        wanted = [i for i, *_ in ITEMS] if args.all or not args.item else args.item
+        for item_id in wanted:
+            if item_id not in SLUG:
+                print(f"unknown item {item_id!r}; use --list", file=sys.stderr)
+                return 2
+        results = [run_item(ctx, env, item_id) for item_id in wanted]
+        write_summary(ctx, env_info, results)
+        for r in results:
+            print(f"{r['item']}  {r['verdict']:12s}  {r['slug']}"
+                  + (f"  <- {r['blockers'][0]['name']}" if r["blockers"] else ""))
+        return 0
+    finally:
+        ctx.client.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
