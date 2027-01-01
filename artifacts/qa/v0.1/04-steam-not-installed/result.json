@@ -1,0 +1,58 @@
+{
+  "item": "04",
+  "slug": "steam-not-installed",
+  "title": "未安装 Steam 游戏确认不启动，Steam 无变化",
+  "owner": "linux dev + ip tv dev + gpui dev",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T11:18:13Z",
+  "commit": {
+    "HEAD": "23111db1fbf6f6ac450e13547b80c908d853208a",
+    "origin/dev": "a2574c1433ba601f381405096c37a68b7fdff389",
+    "origin/gpui-shell-v01": "7ff386ca266e8304945df1c3cbb94af500c574cb",
+    "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
+    "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
+  },
+  "vm": {
+    "host": "127.0.0.1",
+    "port": 2222,
+    "user": "arch",
+    "uname": "Linux 7.3.11-arch1-2 x86_64 GNU/Linux",
+    "boot_id": "9b0373ca-4eb2-40b4-8cf2-aa6bd899f863"
+  },
+  "criteria": [
+    "game card carries runnable.ok=false reasonCode=not-installed",
+    "OK on it: no shell:action_sent line, no rungameid in hub/steam logs, Steam processes and the appmanifest are unchanged"
+  ],
+  "criteria_gaps": [],
+  "preconditions": [
+    {
+      "name": "hub-api",
+      "ok": true,
+      "detail": "GET http://127.0.0.1:8787/v1/health -> HTTP 200; ok=True"
+    },
+    {
+      "name": "v0.1-shell",
+      "ok": false,
+      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+    },
+    {
+      "name": "home-snapshot",
+      "ok": true,
+      "detail": "GET /v1/home -> 200; rows=1"
+    }
+  ],
+  "checks": [
+    {
+      "name": "uninstalled-game-marked",
+      "ok": false,
+      "detail": "games with reasonCode=not-installed: []"
+    }
+  ],
+  "blockers": [
+    {
+      "name": "v0.1-shell",
+      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+    }
+  ],
+  "evidence": []
+}

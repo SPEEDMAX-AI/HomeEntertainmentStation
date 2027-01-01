@@ -1,0 +1,213 @@
+{
+  "ran_at_utc": "2027-01-01T11:18:16Z",
+  "commit": {
+    "HEAD": "23111db1fbf6f6ac450e13547b80c908d853208a",
+    "origin/dev": "a2574c1433ba601f381405096c37a68b7fdff389",
+    "origin/gpui-shell-v01": "7ff386ca266e8304945df1c3cbb94af500c574cb",
+    "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
+    "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
+  },
+  "env": {
+    "ran_at_utc": "2027-01-01T11:18:12Z",
+    "screen": "screen.png",
+    "summary": {
+      "hub_url": "http://127.0.0.1:8787",
+      "hub_health_http_code": 200,
+      "hub_health": {
+        "ok": true,
+        "revision": 2,
+        "version": "0.1.0"
+      },
+      "hub_ok": true,
+      "shell_first_frame_markers": 0,
+      "hub_start_markers": 0,
+      "mpv_path": "/usr/bin/mpv",
+      "unit_hes_hub": false,
+      "unit_hes_shell": false,
+      "game_items": {},
+      "rows": 1
+    }
+  },
+  "results": [
+    {
+      "item": "01",
+      "slug": "cold-start-home",
+      "verdict": "blocked",
+      "owner": "gpui dev + linux dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        },
+        {
+          "name": "restart-hook-hub",
+          "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        },
+        {
+          "name": "restart-hook-shell",
+          "detail": "systemd unit hes-shell not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        },
+        {
+          "name": "hub-start-marker",
+          "detail": "journal has no `hub:start` line; the start anchor for the 3 s budget is linux dev's hub:start/hub:ready marker (not yet delivered)"
+        }
+      ]
+    },
+    {
+      "item": "02",
+      "slug": "empty-rows-no-sources",
+      "verdict": "blocked",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "03",
+      "slug": "play-under-2s-continue",
+      "verdict": "blocked",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "04",
+      "slug": "steam-not-installed",
+      "verdict": "blocked",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "05",
+      "slug": "steam-downloading",
+      "verdict": "blocked",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "06",
+      "slug": "kill-hub-keeps-playing",
+      "verdict": "blocked",
+      "owner": "linux dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        },
+        {
+          "name": "restart-hook-hub",
+          "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        }
+      ]
+    },
+    {
+      "item": "07",
+      "slug": "same-title-two-rows",
+      "verdict": "blocked",
+      "owner": "gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "08",
+      "slug": "restart-rename-identity",
+      "verdict": "blocked",
+      "owner": "ip tv dev + linux dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        },
+        {
+          "name": "restart-hook-hub",
+          "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        },
+        {
+          "name": "restart-hook-shell",
+          "detail": "systemd unit hes-shell not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        }
+      ]
+    },
+    {
+      "item": "09",
+      "slug": "search-cross-source",
+      "verdict": "blocked",
+      "owner": "ip tv dev + linux dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "10",
+      "slug": "no-app-icons-no-password",
+      "verdict": "blocked",
+      "owner": "全体",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        }
+      ]
+    },
+    {
+      "item": "11",
+      "slug": "appearance",
+      "verdict": "blocked",
+      "owner": "gpui dev + linux dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        },
+        {
+          "name": "restart-hook-hub",
+          "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        },
+        {
+          "name": "restart-hook-shell",
+          "detail": "systemd unit hes-shell not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        }
+      ]
+    },
+    {
+      "item": "12",
+      "slug": "plugins",
+      "verdict": "blocked",
+      "owner": "linux dev + gpui dev",
+      "blockers": [
+        {
+          "name": "v0.1-shell",
+          "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+        },
+        {
+          "name": "restart-hook-hub",
+          "detail": "systemd unit hes-hub not found on the guest; the runner restarts the pair via `systemctl restart hes-hub hes-shell` (override with --restart-all-cmd on another machine)"
+        }
+      ]
+    }
+  ]
+}

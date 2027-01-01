@@ -1,0 +1,68 @@
+{
+  "item": "07",
+  "slug": "same-title-two-rows",
+  "title": "同一片在两排，上下移动不跳错",
+  "owner": "gpui dev",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T11:18:14Z",
+  "commit": {
+    "HEAD": "23111db1fbf6f6ac450e13547b80c908d853208a",
+    "origin/dev": "a2574c1433ba601f381405096c37a68b7fdff389",
+    "origin/gpui-shell-v01": "7ff386ca266e8304945df1c3cbb94af500c574cb",
+    "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
+    "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
+  },
+  "vm": {
+    "host": "127.0.0.1",
+    "port": 2222,
+    "user": "arch",
+    "uname": "Linux 7.3.11-arch1-2 x86_64 GNU/Linux",
+    "boot_id": "9b0373ca-4eb2-40b4-8cf2-aa6bd899f863"
+  },
+  "criteria": [
+    "same itemId in two rows: moving Down changes rowId and keeps itemId (shell:focus line + screenshot)",
+    "focus lands on the copy in the row moved to, not the other copy"
+  ],
+  "criteria_gaps": [
+    {
+      "what": "shell:focus row=<rowId> item=<itemId> marker line",
+      "owner": "gpui dev"
+    }
+  ],
+  "preconditions": [
+    {
+      "name": "hub-api",
+      "ok": true,
+      "detail": "GET http://127.0.0.1:8787/v1/health -> HTTP 200; ok=True"
+    },
+    {
+      "name": "v0.1-shell",
+      "ok": false,
+      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+    },
+    {
+      "name": "home-snapshot",
+      "ok": true,
+      "detail": "GET /v1/home -> 200; rows=1"
+    }
+  ],
+  "checks": [
+    {
+      "name": "fixture-same-item-two-rows",
+      "ok": false,
+      "detail": "item id appearing in >1 row: None (needs a watched movie in Continue and All)"
+    },
+    {
+      "name": "focus-log-marker",
+      "ok": null,
+      "detail": "no `shell:focus row=<> item=<>` line exists yet; acceptance 7 cannot be judged without it (same gap for the 3-return and 12 focus restore)"
+    }
+  ],
+  "blockers": [
+    {
+      "name": "v0.1-shell",
+      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+    }
+  ],
+  "evidence": []
+}
