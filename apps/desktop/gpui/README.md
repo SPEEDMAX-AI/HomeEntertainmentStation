@@ -93,9 +93,10 @@ right after. Lock goes straight to `lock_now()`.
 
 The shell locks itself after 10 minutes without any input (`RELAY_LOCK_IDLE_SECS`, `0` disables it)
 and blanks the screen after 30 (`RELAY_SCREEN_OFF_SECS`): the kiosk session cannot turn the panel
-off itself, so the blank is a black GPUI layer that any key or button wakes back to the lock screen.
+on itself, so the blank is a black GPUI layer that any key or button wakes back to the lock screen.
 `Ctrl+L` locks immediately and `kill -USR1 <pid>` does the same from outside (the handler only raises
-a flag; the frame loop does the locking).
+a flag; the frame loop does the locking). `RELAY_LOCK_ON_START=1` starts the shell already locked, so
+a kiosk session opens on the login screen instead of Home; the guest session script sets it.
 
 The lock screen shows the clock, date, `LOCKED` and the session user (`$USER`), a masked password
 field and an on-screen keyboard. Typing on a physical keyboard fills the field directly (`Enter`

@@ -867,7 +867,7 @@ impl RelayApp {
             .detach();
         }
 
-        Self {
+        let mut app = Self {
             focus,
             layout: Layout::reference(),
             locked: false,
@@ -907,7 +907,12 @@ impl RelayApp {
             playing: None,
             player_error: None,
             pending_image_drops: Vec::new(),
+        };
+        // A kiosk session boots straight into the login screen: same code path as an idle lock.
+        if lock_on_start() {
+            app.lock_now(None);
         }
+        app
     }
 
     fn apply(&mut self, part: Part, window: &mut Window, _cx: &mut Context<Self>) {
@@ -2129,6 +2134,18 @@ fn screen_off_after() -> Option<Duration> {
             .unwrap_or(SCREEN_OFF_DEFAULT_SECS);
         (secs > 0).then(|| Duration::from_secs(secs))
     })
+}
+
+/// `RELAY_LOCK_ON_START=1` starts the shell locked: a kiosk session then opens on the lock
+/// screen and asks for the password before Home (`tvui-session.sh` sets it).
+fn lock_on_start() -> bool {
+    lock_on_start_from(std::env::var("RELAY_LOCK_ON_START").ok().as_deref())
+}
+
+fn lock_on_start_from(value: Option<&str>) -> bool {
+    value
+        .map(str::trim)
+        .is_some_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
 }
 
 /// `kill -USR1 <pid>` locks the shell immediately: the handler only raises a flag and the
@@ -4571,6 +4588,16 @@ mod tests {
             assert_eq!(confirm.len(), 2);
             assert_eq!(confirm[0].0, PowerItem::Cancel);
             assert_eq!(confirm[1].0, action);
+        }
+    }
+
+    #[test]
+    fn the_shell_can_start_locked_for_a_login_screen_session() {
+        for unset in [None, Some(""), Some("  "), Some("0"), Some("false"), Some("no")] {
+            assert!(!lock_on_start_from(unset), "{unset:?} must not lock on start");
+        }
+        for set in [Some("1"), Some(" 1 "), Some("true"), Some("TRUE")] {
+            assert!(lock_on_start_from(set), "{set:?} must lock on start");
         }
     }
 

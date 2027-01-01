@@ -13,11 +13,11 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 | `apps/desktop/vm/host/install-host.ps1` | Windows | 把上面几个脚本复制到放 qcow2 的目录（`C:\Users\xjttt\vms\arch`），那边是实际运行副本 |
 | `apps/desktop/vm/host/ssh.sh` | Windows (Git Bash) | `ssh -p 2222 arch@127.0.0.1` 小包装，带免 known_hosts 选项 |
 | `apps/desktop/vm/guest/start-tvui.sh` | Arch | kiosk 会话入口：`kwin_wayland --xwayland --no-lockscreen --exit-with-session=~/tvui-session.sh` |
-| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，跑 GPUI（退出就重启；自己的 kwin 没了就退出） |
+| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，跑 GPUI（退出就重启；自己的 kwin 没了就退出）；`RELAY_LOCK_ON_START=1` 让每次拉起都从登录屏/锁屏开始 |
 | `apps/desktop/vm/guest/tvui.desktop` | Arch | `/usr/share/wayland-sessions/tvui.desktop`，SDDM 选择/自动登录的会话 |
 | `apps/desktop/vm/guest/10-autologin.conf` | Arch | `/etc/sddm.conf.d/10-autologin.conf`：`Session=tvui` 自动登录，不进 Plasma |
 | `apps/desktop/vm/guest/20-theme.conf` | Arch | `/etc/sddm.conf.d/20-theme.conf`：`Current=relay-tv`，启用下面那套 SDDM 主题 |
-| `apps/desktop/vm/guest/sddm-theme-relay-tv/` | Arch | `/usr/share/sddm/themes/relay-tv`：SDDM 登录屏，和 GPUI 锁屏用同一套设计网格和同两个字体/背景资源（`Main.qml` 是 `lock_screen` 的移植） |
+| `apps/desktop/vm/guest/sddm-theme-relay-tv/` | Arch | `/usr/share/sddm/themes/relay-tv`：SDDM 登录屏（**只是会话起不来时的兜底**，日常登录屏是 GPUI 自己画的），和锁屏用同一套设计网格和同两个字体/背景资源（`Main.qml` 是 `lock_screen` 的移植） |
 | `apps/desktop/vm/guest/pam-relay-tv-lock` | Arch | `/etc/pam.d/relay-tv-lock`：锁屏的 PAM 服务，`include system-login`（和 SDDM 登录同链） |
 | `apps/desktop/vm/guest/ydo.sh` | Arch | 用 ydotool 发一个按键（测试用，需要 sudo 启动 ydotoold） |
 | `apps/desktop/vm/guest/start-gtv-emulator.sh` | Arch | 手动启动 Android TV 模拟器（kiosk 下当普通 KWin 窗口开，会在 GPUI 上层）|
@@ -37,16 +37,16 @@ Windows 宿主                                  Arch guest
 run-vm.ps1 -Gui                                SDDM autologin (session=tvui)
   └ QEMU virtio-vga-gl + GTK                      └ kwin_wayland --xwayland --no-lockscreen
       └ 窗口被挪到 VDD 虚拟屏 (2420×1668)             └ tvui-session.sh → relay-tv-gpui (自己 fullscreen)
-           物理像素经过 DWM 4/3 → guest 1817×1251
+           物理像素经过 DWM 4/3 → guest 1817×1251         └ RELAY_LOCK_ON_START=1：开机就是 GPUI 登录屏
 
 xinput（Xbox 手柄）                            gilrs 读 /dev/input
   └ apps/desktop/scripts/vm-pad-bridge.ps1 ⇄ ssh 2222 ⇄ ~/pad-bridge.py（uinput 虚拟手柄）
 
-锁屏（GPUI 覆盖层）                              /usr/local/libexec/tvui-lock-auth
+登录屏 / 锁屏（GPUI 自己画的）                  /usr/local/libexec/tvui-lock-auth
   └ 后台线程：stdin “用户名\n密码\n” ──────────→ PAM service relay-tv-lock (system-login)
      退出码 0 解锁 / 1 密码错 / 3 faillock 锁定 / 2 内部错误
 
-会话之外（SDDM）                                /usr/share/sddm/themes/relay-tv/Main.qml
+会话起不来时的兜底（SDDM）                      /usr/share/sddm/themes/relay-tv/Main.qml
   └ sddm-greeter-qt6（Qt Quick）                同一套视觉的登录屏，sddm.login() 走 PAM
      登进去就当 tvui 会话 -> kiosk + GPUI
 ```
@@ -94,12 +94,7 @@ ssh -p 2222 arch@127.0.0.1 '~/start-gtv-emulator.sh'
 - **没有硬件 Vulkan**：virtio-gpu/virgl 只给 GL，GPUI 的 wgpu 跑在 llvmpipe（`vulkan-swrast`）上，
   所以 CPU 占用高、不适合拿来做性能结论。
 - **QEMU 不转发手柄**：只转发键鼠，所以要 `apps/desktop/scripts/vm-pad-bridge.*` 那条桥。
-- **SDDM 只在会话结束后露出**：`systemctl restart sddm` 会短暂看到它的登录框（就是下面说的 relay-tv 主题；autologin 随后自己进去）。
-- **SDDM 登录屏和 GPUI 锁屏长得一样，但一个会话内一个会话外**：GPUI 锁屏（会话内，
-  `--no-lockscreen` 关了 KDE 那套）走 `tvui-lock-auth` 验当前账号；SDDM 主题（会话外，正常开机
-  看不到）走 `sddm.login()` 的 PAM，登进去就回到 kiosk。要手动看 SDDM 主题：
-  `sudo pkill -x kwin_wayland`（杀掉 kiosk 会话 → greeter 出来），看完用 `sudo systemctl restart sddm`
-  让 autologin 回到 kiosk。
+- **SDDM 登录屏只是兜底，日常看不到**：开机走 autologin 直接进 kiosk 会话，登录屏是 GPUI 自己画的（`RELAY_LOCK_ON_START=1`，手柄 + 软键盘 + `tvui-lock-auth`）。只有会话根本起不来时才会看到 SDDM 的 `relay-tv` 主题登录屏（和锁屏同一套视觉）；它不是日常路径，不能用手柄。要手动看它：`sudo pkill -x kwin_wayland`，看完 `sudo systemctl restart sddm` 回 kiosk。
 - **SDDM 主题的 metadata 必须在 `[SddmGreeterTheme]` 组里写 `QtVersion=6`**：sddm 就是靠这个
   字段挑 `/usr/bin/sddm-greeter-qt6`；写错组（比如 `[Desktop Entry]`）它会去起 /usr/bin/sddm-greeter
   （Qt5 版），而 Arch 这套没装 Qt5 运行时 → 日志里 `Auth: sddm-helper exited with 127`，界面黑屏。

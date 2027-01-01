@@ -32,6 +32,11 @@ if [ -z "$DISPLAY" ]; then
 fi
 export DISPLAY
 unset WAYLAND_DISPLAY
+# The login screen is the shell's own: SDDM autologins straight into this session
+# and GPUI starts locked (gamepad / on-screen keyboard, password checked by
+# tvui-lock-auth). No SDDM greeter on the way in; its Qt theme only appears when
+# no session can be started at all.
+export RELAY_LOCK_ON_START=1
 cd "$HOME/gpui"
 while true; do
   pgrep -x kwin_wayland >/dev/null || { echo "tvui-session: kwin_wayland is gone, exiting" >&2; exit 0; }
