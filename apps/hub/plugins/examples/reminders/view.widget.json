@@ -1,0 +1,10 @@
+{
+  "title": "提醒",
+  "root": {
+    "type": "row",
+    "children": [
+      { "type": "text", "text": "下一件：{{next}}", "style": "title" },
+      { "type": "text", "text": "还有 {{count}} 件", "style": "caption" }
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "title": "全部影片",
+  "root": {
+    "type": "column",
+    "gap": 12,
+    "children": [
+      { "type": "text", "text": "全部影片", "style": "title" },
+      { "type": "text", "text": "这是一个示例 tab 插件：它只描述界面，不跑代码。", "style": "body" }
+    ]
+  }
+}
