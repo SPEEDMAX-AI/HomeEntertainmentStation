@@ -1054,8 +1054,10 @@ impl Shell {
         let key = event.keystroke.key.as_str();
         let searchable = matches!(self.page, Page::Search);
         let control = match key {
-            "home" => keymap::global_command(Key::RemoteHome, 0).map(control_for),
-            "escape" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            // A remote's Home/Back buttons are evdev KEY_HOMEPAGE / KEY_BACK; wl_keyboard
+            // hands GPUI the keysym name (`xf86homepage`, `back`) rather than "home"/"escape".
+            "home" | "xf86homepage" => keymap::global_command(Key::RemoteHome, 0).map(control_for),
+            "escape" | "back" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
             "backspace" if searchable => {
                 self.search_query = search::press(&self.search_query, search::Key::Backspace);
                 cx.notify();
@@ -1071,12 +1073,11 @@ impl Shell {
             "space" => Some(Control::Confirm),
             "m" if !searchable => Some(Control::Menu),
             // The keyboard Menu key (evdev KEY_MENU, 139) and the Windows "apps" key. GPUI's
-            // name for it differs per backend, so every alias that can show up opens the menu.
+            // name for it differs per backend: on Linux/Wayland the shell gets `xf86menukb`
+            // (measured on the VM with ydotool key 139), never "menu", so every alias that can
+            // show up opens the menu.
             "menu" | "contextmenu" | "context_menu" | "apps" | "context" | "keymenu"
-                if !searchable =>
-            {
-                Some(Control::Menu)
-            }
+            | "xf86menukb" if !searchable => Some(Control::Menu),
             "/" if !searchable => Some(Control::Search),
             other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
