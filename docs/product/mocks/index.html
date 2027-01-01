@@ -87,7 +87,7 @@
   </section>
   <section>
     <h2><span>12.0 · 7</span>内容来源</h2>
-    <p class="note">Menu / Start 进来。移除只停止扫描，不删文件；加回来能恢复条目和进度。<code>Add folder</code> 不是提示句而是入口（全强度焦点）→ 进「添加目录」页：列出 hub 已经看得到的目录（<code>GET /v1/source-candidates</code>），只显示目录名，不显示也不编辑路径，没有输入框、没有键盘；焦点在第一个候选，确定即添加（<code>POST /v1/sources</code>）后回本页、新 source 出现；空列表只写一行 <code>No folders to add yet.</code>，不要空屏不要按钮。v0.1 没有手机页，选不到的目录不列。</p>
+    <p class="note">Menu / Start 进来。源行只显示目录名（<code>movies</code> / <code>family</code>），完整路径不上屏、只回传给接口。移除只停止扫描，不删文件；加回来能恢复条目和进度；<b>移除不要二次确认</b>——焦点落在源行上，确定即移除（四角点阵完整表现）。进页时焦点在第一条源，<code>Add folder</code> 是最后一行、全强度入口：进「添加目录」页，列出 hub 已经看得到的目录（<code>GET /v1/source-candidates</code>），只显示目录名，没有输入框、没有键盘；焦点在第一个候选，确定即添加后回本页；空列表只写一行 <code>No folders to add yet.</code>，不要空屏不要按钮。v0.1 没有手机页，选不到的目录不列。</p>
     <figure><img src="07-movie-folders.png" alt="12.0 7 Content sources"><div class="links"><a href="07-movie-folders.html" target="_blank">实时 HTML</a></div></figure>
     <figure><img src="07-add-folder.png" alt="12.0 7 Add folder"><div class="links"><a href="07-add-folder.html" target="_blank">实时 HTML</a></div></figure>
     <figure><img src="07-add-folder-empty.png" alt="12.0 7 Add folder empty"><div class="links"><a href="07-add-folder-empty.html" target="_blank">实时 HTML</a></div></figure>
