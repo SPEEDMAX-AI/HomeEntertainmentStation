@@ -90,6 +90,24 @@ def focus_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return parse_markers(rows, "shell:focus")
 
 
+def build_commits(rows: list[dict[str, Any]]) -> dict[str, str | None]:
+    """The commit ids the binaries announce on their first line (WIRE §6).
+
+    `hub:start commit=<short-sha>` and `shell:first_frame t=<ms> commit=<short-sha>`; latest one
+    of each wins (an item may have restarted the services during the run).
+    """
+    out: dict[str, str | None] = {"hub": None, "shell": None}
+    for row in hub_start_rows(rows):
+        commit = parse_kv(str(row.get("message", ""))).get("commit")
+        if commit:
+            out["hub"] = commit
+    for row in parse_markers(rows, "shell:first_frame"):
+        commit = parse_kv(str(row.get("message", ""))).get("commit")
+        if commit:
+            out["shell"] = commit
+    return out
+
+
 def focus_on_items(rows: list[dict[str, Any]], item_id: str) -> list[dict[str, str]]:
     """[(row, item)...] for every `shell:focus` line that landed on this item."""
     out: list[dict[str, str]] = []

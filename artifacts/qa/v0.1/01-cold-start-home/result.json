@@ -3,10 +3,10 @@
   "slug": "cold-start-home",
   "title": "冷启动首页 3 秒内出现；后端不在线也能画首页",
   "owner": "gpui dev + linux dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:06:44Z",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T12:11:00Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -25,7 +25,16 @@
   ],
   "criteria_status": "ready",
   "criteria_gaps": [],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -34,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 40 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -49,25 +58,15 @@
     {
       "name": "hub-start-marker",
       "ok": true,
-      "detail": "136 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
+      "detail": "142 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
     }
   ],
-  "checks": [
+  "checks": [],
+  "blockers": [
     {
-      "name": "cold-start-median<=3000ms",
-      "ok": true,
-      "detail": "deltas=[360, 210, 279] median=279 ms (limit 3000)"
-    },
-    {
-      "name": "offline-branch",
-      "ok": null,
-      "detail": "not run this round: the VM screen is occupied by a Steam game (INSIDE), so the offline indicator / confirm-key-does-nothing half cannot be judged on the shell"
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
     }
   ],
-  "blockers": [],
-  "evidence": [
-    "home.png",
-    "timing.json",
-    "markers.jsonl"
-  ]
+  "evidence": []
 }

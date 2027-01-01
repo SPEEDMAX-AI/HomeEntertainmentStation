@@ -3,10 +3,10 @@
   "slug": "same-title-two-rows",
   "title": "同一片在两排，上下移动不跳错",
   "owner": "gpui dev",
-  "verdict": "pass",
-  "ran_at_utc": "2027-01-01T12:06:57Z",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T12:11:02Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -25,7 +25,16 @@
   ],
   "criteria_status": "ready",
   "criteria_gaps": [],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -56,29 +65,19 @@
     {
       "name": "focus-log-marker",
       "ok": true,
-      "detail": "65 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
+      "detail": "73 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
     },
     {
       "name": "focus-row-changes-item-stays",
       "ok": true,
       "detail": "item='f8300631-238a-40a1-a49d-2e9304fcaf57' focus rows seen: ['all', 'continue']"
-    },
-    {
-      "name": "home-focus-logs-every-move",
-      "ok": true,
-      "detail": "6 new `shell:focus` line(s) after 9 home key presses; items seen: ['11c1ed90-be5c-479f-95fc-f99b5a08a213', 'f8300631-238a-40a1-a49d-2e9304fcaf57']"
-    },
-    {
-      "name": "focus-row-changes-item-stays",
-      "ok": true,
-      "detail": "same item id focused in >=2 rows: {'11c1ed90-be5c-479f-95fc-f99b5a08a213': ['all', 'continue'], 'f8300631-238a-40a1-a49d-2e9304fcaf57': ['all', 'continue']}"
     }
   ],
-  "blockers": [],
-  "evidence": [
-    "markers-before.jsonl",
-    "markers-after.jsonl",
-    "focus-lines.jsonl",
-    "home-moved.png"
-  ]
+  "blockers": [
+    {
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    }
+  ],
+  "evidence": []
 }

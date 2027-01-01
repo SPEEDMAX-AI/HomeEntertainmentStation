@@ -3,10 +3,10 @@
   "slug": "search-cross-source",
   "title": "搜索跨影视库与 Steam，确认即执行",
   "owner": "ip tv dev + linux dev + gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:06:58Z",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T12:11:02Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -30,7 +30,16 @@
       "owner": "gpui dev"
     }
   ],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -52,31 +61,13 @@
       "name": "dev-hub-search",
       "ok": null,
       "detail": "GET /v1/search?q='QA' -> kinds=[] sourceIds=[]"
-    },
-    {
-      "name": "fixture-search-hits-movie-and-game",
-      "ok": true,
-      "detail": "GET /v1/search?q=QA -> kinds=['game', 'movie'] sourceIds=['folder', 'steam'] titles=['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie']"
-    },
-    {
-      "name": "interactive-confirm-runs-action",
-      "ok": null,
-      "detail": "OK on a search hit must start the movie / launch the game (mpv time-pos>0, rungameid); the search screen with its on-screen keyboard is not in the shell yet"
-    },
-    {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
     }
   ],
-  "blockers": [],
-  "evidence": [
-    "qa-hub.json",
-    "qa-hub-start.txt",
-    "qa-hub-home.body",
-    "qa-hub-sources.body",
-    "qa-hub-search.body",
-    "qa-hub-add-source.txt",
-    "qa-hub-home-after-add.body"
-  ]
+  "blockers": [
+    {
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    }
+  ],
+  "evidence": []
 }
