@@ -269,27 +269,20 @@ html, body {
   white-space: nowrap;
 }
 
-/* plugin widget: shorter than one content row; it is not a content row, so its name
-   sits inside the block instead of on a row heading */
+/* plugin widget: shorter than one content row, with its own row title */
 .widget { position: relative; margin-bottom: 22px; }
-.widget .spec-tag { top: 50%; right: 18px; transform: translateY(-50%); }
 .widget-body {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 20px;
   height: 84px;
+  margin-top: 10px;
   padding: 0 28px;
   font-size: 30px;
   color: var(--ink);
 }
-.widget-name {
-  font-family: var(--font-label);
-  font-size: 21px;
-  font-weight: 500;
-  color: var(--ink-3);
-  padding-right: 20px;
-  border-right: 1px solid var(--border);
-}
+.widget .spec-tag { top: 50%; right: 18px; transform: translateY(-50%); }
 
 .screen.dense .art { height: 124px; }
 .screen.dense .card { width: 236px; }
@@ -298,8 +291,7 @@ html, body {
 .screen.dense .row h2 { font-size: 23px; }
 .screen.dense .meta { font-size: 18px; }
 .screen.dense .widget { margin-bottom: 16px; }
-.screen.dense .widget-body { height: 70px; font-size: 26px; }
-.screen.dense .widget-name { font-size: 19px; }
+.screen.dense .widget-body { height: 70px; margin-top: 8px; font-size: 26px; }
 
 .screen.games .card { width: 420px; }
 .screen.games .art { height: 236px; }

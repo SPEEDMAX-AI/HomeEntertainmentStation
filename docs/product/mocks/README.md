@@ -30,7 +30,7 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 - Top bar: brand wordmark, the enabled plugin tab(s), the `Search` entry, then the non-focusable network status and clock. `FocusId::in_top_bar` covers only `Tab` and `Search`; Settings is **not** in the top bar — the Menu key opens it (D5), and the `Add content` card on 12.0·3 is the other way in.
 - A row heading carries the hub's `metaCount` to its right (`5`, `4`, `42`). `STALE` exists in the model but the v0.1 hub never sets it, so it is not drawn.
 - `viewAll` cards are in the contract but v0.1 emits no route and no card; rows scroll sideways. Not drawn.
-- A plugin widget is its own strip, not a content row: the widget's name sits inside its block (`widgets` row has `title: ""`).
+- A plugin widget is its own strip, not a content row, and it carries its own dot-matrix row title (`REMINDERS`, 12.0·9) like the content rows do. That is the user's call; the shell model still sends `widgets` with `title: ""`, so WIRE/PRD are being updated to match.
 - Empty state copy is the hub's slot strings: `Add content` / `No movie folder is connected yet.`, with `Press OK to open Settings › Content sources.` on screen.
 - Offline (D2, `01-home-offline.html`): the cached snapshot draws read-only — every card dims, the confirm key does nothing, so the focused card takes the weak bracket, and the top bar's network status turns `Offline`. After 10 minutes without the hub the snapshot is dropped and the screen shows “backend not ready” instead.
 - An error always carries an icon **and** text (design system rule): the red circled `!` next to the title on 12.0·6. Focus sits on `Back`, and the remote's Back key does the same, so the button is not the only way out.
@@ -45,7 +45,7 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 5. **Cannot play**: one generic sentence — title `Can’t play this file`, body says this box cannot play the file's format, the only action is `Back`. No missing-core / missing-BIOS wording, no transcoding.
 6. **Content sources**: both notes stay — removing never deletes files and re-adding restores items and progress; paths are entered on the phone, the remote does not type.
 7. **Appearance**: `Dark` (default) and `Light`; three built-in wallpapers plus `Your own image` (`Red` / `Cobalt` / `Pale` are mock labels, not product names); two built-in icon sets plus your own image, with the “source / content row / Settings entry, never app icons” line; `Restore defaults` stays.
-8. **Plugin**: the sample is `Reminders` with `Friday · Movie night at 8:00`; with the plugin off the top bar has no tab.
+8. **Plugin**: the sample is `Reminders` with `Friday · Movie night at 8:00`; with the plugin off the top bar has no tab. The widget strip carries its own row title (user, after the redesign lost it).
 9. **Search**: movies and games share one list in v0.1; the `Movie` / `Game` kind labels stay.
 10. **Network status**: the one non-focusable status turns offline (red dot + `Offline`) — drawn as a home top-bar variant, not a new screen and not a dialog.
 
@@ -120,7 +120,7 @@ Fonts: titles and labels `Instrument Sans` (500 titles, 450 labels, natural case
 | [06-unsupported.html](06-unsupported.html) | 6 | Item cover stays behind the message, never black. Icon + text, focus on Back. |
 | [07-movie-folders.html](07-movie-folders.html) | 7 | Content sources list. Removing stops scanning and never deletes files. Folder picker, not path typing. |
 | [08-appearance.html](08-appearance.html) | 8 | Theme, wallpaper, icons, restore defaults. Titles and focus brackets sit above the wallpaper. |
-| [09-plugin-on.html](09-plugin-on.html) | 9 | One plugin tab (D-pad reachable) and one widget shorter than a row. |
+| [09-plugin-on.html](09-plugin-on.html) | 9 | One plugin tab (D-pad reachable) and one widget shorter than a row, with its own row title. |
 | [10-plugin-off.html](10-plugin-off.html) | 10 | Tab and widget gone. No tab bar. |
 | [11-search.html](11-search.html) | 11 | Search entry in the top bar. A movie and a game, focus on one result. |
 
