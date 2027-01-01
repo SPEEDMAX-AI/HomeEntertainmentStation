@@ -171,28 +171,30 @@ impl Hub {
         let sessions = { self.sessions.lock().unwrap().live_sessions() };
         let response = SessionsResponse {
             revision,
-            sessions: sessions
-                .into_iter()
-                .map(|session| SessionSummary {
-                    session_id: session.id.as_str().to_owned(),
-                    item_id: session.item_id.as_str().to_owned(),
-                    op: hes_proto::ActionKind::Play,
-                    state: match session.state {
-                        hes_actions::session::SessionState::Starting => hes_proto::SessionState::Starting,
-                        _ => hes_proto::SessionState::Playing,
-                    },
-                    started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
-                    // v0.2 (V0.2-WIRE §2) fields: the v0.1 hub leaves them empty; the v0.2 work
-                    // on this crate fills position/duration/paused/tracks/queue.
-                    position_ms: None,
-                    duration_ms: None,
-                    paused: false,
-                    queue: None,
-                    tracks: None,
-                })
-                .collect(),
+            sessions: sessions.iter().map(|s| self.session_summary(s)).collect(),
         };
         *self.sessions_view.write().unwrap() = Arc::new(response);
+    }
+
+    /// One session as the wire shows it: the v0.1 fields plus the v0.2 playback fields
+    /// (`positionMs`, `durationMs`, `paused`, `tracks`). `queue` stays empty until a play queue
+    /// exists - v0.2 plays one item at a time.
+    fn session_summary(&self, session: &hes_actions::session::Session) -> SessionSummary {
+        SessionSummary {
+            session_id: session.id.as_str().to_owned(),
+            item_id: session.item_id.as_str().to_owned(),
+            op: hes_proto::ActionKind::Play,
+            state: match session.state {
+                hes_actions::session::SessionState::Starting => hes_proto::SessionState::Starting,
+                _ => hes_proto::SessionState::Playing,
+            },
+            started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            position_ms: Some(session.position_ms),
+            duration_ms: Some(session.duration_ms),
+            paused: session.state == hes_actions::session::SessionState::Paused,
+            queue: None,
+            tracks: executor::player_tracks(self, session.id.as_str()),
+        }
     }
 
     /// 会话的一份拷贝（`executor` 写接管档案要用）。
@@ -425,7 +427,32 @@ impl HubApi for Hub {
     }
 
     fn sessions(&self) -> SessionsResponse {
-        self.sessions_view.read().unwrap().as_ref().clone()
+        // `positionMs` / `paused` / `tracks` move while a film plays, and a session's position
+        // changes without the sessions revision moving (WIRE §5 keeps that revision for session
+        // *state*). So the list is rebuilt on every request; only the revision is cached.
+        let revision = self.sessions_view.read().unwrap().revision;
+        let sessions = { self.sessions.lock().unwrap().live_sessions() };
+        SessionsResponse {
+            revision,
+            sessions: sessions.iter().map(|s| self.session_summary(s)).collect(),
+        }
+    }
+
+    fn control_session(
+        &self,
+        session_id: &str,
+        control: hes_proto::SessionControl,
+    ) -> Result<(), hes_http::ApiError> {
+        let id = SessionId::new(session_id);
+        let live = self.sessions.lock().unwrap().live_sessions();
+        if !live.iter().any(|session| session.id == id) {
+            return Err(hes_http::ApiError::new(
+                ErrorCode::NotFound,
+                format!("会话不存在或已结束：{session_id}"),
+            ));
+        }
+        tracing::info!(session = %session_id, op = %control.op, "session control");
+        executor::control(self, &id, &control)
     }
 
     fn appearance(&self) -> Appearance {

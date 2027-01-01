@@ -271,6 +271,92 @@ mod unix {
         let _ = std::fs::remove_file(&socket);
     }
 
+    /// `POST /v1/sessions/<id>/control` (V0.2-WIRE §2): the shell took the key, the hub tells the
+    /// player what it means over the mpv IPC socket. `204` when mpv accepted the command.
+    pub fn control(
+        hub: &Hub,
+        session_id: &SessionId,
+        control: &hes_proto::SessionControl,
+    ) -> Result<(), hes_http::ApiError> {
+        use hes_proto::ErrorCode;
+        use serde_json::json;
+
+        let socket = hub.player_config().socket_path(session_id.as_str());
+        let mut conn = MpvConnection::connect(&socket, Duration::from_millis(400)).map_err(|error| {
+            hes_http::ApiError::new(
+                ErrorCode::NotFound,
+                format!("播放器已经不在了：{session_id} ({error})"),
+            )
+        })?;
+
+        let outcome = match control.op.as_str() {
+            // Explicit pause/resume rather than `cycle pause`: the shell already decided which one
+            // it wants from `paused`, so a double press can never flip the wrong way.
+            "pause" => conn.set_property("pause", serde_json::Value::Bool(true)),
+            "resume" => conn.set_property("pause", serde_json::Value::Bool(false)),
+            "seek" => {
+                let seconds = control.delta_ms.unwrap_or(0) as f64 / 1000.0;
+                conn.command(&[json!("seek"), json!(seconds), json!("relative")])
+                    .map(|_| ())
+            }
+            "select_track" => {
+                let Some(track) = &control.track else {
+                    return Err(hes_http::ApiError::new(
+                        ErrorCode::InvalidArgument,
+                        "select_track 要带 track",
+                    ));
+                };
+                let property = match track.kind.as_str() {
+                    "subtitle" => "sid",
+                    "audio" => "aid",
+                    other => {
+                        return Err(hes_http::ApiError::new(
+                            ErrorCode::InvalidArgument,
+                            format!("track.kind 只能是 subtitle 或 audio，收到 {other}"),
+                        ))
+                    }
+                };
+                // mpv takes the track id as a number, or "no"/"auto".
+                let value = match track.id.parse::<u64>() {
+                    Ok(number) => serde_json::Value::Number(number.into()),
+                    Err(_) => serde_json::Value::String(track.id.clone()),
+                };
+                conn.set_property(property, value)
+            }
+            "stop" => conn.quit(),
+            other => {
+                return Err(hes_http::ApiError::new(
+                    ErrorCode::InvalidArgument,
+                    format!("不认识的 op：{other}"),
+                ))
+            }
+        };
+
+        outcome.map_err(|error| {
+            hes_http::ApiError::new(ErrorCode::Internal, format!("播放器拒绝了 {control_op}：{error}", control_op = control.op))
+        })
+    }
+
+    /// 当前字幕/音轨（mpv 的 `sid` / `aid`）：轨道是播放器的事实，不在库里也不在会话账本里。
+    /// 读不到（播放器不在、没应答）就是 `None`，不往会话上编一个假值。
+    pub fn player_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
+        let socket = hub.player_config().socket_path(session_id);
+        let mut conn = MpvConnection::connect(&socket, Duration::from_millis(300)).ok()?;
+        let read = |conn: &mut MpvConnection, name: &str| -> Option<String> {
+            match conn.get_property(name).ok()? {
+                serde_json::Value::Number(number) => Some(number.to_string()),
+                serde_json::Value::String(text) => Some(text),
+                _ => None,
+            }
+        };
+        let subtitle_id = read(&mut conn, "sid");
+        let audio_id = read(&mut conn, "aid");
+        Some(hes_proto::SessionTracks {
+            subtitle_id,
+            audio_id,
+        })
+    }
+
     /// 拉起 Steam 游戏（`steam -applaunch <appid>`）。起完就完成，不追踪游戏进程。
     pub fn launch_steam(app_id: &str, uri: &str) {
         let bin = std::env::var("HES_STEAM_BIN").unwrap_or_else(|_| "steam".to_owned());
@@ -304,7 +390,7 @@ mod unix {
 }
 
 #[cfg(unix)]
-pub use unix::{launch_steam, reattach, start_playback};
+pub use unix::{control, launch_steam, player_tracks, reattach, start_playback};
 
 /// 非 Unix 开发机构建用的桩：不真起播放器，但把会话正确结掉。
 #[cfg(not(unix))]
@@ -328,3 +414,22 @@ pub fn launch_steam(app_id: &str, uri: &str) {
 /// 非 Unix：没有 mpv socket 可接管（`--input-ipc-server` 是 Unix socket）。
 #[cfg(not(unix))]
 pub fn reattach(_hub: &Hub) {}
+
+/// 非 Unix 的桩：会话里没有播放器，控制操作一律 404。
+#[cfg(not(unix))]
+pub fn control(
+    _hub: &Hub,
+    _session_id: &SessionId,
+    _control: &hes_proto::SessionControl,
+) -> Result<(), hes_http::ApiError> {
+    Err(hes_http::ApiError::new(
+        hes_proto::ErrorCode::NotFound,
+        "播放器控制需要 unix 主机（mpv 的 IPC 是 unix socket）",
+    ))
+}
+
+/// 非 Unix：没有播放器，也就没有轨道。
+#[cfg(not(unix))]
+pub fn player_tracks(_hub: &Hub, _session_id: &str) -> Option<hes_proto::SessionTracks> {
+    None
+}
