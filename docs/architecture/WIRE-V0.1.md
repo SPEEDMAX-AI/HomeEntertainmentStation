@@ -96,6 +96,7 @@ ItemRef {
 - `ActionPlan.session.sessionId` 就是会话的 id；壳拿到 plan 后开始盯这个 sessionId，它从 `/v1/sessions` 消失 = 播放结束，壳恢复并把焦点放回原卡（`FocusId` 已带 row）。
 - 壳进“播放中”不需要改 `HomeSnapshot.revision`；会话变化只 bump `/v1/sessions` 的 `revision`（否则每次开播都把首页重拉一遍，还会跟 D2 快照抖）。
 - 具体的窗口切换（mpv 全屏占屏时壳是隐藏还是留在后面）由 gpui dev 和 linux dev 定，但**焦点回位靠壳自己的 FocusId，不靠 hub 告诉它落在哪张卡上**。
+- **进度只在一个会话的边界上 bump `home`**（开播、hub 重启接管、结束），**播中每 5 秒落盘的进度不 bump**——否则每 5 秒一次 `invalidate home` 会把首页一直重拉。所以**播放过程中 `/v1/home` 的 `progressMs` 会比 mpv 当前的 `time-pos` 滞后几秒**（接管那一刻已 ≥ 旧值）；这不是缺陷，验收 6 的判据要看「重启接管那一刻的进度」与「结束那次的进度」，不是实时值。
 
 ## 6. 日志标记（QA 机判口径，2027-01-01）
 
