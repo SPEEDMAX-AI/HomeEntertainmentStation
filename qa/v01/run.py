@@ -279,6 +279,14 @@ class Ctx:
                     info["seed_rc"] = seed_rc
                     info["home_http"], info["home"] = self.qa_hub_get(
                         "/v1/home", outdir / "qa-hub-home.body")
+                    # F-16: a 12 s fixture clip watched to 41% (5 s position) must still be in
+                    # CONTINUE. The old `is_untouched` (position < 15 s) dropped every short clip.
+                    seed_rc, seed_out, _ = self.guest(
+                        f"bash {self.guest_dir}/qa_hub.sh seed-progress 5000 12000", timeout=30)
+                    (outdir / "qa-hub-seed-short.txt").write_text(seed_out, encoding="utf-8")
+                    info["short_seed_rc"] = seed_rc
+                    info["home_short_http"], info["home_short"] = self.qa_hub_get(
+                        "/v1/home", outdir / "qa-hub-home-short.body")
         finally:
             self.guest(f"bash {self.guest_dir}/qa_hub.sh stop", timeout=30)
         (outdir / "qa-hub.json").write_text(
@@ -621,6 +629,16 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
             out.append({"name": "interactive-play-under-2s", "ok": None,
                         "detail": "OK on the card starts mpv within 2000 ms of shell:action_sent; the "
                                   "press is written out in docs/qa/v0.1-acceptance.md"})
+            short = hub.get("home_short") or {}
+            short_cont = [i for r in short.get("rows", []) if r.get("kind") == "CONTINUE"
+                          for i in r.get("items", [])]
+            short_prog = (short_cont[0].get("progress") if short_cont else None) or {}
+            out.append({"name": "short-clip-at-41pct-still-in-continue",
+                        "ok": abs((short_prog.get("positionMs") or -10**9) - 5000) <= 2000,
+                        "detail": "a 12 s clip at 5000/12000 (41%) must stay in CONTINUE (F-16: the old "
+                                  "`is_untouched` cut off at 15 s position and dropped every short clip); "
+                                  f"continue items: {[i.get('title') for i in short_cont]} "
+                                  f"progress={short_prog}"})
         else:
             dup = checks.item_in_two_rows(home)
             out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
@@ -871,6 +889,48 @@ def env_only(ctx: Ctx, env: Env) -> dict[str, Any]:
     return {"ran_at_utc": utc_now(), "screen": shot, "summary": env.summary()}
 
 
+def smoke_media_kinds(ctx: Ctx) -> dict[str, Any]:
+    """Out-of-scope smoke for the Jellyfin question: v0.1 indexes video only.
+
+    PRD §13.1 gives v0.1 two sources (a local folder, the local Steam library) and the folder
+    connector indexes video extensions only, so a folder holding a video next to a photo and a
+    song must produce exactly one home item - the video. Jellyfin (remote-library) is v0.2.
+    This is NOT one of the 13 acceptance items; it is recorded separately under
+    artifacts/qa/v0.1/smoke-media-kinds/.
+    """
+    outdir = ctx.evidence_root / "smoke-media-kinds"
+    outdir.mkdir(parents=True, exist_ok=True)
+    hub = ctx.qa_hub("mixed", outdir)
+    home = hub.get("home") or {}
+    items = [i for row in home.get("rows", []) for i in row.get("items", [])]
+    titles = [i.get("title") for i in items]
+    kinds = sorted({i.get("kind") for i in items if i.get("kind")})
+    files = ctx.guest_ok(f"ls -1 {ctx.args.guest_dir}/fixtures/mixed 2>/dev/null").split()
+    checks_out = [
+        {"name": "mixed-folder-has-video-photo-song",
+         "ok": len(files) >= 3,
+         "detail": f"fixture files: {files}"},
+        {"name": "only-the-video-becomes-an-item",
+         "ok": len(items) == 1 and kinds == ["movie"],
+         "detail": f"items on /v1/home: {len(items)} titles={titles} kinds={kinds}"},
+        {"name": "photo-and-song-are-absent",
+         "ok": not any("Photo" in (t or "") or "Song" in (t or "") for t in titles),
+         "detail": f"titles={titles}"},
+    ]
+    result = {
+        "scope": "out-of-scope smoke (PRD §13.1: v0.1 = local folder + local Steam, video only; "
+                 "Jellyfin/remote-library is v0.2 - see CONTRACT 1.3 and PRD §13.2)",
+        "ran_at_utc": utc_now(),
+        "commit": git_refs(REPO_ROOT),
+        "verdict": checks.verdict_for(False, checks_out),
+        "checks": checks_out,
+        "evidence": ["qa-hub.json", "qa-hub-home.body", "qa-hub-start.txt"],
+    }
+    (outdir / "result.json").write_text(
+        json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return result
+
+
 def write_summary(ctx: Ctx, env_info: dict[str, Any], results: list[dict[str, Any]]) -> None:
     summary = {
         "ran_at_utc": utc_now(),
@@ -916,6 +976,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                     help="(re)build the QA movie/steam/plugin fixtures on the guest first")
     ap.add_argument("--slices", action="store_true",
                     help="clone the delivered branches on the guest and run their cargo tests")
+    ap.add_argument("--smoke-media", action="store_true",
+                    help="out-of-scope smoke: a folder with a video + photo + song yields only the video")
     ap.add_argument("--restart-all-cmd", default=os.environ.get("HES_QA_RESTART_ALL",
                                                                "systemctl --user restart hes-hub hes-shell"))
     ap.add_argument("--key-enter", type=int, default=int(os.environ.get("HES_QA_KEY_ENTER", "28")))
@@ -934,6 +996,9 @@ def main(argv: list[str]) -> int:
     try:
         env = Env(ctx)
         env_info = env_only(ctx, env)
+        if args.smoke_media:
+            print(json.dumps(smoke_media_kinds(ctx), indent=2, ensure_ascii=False))
+            return 0
         if args.env_only:
             print(json.dumps(env_info, indent=2, ensure_ascii=False))
             write_summary(ctx, env_info, [])

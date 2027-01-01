@@ -2,7 +2,7 @@
   "mode": "fixtures",
   "url": "http://127.0.0.1:8788",
   "start_rc": 0,
-  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 117619, mode fixtures, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 123605, mode fixtures, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
   "health_http": 200,
   "health": {
     "ok": true,
@@ -24,24 +24,7 @@
         "cardShape": "LANDSCAPE",
         "items": [
           {
-            "id": "123be91d-50dc-44c9-93d7-f5715257e8bd",
-            "kind": "game",
-            "title": "QA Uninstalled Game",
-            "sourceId": "steam",
-            "subtitle": null,
-            "canonicalId": "c:h:83545163e1b78c7e",
-            "artwork": null,
-            "badges": [],
-            "progress": null,
-            "runnable": {
-              "ok": false,
-              "reasonCode": "not-installed",
-              "reason": "not installed"
-            },
-            "actions": []
-          },
-          {
-            "id": "61a0ffd2-8608-4fa5-bf2e-9be249da4016",
+            "id": "55f3894b-7fb9-4bc0-9c21-38b6f72bff0a",
             "kind": "game",
             "title": "QA Downloading Game",
             "sourceId": "steam",
@@ -58,7 +41,7 @@
             "actions": []
           },
           {
-            "id": "8e0accad-8948-4774-8cfd-8b22f420f4fe",
+            "id": "abe7aa8c-abed-44db-a732-f6a3b380a9c8",
             "kind": "game",
             "title": "QA Installed Game",
             "sourceId": "steam",
@@ -75,6 +58,23 @@
             "actions": [
               "play"
             ]
+          },
+          {
+            "id": "c3f98046-c0db-45d3-8ae8-59a270ae865a",
+            "kind": "game",
+            "title": "QA Uninstalled Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:83545163e1b78c7e",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": false,
+              "reasonCode": "not-installed",
+              "reason": "not installed"
+            },
+            "actions": []
           }
         ],
         "total": 3,
@@ -89,7 +89,7 @@
         "cardShape": "POSTER",
         "items": [
           {
-            "id": "61a0ffd2-8608-4fa5-bf2e-9be249da4016",
+            "id": "55f3894b-7fb9-4bc0-9c21-38b6f72bff0a",
             "kind": "game",
             "title": "QA Downloading Game",
             "sourceId": "steam",
@@ -106,7 +106,7 @@
             "actions": []
           },
           {
-            "id": "8e0accad-8948-4774-8cfd-8b22f420f4fe",
+            "id": "abe7aa8c-abed-44db-a732-f6a3b380a9c8",
             "kind": "game",
             "title": "QA Installed Game",
             "sourceId": "steam",
@@ -125,7 +125,7 @@
             ]
           },
           {
-            "id": "123be91d-50dc-44c9-93d7-f5715257e8bd",
+            "id": "c3f98046-c0db-45d3-8ae8-59a270ae865a",
             "kind": "game",
             "title": "QA Uninstalled Game",
             "sourceId": "steam",
@@ -142,7 +142,7 @@
             "actions": []
           },
           {
-            "id": "7857b65f-643e-4363-a823-8075a72a0a90",
+            "id": "2b68d1b9-8415-48f9-a621-dbab4a0e9c80",
             "kind": "movie",
             "title": "QARename Movie",
             "sourceId": "folder",
@@ -161,7 +161,7 @@
             ]
           },
           {
-            "id": "44df26a2-ae6d-40b6-812a-a9767bb54300",
+            "id": "b26a69ff-7ba1-47d4-b5dc-2deb730aa582",
             "kind": "movie",
             "title": "QATest Movie",
             "sourceId": "folder",
@@ -199,7 +199,7 @@
           "root": "/home/arch/qa/v01/fixtures/movies"
         },
         "state": "active",
-        "lastScanAt": "2027-01-01T11:36:57Z",
+        "lastScanAt": "2027-01-01T11:41:24Z",
         "itemCount": 2
       },
       {
@@ -210,7 +210,7 @@
           "root": "/home/arch/qa/v01/fixtures/steam"
         },
         "state": "active",
-        "lastScanAt": "2027-01-01T11:36:57Z",
+        "lastScanAt": "2027-01-01T11:41:24Z",
         "itemCount": 3
       }
     ]
@@ -220,7 +220,7 @@
     "query": "QA",
     "items": [
       {
-        "id": "61a0ffd2-8608-4fa5-bf2e-9be249da4016",
+        "id": "55f3894b-7fb9-4bc0-9c21-38b6f72bff0a",
         "kind": "game",
         "title": "QA Downloading Game",
         "sourceId": "steam",
@@ -237,7 +237,7 @@
         "actions": []
       },
       {
-        "id": "8e0accad-8948-4774-8cfd-8b22f420f4fe",
+        "id": "abe7aa8c-abed-44db-a732-f6a3b380a9c8",
         "kind": "game",
         "title": "QA Installed Game",
         "sourceId": "steam",
@@ -256,7 +256,7 @@
         ]
       },
       {
-        "id": "123be91d-50dc-44c9-93d7-f5715257e8bd",
+        "id": "c3f98046-c0db-45d3-8ae8-59a270ae865a",
         "kind": "game",
         "title": "QA Uninstalled Game",
         "sourceId": "steam",
@@ -273,7 +273,7 @@
         "actions": []
       },
       {
-        "id": "7857b65f-643e-4363-a823-8075a72a0a90",
+        "id": "2b68d1b9-8415-48f9-a621-dbab4a0e9c80",
         "kind": "movie",
         "title": "QARename Movie",
         "sourceId": "folder",
@@ -292,7 +292,7 @@
         ]
       },
       {
-        "id": "44df26a2-ae6d-40b6-812a-a9767bb54300",
+        "id": "b26a69ff-7ba1-47d4-b5dc-2deb730aa582",
         "kind": "movie",
         "title": "QATest Movie",
         "sourceId": "folder",

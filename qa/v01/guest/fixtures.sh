@@ -9,6 +9,9 @@
 #   movies/QATest Movie (2019).mp4   a small real h264 mp4 (acceptance 3, 6, 8, 9)
 #   movies/poster.jpg                a poster next to it (folder connector picks it up)
 #   movies/QARename Movie (2020).mp4 the file acceptance 8 renames
+#   mixed/                           one video + one photo + one song, for the out-of-scope smoke
+#                                    (PRD 13.1: v0.1 indexes video only - photos and music must
+#                                    NOT become items; see docs/qa/v0.1-acceptance.md §7)
 #   steam/steamapps/...              installed / downloading / uninstalled manifests (4, 5, 9)
 #   plugins/qa-tab, qa-widget        good plugins (acceptance 12)
 #   plugins/qa-broken                invalid manifest, for the "broken plugin" branch only
@@ -16,10 +19,11 @@ set -euo pipefail
 
 ROOT="${1:-$HOME/qa/v01/fixtures}"
 MOVIES="$ROOT/movies"
+MIXED="$ROOT/mixed"
 STEAM="$ROOT/steam"
 PLUGINS="$ROOT/plugins"
 rm -rf "$ROOT"
-mkdir -p "$MOVIES" "$STEAM/steamapps" "$PLUGINS/qa-tab" "$PLUGINS/qa-widget" "$PLUGINS/qa-broken"
+mkdir -p "$MOVIES" "$MIXED" "$STEAM/steamapps" "$PLUGINS/qa-tab" "$PLUGINS/qa-widget" "$PLUGINS/qa-broken"
 
 if ! command -v ffmpeg >/dev/null 2>&1; then
   echo "ffmpeg is required to build the movie fixture but is not installed" >&2
@@ -43,6 +47,16 @@ make_movie() {
 make_movie "$MOVIES/QATest Movie (2019).mp4" 8 "testsrc=size=320x180:rate=24:duration=8"
 make_movie "$MOVIES/QARename Movie (2020).mp4" 4 "smptebars=size=320x180:rate=24:duration=4"
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=0x224466:size=300x450 -frames:v 1 "$MOVIES/poster.jpg"
+
+# Mixed folder: a video alongside a photo and a song. v0.1's folder connector must index the
+# video only (VIDEO_EXTENSIONS); the photo and the song must not turn into home items.
+make_movie "$MIXED/QAMixed Video (2021).mp4" 3 "testsrc=size=320x180:rate=24:duration=3"
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=0x884422:size=300x300 -frames:v 1 "$MIXED/QAMixed Photo.jpg"
+song="$MIXED/QAMixed Song.mp3"
+if ! ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=330:duration=2" -c:a libmp3lame -b:a 64k "$song" 2>/dev/null; then
+  song="$MIXED/QAMixed Song.flac"
+  ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=330:duration=2" "$song"
+fi
 
 cat > "$STEAM/steamapps/libraryfolders.vdf" <<EOF
 "libraryfolders"
@@ -102,6 +116,7 @@ EOF
 
 echo "fixtures_root=$ROOT"
 echo "movies=$MOVIES"
+echo "mixed=$MIXED"
 echo "steam_steamapps=$STEAM/steamapps"
 echo "plugins=$PLUGINS"
 find "$ROOT" -type f -printf '%p %s bytes\n' | sort

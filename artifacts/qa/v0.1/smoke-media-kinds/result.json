@@ -1,0 +1,34 @@
+{
+  "scope": "out-of-scope smoke (PRD §13.1: v0.1 = local folder + local Steam, video only; Jellyfin/remote-library is v0.2 - see CONTRACT 1.3 and PRD §13.2)",
+  "ran_at_utc": "2027-01-01T11:40:19Z",
+  "commit": {
+    "HEAD": "a044f09680a2a7bb63e42963663b26473964570c",
+    "origin/dev": "a3a79ad125738cb1ab13d3a819b39b22f84e9df3",
+    "origin/gpui-shell-v01": "d3a9943c41676cb0fb4b85a67fc3dfe2251b754d",
+    "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
+    "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
+  },
+  "verdict": "pass",
+  "checks": [
+    {
+      "name": "mixed-folder-has-video-photo-song",
+      "ok": true,
+      "detail": "fixture files: ['QAMixed', 'Photo.jpg', 'QAMixed', 'Song.mp3', 'QAMixed', 'Video', '(2021).mp4']"
+    },
+    {
+      "name": "only-the-video-becomes-an-item",
+      "ok": true,
+      "detail": "items on /v1/home: 1 titles=['QAMixed Video'] kinds=['movie']"
+    },
+    {
+      "name": "photo-and-song-are-absent",
+      "ok": true,
+      "detail": "titles=['QAMixed Video']"
+    }
+  ],
+  "evidence": [
+    "qa-hub.json",
+    "qa-hub-home.body",
+    "qa-hub-start.txt"
+  ]
+}

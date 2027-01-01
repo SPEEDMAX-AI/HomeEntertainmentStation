@@ -10,7 +10,7 @@
 # HTTP endpoint for when it lands; `start <mode>` is the path that works today.
 #
 # Usage:
-#   qa_hub.sh start [zero|folder|steam|fixtures] [fresh]   # fixtures is the default
+#   qa_hub.sh start [zero|folder|steam|fixtures|mixed] [fresh]   # fixtures is the default
 #   qa_hub.sh stop | status
 #   qa_hub.sh add-source folder|steam [root]       # POST /v1/sources (WIRE §7)
 #   qa_hub.sh sources | home | seed-progress [positionMs] [durationMs]
@@ -53,6 +53,17 @@ location = "$FIX/movies"
 library_kind = "movie"
 EOF
       ;;
+    mixed)
+      # One folder holding a video + a photo + a song (PRD 13.1: v0.1 indexes video only).
+      cat >> "$CONF" <<EOF
+
+[[sources]]
+id = "qa-mixed"
+connector = "folder"
+location = "$FIX/mixed"
+library_kind = "movie"
+EOF
+      ;;
   esac
   case "$mode" in
     steam|fixtures)
@@ -66,8 +77,8 @@ EOF
       ;;
   esac
   case "$mode" in
-    zero|folder|steam|fixtures) ;;
-    *) echo "mode must be zero|folder|steam|fixtures" >&2; exit 2 ;;
+    zero|folder|steam|fixtures|mixed) ;;
+    *) echo "mode must be zero|folder|steam|fixtures|mixed" >&2; exit 2 ;;
   esac
 }
 
@@ -155,5 +166,5 @@ case "${1:-status}" in
     sleep 1
     echo "seeded_movie=$id"
     ;;
-  *) echo "usage: $0 start [zero|folder|steam|fixtures]|stop|status|add-source folder|steam [root]|sources|home" >&2; exit 2 ;;
+  *) echo "usage: $0 start [zero|folder|steam|fixtures|mixed]|stop|status|add-source folder|steam [root]|sources|home|seed-progress" >&2; exit 2 ;;
 esac
