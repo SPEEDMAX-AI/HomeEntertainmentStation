@@ -5,9 +5,11 @@
 //! 1. **hub 重启不杀播放器**：播放器起在自己的会话里（`setsid`），不是 hub 进程组的成员。
 //!    所以 hub 退出/升级时已经开播的继续播（§13.1 验收 6）。重启后的 hub 按 socket 重新接管
 //!    （`hes-hub::executor::reattach`）。子进程仍然要回收：见 `start()` 里的 wait 线程。
-//! 2. **退出键归播放器**：mpv 全屏时拿着键盘焦点，所以 hub 写一份 `input.conf` 用
-//!    `--input-conf` 交给它，把 ESC / q / 遥控器 Back / Home / Menu 都绑到 `quit`
-//!    （验收 3：播放中 BACK/HOME 必须能退出去）。
+//! 2. **v0.2 起键归壳**（`V0.2-WIRE §2`）：mpv 起来时关掉默认绑定、OSC、输入光标和终端输入
+//!    （`--input-default-bindings=no --no-osc --no-input-cursor --no-input-terminal`），壳拿键、
+//!    翻译成 `POST /v1/sessions/<id>/control`，hub 再经 IPC 让播放器暂停/跳转/退出。
+//!    配套的设备侧配置（KWin 窗口规则 `wmclass=mpv → acceptfocus=false`）写在
+//!    `apps/hub/deploy/README.md`：没有它全屏 mpv 会抢走焦点，壳收不到键。
 //! 3. **socket 路径有 108 字节上限**：socket 名只用会话 id 的短前缀，放在运行时目录里。
 
 use std::fs::File;
@@ -49,35 +51,17 @@ pub struct PlaybackHandle {
 }
 
 /// mpv 命令行。纯函数，方便单测（参数顺序有讲究：`--` 之后的第一个位置参数是 url）。
-/// 退出键：mpv 全屏时键盘焦点在播放器上，壳收不到 BACK/HOME，所以这些键由 mpv 自己退出。
-///
-/// 键名是在 VM 上用 `mpv --input-test` + `ydotool` 实测的（不是猜的）：evdev KEY_HOMEPAGE(172)
-/// 是 `HOMEPAGE`、KEY_BACK(158) 是 `GO_BACK`、KEY_MENU(139) 是 `MENU`；`ESC`/`q` 是键盘。
-/// 播放器一退出，观察线程就结束会话（壳回首页、回原卡）。
-pub const INPUT_CONF: &str = "# Written by hes-hub: only the keys a remote or a keyboard can send while a film is playing.
-ESC       quit
-q         quit
-GO_BACK   quit
-HOMEPAGE  quit
-MENU      quit
-";
-
-/// 把 [`INPUT_CONF`] 写到运行时目录（`--input-conf` 的落点）。每次起播放器都重写一遍，
-/// 升级后设备上不会留着旧的一份。
-pub fn write_input_conf(config: &PlayerConfig) -> Result<PathBuf, MediaError> {
-    std::fs::create_dir_all(&config.runtime_dir)?;
-    let path = config.input_conf_path();
-    std::fs::write(&path, INPUT_CONF)?;
-    Ok(path)
-}
-
 pub fn mpv_args(config: &PlayerConfig, req: &PlayRequest, socket: &Path) -> Vec<String> {
     let mut args: Vec<String> = vec![
         // 不读用户的 mpv.conf / input.conf：客厅设备上的表现必须可复现。
         "--no-config".into(),
-        // 但退出键例外：全屏时键到不了壳，由这份 input.conf 绑到 quit（见 INPUT_CONF）。
-        // `--no-config` 只关默认配置文件；显式 `--input-conf` 仍然加载。
-        format!("--input-conf={}", config.input_conf_path().display()),
+        // v0.2 (V0.2-WIRE §2): the shell owns the keys now - it turns them into
+        // POST /v1/sessions/<id>/control and the hub does it over this IPC socket. So the
+        // player must not react to keys itself, draw its own UI, or take pointer input.
+        "--input-default-bindings=no".into(),
+        "--no-osc".into(),
+        "--no-input-cursor".into(),
+        "--no-input-terminal".into(),
         "--no-terminal".into(),
         "--idle=no".into(),
         // 没有声卡/HDMI 拔掉时别把整部片子弄挂：音频出不去就退到 null 输出继续放画面
@@ -117,7 +101,6 @@ pub fn start(config: &PlayerConfig, req: &PlayRequest) -> Result<PlaybackHandle,
 
     let log_file = File::create(&log)?;
     let log_for_err = log_file.try_clone()?;
-    write_input_conf(config)?;
     let args = mpv_args(config, req, &socket);
 
     let mut cmd = Command::new(&config.bin);
@@ -415,30 +398,20 @@ mod tests {
         // 不读用户配置、不自己续播（进度是 hub 的唯一一份）。
         assert!(args.contains(&"--no-config".to_string()));
         assert!(args.contains(&"--resume-playback=no".to_string()));
-        // 退出键归播放器：`--no-config` 之后还要显式加载我们的 input.conf，否则全屏时
-        // BACK/HOME 到不了壳也退不出播放。
-        assert!(args.contains(&"--input-conf=/run/user/1000/hes/input.conf".to_string()));
-    }
-
-    #[test]
-    fn the_input_conf_binds_every_exit_key_to_quit() {
-        // 键名是 VM 实测的（mpv --input-test）：HOMEPAGE / GO_BACK / MENU / ESC / q。
-        for key in ["ESC", "q", "GO_BACK", "HOMEPAGE", "MENU"] {
-            let line = INPUT_CONF
-                .lines()
-                .find(|line| line.split_whitespace().next() == Some(key))
-                .unwrap_or_else(|| panic!("{key} is not bound"));
-            assert!(line.split_whitespace().last() == Some("quit"), "{line}");
+        // v0.2 (V0.2-WIRE §2): the player takes no keys at all - the shell does, and the hub
+        // executes the ops over the IPC socket. No `--input-conf` any more.
+        for flag in [
+            "--input-default-bindings=no",
+            "--no-osc",
+            "--no-input-cursor",
+            "--no-input-terminal",
+        ] {
+            assert!(args.contains(&flag.to_string()), "{flag} missing from {args:?}");
         }
-    }
-
-    #[test]
-    fn write_input_conf_creates_the_file_in_the_runtime_dir() {
-        let mut cfg = config();
-        cfg.runtime_dir = std::env::temp_dir().join("hes-media-test-inputconf");
-        let path = write_input_conf(&cfg).unwrap();
-        assert_eq!(path, cfg.input_conf_path());
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), INPUT_CONF);
+        assert!(
+            !args.iter().any(|arg| arg.starts_with("--input-conf")),
+            "the v0.1 input.conf must be gone: {args:?}"
+        );
     }
 
     #[test]

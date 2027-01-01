@@ -99,6 +99,14 @@ impl Hub {
         Ok(hub)
     }
 
+    /// 当前 profile 的首页条目（`/v1/home`、直播分组与 children 共用一份）。
+    pub fn items_for_home(&self) -> Vec<hes_core::ItemWithUserState> {
+        self.reader.items_for_home(&self.profile).unwrap_or_else(|error| {
+            tracing::error!(%error, "items_for_home failed; keeping rows empty");
+            Vec::new()
+        })
+    }
+
     pub fn reader(&self) -> &Reader {
         &self.reader
     }
@@ -455,6 +463,54 @@ impl HubApi for Hub {
         executor::control(self, &id, &control)
     }
 
+    fn live_groups(&self) -> hes_proto::LiveGroupsResponse {
+        let items = self.items_for_home();
+        hes_proto::LiveGroupsResponse {
+            groups: crate::live_rows::groups(&items)
+                .into_iter()
+                .map(|group| hes_proto::LiveGroupEntry {
+                    id: group.id,
+                    name: group.name,
+                    kind: group.kind.to_owned(),
+                })
+                .collect(),
+        }
+    }
+
+    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): a LIVE row's channels (the row id is the
+    /// group id, or a real channel id for a single-item request). Folders/albums arrive with
+    /// their connectors; until then an item with no children answers an empty list.
+    fn children(&self, id: &str) -> Result<hes_proto::ItemsResponse, hes_http::ApiError> {
+        let items = self.items_for_home();
+        let now = Utc::now();
+        if id.starts_with(crate::live_rows::GROUP_PREFIX) {
+            let Some(group) = crate::live_rows::groups(&items)
+                .into_iter()
+                .find(|group| group.id == id)
+            else {
+                return Err(hes_http::ApiError::new(
+                    ErrorCode::NotFound,
+                    format!("没有这个直播分组：{id}"),
+                ));
+            };
+            return Ok(hes_proto::ItemsResponse {
+                items: group
+                    .entries
+                    .iter()
+                    .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
+                    .collect(),
+            });
+        }
+        // A real item id: it exists (404 otherwise) but has no children in v0.1 data.
+        if items.iter().any(|entry| entry.item_id.as_str() == id) {
+            return Ok(hes_proto::ItemsResponse::default());
+        }
+        Err(hes_http::ApiError::new(
+            ErrorCode::NotFound,
+            format!("条目不存在：{id}"),
+        ))
+    }
+
     fn appearance(&self) -> Appearance {
         self.appearance.read().unwrap().clone()
     }
@@ -473,8 +529,15 @@ impl HubApi for Hub {
 
     fn wallpaper_image(&self) -> Option<WallpaperImage> {
         let appearance = self.appearance.read().unwrap().clone();
-        if appearance.wallpaper.source != hes_proto::WallpaperSource::File {
-            return None;
+        // 内置壁纸（V0.2-MERGE）也从这个端点发字节：壳只认 `appearance.wallpaper.id`，
+        // 不区分「内置」还是「自己传的」。
+        if appearance.wallpaper.source == hes_proto::WallpaperSource::Builtin {
+            return crate::wallpapers::builtin(appearance.wallpaper.id.as_deref()).map(|wallpaper| {
+                WallpaperImage {
+                    content_type: wallpaper.content_type.to_owned(),
+                    bytes: wallpaper.bytes.to_vec(),
+                }
+            });
         }
         // 壳按选项 id 选自己的壁纸（WIRE §10）：`id` 大于 `path`，路径由 hub 从库里拼。
         let path = match &appearance.wallpaper.path {
@@ -700,24 +763,28 @@ impl HubApi for Hub {
         let connector_id = match kind.as_str() {
             "folder" => hes_connectors::folder::CONNECTOR_ID,
             "steam" => hes_connectors::steam::CONNECTOR_ID,
+            // v0.2: an IPTV playlist (M3U/M3U8 path or URL, optional `config.epgUrl`).
+            "live" | "iptv" => hes_connectors::live::CONNECTOR_ID,
             other => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
-                    format!("kind 只能是 folder 或 steam，收到 {other}"),
+                    format!("kind 只能是 folder、steam 或 live，收到 {other}"),
                 ))
             }
         };
 
+        // `root` is the folder/Steam path; a live source names its playlist `location` instead.
         let root = request
             .config
             .get("root")
             .and_then(|value| value.as_str())
+            .or_else(|| request.config.get("location").and_then(|value| value.as_str()))
             .map(str::to_owned)
             .or_else(|| default_steam_root(kind.as_str()));
         let Some(root) = root else {
             return Err(hes_http::ApiError::new(
                 ErrorCode::InvalidArgument,
-                "folder 源需要 config.root",
+                "folder 源需要 config.root，live 源需要 config.location",
             ));
         };
         if kind == "folder" && !std::path::Path::new(&root).is_dir() {
@@ -791,11 +858,20 @@ impl HubApi for Hub {
     }
 
     fn appearance_options(&self) -> hes_proto::AppearanceOptions {
+        // 内置壁纸：`default` 是纯色底，其余是烘进二进制的图（拼贴 mosaic 是出厂默认，
+        // 见 `wallpapers.rs`）。
         let mut wallpapers = vec![hes_proto::WallpaperOption {
             id: "default".to_owned(),
             name: "默认".to_owned(),
             kind: "builtin".to_owned(),
         }];
+        for wallpaper in crate::wallpapers::BUILTIN {
+            wallpapers.push(hes_proto::WallpaperOption {
+                id: wallpaper.id.to_owned(),
+                name: wallpaper.name.to_owned(),
+                kind: "builtin".to_owned(),
+            });
+        }
         for (id, name) in self.own_assets("wallpapers") {
             wallpapers.push(hes_proto::WallpaperOption {
                 id,

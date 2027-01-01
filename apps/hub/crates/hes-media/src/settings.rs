@@ -52,9 +52,5 @@ impl PlayerConfig {
             .join(format!("mpv-{}.session.json", Self::short_id(session_id)))
     }
 
-    /// 给 mpv 的 `--input-conf` 文件：退出键由它接管（见 `mpv::write_input_conf`）。
-    pub fn input_conf_path(&self) -> PathBuf {
-        self.runtime_dir.join("input.conf")
-    }
 }
 

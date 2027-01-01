@@ -107,7 +107,6 @@ What the hub puts in the runtime dir (`$XDG_RUNTIME_DIR/hes/`, or `<data_dir>/ru
 
 | file | who writes it | why |
 |---|---|---|
-| `input.conf` | hub, before every spawn | the only keys that work while a film plays: `ESC`, `q`, remote Back (`GO_BACK`), Home (`HOMEPAGE`), Menu (`MENU`) → `quit`. mpv is fullscreen and holds the keyboard, so the shell never sees those keys; the player quits itself and the session ends. Passed with `--input-conf` (mpv key names measured on the VM with `mpv --input-test`, not guessed) |
 | `mpv-<short>.sock` | mpv | the IPC socket for that session; removed when the session ends |
 | `mpv-<short>.session.json` | hub | who is playing what: `sessionId`, `itemId`, `deviceId`, `profileId`, `startedAt`, `returnTo`. After a hub restart `Hub::open` reads these, asks each live socket for `time-pos`, and adopts the session back (so `/v1/sessions` shows it playing again and progress keeps flowing). A descriptor whose socket does not answer is deleted |
 | `mpv-<short>.log` | mpv's stdout/stderr | failure classification reads its tail |
@@ -116,6 +115,45 @@ The mpv child is reaped by a wait thread (a dropped `Child` without `wait()` lea
 `<defunct>` per playback). `KillMode=process` in the hub unit still leaves the player running
 when the hub stops — systemd prints `Found left-over process (mpv) in control group ...
 Ignoring.` at the next start, which is expected: the film is supposed to outlive the hub.
+
+### Playback controls (v0.2): the shell takes the keys, the hub drives mpv
+
+mpv is spawned with `--input-default-bindings=no --no-osc --no-input-cursor
+--no-input-terminal`, so it reacts to no key at all and draws no UI of its own. The shell keeps
+the keyboard, draws the control bar as a **transparent** overlay and sends
+`POST /v1/sessions/<id>/control` (`pause` / `resume` / `seek` / `select_track` / `stop`);
+the hub turns that into mpv IPC (`set pause`, `seek <s> relative`, `set sid`/`aid`, `quit`).
+
+For the shell to keep the keyboard, the compositor must not hand focus to the mpv window.
+On KWin (Wayland or X11) that is one window rule:
+
+```ini
+# ~/.config/kwinrulesrc
+[General]
+count=1
+rules=hes-mpv
+
+[hes-mpv]
+acceptfocus=false
+acceptfocusrule=2
+description=hes mpv: fullscreen video without keyboard focus
+wmclass=mpv
+wmclasscomplete=false
+wmclassmatch=1
+types=1
+```
+
+then `qdbus6 org.kde.KWin /KWin reconfigure` (or log out and back in).
+
+Measured on the VM: **without** this rule a fullscreen mpv takes focus and the shell receives
+no key at all (`--focus-on=never`, `--input-vo-keyboard=no` do not help on Wayland); **with**
+it the shell keeps the keyboard, KWin keeps the active fullscreen window (the shell) on top,
+and the shell's transparent surface lets the video show through — the control bar is drawn
+over the picture and OK pauses the film (`shell:control op=pause`).
+
+> The rule is **required for v0.2 controls and must not be present while v0.1 playback is being
+> checked**: with it, mpv sits behind the shell, so a v0.1 shell (no transparent overlay) shows
+> no video at all. Remove `~/.config/kwinrulesrc` and reconfigure KWin to go back.
 
 ## 3. Suspend (acceptance 13)
 
@@ -194,7 +232,7 @@ Notes for the Deck:
 | `GET /v1/search?q=` | `{ query, items: [ItemRef] }` |
 | `GET/POST /v1/sources`, `DELETE /v1/sources/<id>` | add/remove directories and Steam roots (delete = stop scanning, rows stay) |
 | `GET /v1/items/<id>` | full item |
-| `GET/PUT /v1/appearance`, `GET /v1/assets/appearance/wallpaper` | theme, wallpaper, icons (own revision) |
+| `GET/PUT /v1/appearance`, `GET /v1/assets/appearance/wallpaper` | theme, wallpaper, icons (own revision); the wallpaper endpoint serves the **built-in** mosaic as well as `own-*` uploads |
 | `GET /v1/plugins`, `PUT /v1/plugins/<id>`, `GET /v1/plugins/<id>/view?surface=tab\|widget` | manifest folders under `<data_dir>/plugins/<id>/` |
 | `GET /v1/apps` | read-only, from `hub.toml` `[[apps]]` (never scans the desktop) |
 | `GET /v1/media/<sessionId>/stream` | Range-capable byte source for owned assets |
