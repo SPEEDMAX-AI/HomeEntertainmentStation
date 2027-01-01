@@ -90,14 +90,37 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 
 | 文件 | 内容 |
 |---|---|
-| `iptv.m3u` | **4 个正常组 26 条**：新闻 6 + 电影 6 + 音乐 5 + 购物 3 + `#EXTGRP:Sport` 2 + 无组 1，
-加 `rtp://` / `udp://` 各 1（不可播）与一条 URL 重复（去重后剩 25）。其中 1 条 URL 带 `|User-Agent=...` 后缀 |
+| `iptv.m3u` | **26 行 `#EXTINF`**：新闻 6 + 电影 6 + 音乐 5 + 购物 3 + `#EXTGRP:Sport` 2（JP1 / SP2 各一行 `#EXTGRP`，一次性语义）
++ 无组 1（X1 Local）+ `rtp://` / `udp://` 各 1（不可播）+ **完全重复** 1（同 `tvg-id` + 同名 + 同 URL）
+→ 按频道身份去重后 **25 条**：新闻 6 / 电影 6 / 音乐 5 / 购物 3 / Sport 2 / 未分组 3。
+其中 `news.hn6` 的 URL 带 `|User-Agent=HesQaFixture/0.2` 后缀（要剥）。 |
 | `iptv-1000.m3u` | **20 组 × 50 = 1000 条**（无 EPG），「一千频道不卡」用 |
-| `epg.xmltv` | 渲染当天 00:00 UTC 起 **3 天**、每小时一条，**只给新闻/电影两组**（13 个 `tvg-id`，含 dup 那条），936 条 programme |
+| `epg.xmltv` | 渲染当天 00:00 UTC 起 **3 天**、每小时一条，**只给新闻/电影两组**（**12** 个 `tvg-id`），**864** 条 programme |
 | `loop-1..6.mp4` | 指向 `~/hes-fixtures/media/movies/` 六部片段的符号链接；频道 URL 用 `file://$MEDIA_ROOT/live/loop-N.mp4`，
 **整条链路不靠外网**，换一台机器也能复现 |
 
+注意：**24 条频道只有 6 个不重复的 URL**（`loop-1..6.mp4` 被共用）。这不是错误——
+去重必须按**频道身份**（`tvg-id` 优先，否则显示名），按 URL 去重会错压成 6 条。
+
 **故意没有 EPG 的组**（音乐 / 购物 / Sport / 未分组）：这些频道必须显示“没有节目信息”而不是造一个节目名。
+
+## 4b. 假剧集（`~/hes-fixtures/media/movies/Blender Shorts/`）
+
+远端库（Jellyfin / Emby）要验 `series → episode` 映射，光有电影看不出那一层，所以从同一批 CC-BY 素材里
+另剪了一部 **4 集的假剧集**（每集 60–75 s，文件名是 `<剧名> S01E01.mp4` 这种形式，目录名就是剧名）：
+
+| 集 | 文件 | 来自哪部源 | 裁剪 | 许可 |
+|---|---|---|---|---|
+| E01 | `Blender Shorts S01E01.mp4` | *Big Buck Bunny*（`BigBuckBunny`） | 源 200 s 起 70 s | CC-BY 3.0, Blender Foundation |
+| E02 | `Blender Shorts S01E02.mp4` | *Sintel*（`Sintel`） | 源 470 s 起 70 s | CC-BY 3.0, Blender Foundation |
+| E03 | `Blender Shorts S01E03.mp4` | *Tears of Steel*（`tearsofsteelblendervfxopenmovie800p`） | 源 250 s 起 65 s | CC-BY 3.0, Blender Foundation |
+| E04 | `Blender Shorts S01E04.mp4` | *Cosmos Laundromat: First Cycle*（`CosmosLaundromatFirstCycle`） | 源 330 s 起 70 s | CC-BY 4.0, Blender Foundation |
+
+- 每集带自己的 `-poster.jpg`；剧目录下另放一张 **`folder.jpg`**（Jellyfin/Emby 拿它当剧集封面，hub 的 folder 连接器不读它）。
+- folder 连接器把带 `SxxEyy` 的文件归到一个 `series` 条目（剧名 = 文件名里 `S01` 前的部分，即 `Blender Shorts`），
+  4 个 `episode` 挂在它下面。
+- **这 4 集在 hub 的首页上是额外 4 张卡**（v0.1 的 folder 连接器把集也当条目列），所以素材换血后的
+  `all` 行从 6 涨到 11；**v0.1 那 13 条已经收口，不用重跑**；若担心影响就单独用一个源只指 `movies/Blender Shorts/`。
 
 ## 5. 署名表（CC-BY 的部分，分发时带上）
 
@@ -116,4 +139,87 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 `media-sources.tsv` 的 `sha256` 列是**源文件**的 sha256（下载后校验，对不上就重下）；
 产物（剪出来的片/海报）的 sha256 在下面这张表里，因为它是 `ffmpeg` 的输出，换一个 `ffmpeg` 版本字节可能不同。
 
-<!-- SHA_TABLE -->
+**`movies/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `movies/Big Buck Bunny (2008)-poster.jpg` | 63839 | `ea1ec544bd53c29d` | 0.0 | 720x1080 |
+| `movies/Big Buck Bunny (2008).mp4` | 17201277 | `cd1bccee7307028d` | 120.0 | 1280x720 |
+| `movies/Caminandes - Llama Drama (2013)-poster.jpg` | 77454 | `235ba04d6418a643` | 0.0 | 720x1080 |
+| `movies/Caminandes - Llama Drama (2013).mp4` | 10425500 | `da3a8554b8051b2c` | 90.0 | 1280x720 |
+| `movies/Caminandes 3 - Llamigos (2016)-poster.jpg` | 53130 | `2806941d57f77b09` | 0.0 | 720x1080 |
+| `movies/Caminandes 3 - Llamigos (2016).mp4` | 30967562 | `a673b9454baa774a` | 150.0 | 1280x720 |
+| `movies/Cosmos Laundromat (2015)-poster.jpg` | 40641 | `fb35c7310b4bdb86` | 0.0 | 720x1080 |
+| `movies/Cosmos Laundromat (2015).mp4` | 40750020 | `1b4fe6c9292f139b` | 120.0 | 1720x720 |
+| `movies/Sample.mp4` | 167918 | `836d4521dee7d461` | 12.0 | 640x360 |
+| `movies/Sintel (2010)-poster.jpg` | 19551 | `5ccecdb8160b9ec8` | 0.0 | 720x1080 |
+| `movies/Sintel (2010).mp4` | 29677824 | `b87a874aee9aa3c7` | 120.0 | 1692x720 |
+| `movies/Tears of Steel (2012)-poster.jpg` | 61744 | `cd86c6a22f0f3367` | 0.0 | 720x1080 |
+| `movies/Tears of Steel (2012).mp4` | 29195834 | `d6b261f553967168` | 120.0 | 1728x720 |
+
+**`videos/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `videos/Backyard Friends.mp4` | 6173930 | `d8aebe39786adcd0` | 30.0 | 1280x720 |
+| `videos/Mountain Crossing.mp4` | 8066090 | `fa5ddbf854d8714f` | 40.0 | 1692x720 |
+| `videos/Rooftop Lab.mp4` | 6363963 | `fd9647e2cbc028a2` | 35.0 | 1728x720 |
+| `videos/The Island.mp4` | 12250795 | `8d12db940e57262d` | 40.0 | 1720x720 |
+
+**`music/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `music/Chopin - Ballades and Impromptus/01 - Ballade no. 1 - Op. 23.mp3` | 12382720 | `d9778293f57d99c3` | 613.6 | - |
+| `music/Chopin - Ballades and Impromptus/02 - Ballade no. 2 - Op. 38.mp3` | 10072576 | `e5c7687a848274f8` | 494.7 | - |
+| `music/Chopin - Ballades and Impromptus/03 - Ballade no. 3 - Op. 47.mp3` | 10301440 | `f984f0438fba8d3a` | 507.0 | - |
+| `music/Chopin - Ballades and Impromptus/04 - Ballade no. 4 - Op. 52.mp3` | 15201280 | `eaf161a595ff79e2` | 762.0 | - |
+| `music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3` | 6707200 | `8ec107d05c7420ba` | 326.9 | - |
+| `music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3` | 5696000 | `962d0781025f4c28` | 280.1 | - |
+| `music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3` | 7141888 | `b6cf6df06845ceeb` | 367.6 | - |
+| `music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3` | 7642624 | `ccaf29bfc67fe8d0` | 388.7 | - |
+| `music/Chopin - Ballades and Impromptus/cover.jpg` | 834051 | `633cf40af879edc9` | 0.0 | 1920x1229 |
+| `music/Chopin - Nocturnes/01 - Nocturne Op. 9 no. 2 in E flat major.mp3` | 5354496 | `d6a289cd51123f00` | 276.6 | - |
+| `music/Chopin - Nocturnes/02 - Nocturne Op. 15 no. 1 In F major.mp3` | 4979712 | `a10b15bfeecf0081` | 305.5 | - |
+| `music/Chopin - Nocturnes/03 - Nocturne Op. 27 no. 1 in C sharp minor.mp3` | 5235712 | `0b043259b917fdaf` | 352.0 | - |
+| `music/Chopin - Nocturnes/04 - Nocturne Op. 32 no. 1 in B major.mp3` | 5613056 | `3b91948a3137efac` | 301.0 | - |
+| `music/Chopin - Nocturnes/05 - Nocturne Op. 32 no. 2 in A flat major.mp3` | 6925312 | `67db72eea3798206` | 343.2 | - |
+| `music/Chopin - Nocturnes/06 - Nocturne Op. 48 no. 1 in C minor.mp3` | 6243328 | `d6ef702e05e24f91` | 379.3 | - |
+| `music/Chopin - Nocturnes/07 - Nocturne Op. 55 no. 1 in F minor.mp3` | 5023232 | `5854956ddd1f738a` | 316.6 | - |
+| `music/Chopin - Nocturnes/cover.jpg` | 1079154 | `f8516eca5e8a7dc6` | 0.0 | 1920x1499 |
+
+**`photos/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `photos/camden-market.jpg` | 211408 | `e6e3550f886e9802` | 0.0 | 1600x1200 |
+| `photos/flower-garden-kromeriz.jpg` | 1052748 | `0688aa4695972386` | 0.0 | 1920x1440 |
+| `photos/hong-kong-typhoon-night.jpg` | 538810 | `64c1e0c402ae0ac3` | 0.0 | 1920x1276 |
+| `photos/lake-baikal-sunset.jpg` | 875706 | `340c7798c6648c4c` | 0.0 | 1920x1276 |
+| `photos/mairangi-bay-waves.jpg` | 1247460 | `6f277fbb1d298348` | 0.0 | 1920x1440 |
+| `photos/mangrove-beach.jpg` | 540993 | `84173b2105c5697b` | 0.0 | 1920x1280 |
+| `photos/maracaibo-market.jpg` | 565393 | `2e406bfd38e2163b` | 0.0 | 1920x1278 |
+| `photos/oregon-trail.jpg` | 1079154 | `f8516eca5e8a7dc6` | 0.0 | 1920x1499 |
+| `photos/quebec-night.jpg` | 834051 | `633cf40af879edc9` | 0.0 | 1920x1229 |
+| `photos/sunset-lake-2.jpg` | 764696 | `f61191c6be427c0b` | 0.0 | 1920x1281 |
+| `photos/sunset-lake.jpg` | 482553 | `eece1a76b8485fab` | 0.0 | 1920x1269 |
+| `photos/tokyo-night.jpg` | 418889 | `6531a3d137ef0f22` | 0.0 | 1920x1080 |
+
+**`live/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `live/epg.xmltv` | 123009 | `da53fde8f7564901` | 0.0 | - |
+| `live/iptv-1000.m3u` | 153329 | `38b7e6d24f9ef4f8` | 0.0 | - |
+| `live/iptv.m3u` | 4934 | `ace7a6b7938e2be1` | 0.0 | - |
+| `live/test.m3u` | 259 | `e860b40573126c28` | 0.0 | - |
+
+**`steam-fixture/`**
+
+| 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
+|---|---|---|---|---|
+| `steam-fixture/steamapps/appmanifest_900001.acf` | 307 | `8e75ab596b797380` | 0.0 | - |
+| `steam-fixture/steamapps/appmanifest_900002.acf` | 310 | `3a475623243e4717` | 0.0 | - |
+| `steam-fixture/steamapps/appmanifest_900003.acf` | 305 | `0376daed8d544cff` | 0.0 | - |
+| `steam-fixture/steamapps/libraryfolders.vdf` | 118 | `c7e8036b6fd60c6f` | 0.0 | - |
+

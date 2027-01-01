@@ -43,7 +43,7 @@ link_live_loops() {
   local n=0
   while IFS=$'\t' read -r src out op; do
     [[ -z "$src" || "$src" == \#* ]] && continue
-    case "$out" in movies/*.mp4) ;; *) continue ;; esac
+    case "$out" in movies/*/*) continue ;; movies/*.mp4) ;; *) continue ;; esac
     n=$((n + 1))
     [ "$n" -gt 6 ] && break
     if [ -f "$MEDIA_ROOT/$out" ]; then
@@ -65,7 +65,8 @@ epg_channels() {
         case "$group" in
           "新闻"|"电影") printf '%s\t%s\t%s\n' "$id" "$name" "$group" ;;
         esac
-      done
+      done \
+    | awk -F'\t' '!seen[$1]++'
 }
 
 emit_epg_channels() {

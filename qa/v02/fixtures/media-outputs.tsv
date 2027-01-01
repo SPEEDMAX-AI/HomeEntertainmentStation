@@ -50,3 +50,14 @@ m12	music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3	co
 m13	music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3	copy
 m14	music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3	copy
 m15	music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3	copy
+
+# ---- fake series: 4 episodes + posters + a folder cover (Jellyfin/Emby read folder.jpg) ----
+bbb	movies/Blender Shorts/Blender Shorts S01E01.mp4	clip:200:70
+sintel	movies/Blender Shorts/Blender Shorts S01E02.mp4	clip:470:70
+tos	movies/Blender Shorts/Blender Shorts S01E03.mp4	clip:250:65
+cosmos	movies/Blender Shorts/Blender Shorts S01E04.mp4	clip:330:70
+-	movies/Blender Shorts/Blender Shorts S01E01-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/Blender Shorts S01E02-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E02.mp4
+-	movies/Blender Shorts/Blender Shorts S01E03-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E03.mp4
+-	movies/Blender Shorts/Blender Shorts S01E04-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
+-	movies/Blender Shorts/folder.jpg	posterfrom:35:movies/Blender Shorts/Blender Shorts S01E01.mp4

@@ -9,7 +9,8 @@
 #  - one channel with no group at all (falls into 未分组)
 #  - a `|User-Agent=...` suffix that has to be stripped
 #  - two sources that cannot be played from this box: rtp:// and udp:// (runnable = offline)
-#  - a duplicate URL of channel 1 at the end (dedupe by URL keeps the first)
+#  - a duplicate channel (same tvg-id + name + URL) that identity based dedupe drops
+#  - several channels that share one URL: dedupe is by channel identity, NOT by URL
 # Channels in 「新闻」 and 「电影」 have EPG rows in epg.xmltv; 「音乐」 and 「购物」 do not,
 # so those cards must show no programme info rather than a made up one.
 #EXTM3U
@@ -56,6 +57,9 @@ file://@MEDIA@/live/loop-4.mp4
 #EXTGRP:Sport
 #EXTINF:-1 tvg-id="sport.sp1" tvg-name="SP1 Arena" tvg-chno="41",SP1 Arena
 file://@MEDIA@/live/loop-5.mp4
+# #EXTGRP is one-shot in the old shell: repeat it for SP2 instead of relying on it
+# leaking to the next entry.
+#EXTGRP:Sport
 #EXTINF:-1 tvg-id="sport.sp2" tvg-name="SP2 Motors" tvg-chno="42",SP2 Motors
 file://@MEDIA@/live/loop-6.mp4
 # no group anywhere -> must land in the default group (未分组)
@@ -66,6 +70,7 @@ file://@MEDIA@/live/loop-1.mp4
 rtp://239.0.0.1:1234
 #EXTINF:-1 tvg-id="misc.udp" tvg-name="UDP Feed" tvg-chno="53" group-title="未分组",UDP Feed
 udp://@239.0.0.2:1234
-# duplicate of channel 1 (same URL): dedupe keeps the first entry
-#EXTINF:-1 tvg-id="news.hn1.dup" tvg-name="HN1 News (duplicate)" tvg-chno="99" group-title="新闻",HN1 News (duplicate)
+# exact duplicate of channel 1 (same tvg-id, same name, same URL): identity based dedupe
+# (tvg-id, else display name, first wins) must keep only one card
+#EXTINF:-1 tvg-id="news.hn1" tvg-name="HN1 News" tvg-chno="1" group-title="新闻",HN1 News
 file://@MEDIA@/live/loop-1.mp4
