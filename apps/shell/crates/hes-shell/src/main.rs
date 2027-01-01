@@ -1168,9 +1168,7 @@ impl Shell {
             })
             .child(entry.label.clone());
         if focused {
-            chip.border_2()
-                .border_dashed()
-                .border_color(rgb(tokens.focus_ring))
+            chip.relative().children(brackets(u, tokens.focus_ring, false, 1.0))
         } else {
             chip
         }
@@ -1268,10 +1266,8 @@ impl Shell {
                         .child(if asking { "Remove?" } else { "" }),
                 );
             if focused || asking {
-                row = row
-                    .border_2()
-                    .border_color(rgb(if asking { tokens.danger_ink } else { tokens.focus_ring }))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                let ink = if asking { tokens.danger_ink } else { tokens.focus_ring };
+                row = row.relative().children(brackets(u, ink, true, 1.0));
             }
             column = column.child(row);
         }
@@ -1289,10 +1285,7 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child("Add folder");
         if add_focused {
-            add = add
-                .border_2()
-                .border_color(rgb(tokens.focus_ring))
-                .m(u.px(metrics::BRACKET_INSET_LG));
+            add = add.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
         }
         column
             .child(add)
@@ -1363,10 +1356,9 @@ impl Shell {
                         .child(value),
                 );
             if index == focus {
-                item = item
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                // A row with nothing to choose shows the weak bracket (45%).
+                let alpha = if editable { 1.0 } else { tokens.focus_weak_alpha };
+                item = item.relative().children(brackets(u, tokens.focus_ring, true, alpha));
             }
             column = column.child(item);
         }
@@ -1453,9 +1445,13 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child(label.to_string());
         if focused {
-            base.border_2()
-                .border_color(rgb(tokens.focus_ring))
-                .m(u.px(if small { metrics::BRACKET_INSET } else { metrics::BRACKET_INSET_LG }))
+            let arm = if small {
+                metrics::BRACKET_ARM
+            } else {
+                metrics::BRACKET_ARM_LG
+            };
+            let _ = arm;
+            base.relative().children(brackets(u, tokens.focus_ring, !small, 1.0))
         } else {
             base
         }
@@ -1505,10 +1501,7 @@ impl Shell {
                 )
                 .child(div().text_size(u.px(26.0)).child("\u{203a}"));
             if focused {
-                item = item
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                item = item.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
             }
             column = column.child(item);
         }
@@ -1583,11 +1576,8 @@ impl Shell {
                         ),
                 );
             if focused {
-                // The switch gets the smaller bracket (12.0·13).
-                row = row
-                    .border_2()
-                    .border_color(rgba(0xf2f1ec73))
-                    .m(u.px(metrics::BRACKET_INSET));
+                // The switch gets the smaller bracket, at 45%: nothing starts from this row yet.
+                row = row.relative().children(brackets(u, tokens.focus_ring, false, 0.45));
             }
             column = column.child(row);
         }
@@ -1636,10 +1626,7 @@ impl Shell {
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .child(app.name.clone());
             if focused {
-                row = row
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET));
+                row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
             }
             column = column.child(row);
         }
@@ -1700,10 +1687,10 @@ impl Shell {
                     .h(u.px(64.0))
                     .px(u.px(28.0))
                     .rounded(u.px(tokens.surface_radius))
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
                     .text_size(u.px(24.0))
-                    .child("Back"),
+                    .child("Back")
+                    .relative()
+                    .children(brackets(u, tokens.focus_ring, false, 1.0)),
             )
     }
 
@@ -1799,9 +1786,9 @@ impl Shell {
                     .child(key.label());
                 if focused {
                     cell = cell
-                        .border_2()
-                        .border_color(rgb(tokens.focus_ring))
-                        .text_color(rgb(tokens.text_primary));
+                        .text_color(rgb(tokens.text_primary))
+                        .relative()
+                        .children(brackets(u, tokens.focus_ring, false, 1.0));
                 }
                 line = line.child(cell);
             }
@@ -1933,14 +1920,12 @@ impl Shell {
             );
         }
         if focused {
-            card = card
-                .border_2()
-                .border_dashed()
-                .border_color(rgb(tokens.focus_ring))
-                // The design system draws a four-corner dot-matrix bracket here; the inset is its
-                // geometry (full dot-matrix drawing is part of the visual pass).
-                .rounded(u.px(tokens.card_radius))
-                .m(u.px(metrics::BRACKET_INSET_LG));
+            card = card.relative().children(brackets(
+                u,
+                tokens.focus_ring,
+                true,
+                if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
+            ));
         }
         card
     }
@@ -1964,6 +1949,57 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
+}
+
+/// The focus mark: four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`). `large` is the card /
+/// row / dialog size (32px arms, 8px grid), the small one (15px arms, 5px grid) is for buttons
+/// and choices. `alpha` is 1.0 for a focusable target and `focus_weak_alpha` for a card that can
+/// be reached but not run.
+fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
+    let (arm, grid, dot, inset) = if large {
+        (
+            metrics::BRACKET_ARM_LG,
+            metrics::BRACKET_GRID_LG,
+            metrics::BRACKET_DOT_LG,
+            metrics::BRACKET_INSET_LG,
+        )
+    } else {
+        (
+            metrics::BRACKET_ARM,
+            metrics::BRACKET_GRID,
+            metrics::BRACKET_DOT,
+            metrics::BRACKET_INSET,
+        )
+    };
+    let dots = appearance::bracket_geometry(arm, grid);
+    let mut corners = Vec::with_capacity(4);
+    for (top, right) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut corner = div()
+            .absolute()
+            .w(u.px(arm))
+            .h(u.px(arm))
+            .when(top, |el| el.top(u.px(inset)))
+            .when(!top, |el| el.bottom(u.px(inset)))
+            .when(right, |el| el.right(u.px(inset)))
+            .when(!right, |el| el.left(u.px(inset)));
+        for (x, y) in &dots {
+            // The right and bottom corners mirror the same L; the dot box is `dot` wide, so the
+            // mirror has to back off by it too or it would hang past the corner box.
+            let dot_x = if right { arm - *x - dot } else { *x };
+            let dot_y = if top { *y } else { arm - *y - dot };
+            corner = corner.child(
+                div()
+                    .absolute()
+                    .left(u.px(dot_x))
+                    .top(u.px(dot_y))
+                    .size(u.px(dot))
+                    .rounded_full()
+                    .bg(rgba((ink << 8) | ((alpha * 255.0) as u32))),
+            );
+        }
+        corners.push(corner);
+    }
+    corners
 }
 
 /// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).
