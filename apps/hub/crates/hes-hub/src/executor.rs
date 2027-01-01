@@ -8,10 +8,13 @@
 //! Linux 是唯一交付目标（`hes-media` 的 mpv 层只编 Unix）；开发机上其余平台走同名桩，
 //! 保证 `cargo test` 在 Windows 也能跑 hub 的数据与路由逻辑。
 
+#[cfg(not(unix))]
 use chrono::Utc;
+#[cfg(not(unix))]
 use hes_actions::session::PlaybackSignal;
+#[cfg(not(unix))]
 use hes_core::{ItemId, SessionId};
-
+#[cfg(not(unix))]
 use crate::hub::Hub;
 
 #[cfg(unix)]
