@@ -256,10 +256,16 @@ class Env:
         self.hub_ok = self.health_code == 200 and health_body.get("ok") is True
 
         self.first_frames = checks.parse_markers(self.markers, "shell:first_frame")
-        self.hub_starts = checks.parse_markers(self.markers, "hub:start")
+        self.hub_starts = checks.hub_start_rows(self.markers)
+        self.hub_readies = checks.hub_ready_rows(self.markers)
+        self.focus_lines = checks.focus_rows(self.markers)
         self.mpv_path = self.baseline.get("mpv_path", "")
-        self.unit_hub = self.baseline.get("unit_hes_hub", "no") == "yes"
-        self.unit_shell = self.baseline.get("unit_hes_shell", "no") == "yes"
+        self.unit_hub_system = self.baseline.get("unit_hes_hub", "no") == "yes"
+        self.unit_shell_system = self.baseline.get("unit_hes_shell", "no") == "yes"
+        self.unit_hub_user = self.baseline.get("user_unit_hes_hub", "no") == "yes"
+        self.unit_shell_user = self.baseline.get("user_unit_hes_shell", "no") == "yes"
+        self.unit_hub = self.unit_hub_system or self.unit_hub_user
+        self.unit_shell = self.unit_shell_system or self.unit_shell_user
 
         self.home: dict[str, Any] | None = None
         home = self.api.get("home", {})
@@ -269,6 +275,17 @@ class Env:
             except json.JSONDecodeError:
                 self.home = None
 
+    def unit_scope(self, which: str) -> str | None:
+        if which == "hub":
+            system, user = self.unit_hub_system, self.unit_hub_user
+        else:
+            system, user = self.unit_shell_system, self.unit_shell_user
+        if system:
+            return "system"
+        if user:
+            return "user"
+        return None
+
     def summary(self) -> dict[str, Any]:
         return {
             "hub_url": self.ctx.args.hub_url,
@@ -277,9 +294,12 @@ class Env:
             "hub_ok": self.hub_ok,
             "shell_first_frame_markers": len(self.first_frames),
             "hub_start_markers": len(self.hub_starts),
+            "hub_ready_markers": len(self.hub_readies),
+            "shell_focus_markers": len(self.focus_lines),
             "mpv_path": self.mpv_path or None,
             "unit_hes_hub": self.unit_hub,
             "unit_hes_shell": self.unit_shell,
+            "unit_scope": {"hub": self.unit_scope("hub"), "shell": self.unit_scope("shell")},
             "game_items": ({k: [i.get("id") for i in v]
                             for k, v in checks.game_items_by_state(self.home).items()}
                            if self.home else None),
@@ -304,13 +324,13 @@ def pre_mpv(env: Env) -> dict[str, Any]:
 
 
 def pre_restart(env: Env, which: str) -> dict[str, Any]:
-    if which == "hub":
-        ok, unit = env.unit_hub, "hes-hub"
-    else:
-        ok, unit = env.unit_shell, "hes-shell"
+    ok = env.unit_hub if which == "hub" else env.unit_shell
+    scope = env.unit_scope(which)
+    unit = "hes-hub" if which == "hub" else "hes-shell"
+    prefix = "systemctl --user " if scope == "user" else "systemctl "
     return need(f"restart-hook-{which}", ok,
-                f"systemd unit {unit} {'exists' if ok else 'not found on the guest'}; "
-                "the runner restarts the pair via `systemctl restart hes-hub hes-shell` "
+                f"systemd unit {unit} (scope={scope or 'not found'}); "
+                f"the runner restarts with `{prefix}restart {unit}` "
                 "(override with --restart-all-cmd on another machine)")
 
 
@@ -383,11 +403,11 @@ def criteria_for(item_id: str) -> list[str]:
 
 
 CRITERIA_GAPS: dict[str, list[dict[str, str]]] = {
-    "01": [{"what": "hub:start / hub:ready marker lines", "owner": "linux dev"},
-           {"what": "shell:first_frame emitted from the GPUI window binary (today only the model crate has it)", "owner": "gpui dev"}],
-    "03": [{"what": "mpv on the QA VM + --input-ipc-server, and the hub-side action anchor", "owner": "linux dev"},
-           {"what": "shell:action_sent emitted from the GPUI window binary", "owner": "gpui dev"}],
-    "07": [{"what": "shell:focus row=<rowId> item=<itemId> marker line", "owner": "gpui dev"}],
+    "01": [{"what": "hub:start / hub:ready lines (WIRE §6; linux dev's hub logs tracing lines today)", "owner": "linux dev"},
+           {"what": "shell:first_frame emitted from the GPUI window binary on the QA VM (main.rs exists in gpui-shell-v01)", "owner": "gpui dev"}],
+    "03": [{"what": "mpv's IPC socket path is per-session (/run/user/1000/hes/mpv-<sessionId>.sock) - probe globs cover it", "owner": "linux dev"},
+           {"what": "shell:action_sent emitted from the GPUI window binary on the QA VM", "owner": "gpui dev"}],
+    "07": [{"what": "shell:focus kind=<..> row=<..> item=<..> lines from the shell on the QA VM (WIRE §6)", "owner": "gpui dev"}],
     "09": [{"what": "scripted entry of the search term through the on-screen keyboard (steps documented, keycodes TBD)", "owner": "gpui dev"}],
 }
 
@@ -420,9 +440,15 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
         dup = checks.item_in_two_rows(home)
         out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
                     "detail": f"item id appearing in >1 row: {dup!r} (needs a watched movie in Continue and All)"})
-        out.append({"name": "focus-log-marker", "ok": None,
-                    "detail": "no `shell:focus row=<> item=<>` line exists yet; acceptance 7 cannot be "
-                              "judged without it (same gap for the 3-return and 12 focus restore)"})
+        if env.focus_lines:
+            hits = checks.focus_on_items(env.markers, dup) if dup else []
+            rows_seen = sorted({h.get("row") for h in hits if h.get("row")})
+            out.append({"name": "focus-row-changes-item-stays", "ok": len(rows_seen) >= 2,
+                        "detail": f"item={dup!r} focus rows seen: {rows_seen}"})
+        else:
+            out.append({"name": "focus-log-marker", "ok": None,
+                        "detail": "no `shell:focus kind=<> row=<> item=<>` line in this boot's journal yet "
+                                  "(WIRE §6 frozen the format; gpui dev's bin on the QA VM does not emit it)"})
     if item_id == "09":
         search = env.api.get("search", {})
         if search.get("http_code") == 200:
@@ -446,10 +472,11 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
     home = pre_home(env)
     mpv = pre_mpv(env)
     if item_id == "01":
+        anchor = (f"{len(env.hub_starts)} in journal, first: "
+                  + env.hub_starts[0]["message"][:90]) if env.hub_starts else \
+                 "journal has no `hub:start` line and no `starting hes-hub` line"
         return [hub, shell, pre_restart(env, "hub"), pre_restart(env, "shell"),
-                need("hub-start-marker", bool(env.hub_starts),
-                     "journal has no `hub:start` line; the start anchor for the 3 s budget is "
-                     "linux dev's hub:start/hub:ready marker (not yet delivered)")]
+                need("hub-start-marker", bool(env.hub_starts), anchor)]
     if item_id == "02":
         return [hub, shell, home]
     if item_id == "03":
@@ -502,6 +529,7 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
         "vm": {"host": vmssh.HOST, "port": vmssh.PORT, "user": vmssh.USER,
                "uname": env.baseline.get("uname"), "boot_id": env.baseline.get("boot_id")},
         "criteria": criteria_for(item_id),
+        "criteria_status": "pending-markers" if CRITERIA_GAPS.get(item_id) else "ready",
         "criteria_gaps": CRITERIA_GAPS.get(item_id, []),
         "preconditions": pre,
         "checks": checks_out,
@@ -527,8 +555,9 @@ def env_only(ctx: Ctx, env: Env) -> dict[str, Any]:
             f"exit_code={code}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
     slices = None
     if ctx.args.slices:
+        refs = os.environ.get("HES_QA_SLICE_REFS", "").strip()
         code, out, err = ctx.guest(
-            f"bash {ctx.guest_dir}/slice-selftest.sh", timeout=1800)
+            f"bash {ctx.guest_dir}/slice-selftest.sh {refs}", timeout=1800)
         slices = {"exit_code": code, "stdout": out, "stderr": err}
         (outdir / "slice-selftest.txt").write_text(
             f"exit_code={code}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
@@ -596,7 +625,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--slices", action="store_true",
                     help="clone the delivered branches on the guest and run their cargo tests")
     ap.add_argument("--restart-all-cmd", default=os.environ.get("HES_QA_RESTART_ALL",
-                                                               "systemctl restart hes-hub hes-shell"))
+                                                               "systemctl --user restart hes-hub hes-shell"))
     ap.add_argument("--key-enter", type=int, default=int(os.environ.get("HES_QA_KEY_ENTER", "28")))
     ap.add_argument("--key-back", type=int, default=int(os.environ.get("HES_QA_KEY_BACK", "1")))
     return ap.parse_args(argv)

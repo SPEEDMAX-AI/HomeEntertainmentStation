@@ -1,0 +1,8 @@
+{"monotonic_us": 306202572, "realtime_us": 1798802252792171, "unit": "hes-hub.service", "pid": "16688", "message": "2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 306225053, "realtime_us": 1798802252814652, "unit": "hes-hub.service", "pid": "16688", "message": "2027-01-01T11:17:32.814613Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 467041483, "realtime_us": 1798802413631082, "unit": "hes-hub.service", "pid": "22044", "message": "2027-01-01T11:20:13.631025Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 467047512, "realtime_us": 1798802413637111, "unit": "hes-hub.service", "pid": "22044", "message": "2027-01-01T11:20:13.637037Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 558659956, "realtime_us": 1798802505249555, "unit": "hes-hub.service", "pid": "25714", "message": "hub:start"}
+{"monotonic_us": 558660890, "realtime_us": 1798802505250489, "unit": "hes-hub.service", "pid": "25714", "message": "2027-01-01T11:21:45.249935Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 558665926, "realtime_us": 1798802505255526, "unit": "hes-hub.service", "pid": "25714", "message": "2027-01-01T11:21:45.255474Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 558665926, "realtime_us": 1798802505255526, "unit": "hes-hub.service", "pid": "25714", "message": "hub:ready port=8787 revision=1"}

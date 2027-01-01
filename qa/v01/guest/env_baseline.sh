@@ -14,11 +14,11 @@ OUT="${1:-/dev/stdout}"
   echo "uptime_s=$(cut -d' ' -f1 /proc/uptime)"
   echo "kernel=$(uname -r)"
 
-  # Processes we care about. Exact names first; the v0.1 bin names are not frozen yet.
-  # `grep -v pgrep` because pgrep -af matches its own command line.
-  echo "shell_processes=$(pgrep -af 'relay-tv-gpui|hes-shell' | grep -v '[p]grep' | tr '\n' '|' || true)"
-  echo "hub_processes=$(pgrep -af 'hes-hub' | grep -v '[p]grep' | tr '\n' '|' || true)"
-  echo "mpv_processes=$(pgrep -af '^mpv' | tr '\n' '|' || true)"
+  # Processes we care about. Exact names (comm) so a dev's build shell whose command line
+  # happens to mention hes-shell does not show up here.
+  echo "shell_processes=$({ pgrep -a -x relay-tv-gpui; pgrep -a -x hes-shell; } 2>/dev/null | tr '\n' '|' || true)"
+  echo "hub_processes=$(pgrep -a -x hes-hub 2>/dev/null | tr '\n' '|' || true)"
+  echo "mpv_processes=$(pgrep -a -x mpv 2>/dev/null | tr '\n' '|' || true)"
   echo "steam_processes=$(pgrep -c -f 'steam' || true)"
 
   echo "port_8787=$(ss -ltnp 2>/dev/null | grep -c ':8787' || true)"
@@ -33,6 +33,9 @@ OUT="${1:-/dev/stdout}"
   echo "systemd_units=$(systemctl list-units --all --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -Ei 'hes|hub' | tr '\n' '|' || true)"
   echo "unit_hes_hub=$(systemctl cat hes-hub >/dev/null 2>&1 && echo yes || echo no)"
   echo "unit_hes_shell=$(systemctl cat hes-shell >/dev/null 2>&1 && echo yes || echo no)"
+  echo "user_unit_hes_hub=$(systemctl --user cat hes-hub >/dev/null 2>&1 && echo yes || echo no)"
+  echo "user_unit_hes_shell=$(systemctl --user cat hes-shell >/dev/null 2>&1 && echo yes || echo no)"
+  echo "user_units=$(systemctl --user list-units --all --type=service --no-legend 2>/dev/null | awk '{print $1}' | grep -Ei 'hes|hub' | tr '\n' '|' || true)"
 
   # Steam installed-state truth (PRD 12.4: StateFlags == 4 means installed).
   # ~/.steam/steam and ~/.local/share/Steam are usually the same directory, so dedupe the

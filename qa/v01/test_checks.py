@@ -61,6 +61,36 @@ class MarkerTests(unittest.TestCase):
         # mpv_probe.py reported first time-pos>0 at 21.4s on CLOCK_MONOTONIC (µs)
         self.assertEqual(checks.action_to_first_frame_ms(action, 21_400_000), 1400)
 
+    def test_hub_start_accepts_the_marker_or_the_tracing_line(self):
+        rows = [
+            {"monotonic_us": 10_000_000,
+             "message": "2027-01-01T11:20:13Z  INFO starting hes-hub config=/x data_dir=/y"},
+        ]
+        self.assertEqual(len(checks.hub_start_rows(rows)), 1)
+        marker = [{"monotonic_us": 1, "message": "hub:start t=0"}]
+        self.assertEqual(len(checks.hub_start_rows(marker)), 1)
+        ready = [{"monotonic_us": 2, "message": "INFO hes-hub listening local_addr=127.0.0.1:8787"}]
+        self.assertEqual(len(checks.hub_ready_rows(ready)), 1)
+
+    def test_hub_start_then_first_frame_with_tracing_anchor(self):
+        rows = [
+            {"monotonic_us": 10_000_000,
+             "message": "INFO starting hes-hub config=/x data_dir=/y"},
+            {"monotonic_us": 10_400_000, "message": "INFO hes-hub listening local_addr=127.0.0.1:8787"},
+            {"monotonic_us": 12_100_000, "message": "shell:first_frame t=187"},
+        ]
+        self.assertEqual(checks.first_frame_ms_after(rows, "hub:start"), 2100)
+
+    def test_focus_rows_carry_kind_row_item(self):
+        rows = [
+            {"monotonic_us": 1, "message": "shell:focus kind=item row=continue item=m1 t=10"},
+            {"monotonic_us": 2, "message": "shell:focus kind=item row=all item=m1 t=20"},
+            {"monotonic_us": 3, "message": "shell:focus kind=search row=- item=- t=30"},
+        ]
+        hits = checks.focus_on_items(rows, "m1")
+        self.assertEqual([h["row"] for h in hits], ["continue", "all"])
+        self.assertEqual({h["item"] for h in hits}, {"m1"})
+
 
 class HomeTests(unittest.TestCase):
     def test_an_empty_row_is_a_failure(self):

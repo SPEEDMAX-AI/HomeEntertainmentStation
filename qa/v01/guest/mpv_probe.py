@@ -35,7 +35,8 @@ def discover_sockets() -> list[str]:
     for line in ps.splitlines():
         for m in re.finditer(r"--input-ipc-server[= ]([^ ]+)", line):
             found.append(m.group(1))
-    for pattern in ("/tmp/mpv-*.sock", "/tmp/mpv*.sock", "/run/user/*/mpv-*.sock"):
+    for pattern in ("/tmp/mpv-*.sock", "/tmp/mpv*.sock", "/run/user/*/mpv-*.sock",
+                    "/run/user/*/hes/mpv-*.sock", "/run/user/*/*/mpv-*.sock"):
         found.extend(glob.glob(pattern))
     seen, ordered = set(), []
     for path in found:
