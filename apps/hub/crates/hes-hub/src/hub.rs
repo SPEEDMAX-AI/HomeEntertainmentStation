@@ -645,7 +645,12 @@ impl HubApi for Hub {
         if let Some(hub) = arc_of(self) {
             if let Ok(handle) = tokio::runtime::Handle::try_current().map(|rt| {
                 rt.spawn(async move {
-                    let _ = crate::supervisor::refresh_all(hub).await;
+                    // Scan first, then rebuild: the new items have to reach /v1/home (which
+                    // bumps the home revision and sends the invalidate).
+                    let scan_hub = hub.clone();
+                    if crate::supervisor::refresh_all(scan_hub).await {
+                        hub.rebuild_home();
+                    }
                 })
             }) {
                 drop(handle);
