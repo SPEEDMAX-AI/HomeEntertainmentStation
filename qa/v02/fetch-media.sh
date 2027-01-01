@@ -155,7 +155,9 @@ fetch_source() { # url sha cache_path
   fi
   mkdir -p "$(dirname "$path")"
   log "downloading $(basename "$path")"
-  curl -fL --retry 3 --retry-delay 2 -A 'hes-qa-fixture/0.2' -o "$path.part" "$url"
+  # -C - resumes a half-downloaded .part (archive.org rate-limits long single connections
+  # now and then; a fresh connection picks up speed again).
+  curl -fL -C - --retry 3 --retry-delay 2 --retry-all-errors -A 'hes-qa-fixture/0.2' -o "$path.part" "$url"
   mv "$path.part" "$path"
   local have; have="$(sha_of "$path")"
   if [ "$want" != "-" ] && [ "$have" != "$want" ]; then
