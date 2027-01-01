@@ -13,6 +13,10 @@ Thumbs.db
 target/
 apps/desktop/gpui/.cache/
 
+# Local caches derived from your own accounts (Steam library/artwork, IPTV mock fixtures).
+# Regenerate with apps/desktop/scripts/hydrate-steam-library.mjs (needs STEAM_API_KEY / STEAM_ID).
+apps/desktop/.cache/
+
 # Android / Gradle
 .gradle/
 build/
