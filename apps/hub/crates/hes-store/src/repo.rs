@@ -92,14 +92,27 @@ pub fn sources(conn: &Connection) -> Result<Vec<SourceRecord>, StoreError> {
 }
 
 pub fn item_by_id(conn: &Connection, id: &ItemId) -> Result<Option<Item>, StoreError> {
-    let mut stmt = conn.prepare(&format!("{ITEM_SELECT} WHERE i.id = ?1"))?;
+    // No profile here, so nothing is joined: the ON 0 keeps the shared column layout aligned and
+    // yields NULLs for every user_state column.
+    let mut stmt = conn.prepare(&format!(
+        "{ITEM_SELECT} LEFT JOIN user_state u ON 0 WHERE i.id = ?1"
+    ))?;
     let mut rows = stmt.query_map(params![id.as_str()], map_item_row)?;
     let Some(item_row) = rows.next() else {
         return Ok(None);
     };
-    let mut item = item_row?;
+    let item = item_row?;
+    Ok(Some(with_offers(conn, item)?))
+}
+
+/// Offers live in their own table, and `Item.actions` is derived from them: a connector cannot
+/// declare an action it has no offer for. Filling both here is the only place a reader sees the
+/// two in step - otherwise an item would come back with offers but an empty `actions` set, and
+/// the shell would render a playable card as unconfirmable.
+fn with_offers(conn: &Connection, mut item: Item) -> Result<Item, StoreError> {
     item.offers = offers_for(conn, &item.id)?;
-    Ok(Some(item))
+    item.actions = Item::actions_from_offers(&item.offers);
+    Ok(item)
 }
 
 /// Everything a home screen needs: all items joined with the caller's platform state.
@@ -120,8 +133,8 @@ pub fn items_for_home(
 
     let mut out = Vec::new();
     while let Some(row) = rows.next() {
-        let (mut item, user_state) = row?;
-        item.offers = offers_for(conn, &item.id)?;
+        let (item, user_state) = row?;
+        let item = with_offers(conn, item)?;
         out.push(ItemWithUserState {
             item_id: item.id.clone(),
             item,
@@ -150,8 +163,8 @@ pub fn search(
     })?;
     let mut out = Vec::new();
     while let Some(row) = rows.next() {
-        let (mut item, user_state) = row?;
-        item.offers = offers_for(conn, &item.id)?;
+        let (item, user_state) = row?;
+        let item = with_offers(conn, item)?;
         out.push(ItemWithUserState {
             item_id: item.id.clone(),
             item,
@@ -196,7 +209,7 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         overview: row.get(5)?,
         source_id: ConnectorId::new(row.get::<_, String>(6)?),
         instance_id: row.get::<_, Option<String>>(7)?.map(SourceId::new),
-        actions: Default::default(),
+        actions: Default::default(), // filled from the offers by `with_offers`
         offers: Vec::new(),
         artwork: Artwork {
             poster: row.get(8)?,
