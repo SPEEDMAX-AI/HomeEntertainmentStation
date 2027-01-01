@@ -1666,8 +1666,11 @@ impl Shell {
                     .text_size(u.px(metrics::CARD_TITLE_SIZE))
                     .child(action.label.clone());
                 if action.focusable {
+                    // v0.1 renders plugin views but executes nothing (no POST /v1/action-plans from
+                    // here), so a focusable action is the weak bracket: focus can land on it, the
+                    // confirm key has no result.
                     chip.relative()
-                        .children(brackets(u, tokens.focus_ring, false, 1.0))
+                        .children(brackets(u, tokens.focus_ring, false, tokens.focus_weak_alpha))
                 } else {
                     chip
                 }
