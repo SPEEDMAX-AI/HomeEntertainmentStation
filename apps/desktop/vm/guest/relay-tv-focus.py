@@ -112,6 +112,18 @@ def return_to_shell():
     return True
 
 
+def window_size(window):
+    """Width, height of an X11 window (None when it cannot be read)."""
+    width = height = None
+    for line in run("xwininfo", "-id", window).splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Width:"):
+            width = int(stripped.split()[-1])
+        elif stripped.startswith("Height:"):
+            height = int(stripped.split()[-1])
+    return (width, height) if width and height else None
+
+
 def present(needle):
     # Hidden windows count: the Android emulator (and anything else that boots
     # behind the shell) is minimised until it is asked for.
@@ -127,8 +139,18 @@ def present(needle):
         time.sleep(0.3)
         size = run("xdotool", "getdisplaygeometry").split()
         if len(size) == 2:
+            screen_w, screen_h = int(size[0]), int(size[1])
             run("xdotool", "windowsize", window, size[0], size[1])
             run("xdotool", "windowmove", window, "0", "0")
+            time.sleep(0.2)
+            # A window that keeps its own aspect ratio (the Android emulator) ends
+            # up smaller than the screen; centre it so the bars are even.
+            actual = window_size(window)
+            if actual:
+                left = max(0, (screen_w - actual[0]) // 2)
+                top = max(0, (screen_h - actual[1]) // 2)
+                if left or top:
+                    run("xdotool", "windowmove", window, str(left), str(top))
         return True
     return False
 

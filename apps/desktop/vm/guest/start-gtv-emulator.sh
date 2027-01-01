@@ -58,7 +58,28 @@ for i in $(seq 1 240); do
       -set _NET_WM_WINDOW_TYPE _NET_WM_WINDOW_TYPE_NOTIFICATION 2>/dev/null
     xdotool windowsize "$wid" "$sw" "$sh" 2>/dev/null
     xdotool windowmove "$wid" 0 0 2>/dev/null
+    # The emulator draws its control strip (power / volume / rotate / back ...) in a
+    # second, separate X11 window (~54x418) that sits beside the picture. Unmap it:
+    # on a TV there is no mouse to reach it with anyway.
+    qpid=$(pgrep -f "qemu-system-x86_64.*-avd $AVD" | head -1)
+    if [ -n "$qpid" ]; then
+      for w in $(xdotool search --pid "$qpid" 2>/dev/null); do
+        ww=$(xwininfo -id "$w" 2>/dev/null | awk '/^  Width:/ {print $2}')
+        wh=$(xwininfo -id "$w" 2>/dev/null | awk '/^  Height:/ {print $2}')
+        if [ -n "${ww:-}" ] && [ "$ww" -lt 200 ] && [ "${wh:-0}" -gt 100 ] && [ "${wh:-0}" -lt 1000 ]; then
+          xdotool windowunmap "$w" 2>/dev/null
+        fi
+      done
+    fi
     if [ "$i" -ge 8 ]; then
+      # The emulator keeps 16:9, so on a screen that is not exactly 16:9 its window
+      # ends up smaller than the screen; centre it instead of leaving the bars on
+      # one side.
+      mw=$(xwininfo -id "$wid" 2>/dev/null | awk '/^  Width:/ {print $2}')
+      mh=$(xwininfo -id "$wid" 2>/dev/null | awk '/^  Height:/ {print $2}')
+      if [ -n "${mw:-}" ] && [ "$mw" -lt "$sw" ]; then
+        xdotool windowmove "$wid" $(( (sw - mw) / 2 )) $(( (sh - mh) / 2 )) 2>/dev/null
+      fi
       xdotool windowminimize "$wid" 2>/dev/null
       echo "$(date '+%F %T') window $wid ready and hidden" >> "$LOG"
       exit 0
