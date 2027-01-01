@@ -133,3 +133,17 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - 焦点不变：`FocusId::Widget(pluginId)`，不复用任何内容行的 `rowId`；`shell:focus` 里 `kind=widget row=widget:<pluginId> item=-`。
 - 不变的两条：widget 不是内容行（hub 不往 `rows[]` 里塞它）；没有内容的 widget 不画，`widgets` 为空时一条行都不出，内容行不能被 widget 挤掉。
 - `PRD` §5.8 与 `CONTRACT` §1.4 的同一句口径由 PM 跟上；`docs/product/mocks/README.md` 已经按这条改了。
+
+## 9. 设置里的「应用」列表（F-09，v0.1）
+
+14 屏要一份名字列表，可仓库里一直没有说这份列表的数据从哪来。裁定：
+
+| 方法 + 路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /v1/apps` | — | `{ apps: [ { id, name } ] }` |
+
+- **来源是 hub 配置**（`hub.toml` 里的 `[[apps]] name = "…"`），**不扫桌面环境、不做应用发现、不读 `.desktop`**。没配就是空列表，页面也不空着——写「还没列应用」一行。
+- **v0.1 只读**：确认不启动任何东西，也不打 `shell:action_sent`（启动应用是 PRD §13.3 的应用子系统，v1.0）。行仍可聚焦，但 `actionable=false`。
+- **不接 SSE、不进 `revision`**：壳打开这一页时拉一次；改了配置重启 hub 生效。
+- 首页永远不出现应用图标（验收 10）；这一页只在「快捷菜单 → 设置 → 应用」里。
+- 如果产品要把启动应用提到 v0.1，那就得另加动作（不是 `play`）和一条验收，告诉我再改这份。
