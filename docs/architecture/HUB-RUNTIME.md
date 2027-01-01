@@ -13,7 +13,7 @@
 
 | crate | 装什么 | 依赖 | v0.1 |
 |---|---|---|---|
-| `hes-core` | 类型与规则：Item / Offer / Canonical / ActionPlan / HomeSnapshot / Profile / userState / id 与指纹 / 错误码。**无 IO、无网络** | 无 | ✓ |
+| `hes-core` | 领域类型与规则：Item / Offer / Canonical / Profile / userState / ErrorCode / id 与指纹 / `canonical_id`。**无 IO、无网络**。线上的 DTO 不在这里，从 `hes-proto` 引 | proto | ✓ |
 | `hes-store` | SQLite schema、迁移（只做加法）、仓储、**单写者队列** | core | ✓ |
 | `hes-connector-api` | 连接器 trait、声明清单结构、能力三层（declared/verified/observed）、注册表 | core | ✓ |
 | `hes-connectors` | 具体连接器：`folder`、`steam`、`webdav`(OpenList)、`remote-library`(jellyfin/navidrome/immich/romm)、`iptv`、`retro`、`android-tv` | core, connector-api | folder+steam ✓ |
@@ -21,7 +21,7 @@
 | `hes-appearance` | 主题 token 表、壁纸存取、图标覆盖规则 | core | ✓ |
 | `hes-plugins` | 插件目录扫描、manifest 校验、视图 JSON schema 校验、`data.json` 读取 | core | ✓ |
 | `hes-components` | 组件清单、状态机、Quadlet 生成、`systemctl`/`podman` 调用、健康检查 | core | 接口先留 |
-| `hes-proto` | `/v1/*` 与 `/d1/*` 的 DTO（serde）；**壳也依赖它** | core | ✓ |
+| `hes-proto` | `/v1/*` 与 `/d1/*` 的 DTO（serde）——**wire 类型的唯一来源**：`ItemRef`、`HomeSnapshot`、`ActionPlan`、`Appearance`、插件视图、`Health`、`SearchResponse`、`ProgressReport`、`Invalidate`。叶子 crate，**不依赖 hes-core**；壳也依赖它 | 无（serde） | ✓ |
 | `hes-http` | axum 路由、SSE、revision | proto, actions, … | ✓ |
 | `hes-media` | mpv 进程包装、IPC、进度回报 | core | ✓ |
 | `hes-hub` | **装配根**（main）：配置、启动顺序、生命周期 | 全部 | ✓ |
@@ -39,7 +39,9 @@ crates/hes-proto/    两端共享的线形 DTO（不在 apps/hub 下，壳也靠
 
 > 2027-01-01 修订：`hes-proto` 提到仓库根 `crates/hes-proto/`（见 `WIRE-V0.1.md` §0）。
 
-**依赖方向写死**：`core ← store / connector-api / actions ← connectors ← http ← hub`。壳不得依赖 `store` / `connectors` / `actions`——壳只能说 HTTP。
+**依赖方向写死**：`proto ← core ← store / connector-api / actions ← connectors ← http ← hub`。壳不得依赖 `store` / `connectors` / `actions`——壳只能说 HTTP。
+
+> 2027-01-01（iptv dev 开工后定）：**wire 类型只在 `crates/hes-proto`，不在 `hes-core`。** `hes-core` 依赖 `hes-proto`（不是反过来），`hes-core` 里不得再有一份 `ItemRef` / `HomeSnapshot` / `ActionPlan` / `Appearance` / 插件视图类型；要么直接 `use hes_proto::…`，要么 `pub use`。
 
 ## 2. hub 进程内：多线程怎么分
 
