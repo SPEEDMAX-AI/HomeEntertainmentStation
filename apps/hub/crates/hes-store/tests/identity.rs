@@ -54,6 +54,7 @@ fn rename_keeps_the_same_item_and_its_progress() {
             last_error: None,
             last_attempt_at: None,
             last_success_at: None,
+            item_count: 0,
         })
         .unwrap();
 
