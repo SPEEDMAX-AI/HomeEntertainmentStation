@@ -44,6 +44,7 @@ enum Control {
 }
 
 /// Which of the v0.1 screens is up (12.0·1, ·6, ·11, ·12, ·13, ·14 so far).
+#[derive(Debug)]
 enum Page {
     Home,
     Search,
@@ -630,7 +631,39 @@ impl Shell {
             }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
             Msg::Input(control) => {
+                // V0.2-MERGE (MOTION-SOUND.md §4): the home screen sounds inside `apply_control`.
+                // The sub-pages - settings, sources, appearance, plugins, apps, the folder picker
+                // and the group page - sound here, by comparing the page before and after: a
+                // page that changed is `move` / `ok` / `back`, and a key that left it exactly as
+                // it was is `edge`.
+                let was_home = matches!(self.page, Page::Home);
+                let before = format!("{:?}", self.page);
+                // `Control` is not `Copy`, so remember what kind it was before `apply_control`.
+                let was_confirm = matches!(control, Control::Confirm);
+                let was_nav = matches!(control, Control::Nav(_));
+                let was_back = matches!(control, Control::Back | Control::Home);
                 self.apply_control(control);
+                let after = format!("{:?}", self.page);
+                if !was_home {
+                    if matches!(self.page, Page::Home) {
+                        // Left the sub-page (Back / Home): that is the `back` sound, never `edge`.
+                        self.chime(hes_shell::sound::Sound::Back);
+                    } else if after != before {
+                        self.chime(if was_confirm {
+                            hes_shell::sound::Sound::Ok
+                        } else if was_back {
+                            hes_shell::sound::Sound::Back
+                        } else {
+                            hes_shell::sound::Sound::Move
+                        });
+                    } else if was_confirm && matches!(self.page, Page::Children { .. }) {
+                        // A channel on the group page asks the hub for a plan without the page
+                        // changing; that is still an `ok`, not an `edge`.
+                        self.chime(hes_shell::sound::Sound::Ok);
+                    } else if was_nav {
+                        self.chime(hes_shell::sound::Sound::Edge);
+                    }
+                }
             }
         }
     }
