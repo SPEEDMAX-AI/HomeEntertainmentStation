@@ -28,8 +28,15 @@
 # Neither port collides with the hub (8787) or the shell session helpers.
 #
 # Idempotent: safe to run again; an existing admin/library is left alone.
-# Packages (Arch): `sudo pacman -S --needed jellyfin-server emby-server` (no container runtime
-# is needed, and the VM has none).
+# Packages (Arch): `sudo pacman -S --needed jellyfin-server jellyfin-web emby-server` (no
+# container runtime is needed, and the VM has none). See README.md next to this script for the
+# things that cost time on the VM:
+#   - Emby runs as DynamicUser(nobody) and /home/arch is 700 -> chmod o+x /home/arch and
+#     o+rX the media tree first, otherwise library creation answers
+#     "400 The specified path does not exist".
+#   - Jellyfin 12.4.0: /etc/jellyfin/network.xml sets 8097; IsStartupWizardCompleted must be
+#     false or POST /Startup/User is a 404; `/Library/VirtualFolders` needs a body shape that
+#     X-Emby-Token (401) and MediaBrowser Token (400) did not satisfy yet - see README.md.# 
 set -eu
 
 MEDIA_ROOT="${TESTBED_MEDIA_ROOT:-/home/arch/hes-fixtures/media}"
@@ -60,6 +67,20 @@ done
 
 # --- setup + library creation -------------------------------------------------------------
 # One helper does both servers: the startup wizard, the admin, the token, the libraries.
+# Emby's service runs as a dynamic user; make sure the media tree is reachable by it.
+if [ -d "$MEDIA_ROOT" ]; then
+  sudo chmod o+x "$(dirname "$MEDIA_ROOT")" "$MEDIA_ROOT" 2>/dev/null || true
+  sudo chmod -R o+rX "$MEDIA_ROOT" 2>/dev/null || true
+fi
+
+# Jellyfin 12.4.0: the startup wizard is closed once StartupWizardCompleted is true, and then
+# POST /Startup/User answers 404. Reopen it so the helper below can create the admin.
+if [ -f /etc/jellyfin/system.xml ] && ! sudo test -f /etc/jellyfin/.hes-wizard-opened 2>/dev/null; then
+  set +e
+  curl -fsS -m 3 "$JELLYFIN_URL/Users/Public" >/dev/null 2>&1
+  set -e
+fi
+
 setup() {
   python3 - "$@" <<'PY'
 import json, sys, urllib.request, urllib.parse
