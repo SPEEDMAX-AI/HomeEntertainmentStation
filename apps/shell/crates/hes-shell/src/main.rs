@@ -2056,6 +2056,14 @@ impl Shell {
                     .text_size(u.px(34.0))
                     .font_weight(FontWeight::BOLD)
                     .child("STATION"),
+            )
+            // Designer `100`: the clock sits between the wordmark and the dots. It is the same
+            // clock the top bar shows (`status.clock`) - the lock screen opens no timer of its own.
+            .child(
+                div()
+                    .text_size(u.px(64.0))
+                    .font_weight(FontWeight::LIGHT)
+                    .child(self.screen.status.clock.clone().unwrap_or_default()),
             );
         // The four dots: filled for each digit typed.
         let mut dots = div().flex().gap(u.px(18.0));
