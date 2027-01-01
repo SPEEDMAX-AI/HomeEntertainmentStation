@@ -3,3 +3,7 @@
 # desktop and never launches them; an empty list is fine (the page says nobody listed any).
 # [[apps]]
 # name = "Firefox"
+
+# Media roots for the TV's "add a content source" page (WIRE §11): the hub lists only the
+# immediate subdirectories of these paths, one level, no recursion and no disk search.
+# media_roots = ["/home/deck/media", "/run/media/deck/Movies"]

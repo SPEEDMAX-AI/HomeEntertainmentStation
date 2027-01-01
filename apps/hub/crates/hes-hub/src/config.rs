@@ -35,6 +35,10 @@ pub struct HubConfig {
     /// `hub.toml` 里，启动时 upsert 进 SQLite；以后设置页接上了，这里只留初始值。
     #[serde(default)]
     pub sources: Vec<SourceDecl>,
+    /// 媒体根（WIRE §11）：`GET /v1/source-candidates` 只列这些根下的一层子目录。
+    /// 录像盘挂好了就把盘里的影视目录写在这儿；不写就是空列表。
+    #[serde(default)]
+    pub media_roots: Vec<PathBuf>,
     /// The read-only app list (WIRE §8): v0.1 never discovers apps from the desktop, it only
     /// shows what the admin listed here.
     #[serde(default)]
@@ -83,6 +87,7 @@ impl Default for HubConfig {
             plan_ttl_seconds: DEFAULT_PLAN_TTL_SECONDS,
             source_refresh_seconds: DEFAULT_REFRESH_SECONDS,
             sources: Vec::new(),
+            media_roots: Vec::new(),
             apps: Vec::new(),
         }
     }

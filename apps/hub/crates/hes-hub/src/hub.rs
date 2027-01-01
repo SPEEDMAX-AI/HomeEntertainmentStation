@@ -789,6 +789,36 @@ impl HubApi for Hub {
         })
     }
 
+    fn source_candidates(&self) -> hes_proto::SourceCandidates {
+        let mut candidates = Vec::new();
+        for root in &self.config.media_roots {
+            let Ok(entries) = std::fs::read_dir(root) else {
+                continue;
+            };
+            let mut here: Vec<hes_proto::SourceCandidate> = entries
+                .flatten()
+                .filter(|entry| entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false))
+                .filter_map(|entry| {
+                    let path = entry.path();
+                    let name = path.file_name()?.to_str()?.to_owned();
+                    // 隐藏目录（.Trash、.Stfolder 这类）不是给用户选的来源。
+                    if name.starts_with('.') {
+                        return None;
+                    }
+                    let id = path.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>();
+                    Some(hes_proto::SourceCandidate {
+                        id,
+                        name,
+                        path: path.to_string_lossy().into_owned(),
+                    })
+                })
+                .collect();
+            here.sort_by(|a, b| a.name.cmp(&b.name));
+            candidates.extend(here);
+        }
+        hes_proto::SourceCandidates { candidates }
+    }
+
     fn apps(&self) -> hes_proto::AppsResponse {
         hes_proto::AppsResponse {
             apps: self
