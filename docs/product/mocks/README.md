@@ -148,8 +148,12 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 | [36-player-audio.html](36-player-audio.html) | 36 (v0.2) | The Audio pill's list; same shape as 35. |
 | [40-smart-home.html](40-smart-home.html) | 40 (v1.0) | The smart home row on the home screen — not a page, no entry key: scenes first, devices after, max 8 from the hub. OK runs the default action in place; the status text is the readback. `Offline` / `Unavailable` keep their place. |
 | [42-nas-library.html](42-nas-library.html) | 42 (v0.2) | A NAS folder is another content source: one row per connected folder, the same cards as the local library — not a file manager. |
+| [50-live-rows.html](50-live-rows.html) | 50 (v0.2) | `HomeRow.kind = LIVE`, one row per group: Favourites and Recent first, then a playlist group. A card is a channel — no poster art, so the art box carries a stroked TV icon and `live.number`; the second line is the hub's `now`, the bar its `progressMs`. |
+| [51-live-channels.html](51-live-channels.html) | 51 (v0.2) | One group's channels: number, name, the hub's `now` with its progress, and `next`. Focus inside the list, OK plays. A channel with no EPG says `No programme info` instead of leaving a hole. No all-day grid, no catch-up in v0.2. |
+| [52-live-error.html](52-live-error.html) | 52 (v0.2) | The live source did not answer: a readable notice over the launcher (the 12.0·6 pattern — red circled `!` plus text), one action `Try again`, and it says the channels from the last scan are still here and still play. |
+| [53-live-playing.html](53-live-playing.html) | 53 (v0.2) | Fullscreen live: `LIVE` pill (design-system `--accent` / `--accent-ink`) with the channel number and name, then the hub's now / next strip. No seek bar and no pause on live in v0.2. |
 
-Frames 20–22, 30–33 and 42 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions the sub-designers collected are in `NOTES-media.md`, `NOTES-photos-music-player.md` and `NOTES-smart-home-nas.md`.
+Frames 20–22, 30–33, 42 and 50–53 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions the sub-designers collected are in `NOTES-media.md`, `NOTES-photos-music-player.md`, `NOTES-smart-home-nas.md` and `NOTES-live-tv.md`.
 
 No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
 
