@@ -335,6 +335,182 @@ fn a_guide_with_a_wrong_root_element_keeps_the_channel_list() {
 }
 
 #[test]
+fn a_file_url_channel_is_playable_and_udp_is_offline() {
+    let playlist = "#EXTM3U\n\
+#EXTINF:-1 tvg-id=\"local\" group-title=\"测试\",本地循环\n\
+file:///srv/media/live/loop-1.mp4\n\
+#EXTINF:-1 tvg-id=\"mcast\" group-title=\"测试\",组播\n\
+udp://@239.0.0.2:1234\n";
+    let fetcher = FakeFetcher::new(vec![("http://provider/playlist.m3u", Ok(playlist))]);
+    let candidates = refresh(fetcher, "http://provider/playlist.m3u", None).unwrap();
+
+    let local = find(&candidates, "本地循环");
+    assert_eq!(
+        local.live.as_ref().unwrap().runnable,
+        RunnableState::Ready,
+        "mpv plays local media, so a file:// channel is playable offline"
+    );
+    assert_eq!(local.offers.len(), 1);
+    assert_eq!(local.offers[0].locator, "file:///srv/media/live/loop-1.mp4");
+
+    let multicast = find(&candidates, "组播");
+    assert_eq!(
+        multicast.live.as_ref().unwrap().runnable,
+        RunnableState::Offline
+    );
+    assert!(multicast.offers.is_empty());
+}
+
+#[test]
+fn a_playlist_on_disk_is_read_without_any_network() {
+    // The real fetcher, not the fake: a `file://` source has to work with no network at all,
+    // which is how the QA fixture runs on the acceptance VM.
+    let dir = std::env::temp_dir().join(format!("hes-live-local-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let playlist = dir.join("iptv.m3u");
+    let guide = dir.join("epg.xmltv");
+    std::fs::write(&playlist, PLAYLIST).unwrap();
+    std::fs::write(&guide, GUIDE).unwrap();
+
+    let connector = LiveConnector::with(Arc::new(live::HttpFetcher::new()), Arc::new(fixed_now));
+    let mut source = SourceConfig::new(
+        "src-live",
+        live::CONNECTOR_ID,
+        "live",
+        format!("file://{}", playlist.to_string_lossy().replace('\\', "/")),
+    );
+    source.options = serde_json::json!({ "epgUrl": guide.to_string_lossy() });
+    let candidates = connector.refresh(&ScanContext::new(source)).unwrap();
+    assert_eq!(candidates.len(), 5);
+    assert_eq!(
+        find(&candidates, "CCTV-1 综合")
+            .live
+            .as_ref()
+            .unwrap()
+            .programmes
+            .len(),
+        3
+    );
+
+    // A path that does not exist is a configuration error, not a crash.
+    let missing = SourceConfig::new(
+        "src-live",
+        live::CONNECTOR_ID,
+        "live",
+        format!(
+            "file://{}missing.m3u",
+            dir.to_string_lossy().replace('\\', "/")
+        ),
+    );
+    let error = connector.refresh(&ScanContext::new(missing)).unwrap_err();
+    assert!(matches!(error, ConnectorError::Config(_)), "got {error:?}");
+}
+
+#[test]
+fn duplicates_are_dropped_by_channel_identity_not_by_url() {
+    let playlist = "#EXTM3U\n\
+#EXTINF:-1 tvg-id=\"news.hn1\" group-title=\"新闻\",HN1 News\n\
+http://provider/a.m3u8\n\
+#EXTINF:-1 tvg-id=\"news.hn1\" group-title=\"新闻\",HN1 News (again)\n\
+http://provider/a.m3u8\n\
+#EXTINF:-1 tvg-id=\"news.hn2\",HN2 World\n\
+http://provider/a.m3u8\n\
+#EXTINF:-1,No Id One\n\
+http://provider/b.m3u8\n\
+#EXTINF:-1,No Id One\n\
+http://provider/b.m3u8\n";
+    let fetcher = FakeFetcher::new(vec![("http://provider/playlist.m3u", Ok(playlist))]);
+    let candidates = refresh(fetcher, "http://provider/playlist.m3u", None).unwrap();
+    let titles: Vec<&str> = candidates.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        vec!["HN1 News", "HN2 World", "No Id One"],
+        "a repeated channel is one card, but two channels sharing a stream both survive"
+    );
+}
+
+#[test]
+fn a_playlist_may_lead_with_comment_lines_before_the_header() {
+    // Providers (and the QA fixture) put a banner comment above `#EXTM3U`.
+    let playlist = "# QA fixture banner\n\
+# second comment line\n\
+#EXTM3U x-tvg-url=\"http://provider/epg.xml\"\n\
+#EXTINF:-1 tvg-id=\"cctv1\",CCTV-1 综合\n\
+http://provider/proxy/608807420.m3u8\n";
+    let fetcher = FakeFetcher::new(vec![
+        ("http://provider/playlist.m3u", Ok(playlist)),
+        ("http://provider/epg.xml", Ok(GUIDE)),
+    ]);
+    let candidates = refresh(fetcher.clone(), "http://provider/playlist.m3u", None).unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(
+        fetcher.call_count(),
+        2,
+        "the header is found, so the guide is fetched too"
+    );
+    assert_eq!(
+        find(&candidates, "CCTV-1 综合")
+            .live
+            .as_ref()
+            .unwrap()
+            .programmes
+            .len(),
+        3
+    );
+
+    // A comment line does not make an HTML error page a playlist.
+    let html = FakeFetcher::new(vec![(
+        "http://provider/playlist.m3u",
+        Ok("# nope\n<html>403</html>"),
+    )]);
+    let error = refresh(html, "http://provider/playlist.m3u", None).unwrap_err();
+    assert!(matches!(error, ConnectorError::Config(_)), "got {error:?}");
+}
+
+#[test]
+fn ext_group_applies_to_the_next_entry_only() {
+    let playlist = "#EXTM3U\n\
+#EXTGRP:Sport\n\
+#EXTINF:-1 tvg-id=\"sp1\",SP1 Arena\n\
+http://provider/sp1.m3u8\n\
+#EXTINF:-1 tvg-id=\"sp2\",SP2 Motors\n\
+http://provider/sp2.m3u8\n\
+#EXTINF:-1 tvg-id=\"x1\",X1 Local\n\
+http://provider/x1.m3u8\n";
+    let fetcher = FakeFetcher::new(vec![("http://provider/playlist.m3u", Ok(playlist))]);
+    let candidates = refresh(fetcher, "http://provider/playlist.m3u", None).unwrap();
+    assert_eq!(
+        find(&candidates, "SP1 Arena")
+            .live
+            .as_ref()
+            .unwrap()
+            .group
+            .as_deref(),
+        Some("Sport")
+    );
+    assert_eq!(
+        find(&candidates, "SP2 Motors")
+            .live
+            .as_ref()
+            .unwrap()
+            .group
+            .as_deref(),
+        Some("未分组"),
+        "the group directive is one-shot, so a later ungrouped channel never inherits it"
+    );
+    assert_eq!(
+        find(&candidates, "X1 Local")
+            .live
+            .as_ref()
+            .unwrap()
+            .group
+            .as_deref(),
+        Some("未分组")
+    );
+}
+
+#[test]
 fn each_source_gets_its_own_native_keys_and_they_are_stable() {
     let fetcher = FakeFetcher::new(vec![
         ("http://provider/playlist.m3u", Ok(PLAYLIST)),

@@ -76,8 +76,22 @@ So acceptance 4/5 are verified with fixtures (`StateFlags=6` for a downloading g
 the guide the playlist header advertises (`x-tvg-url` / `url-tvg`). Ported from the old launcher's
 IPTV module (`apps/desktop/electron/iptv.cjs`, `apps/desktop/gpui/src/iptv_refresh.rs`) - the rules
 that carry over are the M3U attribute handling (`tvg-id`, `tvg-name`, `tvg-chno`, `group-title`,
-`#EXTGRP`, default group `未分组`), duplicate URLs dropped, VLC `|User-Agent=...` pipe options
+`#EXTGRP`, default group `未分组`), VLC `|User-Agent=...` pipe options
 stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (never local time).
+
+- **Sources may be local**: `http(s)` costs a `ureq` request (10 s connect / 60 s read, ≥500 ms
+  between requests, one refresh per source at a time); `file://` or an absolute path reads the
+  playlist/guide off disk with no network, which is how the QA fixture runs on the acceptance VM.
+  Channel URLs are playable when they are `http(s)` or `file://` (mpv handles both); `rtp://`,
+  `udp://`, `rtsp://` and empty entries are `offline`.
+- **Header leniency**: leading comment lines above `#EXTM3U` are accepted (providers and the QA
+  fixture both write a banner there); anything that is not a comment before the header is an error.
+- **Duplicates by channel identity**: `tvg-id` when present, else the display name; the first entry
+  wins. Deduping by URL instead would be wrong both ways - mirror streams and re-labelled feeds
+  share a URL legitimately, and a playlist (or the QA fixture) can point hundreds of channels at a
+  handful of URLs.
+- **`#EXTGRP` is one-shot**: it names the group of the next entry only, so a channel after a
+  grouped block never inherits that group by accident.
 
 - **Guide window**: programmes are kept for `[now-2h, now+24h]` and stored per channel. The
   connector never computes `now`/`next` - `hes_core::LiveInfo::now_next` does that against the hub's
