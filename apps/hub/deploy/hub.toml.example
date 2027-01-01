@@ -6,4 +6,7 @@
 
 # Media roots for the TV's "add a content source" page (WIRE §11): the hub lists only the
 # immediate subdirectories of these paths, one level, no recursion and no disk search.
-# media_roots = ["/home/deck/media", "/run/media/deck/Movies"]
+# Any number of roots is fine - films, photos, music and IPTV playlists can live in separate
+# trees and every one of their folders shows up as a candidate (folders that already back a
+# source are filtered out).
+# media_roots = ["/home/deck/media", "/run/media/deck/Movies", "/home/deck/photos", "/home/deck/music"]
