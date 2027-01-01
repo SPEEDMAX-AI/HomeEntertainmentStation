@@ -90,7 +90,9 @@ HomeTab { pluginId, title }
 
 行由 hub 生成并排序；`total` 与 `items.size` 分开；`viewAll` 是数据不是 UI 推断；`revision` 必须能按连接器粒度变（见裁决 A10）。
 
-`widgets` 和 `tabs` 只列已启用的插件，不是内容行，也不占 `rows[].kind`。两个数组都为空时，界面上不画 widget、不画 tab 栏。widget 画在内容行之外，每块高度不超过一行，不能把内容行挤掉。
+`widgets` 和 `tabs` 只列已启用的插件，不是内容行，也不占 `rows[].kind`。两个数组都为空时，界面上不画 widget、不画 tab 栏。widget 画在内容行之外，一个 widget 一排，高度不超过一行，不能把内容行挤掉。不要把多个 widget 合成一条没有标题的 `widgets` 行。
+
+每一排的标题来自 `HomeWidget.title`，由 hub 给，壳照着画，字体和内容行标题同一档。块里面只有这块 widget 的内容，名字不写在块内。没有内容的 widget 不画，也不留空标题。壳上这一排的 key 是 `widget:<pluginId>`。焦点仍是 `FocusId.Widget(pluginId)`，不复用内容行的 `rowId`。
 
 启动器自己只决定几何与焦点。焦点身份必须带行维度：`FocusId.Item(rowId, itemId)`。焦点落在 widget 上时用 `FocusId.Widget(pluginId)`，不得复用某一行的 `rowId`。
 
@@ -142,7 +144,7 @@ manifest { id, title, provides: [tab|widget], permissions: [read-library|read-ga
 - 目录里有一份合法清单，重启后即安装并默认启用。设置里关掉只改启用位，文件还在。
 - 权限是白名单。未声明的能力 hub 不提供。插件不能启动任意进程，不能写进度或收藏。
 - 内置的影视库和 Steam 不是 tab。`tabs` 为空时顶栏没有 tab。
-- 现有 Android 端那 12 个 widget 不搬上主屏。主屏上的 widget 只来自已启用插件。
+- 现有 Android 端那 12 个 widget 不搬上主屏。主屏上的 widget 只来自已启用插件。一个 widget 一排，标题用 `HomeWidget.title`，见 1.4。
 - 插件进程或渲染失败时，播放会话和内容行焦点都还在。启动器把该 widget/tab 显示为不可用，而不是整页空白。
 - v0.1 要带一份供 coding agent 照着写的说明，外加一个示例 tab 和一个示例 widget。不内置大模型，没有插件商店。
 - 界面描述是声明式 JSON 树，不是插件进程，也不是可执行代码。节点只有文本、行、列、列表、图片、角标、可执行项。列表的数据只能来自清单里声明的权限。两端渲染同一份 JSON。
