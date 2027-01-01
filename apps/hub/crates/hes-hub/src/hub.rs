@@ -266,6 +266,11 @@ fn empty_snapshot() -> HomeSnapshot {
 }
 
 /// 运行时目录：socket 与播放器日志。systemd 单元给 `$XDG_RUNTIME_DIR`。
+/// 目录比较用的键：去掉尾斜杠（`/a/movies/` 与 `/a/movies` 是同一个目录）。
+fn folder_key(path: &str) -> String {
+    path.trim_end_matches('/').to_owned()
+}
+
 fn runtime_dir(config: &HubConfig) -> PathBuf {
     match std::env::var_os("XDG_RUNTIME_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("hes"),
@@ -803,6 +808,18 @@ impl HubApi for Hub {
     }
 
     fn source_candidates(&self) -> hes_proto::SourceCandidatesResponse {
+        // WIRE §11: a folder that already backs an added source is not a candidate — even
+        // when that source is in `error` (the folder is taken; the user removes it first).
+        // A removed source is `enabled = false`, so its folder comes back as a candidate
+        // and its id is derived from the path, i.e. the same id it had before.
+        let taken: Vec<String> = self
+            .reader
+            .sources()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|record| record.enabled)
+            .map(|record| folder_key(&record.location))
+            .collect();
         let mut candidates = Vec::new();
         for root in &self.config.media_roots {
             let Ok(entries) = std::fs::read_dir(root) else {
@@ -816,6 +833,9 @@ impl HubApi for Hub {
                     let name = path.file_name()?.to_str()?.to_owned();
                     // 隐藏目录（.Trash、.Stfolder 这类）不是给用户选的来源。
                     if name.starts_with('.') {
+                        return None;
+                    }
+                    if taken.contains(&folder_key(&path.to_string_lossy())) {
                         return None;
                     }
                     let id = path.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>();

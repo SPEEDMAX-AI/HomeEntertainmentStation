@@ -47,7 +47,13 @@ async fn run() -> Result<(), String> {
     // monotonic timestamp. `t=` is milliseconds since this process started - two processes'
     // `t` values are not on the same clock; QA subtracts the journald timestamps instead.
     let started = std::time::Instant::now();
-    println!("hub:start t=0");
+    // WIRE-V0.1 §6: both binaries name the commit they were built from on their first line,
+    // so "which build is on the VM" is read from the journal instead of guessed with `strings`
+    // (`HES_COMMIT` is stamped by the build script; `commit=unknown` when it is not set).
+    println!(
+        "hub:start t=0 commit={}",
+        option_env!("HES_COMMIT").unwrap_or("unknown")
+    );
 
     // 1. 读 hub.toml（HUB-RUNTIME §4 第 1 步）。
     let config_path = config_path();
