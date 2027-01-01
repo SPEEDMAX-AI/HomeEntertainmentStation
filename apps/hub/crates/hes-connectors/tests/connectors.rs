@@ -105,6 +105,105 @@ fn folder_groups_episodes_under_a_series() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn a_series_card_takes_the_poster_from_its_own_directory() {
+    // QA's material: episodes sit directly in the show directory next to `poster.jpg`.
+    let root = temp_dir("series-poster");
+    let show = root.join("Blender Shorts");
+    fs::create_dir_all(&show).unwrap();
+    fs::write(show.join("Shorts.S01E01.mp4"), vec![1u8; 2048]).unwrap();
+    fs::write(show.join("poster.jpg"), b"jpeg").unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let mut source = SourceConfig::new(
+        "src",
+        folder::CONNECTOR_ID,
+        "folder",
+        root.to_string_lossy(),
+    );
+    source.library_kind = Some("series".to_owned());
+    let candidates = connector_ref.refresh(&ScanContext::new(source)).unwrap();
+
+    let series = candidates
+        .iter()
+        .find(|candidate| candidate.kind == ItemKind::Series)
+        .expect("a series card");
+    let poster = series
+        .artwork
+        .poster
+        .as_deref()
+        .expect("the series has a poster");
+    assert!(poster.ends_with("poster.jpg"), "got {poster}");
+    assert_eq!(series.artwork.thumb.as_deref(), Some(poster));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_season_layout_series_still_finds_the_shows_poster() {
+    let root = temp_dir("series-poster-season");
+    let season = root.join("Some Show").join("Season 01");
+    fs::create_dir_all(&season).unwrap();
+    fs::write(season.join("Some.Show.S01E01.mkv"), vec![1u8; 2048]).unwrap();
+    fs::write(root.join("Some Show").join("folder.jpg"), b"jpeg").unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let mut source = SourceConfig::new(
+        "src",
+        folder::CONNECTOR_ID,
+        "folder",
+        root.to_string_lossy(),
+    );
+    source.library_kind = Some("series".to_owned());
+    let candidates = connector_ref.refresh(&ScanContext::new(source)).unwrap();
+
+    let series = candidates
+        .iter()
+        .find(|candidate| candidate.kind == ItemKind::Series)
+        .expect("a series card");
+    let poster = series
+        .artwork
+        .poster
+        .as_deref()
+        .expect("the series has a poster");
+    assert!(poster.ends_with("folder.jpg"), "got {poster}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_series_without_a_cover_file_gets_no_artwork() {
+    let root = temp_dir("series-no-poster");
+    let show = root.join("Bare Show");
+    fs::create_dir_all(&show).unwrap();
+    fs::write(show.join("Bare.S01E01.mp4"), vec![1u8; 2048]).unwrap();
+    fs::write(root.join("poster.jpg"), b"jpeg").unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let mut source = SourceConfig::new(
+        "src",
+        folder::CONNECTOR_ID,
+        "folder",
+        root.to_string_lossy(),
+    );
+    source.library_kind = Some("series".to_owned());
+    let candidates = connector_ref.refresh(&ScanContext::new(source)).unwrap();
+
+    let series = candidates
+        .iter()
+        .find(|candidate| candidate.kind == ItemKind::Series)
+        .expect("a series card");
+    assert!(
+        series.artwork.poster.is_none(),
+        "the source root's poster belongs to no individual show"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 fn write_steam_fixture(root: &PathBuf, appid: &str, name: &str, state_flags: u32) {
     let steamapps = root.join("steamapps");
     fs::create_dir_all(&steamapps).unwrap();

@@ -61,8 +61,17 @@ pub struct HttpFetcher {
 pub fn local_path(url: &str) -> Option<std::path::PathBuf> {
     let trimmed = url.trim();
     if let Some(rest) = trimmed.strip_prefix("file://") {
-        // `file:///srv/x` -> `/srv/x`; a Windows path arrives as `file:///C:/x`.
-        return Some(std::path::PathBuf::from(rest.trim_start_matches("/")));
+        // `file:///srv/x` is an absolute Unix path and the slashes are part of it. A Windows
+        // path arrives as `file:///C:/x`, where the leading slash is URL syntax and the drive
+        // letter is the start of the path. Getting this wrong turned every `file://` source into
+        // a relative path on Linux (F-32).
+        let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+        let path = if rest.starts_with('/') && has_drive_letter(&rest[1..]) {
+            &rest[1..]
+        } else {
+            rest
+        };
+        return Some(std::path::PathBuf::from(path));
     }
     if trimmed.contains("://") {
         return None;
@@ -73,6 +82,12 @@ pub fn local_path(url: &str) -> Option<std::path::PathBuf> {
     } else {
         None
     }
+}
+
+/// `C:/x` — the shape a Windows path takes inside a `file://` URL.
+fn has_drive_letter(rest: &str) -> bool {
+    let bytes = rest.as_bytes();
+    bytes.len() >= 3 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' && bytes[2] == b'/'
 }
 
 impl Default for HttpFetcher {
