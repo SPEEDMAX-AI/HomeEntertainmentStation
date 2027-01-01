@@ -35,6 +35,12 @@ pub struct Entry {
     /// V0.2-WIRE §1: a live channel card draws an outlined TV, the channel number and `now.title`
     /// instead of a poster. `None` on every other card.
     pub live: Option<LiveCard>,
+    /// The actions the hub offers for this card (WIRE §2): `play`, `open`, `actuate`. Empty on a
+    /// live channel, an album and an artist - those open their children instead.
+    pub actions: Vec<String>,
+    /// The card's `ItemRef.kind`: `live`, `photo`, `album`, `artist`, `song`, `movie`... It is what
+    /// `shell:focus` reports (V0.2-WIRE §3) and what tells an album from a film.
+    pub kind: String,
 }
 
 /// V0.2-WIRE §1: what a live card shows besides the channel name. Both `stream` values (`hub`,
@@ -80,15 +86,44 @@ pub fn entry_for_item(row: &str, item: &ItemRef, online: bool) -> Entry {
         badges: item.badges.clone(),
         progress,
         dimmed: !online || !runnable,
-        actionable: online && runnable && has_action,
+        // V0.2: an album or an artist offers no action - the confirm key opens its children
+        // (`GET /v1/items/<id>/children`), so the card is actionable with an empty action list.
+        actionable: online
+            && runnable
+            && (has_action || matches!(item.kind.as_str(), "album" | "artist")),
         route: None,
         live,
+        actions: item.actions.clone(),
+        kind: item.kind.clone(),
     }
 }
 
 /// Every child of a row or folder as cards (`GET /v1/items/<id>/children`, V0.2-WIRE §2).
 pub fn entries_for_items(row: &str, items: &[ItemRef], online: bool) -> Vec<Entry> {
     items.iter().map(|item| entry_for_item(row, item, online)).collect()
+}
+
+/// V0.2-WIRE §3 + WIRE §6: the `kind=` token `shell:focus` prints for the card under the focus:
+/// `live` for a channel, `photo` for a picture, `music` for anything musical (album, artist, song).
+/// `None` means the ordinary `kind=item` line.
+pub fn focus_kind(screen: &Screen, id: &FocusId) -> Option<(String, String, String)> {
+    let FocusId::Item { row, item } = id else {
+        return None;
+    };
+    let entry = screen
+        .rows
+        .iter()
+        .find(|visible| &visible.key == row)?
+        .entries
+        .iter()
+        .find(|entry| matches!(&entry.focus, FocusId::Item { item: i, .. } if i == item))?;
+    let kind = match entry.kind.as_str() {
+        "live" => "live",
+        "photo" => "photo",
+        "album" | "artist" | "song" => "music",
+        _ => return None,
+    };
+    Some((kind.to_string(), row.clone(), item.clone()))
 }
 
 /// V0.2-WIRE §1 + WIRE §6: a focus sitting on a live channel card reports `kind=live`, so QA can
@@ -287,6 +322,8 @@ pub enum Confirm {
     OpenSources,
     /// "View all" for a row (`viewAll` came from the hub, not inferred here).
     OpenViewAll { row: String, route: Option<String> },
+    /// V0.2: an item with no action of its own (`album`, `artist`) opens its children.
+    OpenChildren { item: String },
     /// The top bar's search entry: opens search (D5).
     OpenSearch,
     /// Nothing to do: offline (D2), not runnable (PRD rule 7), or an empty slot.
@@ -324,6 +361,8 @@ impl Screen {
                 actionable: true,
                 route: None,
                 live: None,
+                actions: Vec::new(),
+                kind: "tab".to_string(),
             })
             .collect();
         // The top bar holds the enabled plugin tabs and the search entry - and nothing else
@@ -339,6 +378,8 @@ impl Screen {
             actionable: true,
             route: None,
             live: None,
+            actions: Vec::new(),
+            kind: "search".to_string(),
         });
 
         let mut rows: Vec<VisibleRow> = Vec::new();
@@ -364,6 +405,8 @@ impl Screen {
                     actionable: true,
                     route: view_all.route.clone(),
                     live: None,
+                    actions: Vec::new(),
+                    kind: "viewall".to_string(),
                 });
             }
             let mut meta = String::new();
@@ -409,6 +452,8 @@ impl Screen {
                         actionable: true,
                         route: None,
                         live: None,
+                        actions: Vec::new(),
+                        kind: "slot".to_string(),
                     })
                     .collect(),
             });
@@ -442,6 +487,8 @@ impl Screen {
                     actionable: true,
                     route: None,
                     live: None,
+                    actions: Vec::new(),
+                    kind: "widget".to_string(),
                 }],
             });
         }
@@ -544,17 +591,13 @@ impl Screen {
         }
         match &entry.focus {
             FocusId::Item { item, .. } => {
-                let action = self
-                    .rows
-                    .iter()
-                    .flat_map(|row| row.entries.iter())
-                    .find_map(|candidate| match &candidate.focus {
-                        FocusId::Item { item: id, .. } if id == item => Some(candidate),
-                        _ => None,
-                    })
-                    .map(|_| "play".to_string())
-                    .unwrap_or_else(|| "play".to_string());
-                Confirm::Run { item: item.clone(), action }
+                // WIRE §2: the hub names the action (`play` for a film or a song, `open` for a
+                // photo). A card with no action at all - an album, an artist - opens its children
+                // through the same `/children` endpoint `viewAll` uses (V0.2).
+                match entry.actions.first() {
+                    Some(action) => Confirm::Run { item: item.clone(), action: action.clone() },
+                    None => Confirm::OpenChildren { item: item.clone() },
+                }
             }
             FocusId::Tab(plugin) => Confirm::OpenTab(plugin.clone()),
             FocusId::Widget(plugin) => Confirm::EnterWidget(plugin.clone()),

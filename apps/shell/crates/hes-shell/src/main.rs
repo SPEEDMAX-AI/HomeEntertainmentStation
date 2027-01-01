@@ -1499,11 +1499,11 @@ impl Shell {
             return;
         }
         let item_id = item.id.clone();
-        let action = item
-            .actions
-            .first()
-            .cloned()
-            .unwrap_or_else(|| "play".to_string());
+        // WIRE §2: the hub names the action (`play`, `open`, `actuate`). There is no default -
+        // a card with no action at all has nothing to ask a plan for.
+        let Some(action) = item.actions.first().cloned() else {
+            return;
+        };
         timeline::emit(&self.timeline.action_sent(&item_id));
         let client = self.client.clone();
         let inbox = self.inbox.clone();
@@ -1667,6 +1667,9 @@ impl Shell {
             // V0.2-WIRE §2: `viewAll` opens the group page; a hub without the endpoint (404)
             // turns the card into one that cannot be opened instead of showing an error.
             Confirm::OpenViewAll { row, .. } => self.open_children(&row),
+            // V0.2: an album or an artist carries no action - its children are the songs, the
+            // photos or the albums, through the same endpoint.
+            Confirm::OpenChildren { item } => self.open_item_children(&item),
             Confirm::Nothing => {}
         }
         if acts {
@@ -1689,6 +1692,21 @@ impl Shell {
         entry.live.clone().map(|live| (entry.label.clone(), live))
     }
 
+    /// V0.2: `GET /v1/items/<id>/children` for an album or an artist that has no action of its
+    /// own - the same page `viewAll` opens, with the item's own title as the heading.
+    fn open_item_children(&mut self, item_id: &str) {
+        let title = self
+            .screen
+            .rows
+            .iter()
+            .flat_map(|visible| visible.entries.iter())
+            .chain(self.children.iter())
+            .find(|entry| matches!(&entry.focus, FocusId::Item { item, .. } if item == item_id))
+            .map(|entry| entry.label.clone())
+            .unwrap_or_default();
+        self.load_children(item_id, title);
+    }
+
     /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
     fn open_children(&mut self, row: &str) {
         let title = self
@@ -1698,10 +1716,16 @@ impl Shell {
             .find(|visible| visible.key == row)
             .map(|visible| visible.title.clone())
             .unwrap_or_default();
+        self.load_children(row, title);
+    }
+
+    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the one endpoint behind `viewAll` and behind an
+    /// `album` / `artist` card. A hub without it answers 404 and the card that led here is dimmed.
+    fn load_children(&mut self, id: &str, title: String) {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         let online = self.online;
-        let row_owned = row.to_string();
+        let row_owned = id.to_string();
         std::thread::spawn(move || match client.children(&row_owned) {
             Ok(response) => push(
                 &inbox,
@@ -1733,22 +1757,30 @@ impl Shell {
                 self.page = Page::Children { title, row, focus: next };
             }
             Control::Confirm => {
-                let item = self
-                    .children
-                    .get(focus)
+                let entry = self.children.get(focus).cloned();
+                let item = entry
+                    .as_ref()
                     .map(|entry| match &entry.focus {
                         FocusId::Item { item, .. } => item.clone(),
                         _ => String::new(),
                     })
                     .unwrap_or_default();
                 if !item.is_empty() && self.online {
-                    timeline::emit(&self.timeline.action_sent(&item));
-                    let client = self.client.clone();
-                    let inbox = self.inbox.clone();
-                    std::thread::spawn(move || match client.request_plan(&item, "play") {
-                        Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                        Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
-                    });
+                    match entry.as_ref().and_then(|entry| entry.actions.first().cloned()) {
+                        // WIRE §2: the card's own action - `play` for a channel or a song, `open`
+                        // for a photo. Never a hard-coded one.
+                        Some(action) => {
+                            timeline::emit(&self.timeline.action_sent(&item));
+                            let client = self.client.clone();
+                            let inbox = self.inbox.clone();
+                            std::thread::spawn(move || match client.request_plan(&item, &action) {
+                                Ok(plan) => push(&inbox, Msg::Plan(plan)),
+                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                            });
+                        }
+                        // An album or an artist inside a group page opens its own children.
+                        None => self.open_item_children(&item),
+                    }
                 }
             }
             Control::Back | Control::Home | Control::Menu => self.page = Page::Home,
@@ -2127,9 +2159,11 @@ impl Render for Shell {
         let focus_id = self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned());
         if !self.focus_logged || self.logged_focus != focus_id {
             match &focus_id {
-                Some(id) => match hes_shell::home::live_focus(&self.screen, id) {
-                    // WIRE §6 (v0.2): a live channel card has its own focus kind.
-                    Some((row, item)) => timeline::emit(&self.timeline.focus_live(&row, &item)),
+                Some(id) => match hes_shell::home::focus_kind(&self.screen, id) {
+                    // V0.2-WIRE §3: `live` / `photo` / `music` for those cards, `item` otherwise.
+                    Some((kind, row, item)) => {
+                        timeline::emit(&self.timeline.focus_of(&kind, &row, &item))
+                    }
                     None => timeline::emit(&self.timeline.focus(id)),
                 },
                 None => timeline::emit(&self.timeline.focus_none()),

@@ -95,6 +95,18 @@ impl Timeline {
         )
     }
 
+    /// V0.2-WIRE §3: the same focus line with the card's own `kind` token (`live`, `photo`,
+    /// `music`) instead of `item`.
+    pub fn focus_of(&self, kind: &str, row: &str, item: &str) -> String {
+        format!(
+            "shell:focus kind={} row={} item={} t={}",
+            clean(kind),
+            clean(row),
+            clean(item),
+            self.ms()
+        )
+    }
+
     /// `shell:lock state=<locked|unlocked> t=<ms>`: printed only when the lock screen really comes
     /// up (`enabled && pinSet`) and when a PIN unlocks it. A default-off hub prints neither.
     pub fn lock(&self, state: &str) -> String {
