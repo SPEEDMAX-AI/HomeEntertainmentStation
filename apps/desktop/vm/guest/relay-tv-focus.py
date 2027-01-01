@@ -124,6 +124,36 @@ def window_size(window):
     return (width, height) if width and height else None
 
 
+def hide_helper_windows(window):
+    """Unmap the little strips an app opens beside its real window.
+
+    The Android emulator draws its control bar (power / volume / rotate / back)
+    in a second, 54x418 X11 window of the same process; there is no mouse on a TV
+    to reach it with, and it comes back whenever the emulator window is raised.
+    """
+    _cls, _name, pid = window_info(window)
+    if not pid:
+        return 0
+    hidden = 0
+    for sibling in run("xdotool", "search", "--pid", pid).split():
+        if sibling == window:
+            continue
+        actual = window_size(sibling)
+        if actual and actual[0] < 200 and 100 < actual[1] < 1000:
+            run("xdotool", "windowunmap", sibling)
+            hidden += 1
+    return hidden
+
+
+def hide_helper_for(needle):
+    for window in run("xdotool", "search", "--name", "").split():
+        cls, name, _pid = window_info(window)
+        if needle in cls or needle in name:
+            hide_helper_windows(window)
+            return True
+    return False
+
+
 def present(needle):
     # Hidden windows count: the Android emulator (and anything else that boots
     # behind the shell) is minimised until it is asked for.
@@ -137,16 +167,7 @@ def present(needle):
         # reverts it within a frame (see start-gtv-emulator.sh).
         run("xdotool", "windowactivate", window)
         time.sleep(0.3)
-        # Helper strips the app opens beside its real window (the Android emulator's
-        # 54x418 control bar) have no place on a TV and reappear when it is raised.
-        _cls, _name, pid = window_info(window)
-        if pid:
-            for sibling in run("xdotool", "search", "--pid", pid).split():
-                if sibling == window:
-                    continue
-                actual = window_size(sibling)
-                if actual and actual[0] < 200 and 100 < actual[1] < 1000:
-                    run("xdotool", "windowunmap", sibling)
+        hide_helper_windows(window)
         size = run("xdotool", "getdisplaygeometry").split()
         if len(size) == 2:
             screen_w, screen_h = int(size[0]), int(size[1])
@@ -275,6 +296,8 @@ def main(argv):
         return 0 if return_to_shell() else 1
     elif command == "present" and len(argv) > 2:
         return 0 if present(argv[2]) else 1
+    elif command == "hide-helper" and len(argv) > 2:
+        return 0 if hide_helper_for(argv[2]) else 1
     elif command == "state":
         publish_focus()
         with open(STATE_PATH, encoding="utf-8") as handle:

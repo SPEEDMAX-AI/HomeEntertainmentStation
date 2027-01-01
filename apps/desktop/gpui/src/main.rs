@@ -68,6 +68,8 @@ const IPTV_FS_IDLE_MS: u64 = 5_000;
 
 /// How far the shell UI shrinks while another app (Steam, a game, the TV emulator) owns the
 /// screen: a tile at 42% of the viewport that fades out, while the mosaic background stays.
+/// The incoming window starts at the same 42% card (`via guest/relay-tv-focus.py present()`),
+/// so change both if this number moves.
 const STAGE_SHRINK: f32 = 0.58;
 
 /// Card aspects (width / height) kept from the original fixed grid so cards never stretch.
