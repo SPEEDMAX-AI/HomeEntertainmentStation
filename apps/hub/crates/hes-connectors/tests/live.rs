@@ -377,13 +377,8 @@ fn a_playlist_on_disk_is_read_without_any_network() {
     std::fs::write(&guide, GUIDE).unwrap();
 
     let connector = LiveConnector::with(Arc::new(live::HttpFetcher::new()), Arc::new(fixed_now));
-    let mut source = SourceConfig::new(
-        "src-live",
-        live::CONNECTOR_ID,
-        "live",
-        format!("file://{}", playlist.to_string_lossy().replace('\\', "/")),
-    );
-    source.options = serde_json::json!({ "epgUrl": guide.to_string_lossy() });
+    let mut source = SourceConfig::new("src-live", live::CONNECTOR_ID, "live", file_url(&playlist));
+    source.options = serde_json::json!({ "epgUrl": file_url(&guide) });
     let candidates = connector.refresh(&ScanContext::new(source)).unwrap();
     assert_eq!(candidates.len(), 5);
     assert_eq!(
@@ -401,13 +396,47 @@ fn a_playlist_on_disk_is_read_without_any_network() {
         "src-live",
         live::CONNECTOR_ID,
         "live",
-        format!(
-            "file://{}missing.m3u",
-            dir.to_string_lossy().replace('\\', "/")
-        ),
+        file_url(&dir) + "/missing.m3u",
     );
     let error = connector.refresh(&ScanContext::new(missing)).unwrap_err();
     assert!(matches!(error, ConnectorError::Config(_)), "got {error:?}");
+}
+
+/// `file://` URL for a path: `file:///srv/x` on Unix, `file:///C:/x` on Windows (F-32: the same
+/// three slashes, and a Unix path must stay absolute after the prefix is stripped).
+fn file_url(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
+    }
+}
+
+#[test]
+fn a_file_url_keeps_an_absolute_path_absolute_on_every_platform() {
+    use std::path::PathBuf;
+    assert_eq!(
+        live::local_path("file:///home/arch/hes-fixtures/media/live/iptv.m3u"),
+        Some(PathBuf::from("/home/arch/hes-fixtures/media/live/iptv.m3u")),
+        "a Unix file URL must not turn into a relative path"
+    );
+    assert_eq!(
+        live::local_path("file:///C:/fixtures/live/iptv.m3u"),
+        Some(PathBuf::from("C:/fixtures/live/iptv.m3u")),
+        "a Windows file URL drops the URL slash in front of the drive letter"
+    );
+    assert_eq!(
+        live::local_path("file://localhost/srv/iptv.m3u"),
+        Some(PathBuf::from("/srv/iptv.m3u"))
+    );
+    let local = std::env::temp_dir().join("iptv.m3u");
+    assert_eq!(
+        live::local_path(&local.to_string_lossy()),
+        Some(local),
+        "a plain absolute path needs no prefix"
+    );
+    assert_eq!(live::local_path("http://provider/playlist.m3u"), None);
 }
 
 #[test]

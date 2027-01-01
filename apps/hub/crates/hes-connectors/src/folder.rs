@@ -165,6 +165,12 @@ impl Connector for FolderConnector {
                         series_name.clone(),
                     );
                     series.offers.clear();
+                    // The series card takes the cover sitting in its own directory (the same cover
+                    // file rules albums and photo albums use), so the card is not the one blank
+                    // entry in a row of posters. `Show/Season 01/` puts the poster in `Show/`, so
+                    // one level up is tried too - never the source root, which is not this show's
+                    // cover.
+                    series.artwork = series_artwork(&root, Path::new(&series_dir));
                     candidates.push(series);
                     candidates.len() - 1
                 });
@@ -339,6 +345,38 @@ fn album_poster(dir: &Path) -> Option<String> {
         }
     }
     None
+}
+
+/// Cover art for a series card: its episode directory, or a show directory one level up when it
+/// has none (the `Show/Season 01/` layout puts the poster next to the seasons).
+fn series_artwork(root: &Path, relative: &Path) -> Artwork {
+    let artwork = dir_artwork(&root.join(relative));
+    if artwork.poster.is_some() {
+        return artwork;
+    }
+    match relative.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => dir_artwork(&root.join(parent)),
+        _ => artwork,
+    }
+}
+
+/// Cover art for a directory card (series container, album, photo album): the usual cover file
+/// names plus `fanart.*` as a backdrop. Nothing is invented when the directory has none.
+fn dir_artwork(dir: &Path) -> Artwork {
+    let poster = album_poster(dir);
+    let mut backdrop = None;
+    for ext in ["jpg", "jpeg", "png", "webp"] {
+        let fanart = dir.join(format!("fanart.{ext}"));
+        if fanart.is_file() {
+            backdrop = Some(fanart.to_string_lossy().to_string());
+            break;
+        }
+    }
+    Artwork {
+        thumb: backdrop.clone().or_else(|| poster.clone()),
+        poster,
+        backdrop,
+    }
 }
 
 /// Is this file the album's cover art rather than a photo of its own? `folder.jpg`, `cover.png`,

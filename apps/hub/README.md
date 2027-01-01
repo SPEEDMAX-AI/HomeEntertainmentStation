@@ -84,6 +84,11 @@ not left to Jellyfin/Emby):
 - Parent links are real: `album → song`, `album → photo`, `artist → album`, `series → episode`,
   `folder → file`. The store used to write every `parent_ref.kind` as `series`; it now reads the
   parent row's own kind (a correlated subquery on `items`, so no join has to change).
+- **Cover art is one rule everywhere**: a directory card (series, album, photo album) takes
+  `poster.jpg` / `poster.png` / `folder.jpg` / `folder.png` / `cover.jpg` / `cover.png` from its own
+  directory, plus `fanart.*` as a backdrop, and none of those files ever becomes a card of its own.
+  A series also looks one level up, because `Show/Season 01/` keeps the poster next to the seasons -
+  but never at the source root, which is no individual show's cover.
 
 `steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf`. `StateFlags == 4` is fully installed;
 any other value with a manifest is `not-ready` (downloading / updating) and **gets no play offer**,
@@ -112,6 +117,9 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
 - **Sources may be local**: `http(s)` costs a `ureq` request (10 s connect / 60 s read, ≥500 ms
   between requests, one refresh per source at a time); `file://` or an absolute path reads the
   playlist/guide off disk with no network, which is how the QA fixture runs on the acceptance VM.
+  `file:///srv/x` stays an absolute Unix path and `file:///C:/x` loses only the URL slash in front
+  of the drive letter - stripping every leading slash turned every `file://` source into a relative
+  path on Linux (F-32).
   Channel URLs are playable when they are `http(s)` or `file://` (mpv handles both); `rtp://`,
   `udp://`, `rtsp://` and empty entries are `offline`.
 - **Header leniency**: leading comment lines above `#EXTM3U` are accepted (providers and the QA
