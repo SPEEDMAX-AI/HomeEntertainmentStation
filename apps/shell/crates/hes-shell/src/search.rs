@@ -2,10 +2,15 @@
 //!
 //! The remote walks the grid with the D-pad and confirms with OK; a keyboard (or the Deck's
 //! Steam Input keyboard mapping) types the characters straight in. Both end up in `press`.
+//!
+//! The grid is QWERTY, matching `docs/product/mocks/11-search-keyboard.html`: the letters on
+//! three rows, then `123` / `space` / `.` / `-` / `Clear` / `Done`, and the focus opens on `Q`.
+//! The keyboard only types a search query - no address, path or password ever goes through it.
 
 use crate::home::Step;
 
-pub const ROWS: usize = 4;
+/// The grid is six columns wide: every row is sized in those units (the mock uses w2..w5 spans
+/// for the wide keys); the caller widens the last three keys of the bottom row.
 pub const COLS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +18,8 @@ pub enum Key {
     Char(char),
     Space,
     Backspace,
+    /// `123` / `ABC`: swaps the letters for digits and punctuation and back.
+    Digits,
     Clear,
     Submit,
 }
@@ -22,51 +29,92 @@ impl Key {
     pub fn label(self) -> String {
         match self {
             Key::Char(ch) => ch.to_ascii_uppercase().to_string(),
-            Key::Space => "SPACE".to_string(),
-            Key::Backspace => "DEL".to_string(),
-            Key::Clear => "CLEAR".to_string(),
-            Key::Submit => "SEARCH".to_string(),
+            Key::Space => "space".to_string(),
+            Key::Backspace => "\u{232b}".to_string(),
+            Key::Digits => "123".to_string(),
+            Key::Clear => "Clear".to_string(),
+            Key::Submit => "Done".to_string(),
         }
     }
 }
 
-/// The 4 x 10 grid: lower-case letters, then digits, then the four function keys.
-const KEYBOARD: [[Key; COLS]; ROWS] = [
-    [
-        Key::Char('a'), Key::Char('b'), Key::Char('c'), Key::Char('d'), Key::Char('e'),
-        Key::Char('f'), Key::Char('g'), Key::Char('h'), Key::Char('i'), Key::Char('j'),
+/// The rows for one mode. Letters: `QWERTYUIOP` / `ASDFGHJKL` / `ZXCVBNM` + backspace, then the
+/// bottom row. Digits: `1234567890` / punctuation / backspace / bottom row, where the `123` key
+/// reads `ABC` instead.
+const LETTER_ROWS: [&[Key]; 3] = [
+    &[
+        Key::Char('q'), Key::Char('w'), Key::Char('e'), Key::Char('r'), Key::Char('t'),
+        Key::Char('y'), Key::Char('u'), Key::Char('i'), Key::Char('o'), Key::Char('p'),
     ],
-    [
-        Key::Char('k'), Key::Char('l'), Key::Char('m'), Key::Char('n'), Key::Char('o'),
-        Key::Char('p'), Key::Char('q'), Key::Char('r'), Key::Char('s'), Key::Char('t'),
+    &[
+        Key::Char('a'), Key::Char('s'), Key::Char('d'), Key::Char('f'), Key::Char('g'),
+        Key::Char('h'), Key::Char('j'), Key::Char('k'), Key::Char('l'),
     ],
-    [
-        Key::Char('u'), Key::Char('v'), Key::Char('w'), Key::Char('x'), Key::Char('y'),
-        Key::Char('z'), Key::Char('0'), Key::Char('1'), Key::Char('2'), Key::Char('3'),
-    ],
-    [
-        Key::Char('4'), Key::Char('5'), Key::Char('6'), Key::Char('7'), Key::Char('8'),
-        Key::Char('9'), Key::Space, Key::Backspace, Key::Clear, Key::Submit,
+    &[
+        Key::Char('z'), Key::Char('x'), Key::Char('c'), Key::Char('v'), Key::Char('b'),
+        Key::Char('n'), Key::Char('m'), Key::Backspace,
     ],
 ];
 
-pub fn key_at(row: usize, col: usize) -> Option<Key> {
-    KEYBOARD.get(row)?.get(col).copied()
+const DIGIT_ROWS: [&[Key]; 3] = [
+    &[
+        Key::Char('1'), Key::Char('2'), Key::Char('3'), Key::Char('4'), Key::Char('5'),
+        Key::Char('6'), Key::Char('7'), Key::Char('8'), Key::Char('9'), Key::Char('0'),
+    ],
+    &[
+        Key::Char('-'), Key::Char('/'), Key::Char(':'), Key::Char('('), Key::Char(')'),
+        Key::Char('&'), Key::Char('.'), Key::Char(','), Key::Char('\''),
+    ],
+    &[
+        Key::Char('?'), Key::Char('!'), Key::Char('"'), Key::Char('#'), Key::Char('+'),
+        Key::Char('='), Key::Char('_'), Key::Backspace,
+    ],
+];
+
+/// The whole grid for the current mode: three rows plus the bottom row, which always holds
+/// `123`/`ABC`, `space`, `.`, `-`, `Clear` and `Done`.
+pub fn keyboard(digits: bool) -> Vec<Vec<Key>> {
+    let mut rows: Vec<Vec<Key>> = if digits {
+        DIGIT_ROWS.iter().map(|row| row.to_vec()).collect()
+    } else {
+        LETTER_ROWS.iter().map(|row| row.to_vec()).collect()
+    };
+    rows.push(vec![
+        Key::Digits,
+        Key::Space,
+        Key::Char('.'),
+        Key::Char('-'),
+        Key::Clear,
+        Key::Submit,
+    ]);
+    rows
 }
 
-/// The grid never wraps: moving off an edge stays put, so the focus cannot be lost.
-pub fn step(pos: (usize, usize), step: Step) -> (usize, usize) {
+pub fn key_at(row: usize, col: usize, digits: bool) -> Option<Key> {
+    keyboard(digits).get(row)?.get(col).copied()
+}
+
+/// Moves inside the grid: up/down keep the column and clamp to the row's length, left/right stop
+/// at the ends so the focus cannot be lost.
+pub fn step(pos: (usize, usize), step: Step, digits: bool) -> (usize, usize) {
+    let rows = keyboard(digits);
     let (row, col) = pos;
-    match step {
-        Step::Up => (row.saturating_sub(1), col),
-        Step::Down => ((row + 1).min(ROWS - 1), col),
-        Step::Left => (row, col.saturating_sub(1)),
-        Step::Right => (row, (col + 1).min(COLS - 1)),
-    }
+    let new_row = match step {
+        Step::Up => row.saturating_sub(1),
+        Step::Down => (row + 1).min(rows.len() - 1),
+        _ => row,
+    };
+    let width = rows.get(new_row).map(|r| r.len()).unwrap_or(1);
+    let new_col = match step {
+        Step::Left if new_row == row => col.saturating_sub(1),
+        Step::Right if new_row == row => (col + 1).min(width - 1),
+        _ => col.min(width - 1),
+    };
+    (new_row, new_col)
 }
 
 /// The query after one key press. `Submit` leaves the query alone - the caller sends it to
-/// `GET /v1/search?q=`.
+/// `GET /v1/search?q=`. `Digits` also leaves it alone: the mode flag lives with the screen.
 pub fn press(query: &str, key: Key) -> String {
     match key {
         Key::Char(ch) => {
@@ -89,7 +137,7 @@ pub fn press(query: &str, key: Key) -> String {
             chars.into_iter().collect()
         }
         Key::Clear => String::new(),
-        Key::Submit => query.to_string(),
+        Key::Digits | Key::Submit => query.to_string(),
     }
 }
 
@@ -107,6 +155,8 @@ pub fn typed(key: &str) -> Option<Key> {
     match ch {
         ' ' => Some(Key::Space),
         'a'..='z' | 'A'..='Z' | '0'..='9' => Some(Key::Char(ch.to_ascii_lowercase())),
+        // Punctuation the digits row also carries, so a typed path never needs the grid.
+        '-' | '.' | '?' | '!' | ',' | ':' | '\'' => Some(Key::Char(ch)),
         _ => None,
     }
 }
@@ -116,36 +166,64 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_grid_holds_what_a_remote_can_reach() {
-        let letters: Vec<char> = KEYBOARD
+    fn the_grid_is_qwerty_and_covers_what_a_remote_can_reach() {
+        let rows = keyboard(false);
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[0].len(), 10, "QWERTYUIOP");
+        assert_eq!(rows[0][0], Key::Char('q'), "the focus opens on Q");
+        assert_eq!(rows[1].len(), 9, "ASDFGHJKL");
+        assert_eq!(rows[2].len(), 8, "ZXCVBNM plus backspace");
+        assert_eq!(*rows[2].last().unwrap(), Key::Backspace);
+        assert_eq!(
+            rows[3],
+            vec![
+                Key::Digits,
+                Key::Space,
+                Key::Char('.'),
+                Key::Char('-'),
+                Key::Clear,
+                Key::Submit
+            ]
+        );
+        // Every letter is on the grid, in QWERTY order.
+        let order: Vec<char> = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
             .iter()
+            .flat_map(|row| row.chars())
+            .collect();
+        let on_grid: Vec<char> = keyboard(false)
+            .iter()
+            .take(3)
             .flatten()
             .filter_map(|key| match key {
                 Key::Char(ch) => Some(*ch),
                 _ => None,
             })
             .collect();
-        for ch in 'a'..='z' {
-            assert!(letters.contains(&ch), "{ch} missing from the grid");
-        }
-        for ch in '0'..='9' {
-            assert!(letters.contains(&ch), "{ch} missing from the grid");
-        }
-        for key in [Key::Space, Key::Backspace, Key::Clear, Key::Submit] {
-            assert!(KEYBOARD.iter().flatten().any(|k| *k == key), "{key:?} missing");
-        }
-        assert_eq!(key_at(3, 9), Some(Key::Submit));
-        assert_eq!(key_at(99, 99), None);
+        assert_eq!(on_grid, order);
+        // The digits mode swaps the letters for digits and punctuation.
+        let digits = keyboard(true);
+        assert_eq!(digits[0][0], Key::Char('1'));
+        assert_eq!(digits[0].len(), 10);
+        assert_eq!(*digits[2].last().unwrap(), Key::Backspace);
+        assert_eq!(digits[3][0], Key::Digits, "the bottom row keeps the mode key");
+        assert_eq!(Key::Submit.label(), "Done");
+        assert_eq!(Key::Digits.label(), "123");
+        assert_eq!(key_at(99, 99, false), None);
     }
 
     #[test]
-    fn the_grid_focus_stays_inside() {
-        assert_eq!(step((0, 0), Step::Up), (0, 0));
-        assert_eq!(step((0, 0), Step::Left), (0, 0));
-        assert_eq!(step((3, 9), Step::Down), (3, 9));
-        assert_eq!(step((3, 9), Step::Right), (3, 9));
-        assert_eq!(step((1, 1), Step::Right), (1, 2));
-        assert_eq!(step((1, 1), Step::Up), (0, 1));
+    fn the_grid_focus_stays_inside_each_row() {
+        assert_eq!(step((0, 0), Step::Up, false), (0, 0));
+        assert_eq!(step((0, 0), Step::Left, false), (0, 0));
+        assert_eq!(step((3, 5), Step::Down, false), (3, 5));
+        assert_eq!(step((3, 5), Step::Right, false), (3, 5));
+        assert_eq!(step((1, 1), Step::Right, false), (1, 2));
+        // Down onto a shorter row clamps the column instead of falling off (row 1 has 9 cells).
+        assert_eq!(step((0, 9), Step::Down, false), (1, 8));
+        assert_eq!(step((0, 9), Step::Down, true), (1, 8));
+        // Back up keeps a column the shorter row can hold.
+        assert_eq!(step((1, 8), Step::Up, false), (0, 8));
+        assert_eq!(step((3, 0), Step::Up, false), (2, 0));
     }
 
     #[test]

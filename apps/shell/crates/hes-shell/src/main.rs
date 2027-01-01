@@ -279,6 +279,10 @@ struct Shell {
     playing: Option<ActionPlan>,
     notice: Option<String>,
     ui_scale: f32,
+    /// The window width in 1080p design units, read from the live viewport each frame. Rows in the
+    /// Settings pages take this width minus the screen padding: `w_full()` plus padding came out
+    /// wider than the window, which pushed the right-hand value off screen.
+    viewport_w: f32,
     /// Where downloaded artwork is kept.
     art_dir: PathBuf,
     /// Hub artwork already downloaded, keyed by the URL the snapshot named.
@@ -294,6 +298,8 @@ struct Shell {
     /// hub answered for the last submit (`None` until the first one).
     search_query: String,
     search_cell: (usize, usize),
+    /// `123` mode of the on-screen keyboard (`false` = letters).
+    search_digits: bool,
     search_results: Option<Vec<hes_client::ItemRef>>,
     search_pending: bool,
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
@@ -342,6 +348,7 @@ impl Shell {
             playing: None,
             notice: None,
             ui_scale: 1.0,
+            viewport_w: 1920.0,
             art_dir,
             art: std::collections::HashMap::new(),
             art_requested: std::collections::HashSet::new(),
@@ -350,6 +357,7 @@ impl Shell {
             page: Page::Home,
             search_query: String::new(),
             search_cell: (0, 0),
+            search_digits: false,
             search_results: None,
             search_pending: false,
             menu: None,
@@ -892,9 +900,12 @@ impl Shell {
     /// typed character (keyboard or Deck keyboard mapping) goes in directly.
     fn apply_search_control(&mut self, control: Control) {
         match control {
-            Control::Nav(step) => self.search_cell = search::step(self.search_cell, step),
+            Control::Nav(step) => {
+                self.search_cell = search::step(self.search_cell, step, self.search_digits)
+            }
             Control::Confirm => {
-                if let Some(key) = search::key_at(self.search_cell.0, self.search_cell.1) {
+                if let Some(key) = search::key_at(self.search_cell.0, self.search_cell.1, self.search_digits)
+                {
                     self.press_search_key(key);
                 }
             }
@@ -921,18 +932,23 @@ impl Shell {
     }
 
     fn press_search_key(&mut self, key: search::Key) {
-        if key == search::Key::Submit {
-            self.submit_search();
-            return;
+        match key {
+            search::Key::Submit => self.submit_search(),
+            search::Key::Digits => {
+                // `123` / `ABC` swaps the letters for digits and keeps the focus on the mode key.
+                self.search_digits = !self.search_digits;
+                self.search_cell = (self.search_cell.0.min(3), self.search_cell.1.min(5));
+            }
+            other => self.search_query = search::press(&self.search_query, other),
         }
-        self.search_query = search::press(&self.search_query, key);
     }
 
     fn open_search(&mut self) {
         self.page = Page::Search;
         self.search_query.clear();
-        // The keyboard opens on Q (12.0·11).
-        self.search_cell = (1, 6);
+        // The keyboard opens on Q, in letters mode (12.0·11).
+        self.search_cell = (0, 0);
+        self.search_digits = false;
         self.search_results = None;
         self.notice = None;
     }
@@ -1054,6 +1070,13 @@ impl Shell {
             "space" if searchable => Some(Control::Type(" ".to_string())),
             "space" => Some(Control::Confirm),
             "m" if !searchable => Some(Control::Menu),
+            // The keyboard Menu key (evdev KEY_MENU, 139) and the Windows "apps" key. GPUI's
+            // name for it differs per backend, so every alias that can show up opens the menu.
+            "menu" | "contextmenu" | "context_menu" | "apps" | "context" | "keymenu"
+                if !searchable =>
+            {
+                Some(Control::Menu)
+            }
             "/" if !searchable => Some(Control::Search),
             other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
@@ -1091,6 +1114,8 @@ impl Render for Shell {
 
         let viewport = window.viewport_size();
         self.ui_scale = (viewport.height.as_f32() / 1080.0).max(0.4);
+        self.viewport_w = viewport.width.as_f32() / self.ui_scale;
+
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
         self.screen.set_clock(clock_label());
         let tokens = self.theme.tokens;
@@ -1270,6 +1295,7 @@ impl Shell {
         use hes_shell::settings;
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1359,6 +1385,7 @@ impl Shell {
         use hes_shell::settings;
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1408,6 +1435,7 @@ impl Shell {
         let options = self.appearance_options.as_ref();
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1431,18 +1459,21 @@ impl Shell {
                 .justify_between()
                 .w_full()
                 .h(u.px(104.0))
-                .px(u.px(28.0))
                 .mt(u.px(14.0))
                 .rounded(u.px(tokens.surface_radius))
                 .bg(rgb(tokens.surface))
                 .when(!editable, |el| el.opacity(0.45))
                 .child(
                     div()
+                        .flex_1()
+                        .ml(u.px(28.0))
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
                         .child(row.label()),
                 )
                 .child(
                     div()
+                        .flex_none()
+                        .mr(u.px(28.0))
                         .text_size(u.px(metrics::CARD_SUB_SIZE))
                         .text_color(if editable {
                             rgb(tokens.accent)
@@ -1558,6 +1589,7 @@ impl Shell {
         use hes_shell::menu::{SettingsRow, SETTINGS_ROWS};
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1609,6 +1641,7 @@ impl Shell {
     fn render_plugins(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1684,6 +1717,7 @@ impl Shell {
     fn render_apps(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
@@ -1746,6 +1780,7 @@ impl Shell {
     ) -> Div {
         div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
             .justify_center()
@@ -1801,9 +1836,9 @@ impl Shell {
     fn render_search(&self, u: U, tokens: appearance::Tokens) -> Div {
         let mut column = div()
             .flex_1()
+            .w_full()
             .flex()
             .flex_col()
-            .min_h(px(0.0))
             .px(u.px(metrics::SCREEN_PAD_X))
             .child(
                 div()
@@ -1871,22 +1906,27 @@ impl Shell {
             );
         }
         let mut grid = div().mt(u.px(40.0)).flex().flex_col().gap(u.px(10.0));
-        for row in 0..search::ROWS {
+        for (row_index, row) in search::keyboard(self.search_digits).into_iter().enumerate() {
             let mut line = div().flex().gap(u.px(10.0));
-            for col in 0..search::COLS {
-                let Some(key) = search::key_at(row, col) else { continue };
-                let focused = self.search_cell == (row, col);
+            for (col, key) in row.into_iter().enumerate() {
+                let focused = self.search_cell == (row_index, col);
+                // The bottom row's wide keys (123, space, ., -, Clear, Done) get more room.
+                let width = if row_index == 3 { 150.0 } else { 96.0 };
                 let mut cell = div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .w(u.px(96.0))
+                    .w(u.px(width))
                     .h(u.px(64.0))
                     .rounded(u.px(tokens.surface_radius))
                     .bg(rgb(tokens.surface))
                     .text_size(u.px(metrics::CARD_TITLE_SIZE))
-                    .child(key.label());
+                    .child(if key == search::Key::Digits && self.search_digits {
+                        "ABC".to_string()
+                    } else {
+                        key.label()
+                    });
                 if focused {
                     cell = cell
                         .text_color(rgb(tokens.text_primary))
