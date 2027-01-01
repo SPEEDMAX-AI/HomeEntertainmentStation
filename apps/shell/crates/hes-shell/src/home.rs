@@ -421,6 +421,7 @@ mod tests {
             progress: None,
             runnable: None,
             actions: vec!["play".into()],
+            live: None,
         }
     }
 
