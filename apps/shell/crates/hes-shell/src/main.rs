@@ -72,8 +72,10 @@ enum Page {
         row: String,
         focus: usize,
     },
-    /// Designer `110`: the lock screen's settings - the switch and `Change PIN`, plus two hints.
+    /// Designer `110`: the lock screen's settings - the switch and `Change PIN`, plus the hint.
     LockSettings { focus: usize },
+    /// Designer `112` / `113`: entering a new PIN, then the same PIN again. `stage` 0 is `112`.
+    PinEntry { stage: u8 },
     /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
     /// declarative node tree. Back goes home with the focus untouched.
     PluginView {
@@ -110,6 +112,9 @@ enum Msg {
     Unlocked(hes_client::UnlockOutcome),
     /// `PUT /v1/lock { enabled }` answered; carries what was asked for so the subtitle flips at once.
     LockEnabled { wanted: bool, outcome: hes_client::SetLockOutcome },
+    /// `PUT /v1/lock/pin` answered; `then_enable` re-sends `enabled: true` after a `409` sent the
+    /// user here.
+    PinSaved { ok: bool, then_enable: bool },
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -376,6 +381,16 @@ struct Shell {
     lock: Option<hes_shell::lock::LockScreen>,
     /// What `GET /v1/lock` said the switch is, and what it became on `PUT /v1/lock`.
     lock_on: bool,
+    /// Whether the hub has a PIN (`12a`/`110`: the row reads `Set PIN` until one exists).
+    lock_pin_set: bool,
+    /// The PIN entry of `112` / `113`: the same keypad state machine the lock screen uses.
+    pin: hes_shell::lock::LockScreen,
+    /// The PIN from `112`, waiting for `113` to match it.
+    pin_first: String,
+    /// True when the toggle hit `409`: once the PIN is saved, `enabled: true` is sent again.
+    pin_then_enable: bool,
+    /// The warning line of `112` / `113`, when the two entries did not match.
+    pin_warning: bool,
     /// The session list as last fetched: where the control bar reads position, pause and queue.
     playing_state: Option<hes_client::SessionSummary>,
     /// V0.2-WIRE §1 / designer 53: when the session that runs is a live channel, the overlay shows
@@ -453,6 +468,11 @@ impl Shell {
             edge_muted: false,
             lock: None,
             lock_on: false,
+            lock_pin_set: false,
+            pin: hes_shell::lock::LockScreen::new(),
+            pin_first: String::new(),
+            pin_then_enable: false,
+            pin_warning: false,
             playing_state: None,
             plugins: Vec::new(),
             plugin_view: None,
@@ -793,6 +813,7 @@ impl Shell {
                 // `shell:lock state=locked` printed - a default-off hub prints nothing.
                 if let Some(state) = state {
                     self.lock_on = state.enabled;
+                    self.lock_pin_set = state.pin_set;
                     // The one rule lives with the model: `enabled && pinSet`.
                     let hub = hes_shell::lock::HubLock {
                         enabled: state.enabled,
@@ -811,10 +832,28 @@ impl Shell {
                     self.lock_on = wanted;
                 }
                 hes_client::SetLockOutcome::NeedsPin => {
-                    // `409`: the switch cannot go on before a PIN exists, so the page sends the
-                    // user to `Change PIN` instead of leaving a row that does nothing.
-                    self.notice =
-                        Some("Set a PIN first under Change PIN, then turn the lock screen on.".to_string());
+                    // `409` + designer `110`: "turning it on with no PIN set goes to 112 first".
+                    // Once the PIN exists, `enabled: true` is sent again.
+                    self.start_pin_entry(true);
+                }
+            },
+            Msg::PinSaved { ok, then_enable } => {
+                if ok {
+                    self.lock_pin_set = true;
+                    self.page = Page::LockSettings { focus: 1 };
+                    self.notice = Some("PIN saved.".to_string());
+                    if then_enable {
+                        let client = self.client.clone();
+                        let inbox = self.inbox.clone();
+                        std::thread::spawn(move || match client.put_lock(true) {
+                            Ok(outcome) => {
+                                push(&inbox, Msg::LockEnabled { wanted: true, outcome })
+                            }
+                            Err(error) => push(&inbox, Msg::Notice(format!("LOCK: {error}"))),
+                        });
+                    }
+                } else {
+                    self.notice = Some("The PIN was not saved.".to_string());
                     self.page = Page::LockSettings { focus: 1 };
                 }
             },
@@ -941,6 +980,10 @@ impl Shell {
         }
         if let Page::LockSettings { focus } = self.page {
             self.apply_lock_settings_control(focus, control);
+            return;
+        }
+        if let Page::PinEntry { stage } = self.page {
+            self.apply_pin_control(stage, control);
             return;
         }
         if matches!(self.page, Page::PluginView { .. }) {
@@ -1713,6 +1756,154 @@ impl Shell {
         }
     }
 
+    /// Designer `112`: a fresh PIN entry, starting with the focus on `1`.
+    fn start_pin_entry(&mut self, then_enable: bool) {
+        self.pin = hes_shell::lock::LockScreen::new();
+        self.pin_first.clear();
+        self.pin_warning = false;
+        self.pin_then_enable = then_enable;
+        self.page = Page::PinEntry { stage: 0 };
+    }
+
+    /// Designer `112` (stage 0) and `113` (stage 1): the same keypad as the lock screen. OK with
+    /// four digits keeps stage 1; matching the first entry sends `PUT /v1/lock/pin` **once**.
+    /// A mismatch sends the user back to `112` with a warning rather than sending anything.
+    fn apply_pin_control(&mut self, stage: u8, control: Control) {
+        use hes_shell::lock::{LockAction, KEYPAD};
+        let mut submit: Option<String> = None;
+        match control {
+            Control::Nav(Step::Left) => self.pin.step(false),
+            Control::Nav(Step::Right) => self.pin.step(true),
+            Control::Nav(Step::Up) => {
+                for _ in 0..3 {
+                    self.pin.step(false);
+                }
+            }
+            Control::Nav(Step::Down) => {
+                for _ in 0..3 {
+                    self.pin.step(true);
+                }
+            }
+            Control::Confirm => {
+                if let LockAction::Submit(pin) = self.pin.press_focused() {
+                    submit = Some(pin);
+                }
+            }
+            Control::Type(text) => {
+                if let Some(digit) = text.chars().next().filter(|c| c.is_ascii_digit()) {
+                    let digit = digit.to_digit(10).unwrap_or(0) as u8;
+                    if let Some(index) = KEYPAD.iter().position(|key| {
+                        *key == hes_shell::lock::LockKey::Digit(digit)
+                    }) {
+                        self.pin.focus = index;
+                        if let LockAction::Submit(pin) = self.pin.press_focused() {
+                            submit = Some(pin);
+                        }
+                    }
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => {
+                self.page = Page::LockSettings { focus: 1 };
+                return;
+            }
+            _ => return,
+        }
+        let Some(pin) = submit else {
+            return;
+        };
+        if stage == 0 {
+            self.pin_first = pin;
+            self.pin = hes_shell::lock::LockScreen::new();
+            self.page = Page::PinEntry { stage: 1 };
+        } else if pin == self.pin_first {
+            let then_enable = self.pin_then_enable;
+            let client = self.client.clone();
+            let inbox = self.inbox.clone();
+            std::thread::spawn(move || {
+                let ok = client.put_lock_pin(&pin).is_ok();
+                push(&inbox, Msg::PinSaved { ok, then_enable });
+            });
+        } else {
+            // Not equal: nothing is sent, `112` starts over with the warning up.
+            self.pin = hes_shell::lock::LockScreen::new();
+            self.pin_first.clear();
+            self.pin_warning = true;
+            self.page = Page::PinEntry { stage: 0 };
+        }
+    }
+
+    /// Designer `112` / `113`: the prompt, the four dots and the same 3×4 keypad.
+    fn render_pin_entry(&self, stage: u8, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::lock::{LockKey, KEYPAD};
+        let title = if stage == 0 { "Enter a new PIN" } else { "Enter the same PIN again" };
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(u.px(20.0))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child(title),
+            );
+        let mut dots = div().flex().gap(u.px(18.0));
+        for index in 0..hes_shell::lock::PIN_LEN {
+            let filled = index < self.pin.digits.len();
+            dots = dots.child(
+                div()
+                    .size(u.px(16.0))
+                    .rounded_full()
+                    .when(filled, |el| el.bg(rgb(tokens.text_primary)))
+                    .when(!filled, |el| {
+                        el.border_1().border_color(rgb(tokens.text_muted))
+                    }),
+            );
+        }
+        column = column.child(dots);
+        if self.pin_warning {
+            column = column.child(
+                div()
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .text_color(rgb(tokens.danger_ink))
+                    .child("Those PINs did not match. Start again."),
+            );
+        }
+        let mut pad = div().flex().flex_col().gap(u.px(12.0));
+        for row in 0..4 {
+            let mut strip = div().flex().gap(u.px(12.0));
+            for col in 0..3 {
+                let index = row * 3 + col;
+                let key = KEYPAD[index];
+                let focused = index == self.pin.focus;
+                let is_ok = key == LockKey::Ok;
+                let label = match key {
+                    LockKey::Digit(digit) => digit.to_string(),
+                    LockKey::Backspace => "⌫".to_string(),
+                    LockKey::Ok => "OK".to_string(),
+                };
+                let mut cell = div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(u.px(88.0))
+                    .rounded(u.px(tokens.card_radius))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.3))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(rgb(if is_ok { tokens.accent } else { tokens.surface }))
+                    .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
+                    .child(label);
+                if focused {
+                    cell = cell.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
+                }
+                strip = strip.child(cell);
+            }
+            pad = pad.child(strip);
+        }
+        column.child(pad)
+    }
+
     /// Designer `110`: rows are the switch and `Change PIN`. The switch asks `PUT /v1/lock`; a
     /// `409` (no PIN yet) comes back as `Msg::LockEnabled` and sends the focus to `Change PIN`.
     fn apply_lock_settings_control(&mut self, focus: usize, control: Control) {
@@ -1733,9 +1924,8 @@ impl Shell {
                         Err(error) => push(&inbox, Msg::Notice(format!("LOCK: {error}"))),
                     });
                 } else {
-                    // `112` / `113` (two matching entries) is the next step; say so instead of
-                    // pretending the PIN changed.
-                    self.notice = Some("Change PIN comes next.".to_string());
+                    // Designer `110`: `Change PIN` (the row reads `Set PIN` until one exists).
+                    self.start_pin_entry(false);
                 }
             }
             Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 4 },
@@ -1745,9 +1935,20 @@ impl Shell {
 
     /// Designer `110`: `Lock screen` title, the switch row, `Change PIN`, and the two hints.
     fn render_lock_settings(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        // Designer `110-lock-settings.html`, word for word.
         let rows = [
-            ("Lock screen".to_string(), hes_shell::menu::lock_subtitle(self.lock_on).to_string()),
-            ("Change PIN".to_string(), String::new()),
+            (
+                "Ask for a PIN when this box starts".to_string(),
+                format!(
+                    "{} · Off by default · sleep and wake never ask",
+                    hes_shell::menu::lock_subtitle(self.lock_on)
+                ),
+            ),
+            (
+                // The row reads `Set PIN` until one exists.
+                if self.lock_pin_set { "Change PIN".to_string() } else { "Set PIN".to_string() },
+                "4 digits, typed on this TV".to_string(),
+            ),
         ];
         let mut column = div()
             .flex_1()
@@ -1789,7 +1990,9 @@ impl Shell {
                 .mt(u.px(20.0))
                 .text_size(u.px(metrics::CARD_SUB_SIZE))
                 .text_color(rgb(tokens.text_muted))
-                .child("The lock screen asks for a 4-digit PIN when the shell starts."),
+                .child(
+                    "The PIN is a short code entered here with the remote — nothing is typed on a phone. The hub keeps only a salted hash. Restore defaults does not touch this page.",
+                ),
         )
     }
 
@@ -2113,6 +2316,7 @@ impl Render for Shell {
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
+            Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
                 Page::Home => {
