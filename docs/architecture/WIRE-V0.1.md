@@ -93,3 +93,29 @@ ItemRef {
 - `ActionPlan.session.sessionId` 就是会话的 id；壳拿到 plan 后开始盯这个 sessionId，它从 `/v1/sessions` 消失 = 播放结束，壳恢复并把焦点放回原卡（`FocusId` 已带 row）。
 - 壳进“播放中”不需要改 `HomeSnapshot.revision`；会话变化只 bump `/v1/sessions` 的 `revision`（否则每次开播都把首页重拉一遍，还会跟 D2 快照抖）。
 - 具体的窗口切换（mpv 全屏占屏时壳是隐藏还是留在后面）由 gpui dev 和 linux dev 定，但**焦点回位靠壳自己的 FocusId，不靠 hub 告诉它落在哪张卡上**。
+
+## 6. 日志标记（QA 机判口径，2027-01-01）
+
+**hub 与壳都必须跑在 systemd unit 里**（stdout 进 journal），或输出到固定日志文件并在 README 写清路径。一行一条、`key=value`，前缀固定：
+
+- hub：`hub:start t=<ms>`（开始处理请求前）、`hub:ready t=<ms>`（端点已绑、可以服务）
+- 壳：`shell:first_frame t=<ms>`、`shell:action_sent item=<id> t=<ms>`、`shell:focus kind=<item|widget|tab|search|slot|viewall> row=<rowId|-> item=<itemId|-> t=<ms>`
+
+- `t` 是相对本进程启动的毫秒（`Instant`），**不同进程的 `t` 不能直接相减**。QA 用 journald 的 `__MONOTONIC_TIMESTAMP` 做两端锚点；验收 3 终点用 guest 同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`。
+- `shell:focus` 在**焦点变化时**打一行（包括初始焦点）。验收 7（同一片在两排不跳错）、验收 3 的焦点回位、验收 12 的焦点保持靠它机判。
+- 离线或 `runnable.ok == false` 时按确认不打 `shell:action_sent`；但 `shell:focus` 照打。
+
+## 7. 源配置端点与 `GET /v1/items/<id>`（v0.1 F-07 需要）
+
+F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改 `hub.toml`。补进 §1 表：
+
+| 方法 + 路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /v1/sources` | — | `{ revision, sources: [ { id, kind: folder\|steam, displayName, config, state: active\|disabled\|error, lastScanAt?, itemCount? } ] }` |
+| `POST /v1/sources` | `{ kind: folder\|steam, config }`（folder: `{ root }`；steam: `{ root? }`） | `201 { source }`；扫描异步，完成后 invalidate `home` |
+| `DELETE /v1/sources/<id>` | — | `204` |
+| `GET /v1/items/<id>` | — | `Item`（内部完整形状）；404 用 `ErrorEnvelope` |
+
+- **`DELETE` 是解除扫描，不是删条目**：source 标 `disabled`，它的条目从 `/v1/home` 消失，但**条目行与进度保留**；重新添加同一 root 复用原 source id 与条目（按路径/指纹），进度还在。
+- QA 造 fixture 用**独立 hub 实例**（自己的 `--config`、data_dir、端口），不碰 linux dev 正在用的那个库。
+- 未安装 Steam 游戏的来源（F-08）：`appmanifest_*.acf` 只能给已安装；v0.1 不做账号/云服务，所以不能用 Steam Web API。先看本机可信数据（`userdata/*/config/localconfig.vdf` 的 apps / librarycache）能不能给出 owned-but-not-installed；拿不到就以 fixture 为准，在 PRD 里记这条限制。
