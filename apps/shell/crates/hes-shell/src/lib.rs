@@ -9,6 +9,7 @@ pub mod appearance;
 pub mod focus;
 pub mod home;
 pub mod keymap;
+pub mod lock;
 pub mod menu;
 pub mod motion;
 pub mod playback;
