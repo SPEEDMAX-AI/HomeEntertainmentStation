@@ -82,6 +82,15 @@ fn items_come_back_with_the_actions_their_offers_imply() {
         game.item.offers.is_empty() && game.item.actions.is_empty(),
         "a downloading game has no offer, so it has no actions either"
     );
+    assert_eq!(
+        game.item
+            .game
+            .as_ref()
+            .expect("game info survives the round trip")
+            .runnable,
+        RunnableState::NotReady,
+        "the runnable state must not fall back to Unknown on read"
+    );
 
     // Same answer from the single-item and search paths.
     let single = store.reader().item(&movie.item_id).unwrap().unwrap();

@@ -25,6 +25,8 @@ pub struct SourceRecord {
     pub last_error: Option<String>,
     pub last_attempt_at: Option<DateTime<Utc>>,
     pub last_success_at: Option<DateTime<Utc>>,
+    /// How many items this source currently contributes (filled by the read queries).
+    pub item_count: u64,
 }
 
 pub fn default_profile(conn: &Connection) -> Result<Profile, StoreError> {
@@ -65,30 +67,52 @@ pub fn default_profile(conn: &Connection) -> Result<Profile, StoreError> {
     }
 }
 
+const SOURCE_SELECT: &str = "SELECT s.id, s.connector_id, s.kind, s.location, s.library_kind,
+        s.options, s.enabled, s.state, s.last_error, s.last_attempt_at, s.last_success_at,
+        (SELECT COUNT(*) FROM items i WHERE i.source_id = s.id)
+   FROM sources s";
+
+fn map_source_row(row: &Row<'_>) -> rusqlite::Result<SourceRecord> {
+    Ok(SourceRecord {
+        id: SourceId::new(row.get::<_, String>(0)?),
+        connector_id: ConnectorId::new(row.get::<_, String>(1)?),
+        kind: row.get(2)?,
+        location: row.get(3)?,
+        library_kind: row.get(4)?,
+        options: serde_json::from_str(&row.get::<_, String>(5)?).unwrap_or(serde_json::Value::Null),
+        enabled: row.get::<_, i64>(6)? != 0,
+        // Enum columns hold the JSON token (`"ready"`, `"disabled"`, `"not-ready"`), so they are
+        // parsed the same way they are written. Wrapping them in quotes again here would double
+        // the quotes and silently fall back to the default.
+        state: from_json_col(row, 7).unwrap_or(hes_core::SourceState::Configured),
+        last_error: row.get(8)?,
+        last_attempt_at: row.get::<_, Option<String>>(9)?.map(parse_time),
+        last_success_at: row.get::<_, Option<String>>(10)?.map(parse_time),
+        item_count: row.get::<_, i64>(11)? as u64,
+    })
+}
+
 pub fn sources(conn: &Connection) -> Result<Vec<SourceRecord>, StoreError> {
-    let mut stmt = conn.prepare(
-        "SELECT id, connector_id, kind, location, library_kind, options, enabled, state,
-                last_error, last_attempt_at, last_success_at
-           FROM sources ORDER BY created_at, id",
-    )?;
-    let rows = stmt.query_map([], |row| {
-        Ok(SourceRecord {
-            id: SourceId::new(row.get::<_, String>(0)?),
-            connector_id: ConnectorId::new(row.get::<_, String>(1)?),
-            kind: row.get(2)?,
-            location: row.get(3)?,
-            library_kind: row.get(4)?,
-            options: serde_json::from_str(&row.get::<_, String>(5)?)
-                .unwrap_or(serde_json::Value::Null),
-            enabled: row.get::<_, i64>(6)? != 0,
-            state: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(7)?))
-                .unwrap_or(hes_core::SourceState::Configured),
-            last_error: row.get(8)?,
-            last_attempt_at: row.get::<_, Option<String>>(9)?.map(parse_time),
-            last_success_at: row.get::<_, Option<String>>(10)?.map(parse_time),
-        })
-    })?;
+    let mut stmt = conn.prepare(&format!("{SOURCE_SELECT} ORDER BY s.created_at, s.id"))?;
+    let rows = stmt.query_map([], map_source_row)?;
     Ok(rows.filter_map(|row| row.ok()).collect())
+}
+
+/// Look a source up by what identifies it to the user: the connector plus its Location. Adding
+/// the same directory again reuses the row - and with it the source id and the item ids.
+pub fn find_source(
+    conn: &Connection,
+    connector_id: &ConnectorId,
+    location: &str,
+) -> Result<Option<SourceRecord>, StoreError> {
+    let mut stmt = conn.prepare(&format!(
+        "{SOURCE_SELECT} WHERE s.connector_id = ?1 AND s.location = ?2 LIMIT 1"
+    ))?;
+    let mut rows = stmt.query_map(params![connector_id.as_str(), location], map_source_row)?;
+    match rows.next() {
+        Some(row) => Ok(Some(row?)),
+        None => Ok(None),
+    }
 }
 
 pub fn item_by_id(conn: &Connection, id: &ItemId) -> Result<Option<Item>, StoreError> {
@@ -120,8 +144,12 @@ pub fn items_for_home(
     conn: &Connection,
     profile_id: &ProfileId,
 ) -> Result<Vec<ItemWithUserState>, StoreError> {
+    // Items of a disabled source stay in the database (and keep their progress) but leave the
+    // home screen: "remove source" means stop scanning, not delete (WIRE-V0.1 §7).
     let sql = format!(
         "{ITEM_SELECT} LEFT JOIN user_state u ON u.item_id = i.id AND u.profile_id = ?1
+         LEFT JOIN sources s ON s.id = i.source_id
+         WHERE IFNULL(s.enabled, 1) = 1
          ORDER BY i.title COLLATE NOCASE"
     );
     let mut stmt = conn.prepare(&sql)?;
@@ -152,7 +180,8 @@ pub fn search(
     let pattern = format!("%{}%", query.replace('%', ""));
     let sql = format!(
         "{ITEM_SELECT} LEFT JOIN user_state u ON u.item_id = i.id AND u.profile_id = ?1
-         WHERE i.title LIKE ?2 COLLATE NOCASE
+         LEFT JOIN sources s ON s.id = i.source_id
+         WHERE IFNULL(s.enabled, 1) = 1 AND i.title LIKE ?2 COLLATE NOCASE
          ORDER BY i.title COLLATE NOCASE LIMIT 100"
     );
     let mut stmt = conn.prepare(&sql)?;
@@ -192,8 +221,7 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let game = match (row.get::<_, Option<String>>(19)?, game_runnable) {
         (Some(platform), Some(runnable)) => Some(GameInfo {
             platform,
-            runnable: serde_json::from_str(&format!("\"{runnable}\""))
-                .unwrap_or(RunnableState::Unknown),
+            runnable: serde_json::from_str(&runnable).unwrap_or(RunnableState::Unknown),
             related_ids,
             last_played_at: row.get::<_, Option<String>>(22)?.map(parse_time),
         }),
@@ -667,16 +695,15 @@ pub fn set_source_state(
     Ok(())
 }
 
-/// Removing a source removes its items; user state for those items goes with them (cascade).
-pub fn remove_source(conn: &Connection, id: &SourceId) -> Result<usize, StoreError> {
-    let removed = conn.execute(
-        "DELETE FROM items WHERE source_id = ?1",
-        params![id.as_str()],
+/// "Remove a source" from the UI: stop scanning it. The rows stay put, so re-adding the same
+/// root finds the same items with their progress intact.
+pub fn disable_source(conn: &Connection, id: &SourceId) -> Result<(), StoreError> {
+    conn.execute(
+        "UPDATE sources SET enabled = 0, state = ?2 WHERE id = ?1",
+        params![id.as_str(), to_json(&hes_core::SourceState::Disabled)?],
     )?;
-    conn.execute("DELETE FROM sources WHERE id = ?1", params![id.as_str()])?;
-    Ok(removed)
+    Ok(())
 }
-
 /// Progress is the single truth (PRD §12.2 rule 6): written only here, per profile.
 pub fn set_progress(
     conn: &Connection,

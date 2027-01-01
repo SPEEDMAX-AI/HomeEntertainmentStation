@@ -110,7 +110,7 @@ enum WriteCommand {
     },
     RemoveSource {
         id: SourceId,
-        reply: SyncSender<Result<usize, StoreError>>,
+        reply: SyncSender<Result<(), StoreError>>,
     },
     SetProgress {
         profile_id: ProfileId,
@@ -165,7 +165,7 @@ fn handle_write(conn: &mut Connection, command: WriteCommand) {
             ));
         }
         WriteCommand::RemoveSource { id, reply } => {
-            let _ = reply.send(repo::remove_source(conn, &id));
+            let _ = reply.send(repo::disable_source(conn, &id));
         }
         WriteCommand::SetProgress {
             profile_id,
@@ -252,7 +252,9 @@ impl Writer {
         })
     }
 
-    pub fn remove_source(&self, id: SourceId) -> Result<usize, StoreError> {
+    /// `DELETE /v1/sources/<id>`: stop scanning. Items and progress are kept, they just leave
+    /// `/v1/home` (WIRE-V0.1 §7).
+    pub fn disable_source(&self, id: SourceId) -> Result<(), StoreError> {
         self.send(|reply| WriteCommand::RemoveSource { id, reply })
     }
 
@@ -360,6 +362,16 @@ impl Reader {
     pub fn sources(&self) -> Result<Vec<SourceRecord>, StoreError> {
         let conn = self.connection()?;
         repo::sources(&conn)
+    }
+
+    /// Find the source row for a connector + location, so re-adding the same root reuses its id.
+    pub fn find_source(
+        &self,
+        connector_id: &ConnectorId,
+        location: &str,
+    ) -> Result<Option<SourceRecord>, StoreError> {
+        let conn = self.connection()?;
+        repo::find_source(&conn, connector_id, location)
     }
 
     pub fn item(&self, id: &ItemId) -> Result<Option<hes_core::Item>, StoreError> {
