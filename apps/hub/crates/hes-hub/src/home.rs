@@ -197,6 +197,7 @@ mod tests {
             season_number: None,
             episode_number: None,
             game: None,
+            live: None,
             data: serde_json::Value::Null,
         }
     }

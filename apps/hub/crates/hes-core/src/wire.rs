@@ -8,9 +8,10 @@ pub use hes_proto::{
     reason as wire_reason, ActionKind as WireActionKind, ActionPlan, ApiError, ApiErrorBody,
     Appearance, Artwork as WireArtwork, Badge, BadgeTone, CardShape, ErrorCode as WireErrorCode,
     FailureStep, Health, HomeRow, HomeSnapshot, HomeTab, HomeWidget, IconOverride, IconTarget,
-    Icons, Invalidate, ItemRef, PlanUi, PluginNode, PluginSummary, PluginSurface, PluginView,
-    Progress as WireProgress, ProgressReport, Role, RowKind, Runnable, SearchResponse, Session,
-    SourceSlot, Step, StepFailure, StepWhen, Topic, ViewTarget, Wallpaper, WallpaperSource,
+    Icons, Invalidate, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary, PluginSurface,
+    PluginView, Program, Progress as WireProgress, ProgressReport, Role, RowKind, Runnable,
+    SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic, ViewTarget, Wallpaper,
+    WallpaperSource,
 };
 
 use crate::item::Item;
@@ -33,10 +34,14 @@ pub fn reason_text(state: RunnableState) -> Option<&'static str> {
 }
 
 /// `ItemRef.runnable`. `None` means "runnable" on the wire (WIRE-V0.1 §2), so only items that carry
-/// a state (games today) produce one.
+/// a state (games today, live channels from v0.2) produce one.
 pub fn runnable_ref(item: &Item) -> Option<Runnable> {
-    let game = item.game.as_ref()?;
-    Some(match game.runnable.reason_code() {
+    let state = match (&item.game, &item.live) {
+        (Some(game), _) => game.runnable,
+        (None, Some(live)) => live.runnable,
+        (None, None) => return None,
+    };
+    Some(match state.reason_code() {
         None => Runnable {
             ok: true,
             reason_code: None,
@@ -45,9 +50,33 @@ pub fn runnable_ref(item: &Item) -> Option<Runnable> {
         Some(code) => Runnable {
             ok: false,
             reason_code: Some(code.to_owned()),
-            reason: reason_text(game.runnable).map(|text| text.to_owned()),
+            reason: reason_text(state).map(|text| text.to_owned()),
         },
     })
+}
+
+/// Project a live channel. `now`/`next` and `progressMs` are computed here, against the hub's
+/// clock - the shell never parses EPG or compares `startsAt` with its own time.
+pub fn live_ref(live: &crate::LiveInfo, now: chrono::DateTime<chrono::Utc>) -> LiveRef {
+    let (current, next) = live.now_next(now);
+    let to_program = |slot: crate::ProgrammeSlot| Program {
+        title: slot.title,
+        starts_at: slot
+            .starts_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        ends_at: slot
+            .ends_at
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        progress_ms: Some(slot.progress_ms),
+    };
+    LiveRef {
+        channel_id: live.channel_id.clone(),
+        number: live.number,
+        group: live.group.clone(),
+        now: current.map(to_program),
+        next: next.map(to_program),
+        stream: Some(live.stream.as_str().to_owned()),
+    }
 }
 
 /// Project a domain item plus the caller's platform state into the frozen card shape.
@@ -55,6 +84,16 @@ pub fn runnable_ref(item: &Item) -> Option<Runnable> {
 /// `progress` is the hub folding `userState` in; the item itself never carries platform state.
 /// `badges` is left empty - the hub decides which badges a row shows.
 pub fn item_ref(item: &Item, user_state: &UserState) -> ItemRef {
+    item_ref_at(item, user_state, chrono::Utc::now())
+}
+
+/// Same as [`item_ref`] but with an explicit "now" for live `now`/`next` and `progressMs`.
+/// Tests and the home builder pass the same instant they used for everything else.
+pub fn item_ref_at(
+    item: &Item,
+    user_state: &UserState,
+    now: chrono::DateTime<chrono::Utc>,
+) -> ItemRef {
     let artwork = if item.artwork.is_empty() {
         None
     } else {
@@ -93,6 +132,7 @@ pub fn item_ref(item: &Item, user_state: &UserState) -> ItemRef {
             .iter()
             .map(|action| action.as_str().to_owned())
             .collect(),
+        live: item.live.as_ref().map(|live| live_ref(live, now)),
     }
 }
 

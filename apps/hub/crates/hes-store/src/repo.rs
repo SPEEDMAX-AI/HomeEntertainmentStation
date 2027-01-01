@@ -208,10 +208,12 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         i.external_ids, i.release_year, i.runtime_ms, i.genres, i.original_language, i.parent_id,
         i.season_number, i.episode_number, i.game_platform, i.game_runnable, i.game_related_ids,
         i.game_last_played, i.data,
-        u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id
+        u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id,
+        i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes
    FROM items i";
 
-/// Columns 0..24 are the item, 24..30 are the joined user_state.
+/// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 are the live-channel
+/// columns (v0.2). The live columns sit after user_state so the earlier indices stay put.
 fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: ItemKind = from_json_col(row, 2)?;
     let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
@@ -256,8 +258,35 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         season_number: row.get::<_, Option<i64>>(17)?.map(|v| v as u16),
         episode_number: row.get::<_, Option<i64>>(18)?.map(|v| v as u16),
         game,
+        live: map_live_row(row)?,
         data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
     })
+}
+
+fn map_live_row(row: &Row<'_>) -> rusqlite::Result<Option<hes_core::LiveInfo>> {
+    let Some(channel_id) = row.get::<_, Option<String>>(31)? else {
+        return Ok(None);
+    };
+    let stream: hes_core::LiveStreamKind = match row.get::<_, Option<String>>(34)? {
+        Some(token) => serde_json::from_str(&token).unwrap_or(hes_core::LiveStreamKind::External),
+        None => hes_core::LiveStreamKind::External,
+    };
+    let runnable: RunnableState = match row.get::<_, Option<String>>(35)? {
+        Some(token) => serde_json::from_str(&token).unwrap_or(RunnableState::Unknown),
+        None => RunnableState::Ready,
+    };
+    let programmes: Vec<hes_core::Programme> = match row.get::<_, Option<String>>(36)? {
+        Some(text) => serde_json::from_str(&text).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    Ok(Some(hes_core::LiveInfo {
+        channel_id,
+        number: row.get::<_, Option<i64>>(32)?.map(|n| n as u32),
+        group: row.get(33)?,
+        stream,
+        programmes,
+        runnable,
+    }))
 }
 
 fn row_after_user_state(row: &Row<'_>) -> Option<UserState> {
@@ -550,14 +579,28 @@ fn upsert_item(
         ),
         None => (None, None, "[]".to_owned(), None),
     };
+    // Live-channel columns (migration v2). `None` for every other kind.
+    let (live_channel, live_number, live_group, live_stream, live_runnable, live_programmes) =
+        match &candidate.live {
+            Some(live) => (
+                Some(live.channel_id.clone()),
+                live.number.map(|n| n as i64),
+                live.group.clone(),
+                Some(to_json(&live.stream)?),
+                Some(to_json(&live.runnable)?),
+                Some(to_json(&live.programmes)?),
+            ),
+            None => (None, None, None, None, None, None),
+        };
 
     conn.execute(
         "INSERT INTO items (
             id, canonical_id, kind, title, subtitle, overview, connector_id, source_id,
             artwork_poster, artwork_backdrop, artwork_thumb, external_ids, release_year, runtime_ms,
             genres, original_language, parent_id, season_number, episode_number, game_platform,
-            game_runnable, game_related_ids, game_last_played, data, updated_at
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
+            game_runnable, game_related_ids, game_last_played, data, updated_at,
+            live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31)
          ON CONFLICT(id) DO UPDATE SET
             canonical_id = excluded.canonical_id,
             kind = excluded.kind,
@@ -582,7 +625,13 @@ fn upsert_item(
             game_related_ids = excluded.game_related_ids,
             game_last_played = excluded.game_last_played,
             data = excluded.data,
-            updated_at = excluded.updated_at",
+            updated_at = excluded.updated_at,
+            live_channel_id = excluded.live_channel_id,
+            live_number = excluded.live_number,
+            live_group = excluded.live_group,
+            live_stream = excluded.live_stream,
+            live_runnable = excluded.live_runnable,
+            live_programmes = excluded.live_programmes",
         params![
             item_id.as_str(),
             canonical_id.as_ref().map(|c| c.as_str()),
@@ -609,6 +658,12 @@ fn upsert_item(
             last_played,
             serde_json::to_string(&candidate.data)?,
             now,
+            live_channel,
+            live_number,
+            live_group,
+            live_stream,
+            live_runnable,
+            live_programmes,
         ],
     )?;
 

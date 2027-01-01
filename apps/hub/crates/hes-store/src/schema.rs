@@ -17,10 +17,11 @@ pub struct Migration {
 }
 
 /// Applied in ascending `version` order. Add new migrations at the end; never edit an old one.
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    destructive: false,
-    sql: "
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        destructive: false,
+        sql: "
     CREATE TABLE profiles (
         id         TEXT PRIMARY KEY,
         name       TEXT NOT NULL,
@@ -111,7 +112,22 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
     );
     CREATE INDEX user_state_profile ON user_state(profile_id);
     ",
-}];
+    },
+    Migration {
+        // v0.2: live channels carry a channel id, an optional number/group, the stream kind, their
+        // runnable state and the guide window. Additive only, so no backup is taken.
+        version: 2,
+        destructive: false,
+        sql: "
+    ALTER TABLE items ADD COLUMN live_channel_id TEXT;
+    ALTER TABLE items ADD COLUMN live_number INTEGER;
+    ALTER TABLE items ADD COLUMN live_group TEXT;
+    ALTER TABLE items ADD COLUMN live_stream TEXT;
+    ALTER TABLE items ADD COLUMN live_runnable TEXT;
+    ALTER TABLE items ADD COLUMN live_programmes TEXT;
+    ",
+    },
+];
 
 /// Bring the database up to the latest schema version.
 pub fn migrate(conn: &Connection, db_path: &Path) -> Result<(), StoreError> {
