@@ -88,6 +88,9 @@ enum Msg {
     Sources(hes_client::SourcesResponse),
     Candidates(hes_client::SourceCandidatesResponse),
     PluginView(hes_client::PluginView),
+    /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
+    /// screen stays on the flat theme background.
+    Wallpaper(Option<PathBuf>),
     AppearanceOptions(hes_client::AppearanceOptions),
     Notice(String),
 }
@@ -346,6 +349,12 @@ struct Shell {
     /// `GET /v1/appearance/options` (WIRE §10). `None` until the hub answers; a hub without the
     /// endpoint leaves it `None` and the Wallpaper / Icons rows read as not changeable.
     appearance_options: Option<hes_client::AppearanceOptions>,
+    /// The wallpaper bytes the hub served for the current appearance (`GET /v1/assets/appearance/
+    /// wallpaper`), written next to the artwork cache. `None` = no wallpaper, flat background.
+    wallpaper_path: Option<PathBuf>,
+    /// The appearance revision / choice the cached wallpaper belongs to, so it is fetched once
+    /// per change instead of every frame.
+    wallpaper_for: Option<String>,
     /// Where the embedded logo sample was written for `img()` to read.
     logo: PathBuf,
 }
@@ -412,6 +421,8 @@ impl Shell {
             sources_loaded: false,
             candidates: None,
             appearance_options: None,
+            wallpaper_path: None,
+            wallpaper_for: None,
             logo,
         }
     }
@@ -485,6 +496,7 @@ impl Shell {
             Msg::Appearance(appearance) => {
                 self.theme = appearance::theme(&appearance.theme_id);
                 self.appearance = appearance;
+                self.load_wallpaper();
             }
             Msg::Plan(plan) => {
                 if plan.session.is_some() {
@@ -561,6 +573,7 @@ impl Shell {
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::PluginView(view) => self.plugin_view = Some(view),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
+            Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
             Msg::Input(control) => {
                 self.apply_control(control);
             }
@@ -906,6 +919,40 @@ impl Shell {
             Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 1 },
             _ => {}
         }
+    }
+
+    /// The wallpaper (v0.2): the hub serves the bytes of whatever `appearance.wallpaper` names -
+    /// a built-in like `mosaic` as well as the user's own image. A 404 or no answer leaves the
+    /// flat theme background, which is what v0.1 always had.
+    fn load_wallpaper(&mut self) {
+        let key = format!(
+            "{}:{}:{}",
+            self.appearance.revision,
+            self.appearance.wallpaper.id.clone().unwrap_or_default(),
+            self.appearance
+                .wallpaper
+                .path
+                .clone()
+                .unwrap_or_default()
+        );
+        if self.wallpaper_for.as_deref() == Some(key.as_str()) {
+            return;
+        }
+        self.wallpaper_for = Some(key.clone());
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        let dir = self.art_dir.clone();
+        std::thread::spawn(move || {
+            let path = client
+                .asset(hes_client::endpoints::WALLPAPER)
+                .ok()
+                .and_then(|bytes| {
+                    let path = dir.join(format!("wallpaper-{:016x}.img", fnv1a(&key)));
+                    (std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, bytes).is_ok())
+                        .then_some(path)
+                });
+            push(&inbox, Msg::Wallpaper(path));
+        });
     }
 
     /// WIRE §10: the choices for the Appearance page. A hub without the endpoint answers 404; the
@@ -1380,7 +1427,20 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .bg(rgb(tokens.background))
-            .text_color(rgb(tokens.text_primary))
+            .text_color(rgb(tokens.text_primary));
+        // The wallpaper sits under everything; without bytes the theme colour is the backdrop.
+        let root = match &self.wallpaper_path {
+            Some(path) => root.child(
+                gpui::img(path.clone())
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .size_full()
+                    .object_fit(gpui::ObjectFit::Cover),
+            ),
+            None => root,
+        };
+        let root = root
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key));
 
