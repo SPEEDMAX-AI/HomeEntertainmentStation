@@ -9,7 +9,7 @@ use hes_connector_api::{
 };
 use hes_core::{
     normalize_path_key, ActionKind, Artwork, Availability, ConnectorId, ConnectorKind,
-    FileFingerprint, Hosting, ItemCandidate, ItemKind, Offer,
+    FileFingerprint, Hosting, ItemCandidate, ItemKind, Offer, RunnableState,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -49,6 +49,10 @@ const POSTER_NAMES: [&str; 6] = [
 
 const MAX_DEPTH: usize = 4;
 
+/// The files browser walks the whole tree, so its depth limit is only a guard against pathological
+/// nesting - not the four levels a media library needs.
+const FILES_MAX_DEPTH: usize = 16;
+
 pub struct FolderConnector {
     manifest: ConnectorManifest,
 }
@@ -76,8 +80,10 @@ impl FolderConnector {
                     ItemKind::Photo,
                     ItemKind::Track,
                     ItemKind::Artist,
+                    ItemKind::Folder,
+                    ItemKind::File,
                 ],
-                actions: vec![ActionKind::Play],
+                actions: vec![ActionKind::Play, ActionKind::Open],
                 refresh: RefreshPolicy {
                     mode: RefreshMode::Watch,
                     interval_seconds: None,
@@ -89,7 +95,7 @@ impl FolderConnector {
                         "location": { "type": "string", "title": "\u{76ee}\u{5f55}" },
                         "libraryKind": {
                             "type": "string",
-                            "enum": ["movie", "series", "video", "photo", "music"],
+                            "enum": ["movie", "series", "video", "photo", "music", "files"],
                             "title": "\u{7c7b}\u{578b}",
                             "description": "Declared by the user, never guessed (domain 05 3.1)"
                         }
@@ -130,6 +136,7 @@ impl Connector for FolderConnector {
         match library_kind.as_str() {
             "photo" => return scan_photos(&root, ctx),
             "music" => return scan_music(&root, ctx),
+            "files" => return scan_files(&root, ctx),
             _ => {}
         }
 
@@ -139,6 +146,7 @@ impl Connector for FolderConnector {
         let mut candidates = Vec::new();
         // Series container candidates are keyed by directory, one per series directory.
         let mut series_seen: BTreeMap<String, usize> = BTreeMap::new();
+        let mut series_episodes: BTreeMap<String, u32> = BTreeMap::new();
 
         for relative in files {
             let absolute = root.join(&relative);
@@ -161,6 +169,7 @@ impl Connector for FolderConnector {
                     candidates.len() - 1
                 });
                 let _ = index;
+                *series_episodes.entry(series_key.clone()).or_insert(0) += 1;
 
                 let mut episode_item = base_candidate(
                     &root,
@@ -187,6 +196,16 @@ impl Connector for FolderConnector {
                 kind,
                 parsed.title,
             ));
+        }
+
+        // `meta.episodeCount` on the detail page comes from this count, so it is written once the
+        // whole directory has been seen rather than guessed per file.
+        for series_key in series_seen.keys() {
+            if let Some(count) = series_episodes.get(series_key) {
+                if let Some(series) = candidates.iter_mut().find(|c| c.native_key == *series_key) {
+                    series.data = serde_json::json!({ "episodeCount": count });
+                }
+            }
         }
 
         Ok(candidates)
@@ -438,6 +457,122 @@ fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, Con
         }
     }
     Ok(candidates)
+}
+
+/// `library_kind = "files"`: a plain file browser (designer `91-files-browser`). Directories become
+/// `folder` cards that open their children, files become `file` cards that `open` when the hub can
+/// preview them (image/video/audio) and declare `unsupported-format` when it cannot - the shell
+/// shows `Can't preview` and never sends an action plan for those. Directories come before files in
+/// every directory, which is how the mock sorts them.
+fn scan_files(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
+    let mut candidates = Vec::new();
+    walk_files(root, root, ctx, 0, &mut candidates);
+    Ok(candidates)
+}
+
+fn walk_files(
+    root: &Path,
+    dir: &Path,
+    ctx: &ScanContext,
+    depth: usize,
+    out: &mut Vec<ItemCandidate>,
+) {
+    if depth > FILES_MAX_DEPTH || ctx.is_cancelled() {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        let path = entry.path();
+        if file_type.is_dir() {
+            subdirs.push(path);
+        } else if file_type.is_file() {
+            files.push(path);
+        }
+    }
+    subdirs.sort();
+    files.sort();
+
+    for subdir in &subdirs {
+        let Ok(relative) = subdir.strip_prefix(root) else {
+            continue;
+        };
+        let key = folder_key(relative);
+        let name = subdir
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let mut folder = ItemCandidate::new(key.clone(), ItemKind::Folder, name);
+        // A directory is opened by the hub (its children), so it carries no offer of its own.
+        folder.parent_native_key = parent_dir_key(relative);
+        out.push(folder);
+    }
+
+    for file in &files {
+        let Ok(relative) = file.strip_prefix(root) else {
+            continue;
+        };
+        let name = file
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let previewable = file
+            .extension()
+            .map(|ext| ext.to_string_lossy().to_lowercase())
+            .map(|ext| {
+                let ext = ext.as_str();
+                VIDEO_EXTENSIONS.contains(&ext)
+                    || IMAGE_EXTENSIONS.contains(&ext)
+                    || AUDIO_EXTENSIONS.contains(&ext)
+            })
+            .unwrap_or(false);
+        let mut candidate = ItemCandidate::new(
+            format!("file:{}", normalize_path_key(&relative.to_string_lossy())),
+            ItemKind::File,
+            name,
+        );
+        candidate.parent_native_key = parent_dir_key(relative);
+        candidate.fingerprint = read_fingerprint(file);
+        if previewable {
+            candidate.offers.push(Offer {
+                connector_id: ConnectorId::new(CONNECTOR_ID),
+                action: ActionKind::Open,
+                locator: file.to_string_lossy().to_string(),
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+        } else {
+            candidate.runnable = Some(RunnableState::UnsupportedFormat);
+        }
+        out.push(candidate);
+    }
+
+    for subdir in subdirs {
+        walk_files(root, &subdir, ctx, depth + 1, out);
+    }
+}
+
+fn folder_key(relative: &Path) -> String {
+    format!("folder:{}", normalize_path_key(&relative.to_string_lossy()))
+}
+
+/// The folder a path lives in. Entries directly under the source root have no parent card.
+fn parent_dir_key(relative: &Path) -> Option<String> {
+    relative
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(folder_key)
 }
 
 /// `NN - Title` -> (track number, title). Only the first ` - ` is the separator, so

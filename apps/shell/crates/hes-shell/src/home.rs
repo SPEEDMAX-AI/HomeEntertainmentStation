@@ -636,6 +636,7 @@ mod tests {
             live: None,
             retro: None,
             input: None,
+            meta: None,
         }
     }
 

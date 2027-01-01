@@ -489,6 +489,44 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
         }
     }
 
+    // Album membership as the server reports it. Emby only has album entities when the library's
+    // files carry album metadata: a server whose music is untagged reports no `AlbumId` and no
+    // `MusicAlbum` at all, so the songs stay unparented rather than being grouped by a rule we made
+    // up (measured on the 4.10 testbed, whose 15 Audio items all have `AlbumId: null`).
+    if matches!(kind, ItemKind::Track | ItemKind::Photo) {
+        if let Some(album_id) = item
+            .get("AlbumId")
+            .and_then(Value::as_str)
+            .filter(|id| !id.trim().is_empty())
+        {
+            candidate.parent_native_key = Some(format!("remote:item:{album_id}"));
+        }
+    }
+
+    // Counts the details page shows (`meta.trackCount` / `meta.episodeCount`). The server sends them
+    // only when asked and only for containers it tracks; absent means absent, never zero.
+    let child_count = item
+        .get("ChildCount")
+        .and_then(Value::as_u64)
+        .and_then(|count| u32::try_from(count).ok());
+    let recursive_count = item
+        .get("RecursiveItemCount")
+        .and_then(Value::as_u64)
+        .and_then(|count| u32::try_from(count).ok());
+    match kind {
+        ItemKind::Album => {
+            if let Some(count) = child_count {
+                candidate.data = serde_json::json!({ "trackCount": count });
+            }
+        }
+        ItemKind::Series => {
+            if let Some(count) = recursive_count {
+                candidate.data = serde_json::json!({ "episodeCount": count });
+            }
+        }
+        _ => {}
+    }
+
     // Artwork is an opaque *key*, not a URL: the server needs `X-Emby-Token` to serve the bytes,
     // so the hub builds `/v1/remote/<sourceId>/image/<key>` and adds the token itself. The shell
     // never sees a server address or a key of its own.
@@ -546,7 +584,7 @@ impl Connector for RemoteConnector {
             return Err(ConnectorError::Transient("cancelled".to_owned()));
         }
         let url = format!(
-            "{}/Users/{user_id}/Items?Recursive=true&IncludeItemTypes={ITEM_TYPES}&Fields=Overview,Genres,ProductionYear&ImageTypeLimit=1",
+            "{}/Users/{user_id}/Items?Recursive=true&IncludeItemTypes={ITEM_TYPES}&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount&ImageTypeLimit=1",
             config.base_url
         );
         let body = self.json(&url, &self.auth_headers(&token))?;

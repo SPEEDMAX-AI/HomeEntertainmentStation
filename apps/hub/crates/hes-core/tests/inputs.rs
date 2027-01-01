@@ -36,6 +36,7 @@ fn input_item(strategy: InputStrategy, offers: Vec<Offer>) -> Item {
             label: "HDMI 4".to_owned(),
             strategy,
         }),
+        runnable: None,
         data: serde_json::Value::Null,
     }
 }

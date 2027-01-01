@@ -247,6 +247,7 @@ fn a_channel_with_an_unplayable_url_is_offline_and_carries_no_offer() {
         live: multicast.live.clone(),
         retro: None,
         input: None,
+        runnable: None,
         data: serde_json::Value::Null,
     };
     let item_ref = hes_core::item_ref(

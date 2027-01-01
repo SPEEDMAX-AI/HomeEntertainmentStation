@@ -74,9 +74,16 @@ not left to Jellyfin/Emby):
   `data.trackCount`. Loose audio in the root gets an album titled `Music`.
 - Tags (ID3 / Vorbis) are **not** read in v0.2: directory and file names are the metadata, which
   is what the fixture material looks like. Reading them is a follow-up, not a silent gap.
-- Parent links are real: `album → song`, `album → photo`, `artist → album`, `series → episode`.
-  The store used to write every `parent_ref.kind` as `series`; it now reads the parent row's own
-  kind (a correlated subquery on `items`, so no join has to change).
+- `library_kind = "files"`: a plain file browser (designer `91-files-browser`). Every directory is a
+  `folder` card with **no offer** (it is opened through its children) and every file is a `file`
+  card whose `parent_native_key` points at its folder. Directories come before files in each
+  directory. A file the hub can preview (image / video / audio extension) gets an `open` offer; any
+  other file gets **no offer** and `runnable = { ok: false, reasonCode: "unsupported-format" }`, so
+  the shell shows `Can't preview` and sends no action plan. Hidden entries are skipped, and the walk
+  depth guard is 16 rather than the four levels a media library needs.
+- Parent links are real: `album → song`, `album → photo`, `artist → album`, `series → episode`,
+  `folder → file`. The store used to write every `parent_ref.kind` as `series`; it now reads the
+  parent row's own kind (a correlated subquery on `items`, so no join has to change).
 
 `steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf`. `StateFlags == 4` is fully installed;
 any other value with a manifest is `not-ready` (downloading / updating) and **gets no play offer**,
@@ -190,6 +197,13 @@ them out of `GET /v1/sources`.
 - **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
   season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
   persons, folders and other server item types are not cards.
+- **Album membership is the server's**: a `song` (or `photo`) whose payload carries `AlbumId` points
+  at that album; when it does not, the card stays unparented - the connector never groups by a rule
+  of its own. Measured on the Emby 4.10 testbed: its 15 `Audio` items all have `AlbumId: null` and
+  the server has **no `MusicAlbum` items at all**, because the mp3s carry no album tags; `Photo`
+  items have `Path` but no album concept. `ChildCount`/`RecursiveItemCount` (requested through
+  `Fields`) become `data.trackCount` on an album and `data.episodeCount` on a series when the server
+  sends them, which is what `ItemRef.meta` projects.
 - **Progress is read, not written**: the server's `UserData` becomes `ItemCandidate.resume`, and
   the store folds it into `user_state` for the default profile. A played item stores a full
   position (so continue-watching sees it finished), an untouched one stores nothing, and a
@@ -258,4 +272,8 @@ read-out, and `device_step` producing the documented `open_intent` step with its
 `select_input` step and its strategy guard, and the store round trip of the input columns
 (migration v4); and for local photos/music: one album per directory, the root album, cover art not
 becoming a photo, `takenAt` from mtime, `NN - Title` split, the artist card, and `parent_ref.kind`
-keeping the parent's own kind (album / artist / series).
+keeping the parent's own kind (album / artist / series); and for the files browser: directories
+before files, a folder with no offer, `open` on previewable files, `unsupported-format` and no offer
+on the rest, hidden entries skipped, stable keys; and for `ItemRef.meta` + the generic `runnable`:
+year/duration/counts projected (an empty `meta` is left off the wire) and the store round trip of
+the `runnable_state` column (migration v5).

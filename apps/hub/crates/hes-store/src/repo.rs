@@ -212,12 +212,14 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes,
         i.retro_core, i.retro_core_state, i.retro_bios_state,
         i.input_device_id, i.input_input_id, i.input_label, i.input_strategy,
+        i.runnable_state,
         (SELECT p.kind FROM items p WHERE p.id = i.parent_id)
    FROM items i";
 
 /// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 the live-channel columns,
-/// 37..40 the retro-game columns, 40..44 the input-source columns and 44 the parent's kind
-/// (a correlated subquery, so it works with every `LEFT JOIN` the callers add).
+/// 37..40 the retro-game columns, 40..44 the input-source columns, 44 the generic runnable state
+/// and 45 the parent's kind (a correlated subquery, so it works with every `LEFT JOIN` the callers
+/// add).
 fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: ItemKind = from_json_col(row, 2)?;
     let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
@@ -261,7 +263,7 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
                 // A season is no longer the only kind of parent: an album owns songs and photos,
                 // an artist owns albums. The kind is the parent row's own kind.
                 kind: row
-                    .get::<_, Option<String>>(44)?
+                    .get::<_, Option<String>>(45)?
                     .and_then(|token| serde_json::from_str(&token).ok())
                     .unwrap_or(ItemKind::Series),
             }),
@@ -273,6 +275,10 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         live: map_live_row(row)?,
         retro: map_retro_row(row)?,
         input: map_input_row(row)?,
+        runnable: match row.get::<_, Option<String>>(44)? {
+            Some(token) => Some(serde_json::from_str(&token).unwrap_or(RunnableState::Unknown)),
+            None => None,
+        },
         data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
     })
 }
@@ -716,6 +722,8 @@ fn upsert_item(
         ),
         None => (None, None, None, None),
     };
+    // Generic runnable state (migration v5): only kinds without a runnable of their own set it.
+    let runnable_state = candidate.runnable.as_ref().map(to_json).transpose()?;
 
     conn.execute(
         "INSERT INTO items (
@@ -725,8 +733,8 @@ fn upsert_item(
             game_runnable, game_related_ids, game_last_played, data, updated_at,
             live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes,
             retro_core, retro_core_state, retro_bios_state,
-            input_device_id, input_input_id, input_label, input_strategy
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38)
+            input_device_id, input_input_id, input_label, input_strategy, runnable_state
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39)
          ON CONFLICT(id) DO UPDATE SET
             canonical_id = excluded.canonical_id,
             kind = excluded.kind,
@@ -764,7 +772,8 @@ fn upsert_item(
             input_device_id = excluded.input_device_id,
             input_input_id = excluded.input_input_id,
             input_label = excluded.input_label,
-            input_strategy = excluded.input_strategy",
+            input_strategy = excluded.input_strategy,
+            runnable_state = excluded.runnable_state",
         params![
             item_id.as_str(),
             canonical_id.as_ref().map(|c| c.as_str()),
@@ -804,6 +813,7 @@ fn upsert_item(
             input_input,
             input_label,
             input_strategy,
+            runnable_state,
         ],
     )?;
 

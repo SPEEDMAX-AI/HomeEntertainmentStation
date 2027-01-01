@@ -150,6 +150,15 @@ pub const MIGRATIONS: &[Migration] = &[
     ALTER TABLE items ADD COLUMN input_strategy TEXT;
     ",
     },
+    Migration {
+        // v0.2: a generic runnable state for kinds that have no runnable of their own (files the
+        // hub cannot preview). Additive only, so no backup is taken.
+        version: 5,
+        destructive: false,
+        sql: "
+    ALTER TABLE items ADD COLUMN runnable_state TEXT;
+    ",
+    },
 ];
 
 /// Bring the database up to the latest schema version.
