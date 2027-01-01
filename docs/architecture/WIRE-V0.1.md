@@ -61,6 +61,7 @@ ItemRef {
 - `runnable` 缺失时按“可运行”处理（v0.1 只有游戏需要显式标不可运行）。
 - **状态词由 hub 算、壳只画**：`Offline` / `Unavailable` / `Unconfirmed` 这些词不进线形——hub 拼成 `subtitle` 或 `badges[].text`（`tone` 只用那五个），壳不自己拼设备状态。对应 token 仍只用上面那张表：`offline`（知道连不上）/ `unknown`（不知道）；**`unconfirmed` 是 v1.0 才加的**（`actuate` 读不回状态），v0.1 不用。
 - **动作级不可用（v1.0 预留，v0.1 不实现）**：`actions` 保持字符串数组。真需要逐动作标时（如 41 那个不可用的动作），**在旁边加一个可选 `actionRunnables: [ { action, runnable: { ok, reasonCode } } ]`**，不把 `actions` 改成对象数组；`reasonCode` 沿用同一张表（`offline` / `unknown`）+ v1.0 的 `unconfirmed`。
+- **选版本播（v0.2 预留，v0.1 不实现）**：v0.2 的详情页可以选版本（PRD §13.2），到那时 `POST /v1/action-plans` 的请求体加可选的 `offerId`（不传 = hub 按默认挑）。v0.1 只有 `{ itemId, action? }`，壳不要提前发这个字段。
 
 ## 3. 错别的归属
 
