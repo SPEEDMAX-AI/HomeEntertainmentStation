@@ -1267,25 +1267,38 @@ impl Shell {
             bar = bar.child(self.render_chip(entry, focused, u));
             let _ = index;
         }
+        // The one non-focusable status in the top bar, left of the clock (D2, mocks
+        // 01-home.html / 01-home-offline.html): a green dot with `Online`, or a red dot
+        // (`--status-err-ink`) with `Offline`. Natural case, no pill.
+        let (dot, label) = match self.screen.status.network {
+            NetworkMark::Online => (tokens.success, "Online"),
+            NetworkMark::Offline => (tokens.danger_ink, "Offline"),
+        };
+        bar = bar.child(
+            div()
+                .flex()
+                .items_center()
+                .gap(u.px(10.0))
+                .child(
+                    div()
+                        .flex_none()
+                        .size(u.px(metrics::STATUS_DOT))
+                        .rounded_full()
+                        .bg(rgb(dot)),
+                )
+                .child(
+                    div()
+                        .text_size(u.px(metrics::SEARCH_LABEL_SIZE))
+                        .text_color(rgb(tokens.text_secondary))
+                        .child(label),
+                ),
+        );
         bar = bar.child(
             div()
                 .text_size(u.px(metrics::CLOCK_SIZE))
                 .text_color(rgb(tokens.text_muted))
                 .child(self.screen.status.clock.clone().unwrap_or_default()),
         );
-        if self.screen.status.network == NetworkMark::Offline {
-            // Non-focusable: the offline state is a marker, not a target (D2).
-            bar = bar.child(
-                div()
-                    .px(u.px(12.0))
-                    .py(u.px(4.0))
-                    .rounded(u.px(8.0))
-                    .bg(rgb(tokens.surface))
-                    .text_size(u.px(metrics::KIND_SIZE))
-                    .text_color(rgb(tokens.text_muted))
-                    .child("OFFLINE"),
-            );
-        }
         bar
     }
 

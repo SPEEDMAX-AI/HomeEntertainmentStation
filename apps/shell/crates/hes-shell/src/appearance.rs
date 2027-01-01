@@ -199,6 +199,8 @@ pub mod metrics {
     pub const SEARCH_LABEL_SIZE: f32 = 20.0;
     /// 行标题右侧的数字（只写数字，不写单位）。
     pub const ROW_META_SIZE: f32 = 20.0;
+    /// 顶栏那颗状态点的直径（speed.css `.ok-dot` / `.off-dot`）。
+    pub const STATUS_DOT: f32 = 8.0;
 
     // 内容行与卡片
     // 内容行标题（`CONTINUE WATCHING` / `RECENTLY PLAYED` / `ALL` / `RESULTS`）是 Doto 大写点阵
