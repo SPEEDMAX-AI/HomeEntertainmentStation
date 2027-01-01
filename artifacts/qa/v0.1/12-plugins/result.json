@@ -3,10 +3,10 @@
   "slug": "plugins",
   "title": "插件 tab/widget 加载、关掉消失、崩溃不中断播放",
   "owner": "linux dev + gpui dev",
-  "verdict": "pass",
-  "ran_at_utc": "2027-01-01T12:49:47Z",
+  "verdict": "fail",
+  "ran_at_utc": "2027-01-01T12:56:19Z",
   "commit": {
-    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "HEAD": "6856fcc4f746152f728dadb2f434e6b1db8f45db",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -91,22 +91,42 @@
     {
       "name": "screen-shows-plugin-on-and-off",
       "ok": true,
-      "detail": "turning the widget plugin off on the dev hub changed the home screen (1.25% of pixels moved by >5/255; >= 0.30% expected for a one-row widget) while the tab stayed: tabs=['library-tab'] widgets=[]; screenshots ui-plugins-*.png"
+      "detail": "turning the widget plugin off on the dev hub changed the home screen (1.20% of pixels moved by >5/255; >= 0.30% expected for a one-row widget) while the tab stayed: tabs=['library-tab'] widgets=[]; screenshots ui-plugins-*.png"
     },
     {
       "name": "screen-returns-when-plugin-back",
       "ok": true,
-      "detail": "after enabling reminders again the home screen matches its plugin-on state again (0.00% moved vs 1.25% for the off state)"
+      "detail": "after enabling reminders again the home screen matches its plugin-on state again (0.00% moved vs 1.20% for the off state)"
     },
     {
       "name": "plugin-screen-without-shell-restart",
       "ok": true,
-      "detail": "hes-shell pid before=210902 after=210902"
+      "detail": "hes-shell pid before=213957 after=213957"
     },
     {
       "name": "plugin-toggle-does-not-interrupt-playback",
       "ok": true,
-      "detail": "action-plans HTTP 200; plugin toggled off+on at monotonic 5822671874 us: 63 time-pos sample(s) before / 98 after, strictly increasing=True ([0.083333, 0.125, 0.166667]...[6.708333, 6.75]); sessions after the toggle=[{'sessionId': 'ses_172f33c049c8', 'itemId': '796163be-e7e6-4055-9cab-206b51023d0f', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:49:26Z'}]"
+      "detail": "action-plans HTTP 200; plugin toggled off+on at monotonic 6189594399 us: 63 time-pos sample(s) before / 99 after, strictly increasing=True ([0.083333, 0.125, 0.166667]...[6.75, 6.791667]); sessions after the toggle=[{'sessionId': 'ses_aba76f89b8ae', 'itemId': '1f981e8b-12f5-4cbe-925d-0b567db92c13', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:55:33Z'}]"
+    },
+    {
+      "name": "tab-confirm-opens-plugin-view",
+      "ok": true,
+      "detail": "'shell:focus kind=tab row=- item=library-tab t=36938' + ENTER on the top-bar tab: 51.76% of the screen changed by >5/255 (>= 0.80% means a rendered view, not the `TAB <id>` notice line; ui-tab-focus.png -> ui-tab-open.png)"
+    },
+    {
+      "name": "tab-back-returns-home-and-focus",
+      "ok": false,
+      "detail": "BACK from the tab view: screen 0.57% from the home baseline, focus kind=tab (item = back on the card it left from)"
+    },
+    {
+      "name": "widget-confirm-opens-plugin-view",
+      "ok": false,
+      "detail": "'shell:focus kind=widget row=widget:reminders item=- t=48999' + ENTER on the widget row: 0.05% of the screen changed by >5/255 (>= 0.80% means the view's data text is on screen, not the `WIDGET <id>` notice; ui-widget-focus.png -> ui-widget-open.png)"
+    },
+    {
+      "name": "widget-back-returns-home-and-focus",
+      "ok": true,
+      "detail": "BACK from the widget view: screen 0.08% from the widget-row baseline, focus kind=widget (widget = back on the widget row it left from)"
     }
   ],
   "blockers": [],
@@ -118,6 +138,13 @@
     "dev-home-widget-off.json",
     "dev-sessions-after-toggle.json",
     "mpv12.json",
+    "ui-home-card.png",
+    "ui-tab-focus.png",
+    "ui-tab-open.png",
+    "ui-tab-back.png",
+    "ui-widget-focus.png",
+    "ui-widget-open.png",
+    "ui-widget-back.png",
     "plugins.json",
     "home-plugin-on.body",
     "view-qa-tab.json",
