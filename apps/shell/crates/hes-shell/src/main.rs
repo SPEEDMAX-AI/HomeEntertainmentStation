@@ -63,6 +63,12 @@ enum Page {
     Candidates { focus: usize },
     /// 12.0·8: appearance. Rows: Theme, Wallpaper, Icons, Restore defaults.
     Appearance { focus: usize },
+    /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
+    /// declarative node tree. Back goes home with the focus untouched.
+    PluginView {
+        plugin_id: String,
+        surface: hes_client::PluginSurface,
+    },
 }
 
 /// What the worker threads send back to the UI thread.
@@ -82,6 +88,7 @@ enum Msg {
     Apps(hes_client::AppsResponse),
     Sources(hes_client::SourcesResponse),
     Candidates(hes_client::SourceCandidatesResponse),
+    PluginView(hes_client::PluginView),
     AppearanceOptions(hes_client::AppearanceOptions),
     Notice(String),
 }
@@ -122,6 +129,7 @@ fn spawn_poller(client: Arc<HubClient>, inbox: Arc<Mutex<Vec<Msg>>>, dirty: Arc<
         let mut online = false;
         let mut appearance_loaded = false;
         let mut sessions_revision: Option<u64> = None;
+        let mut session_ids: Vec<String> = Vec::new();
         loop {
             let due = dirty.swap(false, Ordering::Relaxed) || poll.due(Instant::now());
             if due {
@@ -157,8 +165,18 @@ fn spawn_poller(client: Arc<HubClient>, inbox: Arc<Mutex<Vec<Msg>>>, dirty: Arc<
                 }
                 if online {
                     if let Ok(sessions) = client.sessions() {
-                        if sessions_revision != Some(sessions.revision) {
+                        // WIRE §5: a session that is not in the list is over, whether it ended by
+                        // itself, by the remote, or because mpv was killed. The revision alone is
+                        // not enough to notice - a hub that reorders or a revision we did not see
+                        // would leave the playing page up for good - so the ids are compared too.
+                        let ids: Vec<String> = sessions
+                            .sessions
+                            .iter()
+                            .map(|session| session.session_id.clone())
+                            .collect();
+                        if sessions_revision != Some(sessions.revision) || ids != session_ids {
                             sessions_revision = Some(sessions.revision);
+                            session_ids = ids;
                             push(&inbox, Msg::Sessions(sessions));
                         }
                     }
@@ -306,6 +324,8 @@ struct Shell {
     /// is open, so closing it returns the user where they were.
     menu: Option<hes_shell::menu::QuickMenu>,
     plugins: Vec<hes_client::PluginSummary>,
+    /// The plugin view on screen, once the hub answered.
+    plugin_view: Option<hes_client::PluginView>,
     apps: Vec<hes_client::AppEntry>,
     apps_loaded: bool,
     appearance: hes_client::Appearance,
@@ -362,6 +382,7 @@ impl Shell {
             search_pending: false,
             menu: None,
             plugins: Vec::new(),
+            plugin_view: None,
             apps: Vec::new(),
             apps_loaded: false,
             appearance: hes_client::Appearance {
@@ -488,6 +509,7 @@ impl Shell {
                 self.sources_loaded = true;
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
+            Msg::PluginView(view) => self.plugin_view = Some(view),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
             Msg::Input(control) => {
                 self.apply_control(control);
@@ -537,6 +559,14 @@ impl Shell {
         }
         if let Page::Candidates { focus } = self.page {
             self.apply_candidates_control(focus, control);
+            return;
+        }
+        if matches!(self.page, Page::PluginView { .. }) {
+            // Back (or Home) leaves the plugin view; the home focus was never moved.
+            if matches!(control, Control::Back | Control::Home) {
+                self.page = Page::Home;
+                self.plugin_view = None;
+            }
             return;
         }
         match control {
@@ -953,6 +983,23 @@ impl Shell {
         self.notice = None;
     }
 
+    /// F-26: opens a plugin's view for a tab or a widget. The focus on the home is not touched, so
+    /// Back returns to the card the user came from and `shell:focus` stays quiet.
+    fn open_plugin_view(&mut self, plugin_id: String, surface: hes_client::PluginSurface) {
+        self.plugin_view = None;
+        self.page = Page::PluginView {
+            plugin_id: plugin_id.clone(),
+            surface,
+        };
+        self.notice = None;
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.plugin_view(&plugin_id, surface) {
+            Ok(view) => push(&inbox, Msg::PluginView(view)),
+            Err(error) => push(&inbox, Msg::Notice(format!("PLUGIN VIEW: {error}"))),
+        });
+    }
+
     /// `GET /v1/search?q=` on a worker thread; the answer lands as `Msg::Search`.
     fn submit_search(&mut self) {
         let query = self.search_query.trim().to_string();
@@ -1041,8 +1088,11 @@ impl Shell {
             }
             Confirm::OpenSearch => self.open_search(),
             Confirm::OpenSources => self.notice = Some("SETTINGS · SOURCES".to_string()),
-            Confirm::OpenTab(plugin) => self.notice = Some(format!("TAB {plugin}")),
-            Confirm::EnterWidget(plugin) => self.notice = Some(format!("WIDGET {plugin}")),
+            // F-26: a tab or a widget opens its plugin's own view (D6, CONTRACT §1.7).
+            Confirm::OpenTab(plugin) => self.open_plugin_view(plugin, hes_client::PluginSurface::Tab),
+            Confirm::EnterWidget(plugin) => {
+                self.open_plugin_view(plugin, hes_client::PluginSurface::Widget)
+            }
             Confirm::OpenViewAll { row, .. } => self.notice = Some(format!("VIEW ALL {row}")),
             Confirm::Nothing => {}
         }
@@ -1158,6 +1208,7 @@ impl Render for Shell {
             Page::Apps { focus } => self.render_apps(*focus, u, tokens),
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
+            Page::PluginView { .. } => self.render_plugin_view(u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
             Page::Home => {
                 if !self.screen.backend_ready {
@@ -1491,6 +1542,137 @@ impl Shell {
             column = column.child(item);
         }
         column
+    }
+
+    /// F-26: a plugin's own screen - the declarative node tree from
+    /// `GET /v1/plugins/<id>/view?surface=tab|widget` (D6, CONTRACT §1.7). The hub has already
+    /// substituted `{{key}}`, so every text is ready to draw.
+    fn render_plugin_view(&self, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_client::PluginNode;
+        let title = match &self.page {
+            Page::PluginView { plugin_id, .. } => self
+                .plugin_view
+                .as_ref()
+                .map(|view| view.title.clone())
+                .unwrap_or_else(|| plugin_id.clone()),
+            _ => String::new(),
+        };
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child(title),
+            );
+        let body = match &self.plugin_view {
+            None => div()
+                .mt(u.px(24.0))
+                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                .text_color(rgb(tokens.text_muted))
+                .child("Loading\u{2026}"),
+            Some(view) => match &view.unavailable {
+                Some(reason) => div()
+                    .mt(u.px(24.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.danger_ink))
+                    .child(reason.clone()),
+                None => match &view.root {
+                    Some(root) => self.render_plugin_node(root, u, tokens),
+                    None => div()
+                        .mt(u.px(24.0))
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(rgb(tokens.text_muted))
+                        .child("Nothing to show."),
+                },
+            },
+        };
+        column = column.child(body);
+        let _ = PluginNode::Text;
+        column
+    }
+
+    /// One node of the plugin tree: text with the three styles, row / column / list as flex
+    /// containers, images as a placeholder box, badges and actions as chips.
+    fn render_plugin_node(
+        &self,
+        node: &hes_client::PluginNode,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        use hes_client::{ListDirection, NodeStyle, PluginNode};
+        match node {
+            PluginNode::Text(text) => {
+                let (size, color) = match text.style {
+                    NodeStyle::Title => (metrics::CARD_TITLE_SIZE, tokens.text_primary),
+                    NodeStyle::Caption => (metrics::KIND_SIZE, tokens.text_muted),
+                    NodeStyle::Body => (metrics::CARD_SUB_SIZE, tokens.text_secondary),
+                };
+                div()
+                    .text_size(u.px(size))
+                    .text_color(rgb(color))
+                    .child(text.text.clone())
+            }
+            PluginNode::Row(container) => {
+                let mut row = div().flex().flex_row().gap(u.px(18.0)).items_center();
+                for child in &container.children {
+                    row = row.child(self.render_plugin_node(child, u, tokens));
+                }
+                row
+            }
+            PluginNode::Column(container) => {
+                let mut column = div()
+                    .flex()
+                    .flex_col()
+                    .gap(u.px(container.gap.map(|g| g as f32).unwrap_or(10.0)));
+                for child in &container.children {
+                    column = column.child(self.render_plugin_node(child, u, tokens));
+                }
+                column
+            }
+            PluginNode::List(list) => {
+                let mut block = match list.direction {
+                    ListDirection::Vertical => div().flex().flex_col(),
+                    ListDirection::Horizontal => div().flex().flex_row(),
+                };
+                block = block.gap(u.px(12.0));
+                for child in &list.children {
+                    block = block.child(self.render_plugin_node(child, u, tokens));
+                }
+                block
+            }
+            PluginNode::Image(image) => div()
+                .w(u.px(metrics::CARD_W * 0.6))
+                .h(u.px(metrics::CARD_ART_H * 0.6))
+                .rounded(u.px(tokens.card_radius))
+                .bg(rgb(tokens.surface))
+                .child(div().text_size(u.px(metrics::KIND_SIZE)).text_color(rgb(tokens.text_muted)).child(image.src.clone())),
+            PluginNode::Badge(badge) => div()
+                .px(u.px(12.0))
+                .py(u.px(6.0))
+                .rounded(u.px(8.0))
+                .bg(rgb(tokens.surface_raised))
+                .text_size(u.px(metrics::BADGE_SIZE))
+                .text_color(rgb(tokens.badge_text))
+                .child(badge.text.clone()),
+            PluginNode::Action(action) => {
+                let chip = div()
+                    .px(u.px(20.0))
+                    .py(u.px(10.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(tokens.surface))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(action.label.clone());
+                if action.focusable {
+                    chip.relative()
+                        .children(brackets(u, tokens.focus_ring, false, 1.0))
+                } else {
+                    chip
+                }
+            }
+        }
     }
 
     /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,
