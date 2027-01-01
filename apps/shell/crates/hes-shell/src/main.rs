@@ -16,7 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
     AnimationExt, App, AppContext, Context, Div, ElementId, FontWeight, FocusHandle, KeyDownEvent,
-    Render, SpringAnimation, SpringConfig, Window, WindowBackgroundAppearance, WindowBounds,
+    KeyUpEvent, Render, SpringAnimation, SpringConfig, Window, WindowBackgroundAppearance,
+    WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
@@ -383,6 +384,11 @@ struct Shell {
     lock_on: bool,
     /// Whether the hub has a PIN (`12a`/`110`: the row reads `Set PIN` until one exists).
     lock_pin_set: bool,
+    /// O-1: the remote arrives as a keyboard, so its held direction is repeated here at the same
+    /// 320 / 200 ms the gamepad thread uses, instead of following the compositor's own repeat.
+    key_repeat: keymap::Repeat,
+    /// When the shell started: the clock `key_repeat` counts against.
+    started: Instant,
     /// The PIN entry of `112` / `113`: the same keypad state machine the lock screen uses.
     pin: hes_shell::lock::LockScreen,
     /// The PIN from `112`, waiting for `113` to match it.
@@ -469,6 +475,8 @@ impl Shell {
             lock: None,
             lock_on: false,
             lock_pin_set: false,
+            key_repeat: keymap::Repeat::new(),
+            started: Instant::now(),
             pin: hes_shell::lock::LockScreen::new(),
             pin_first: String::new(),
             pin_then_enable: false,
@@ -660,6 +668,15 @@ impl Shell {
                         .control_bar
                         .map(|until| Instant::now() >= until)
                         .unwrap_or(false);
+                    // O-1: the shell's own direction repeat (320 ms, then every 200 ms) runs on
+                    // this tick - the same 320 / 200 the gamepad thread uses.
+                    let now_ms = shell.started.elapsed().as_millis() as u32;
+                    if let Some(key) = shell.key_repeat.tick(now_ms) {
+                        if let Some(control) = nav_control(key) {
+                            shell.apply_control_sounded(control);
+                            ticked = true;
+                        }
+                    }
                     if expired {
                         shell.control_bar = None;
                         cx.notify();
@@ -2096,6 +2113,12 @@ impl Shell {
     /// controls the gamepad thread sends. On the search page a printable key types.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        // O-1: KWin repeats a held key itself (660 ms, then every 40 ms). The shell keeps its own
+        // repeat (320 / 200, the same the gamepad gets from `keymap::Repeat`), so the compositor's
+        // repeats are swallowed - the first keydown (`is_held == false`) still moves at once.
+        if event.is_held {
+            return;
+        }
         // V0.2-WIRE §6: on the lock screen every key belongs to the keypad; nothing else in the
         // shell sees it.
         if self.lock.is_some() {
@@ -2142,10 +2165,49 @@ impl Shell {
             other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
         if let Some(control) = control {
+            if let Control::Nav(_) = control {
+                if let Some(pad) = nav_pad_key(key) {
+                    self.key_repeat
+                        .press(pad, self.started.elapsed().as_millis() as u32);
+                }
+            } else {
+                // Anything that is not a direction drops a held one.
+                self.key_repeat.cancel();
+            }
             self.apply_control_sounded(control);
             cx.notify();
         }
     }
+
+    /// O-1: letting go stops the repeat. A key-up is not named in the event, so any release of a
+    /// direction key clears what is held.
+    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
+        if nav_pad_key(event.keystroke.key.as_str()).is_some() {
+            self.key_repeat.cancel();
+        }
+    }
+}
+
+/// O-1: the keyboard's four arrows as the pad's buttons, so both share one repeat clock.
+fn nav_pad_key(key: &str) -> Option<keymap::PadKey> {
+    match key {
+        "up" => Some(keymap::PadKey::Up),
+        "down" => Some(keymap::PadKey::Down),
+        "left" => Some(keymap::PadKey::Left),
+        "right" => Some(keymap::PadKey::Right),
+        _ => None,
+    }
+}
+
+/// The other direction of that mapping: a repeated pad button becomes the nav control.
+fn nav_control(key: keymap::PadKey) -> Option<Control> {
+    Some(Control::Nav(match key {
+        keymap::PadKey::Up => Step::Up,
+        keymap::PadKey::Down => Step::Down,
+        keymap::PadKey::Left => Step::Left,
+        keymap::PadKey::Right => Step::Right,
+        _ => return None,
+    }))
 }
 
 impl Render for Shell {
@@ -2222,7 +2284,9 @@ impl Render for Shell {
         };
         let root = root
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::on_key));
+            .on_key_down(cx.listener(Self::on_key))
+            // O-1: a released direction stops the shell's own repeat.
+            .on_key_up(cx.listener(Self::on_key_up));
 
         if self.playing.is_some() {
             // Nothing but the bar: the picture is mpv's, underneath this see-through window.
