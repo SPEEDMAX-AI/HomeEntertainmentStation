@@ -1,0 +1,1185 @@
+{
+  "core": {
+    "font": {
+      "family": {
+        "serif": {
+          "value": [
+            "NType 82",
+            "Libre Caslon Condensed",
+            "Noto Serif CJK SC"
+          ],
+          "type": "fontFamily",
+          "description": "正文、表单与元信息。NType 82 为 Nothing 专有字体，未随包提供。",
+          "extensions": {
+            "com.speed.css": "--font-serif"
+          }
+        },
+        "title": {
+          "value": [
+            "Instrument Sans",
+            "Noto Sans CJK SC",
+            "Noto Serif CJK SC"
+          ],
+          "type": "fontFamily",
+          "description": "标题字体，使用自然大小写。2027 年 1 月 1 日否决大写衬线标题与标签。",
+          "extensions": {
+            "com.speed.css": "--font-title"
+          }
+        },
+        "label": {
+          "value": "{font.family.title}",
+          "type": "fontFamily",
+          "description": "小号、克制的标签，使用自然大小写。",
+          "extensions": {
+            "com.speed.css": "--font-label"
+          }
+        },
+        "dot": {
+          "value": [
+            "Doto",
+            "Noto Serif CJK SC"
+          ],
+          "type": "fontFamily",
+          "description": "点阵强调字体。",
+          "extensions": {
+            "com.speed.css": "--font-dot"
+          }
+        },
+        "publicFallback": {
+          "value": [
+            "Libre Caslon Condensed",
+            "Noto Serif CJK SC"
+          ],
+          "type": "fontFamily",
+          "description": "公开或商业用途的正文字体回退。"
+        },
+        "chinese": {
+          "value": [
+            "Noto Serif CJK SC"
+          ],
+          "type": "fontFamily",
+          "description": "简体中文回退。"
+        }
+      },
+      "weight": {
+        "regular": {
+          "value": 400,
+          "type": "fontWeight"
+        },
+        "dot": {
+          "value": 600,
+          "type": "fontWeight"
+        },
+        "title": {
+          "value": 500,
+          "type": "fontWeight"
+        }
+      },
+      "case": {
+        "title": {
+          "value": "none",
+          "type": "text",
+          "description": "标题使用自然大小写"
+        },
+        "label": {
+          "value": "none",
+          "type": "text",
+          "description": "标签使用自然大小写"
+        }
+      }
+    },
+    "typography": {
+      "display": {
+        "value": {
+          "fontFamily": "{font.family.dot}",
+          "fontSize": "76px",
+          "fontWeight": "600",
+          "lineHeight": "84px",
+          "letterSpacing": "3.8px"
+        },
+        "type": "typography",
+        "description": "TV 核心点阵标题 (字距 0.05em)"
+      },
+      "clock": {
+        "value": {
+          "fontFamily": "{font.family.dot}",
+          "fontSize": "112px",
+          "fontWeight": "600",
+          "lineHeight": "106px",
+          "letterSpacing": "5.6px"
+        },
+        "type": "typography",
+        "description": "首页点阵时钟 (字距 0.05em)"
+      },
+      "sectionTitle": {
+        "value": {
+          "fontFamily": "{font.family.title}",
+          "fontSize": "28px",
+          "fontWeight": "500",
+          "lineHeight": "36px",
+          "letterSpacing": "-0.56px"
+        },
+        "type": "typography",
+        "description": "普通标题，自然大小写 (字距 -0.02em)"
+      },
+      "body": {
+        "value": {
+          "fontFamily": "{font.family.serif}",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "24px",
+          "letterSpacing": "0px"
+        },
+        "type": "typography",
+        "description": "正文 (字距 0.00em)"
+      },
+      "bodyTv": {
+        "value": {
+          "fontFamily": "{font.family.serif}",
+          "fontSize": "24px",
+          "fontWeight": "400",
+          "lineHeight": "36px",
+          "letterSpacing": "0px"
+        },
+        "type": "typography",
+        "description": "TV 正文 (字距 0.00em)"
+      },
+      "label": {
+        "value": {
+          "fontFamily": "{font.family.label}",
+          "fontSize": "15px",
+          "fontWeight": "450",
+          "lineHeight": "21px",
+          "letterSpacing": "0px"
+        },
+        "type": "typography",
+        "description": "小标签，自然大小写 (字距 0.00em)"
+      },
+      "metadata": {
+        "value": {
+          "fontFamily": "{font.family.serif}",
+          "fontSize": "14px",
+          "fontWeight": "400",
+          "lineHeight": "20px",
+          "letterSpacing": "0.4px"
+        },
+        "type": "typography",
+        "description": "来源与元信息 (字距 0.03em)"
+      },
+      "button": {
+        "value": {
+          "fontFamily": "{font.family.serif}",
+          "fontSize": "16px",
+          "fontWeight": "400",
+          "lineHeight": "18px",
+          "letterSpacing": "0.32px"
+        },
+        "type": "typography",
+        "description": "按钮文字 (字距 0.02em)"
+      }
+    },
+    "spacing": {
+      "4": {
+        "value": "4px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "8": {
+        "value": "8px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "12": {
+        "value": "12px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "16": {
+        "value": "16px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "20": {
+        "value": "20px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "24": {
+        "value": "24px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "32": {
+        "value": "32px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "40": {
+        "value": "40px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "48": {
+        "value": "48px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "64": {
+        "value": "64px",
+        "type": "dimension",
+        "description": "建议间距梯度"
+      },
+      "88": {
+        "value": "88px",
+        "type": "dimension",
+        "description": "TV 页面左右常用边距"
+      }
+    },
+    "layout": {
+      "tv": {
+        "marginX": {
+          "value": "88px",
+          "type": "dimension"
+        },
+        "navTop": {
+          "value": "44px",
+          "type": "dimension"
+        },
+        "navHeight": {
+          "value": "76px",
+          "type": "dimension"
+        }
+      },
+      "desktop": {
+        "sidebarWidth": {
+          "value": "310px",
+          "type": "dimension"
+        }
+      },
+      "input": {
+        "height": {
+          "value": "44px",
+          "type": "dimension"
+        }
+      },
+      "panel": {
+        "borderWidth": {
+          "value": "1px",
+          "type": "dimension"
+        }
+      }
+    },
+    "radius": {
+      "check": {
+        "value": "4px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-check"
+        }
+      },
+      "btn": {
+        "value": "10px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-btn"
+        }
+      },
+      "input": {
+        "value": "10px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-input"
+        }
+      },
+      "card": {
+        "value": "12px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-card"
+        }
+      },
+      "panel": {
+        "value": "18px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-panel"
+        }
+      },
+      "pill": {
+        "value": "999px",
+        "type": "dimension",
+        "extensions": {
+          "com.speed.css": "--r-pill"
+        }
+      },
+      "radio": {
+        "value": 50,
+        "type": "number",
+        "description": "圆形单选；CSS 使用 50%，Figma 中设为全圆角。"
+      }
+    },
+    "panel": {
+      "opacity": {
+        "value": 0.88,
+        "type": "number",
+        "description": "半透明面板背景不透明度 88%"
+      },
+      "backgroundBlur": {
+        "value": "20px",
+        "type": "dimension",
+        "description": "Figma 背景模糊",
+        "extensions": {
+          "com.speed.css": "--panel-blur"
+        }
+      }
+    },
+    "focus": {
+      "small": {
+        "dotDiameter": {
+          "value": "3px",
+          "type": "dimension",
+          "description": "焦点圆点直径"
+        },
+        "centerSpacing": {
+          "value": "5px",
+          "type": "dimension",
+          "description": "相邻圆点中心距"
+        },
+        "gap": {
+          "value": "2px",
+          "type": "dimension",
+          "description": "相邻圆点边缘间距"
+        },
+        "dotsPerArm": {
+          "value": 3,
+          "type": "number",
+          "description": "每条角边的点数（含共享角点）"
+        },
+        "armLength": {
+          "value": "15px",
+          "type": "dimension"
+        },
+        "offset": {
+          "value": "8px",
+          "type": "dimension",
+          "description": "焦点角标相对控件的外扩距离"
+        }
+      },
+      "large": {
+        "dotDiameter": {
+          "value": "4.4px",
+          "type": "dimension",
+          "description": "焦点圆点直径"
+        },
+        "centerSpacing": {
+          "value": "8px",
+          "type": "dimension",
+          "description": "相邻圆点中心距"
+        },
+        "gap": {
+          "value": "3.6px",
+          "type": "dimension",
+          "description": "相邻圆点边缘间距"
+        },
+        "dotsPerArm": {
+          "value": 4,
+          "type": "number",
+          "description": "每条角边的点数（含共享角点）"
+        },
+        "armLength": {
+          "value": "32px",
+          "type": "dimension"
+        },
+        "offset": {
+          "value": "12px",
+          "type": "dimension",
+          "description": "焦点角标相对控件的外扩距离"
+        }
+      }
+    },
+    "rules": {
+      "focus": {
+        "maxPerScreen": {
+          "value": 1,
+          "type": "number",
+          "description": "每个实际屏幕只保留一个焦点。"
+        }
+      }
+    }
+  },
+  "theme/dark-red": {
+    "status": {
+      "ok": {
+        "value": "#7AD49B",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-ok"
+        }
+      },
+      "warn": {
+        "value": "#E0A33A",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-warn"
+        }
+      },
+      "err": {
+        "value": "#E0314B",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err"
+        }
+      },
+      "err-ink": {
+        "value": "#F05268",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-ink"
+        }
+      },
+      "err-bg": {
+        "value": "#E0314B17",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-bg"
+        }
+      }
+    },
+    "color": {
+      "accent": {
+        "value": "#C7102C",
+        "type": "color",
+        "description": "强调色表示「就是这个」：主操作、峰值、当前步骤与进度。",
+        "extensions": {
+          "com.speed.css": "--accent"
+        }
+      },
+      "accent-ink": {
+        "value": "#FFFFFF",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-ink"
+        }
+      },
+      "accent-soft": {
+        "value": "#C7102C1A",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-soft"
+        }
+      },
+      "accent-border": {
+        "value": "#C7102C4C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-border"
+        }
+      },
+      "bg": {
+        "value": "#0B0C0C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bg"
+        }
+      },
+      "surface": {
+        "value": "#131615",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--surface"
+        }
+      },
+      "panel": {
+        "value": "#101312E0",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel"
+        }
+      },
+      "input-bg": {
+        "value": "#0D0F0E",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-bg"
+        }
+      },
+      "input-focus-bg": {
+        "value": "#101312",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-focus-bg"
+        }
+      },
+      "dropdown-bg": {
+        "value": "#141817",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--dropdown-bg"
+        }
+      },
+      "border": {
+        "value": "#FFFFFF1C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border"
+        }
+      },
+      "border-strong": {
+        "value": "#FFFFFF3D",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border-strong"
+        }
+      },
+      "panel-border": {
+        "value": "#FFFFFF21",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel-border"
+        }
+      },
+      "ink": {
+        "value": "#F2F1EC",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink"
+        }
+      },
+      "ink-2": {
+        "value": "#B3B6B2",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-2"
+        }
+      },
+      "ink-3": {
+        "value": "#7E827F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-3"
+        }
+      },
+      "pill-active": {
+        "value": "#EAEAE5",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active"
+        }
+      },
+      "pill-active-ink": {
+        "value": "#111312",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active-ink"
+        }
+      },
+      "chip-bg": {
+        "value": "#FFFFFF0D",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--chip-bg"
+        }
+      },
+      "quiet-hover": {
+        "value": "#FFFFFF0F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--quiet-hover"
+        }
+      },
+      "track-bg": {
+        "value": "#FFFFFF17",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--track-bg"
+        }
+      },
+      "bracket-ink": {
+        "value": "#F2F1EC",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bracket-ink"
+        }
+      },
+      "scrim": {
+        "value": "#0B0C0C29",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--scrim"
+        }
+      }
+    },
+    "background": {
+      "wallpaper": {
+        "value": "05-source/assets/wallpapers/wallpaper-crop.jpg",
+        "type": "text",
+        "description": "壁纸路径相对于交付包根目录。",
+        "extensions": {
+          "com.speed.css": "--wallpaper"
+        }
+      }
+    }
+  },
+  "theme/dark-cobalt": {
+    "status": {
+      "ok": {
+        "value": "#7AD49B",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-ok"
+        }
+      },
+      "warn": {
+        "value": "#E0A33A",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-warn"
+        }
+      },
+      "err": {
+        "value": "#E0314B",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err"
+        }
+      },
+      "err-ink": {
+        "value": "#F05268",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-ink"
+        }
+      },
+      "err-bg": {
+        "value": "#E0314B17",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-bg"
+        }
+      }
+    },
+    "color": {
+      "accent": {
+        "value": "#2E6BFF",
+        "type": "color",
+        "description": "强调色表示「就是这个」：主操作、峰值、当前步骤与进度。",
+        "extensions": {
+          "com.speed.css": "--accent"
+        }
+      },
+      "accent-ink": {
+        "value": "#FFFFFF",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-ink"
+        }
+      },
+      "accent-soft": {
+        "value": "#2E6BFF1F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-soft"
+        }
+      },
+      "accent-border": {
+        "value": "#2E6BFF57",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-border"
+        }
+      },
+      "bg": {
+        "value": "#0B0C0C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bg"
+        }
+      },
+      "surface": {
+        "value": "#131615",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--surface"
+        }
+      },
+      "panel": {
+        "value": "#101312E0",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel"
+        }
+      },
+      "input-bg": {
+        "value": "#0D0F0E",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-bg"
+        }
+      },
+      "input-focus-bg": {
+        "value": "#101312",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-focus-bg"
+        }
+      },
+      "dropdown-bg": {
+        "value": "#141817",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--dropdown-bg"
+        }
+      },
+      "border": {
+        "value": "#FFFFFF1C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border"
+        }
+      },
+      "border-strong": {
+        "value": "#FFFFFF3D",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border-strong"
+        }
+      },
+      "panel-border": {
+        "value": "#FFFFFF21",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel-border"
+        }
+      },
+      "ink": {
+        "value": "#F2F1EC",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink"
+        }
+      },
+      "ink-2": {
+        "value": "#B3B6B2",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-2"
+        }
+      },
+      "ink-3": {
+        "value": "#7E827F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-3"
+        }
+      },
+      "pill-active": {
+        "value": "#EAEAE5",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active"
+        }
+      },
+      "pill-active-ink": {
+        "value": "#111312",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active-ink"
+        }
+      },
+      "chip-bg": {
+        "value": "#FFFFFF0D",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--chip-bg"
+        }
+      },
+      "quiet-hover": {
+        "value": "#FFFFFF0F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--quiet-hover"
+        }
+      },
+      "track-bg": {
+        "value": "#FFFFFF17",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--track-bg"
+        }
+      },
+      "bracket-ink": {
+        "value": "#F2F1EC",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bracket-ink"
+        }
+      },
+      "scrim": {
+        "value": "#0B0C0C29",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--scrim"
+        }
+      }
+    },
+    "background": {
+      "wallpaper": {
+        "value": "05-source/assets/wallpapers/wallpaper-cobalt.jpg",
+        "type": "text",
+        "description": "壁纸路径相对于交付包根目录。",
+        "extensions": {
+          "com.speed.css": "--wallpaper"
+        }
+      }
+    }
+  },
+  "theme/light": {
+    "status": {
+      "ok": {
+        "value": "#1F9D55",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-ok"
+        }
+      },
+      "warn": {
+        "value": "#E0A33A",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--status-warn"
+        }
+      },
+      "err": {
+        "value": "#C7102C",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err"
+        }
+      },
+      "err-ink": {
+        "value": "#B80F29",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-ink"
+        }
+      },
+      "err-bg": {
+        "value": "#C7102C12",
+        "type": "color",
+        "description": "错误独立于主题强调色，必须同时显示图标和说明文字。",
+        "extensions": {
+          "com.speed.css": "--status-err-bg"
+        }
+      }
+    },
+    "color": {
+      "accent": {
+        "value": "#C7102C",
+        "type": "color",
+        "description": "强调色表示「就是这个」：主操作、峰值、当前步骤与进度。",
+        "extensions": {
+          "com.speed.css": "--accent"
+        }
+      },
+      "accent-ink": {
+        "value": "#FFFFFF",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-ink"
+        }
+      },
+      "accent-soft": {
+        "value": "#C7102C1A",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-soft"
+        }
+      },
+      "accent-border": {
+        "value": "#C7102C4C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--accent-border"
+        }
+      },
+      "bg": {
+        "value": "#F3F2EE",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bg"
+        }
+      },
+      "surface": {
+        "value": "#EAE8E2",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--surface"
+        }
+      },
+      "panel": {
+        "value": "#F8F7F3E0",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel"
+        }
+      },
+      "input-bg": {
+        "value": "#FFFFFF",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-bg"
+        }
+      },
+      "input-focus-bg": {
+        "value": "#FFFFFF",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--input-focus-bg"
+        }
+      },
+      "dropdown-bg": {
+        "value": "#F8F7F3",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--dropdown-bg"
+        }
+      },
+      "border": {
+        "value": "#1214131F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border"
+        }
+      },
+      "border-strong": {
+        "value": "#12141342",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--border-strong"
+        }
+      },
+      "panel-border": {
+        "value": "#12141324",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--panel-border"
+        }
+      },
+      "ink": {
+        "value": "#141615",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink"
+        }
+      },
+      "ink-2": {
+        "value": "#4A4D4B",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-2"
+        }
+      },
+      "ink-3": {
+        "value": "#757976",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--ink-3"
+        }
+      },
+      "pill-active": {
+        "value": "#141615",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active"
+        }
+      },
+      "pill-active-ink": {
+        "value": "#F5F4F0",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--pill-active-ink"
+        }
+      },
+      "chip-bg": {
+        "value": "#1214130D",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--chip-bg"
+        }
+      },
+      "quiet-hover": {
+        "value": "#1214130F",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--quiet-hover"
+        }
+      },
+      "track-bg": {
+        "value": "#1214131C",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--track-bg"
+        }
+      },
+      "bracket-ink": {
+        "value": "#141615",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--bracket-ink"
+        }
+      },
+      "scrim": {
+        "value": "#F3F2EE29",
+        "type": "color",
+        "extensions": {
+          "com.speed.css": "--scrim"
+        }
+      }
+    },
+    "background": {
+      "wallpaper": {
+        "value": "05-source/assets/wallpapers/wallpaper-light.jpg",
+        "type": "text",
+        "description": "壁纸路径相对于交付包根目录。",
+        "extensions": {
+          "com.speed.css": "--wallpaper"
+        }
+      }
+    }
+  },
+  "dot/full": {
+    "dot": {
+      "mode": {
+        "value": "full",
+        "type": "text"
+      },
+      "fontFamily": {
+        "value": "{font.family.dot}",
+        "type": "fontFamily"
+      },
+      "fontWeight": {
+        "value": 600,
+        "type": "fontWeight"
+      },
+      "letterSpacing": {
+        "value": 0.05,
+        "type": "number",
+        "description": "单位 em"
+      },
+      "textCase": {
+        "value": "uppercase",
+        "type": "text"
+      }
+    }
+  },
+  "dot/quiet": {
+    "dot": {
+      "mode": {
+        "value": "quiet",
+        "type": "text"
+      },
+      "fontFamily": {
+        "value": "{font.family.title}",
+        "type": "fontFamily"
+      },
+      "fontWeight": {
+        "value": 500,
+        "type": "fontWeight"
+      },
+      "letterSpacing": {
+        "value": -0.025,
+        "type": "number",
+        "description": "单位 em"
+      },
+      "textCase": {
+        "value": "none",
+        "type": "text"
+      }
+    }
+  },
+  "$themes": [
+    {
+      "id": "dark-red",
+      "name": "Dark / Red",
+      "group": "Color",
+      "selectedTokenSets": {
+        "core": "enabled",
+        "theme/dark-red": "enabled",
+        "theme/dark-cobalt": "disabled",
+        "theme/light": "disabled",
+        "dot/full": "disabled",
+        "dot/quiet": "disabled"
+      }
+    },
+    {
+      "id": "dark-cobalt",
+      "name": "Dark / Cobalt",
+      "group": "Color",
+      "selectedTokenSets": {
+        "core": "enabled",
+        "theme/dark-red": "disabled",
+        "theme/dark-cobalt": "enabled",
+        "theme/light": "disabled",
+        "dot/full": "disabled",
+        "dot/quiet": "disabled"
+      }
+    },
+    {
+      "id": "light",
+      "name": "Light",
+      "group": "Color",
+      "selectedTokenSets": {
+        "core": "enabled",
+        "theme/dark-red": "disabled",
+        "theme/dark-cobalt": "disabled",
+        "theme/light": "enabled",
+        "dot/full": "disabled",
+        "dot/quiet": "disabled"
+      }
+    },
+    {
+      "id": "dot-full",
+      "name": "Full",
+      "group": "Dot matrix",
+      "selectedTokenSets": {
+        "core": "enabled",
+        "theme/dark-red": "disabled",
+        "theme/dark-cobalt": "disabled",
+        "theme/light": "disabled",
+        "dot/full": "enabled",
+        "dot/quiet": "disabled"
+      }
+    },
+    {
+      "id": "dot-quiet",
+      "name": "Quiet",
+      "group": "Dot matrix",
+      "selectedTokenSets": {
+        "core": "enabled",
+        "theme/dark-red": "disabled",
+        "theme/dark-cobalt": "disabled",
+        "theme/light": "disabled",
+        "dot/full": "disabled",
+        "dot/quiet": "enabled"
+      }
+    }
+  ],
+  "$metadata": {
+    "tokenSetOrder": [
+      "core",
+      "theme/dark-red",
+      "theme/dark-cobalt",
+      "theme/light",
+      "dot/full",
+      "dot/quiet"
+    ]
+  }
+}

@@ -1,0 +1,584 @@
+/* ==========================================================================
+   Speed Design System — Shared Theme Tokens & Primitives (speed.css)
+   Fonts: Instrument Sans (titles and labels) + Doto (dot-matrix emphasis) + NType 82 Regular body (+ Noto Serif CJK SC)
+   Zero monospace anywhere.
+   ========================================================================== */
+
+@font-face {
+  font-family: 'Doto';
+  src: url('fonts/Doto/Doto.ttf') format('truetype');
+  font-weight: 100 900;
+}
+/* NType 82 is proprietary and not bundled.
+   Uses a locally installed, properly licensed copy when available.
+   Otherwise the public fallback below is Libre Caslon Condensed. */
+@font-face {
+  font-family: 'NType82';
+  src: local('NType 82 Regular'), local('NType82-Regular');
+  font-weight: 100 900;
+}
+@font-face {
+  font-family: 'LibreCaslonCond';
+  src: url('fonts/Libre-Caslon-Condensed/LibreCaslonCondensed-400.ttf') format('truetype');
+  font-weight: 100 449;
+}
+@font-face {
+  font-family: 'LibreCaslonCond';
+  src: url('fonts/Libre-Caslon-Condensed/LibreCaslonCondensed-500.ttf') format('truetype');
+  font-weight: 450 900;
+}
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('fonts/Instrument-Sans/InstrumentSans_wdth-wght.ttf') format('truetype');
+  font-weight: 100 900;
+}
+
+/* ---------- 1. FIXED SYSTEM TOKENS (invariant across themes) ---------- */
+:root {
+  --font-serif: 'NType82', 'LibreCaslonCond', 'Noto Serif CJK SC', Georgia, serif;
+  --font-title: 'Instrument Sans', 'Noto Sans CJK SC', 'Noto Serif CJK SC', sans-serif;
+  --font-label: var(--font-title);
+  --font-dot: 'Doto', 'Noto Serif CJK SC', serif;
+
+  /* Radii */
+  --r-check: 4px;
+  --r-btn: 10px;
+  --r-input: 10px;
+  --r-card: 12px;
+  --r-panel: 18px;
+  --r-pill: 999px;
+
+  /* Semantic status (conventional, never hijacked by theme accent) */
+  --status-ok: #7AD49B;
+  --status-warn: #E0A33A;
+  --status-err: #E0314B;
+  --status-err-ink: #F05268;
+  --status-err-bg: rgba(224, 49, 75, 0.09);
+
+  /* ---------- 2. THEMEABLE TOKENS (default: Dark + Speed Red) ---------- */
+  --accent: #C7102C;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(199, 16, 44, 0.10);
+  --accent-border: rgba(199, 16, 44, 0.30);
+
+  --bg: #0B0C0C;
+  --surface: #131615;
+  --panel: rgba(16, 19, 18, 0.88);
+  --panel-blur: 20px;
+  --input-bg: #0D0F0E;
+  --input-focus-bg: #101312;
+  --dropdown-bg: #141817;
+
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --panel-border: rgba(255, 255, 255, 0.13);
+
+  --ink: #F2F1EC;
+  --ink-2: #B3B6B2;
+  --ink-3: #7E827F;
+
+  --pill-active: #EAEAE5;
+  --pill-active-ink: #111312;
+  --chip-bg: rgba(255, 255, 255, 0.05);
+  --quiet-hover: rgba(255, 255, 255, 0.06);
+  --track-bg: rgba(255, 255, 255, 0.09);
+
+  --bracket-ink: #F2F1EC;
+  --wallpaper: url('assets/wallpapers/wallpaper-crop.jpg');
+  --scrim: rgba(11, 12, 12, 0.16);
+
+  /* Dot-matrix intensity: full = Doto, quiet = Instrument Sans natural case */
+  --hero-font: var(--font-dot);
+  --hero-tracking: 0.05em;
+  --hero-weight: 600;
+  --hero-transform: uppercase;
+}
+
+/* ---------- LIGHT MODE THEME ---------- */
+[data-theme="light"] {
+  --bg: #F3F2EE;
+  --surface: #EAE8E2;
+  --panel: rgba(248, 247, 243, 0.88);
+  --input-bg: #FFFFFF;
+  --input-focus-bg: #FFFFFF;
+  --dropdown-bg: #F8F7F3;
+
+  --border: rgba(18, 20, 19, 0.12);
+  --border-strong: rgba(18, 20, 19, 0.26);
+  --panel-border: rgba(18, 20, 19, 0.14);
+
+  --ink: #141615;
+  --ink-2: #4A4D4B;
+  --ink-3: #757976;
+
+  --pill-active: #141615;
+  --pill-active-ink: #F5F4F0;
+  --chip-bg: rgba(18, 20, 19, 0.05);
+  --quiet-hover: rgba(18, 20, 19, 0.06);
+  --track-bg: rgba(18, 20, 19, 0.11);
+
+  --status-ok: #1F9D55;
+  --status-err: #C7102C;
+  --status-err-ink: #B80F29;
+  --status-err-bg: rgba(199, 16, 44, 0.07);
+
+  --bracket-ink: #141615;
+  --wallpaper: url('assets/wallpapers/wallpaper-light.jpg');
+  --scrim: rgba(243, 242, 238, 0.16);
+}
+
+/* ---------- ACCENT PRESET: COBALT ---------- */
+[data-accent="cobalt"] {
+  --accent: #2E6BFF;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(46, 107, 255, 0.12);
+  --accent-border: rgba(46, 107, 255, 0.34);
+  --wallpaper: url('assets/wallpapers/wallpaper-cobalt.jpg');
+}
+
+/* ---------- DOT-MATRIX INTENSITY: QUIET ---------- */
+[data-dot="quiet"] {
+  --hero-font: var(--font-title);
+  --hero-tracking: -0.025em;
+  --hero-weight: 500;
+  --hero-transform: none;
+}
+
+/* ---------- BASE RESET ---------- */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- TYPOGRAPHY HELPERS ---------- */
+.caps {
+  font-family: var(--font-label);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 15px;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+
+.dot-txt {
+  font-family: var(--font-dot);
+  font-variation-settings: 'ROND' 20;
+  font-weight: 600;
+}
+
+.hero-txt {
+  font-family: var(--hero-font);
+  font-variation-settings: 'ROND' 20;
+  font-weight: var(--hero-weight);
+  letter-spacing: var(--hero-tracking);
+  text-transform: var(--hero-transform, uppercase);
+}
+
+/* Clean 2-dot colon for Doto timestamps */
+.dcolon {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.22em;
+  margin: 0 0.14em;
+  vertical-align: middle;
+  transform: translateY(-0.12em);
+}
+.dcolon i {
+  display: block;
+  width: 0.12em;
+  height: 0.12em;
+  background: currentColor;
+  border-radius: 50%;
+}
+[data-dot="quiet"] .hero-txt .dcolon { display: none; }
+
+/* Status dots */
+.accent-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.ok-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--status-ok);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+/* ---------- FOUR-CORNER DOT-MATRIX HALF-BRACKETS ---------- */
+.focus-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.bk {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  z-index: 6;
+}
+.bk::before, .bk::after {
+  content: "";
+  position: absolute;
+  background-image: radial-gradient(circle, var(--bracket-ink) 1.5px, transparent 1.8px);
+  background-size: 5px 5px;
+}
+.bk::before { width: 15px; height: 5px; }
+.bk::after { width: 5px; height: 15px; }
+.bk.tl { left: -8px; top: -8px; }
+.bk.tl::before, .bk.tl::after { left: 0; top: 0; }
+.bk.tr { right: -8px; top: -8px; }
+.bk.tr::before, .bk.tr::after { right: 0; top: 0; }
+.bk.bl { left: -8px; bottom: -8px; }
+.bk.bl::before, .bk.bl::after { left: 0; bottom: 0; }
+.bk.br { right: -8px; bottom: -8px; }
+.bk.br::before, .bk.br::after { right: 0; bottom: 0; }
+
+.bk-lg { width: 32px; height: 32px; }
+.bk-lg::before, .bk-lg::after {
+  background-image: radial-gradient(circle, var(--bracket-ink) 2.2px, transparent 2.6px);
+  background-size: 8px 8px;
+}
+.bk-lg::before { width: 32px; height: 8px; }
+.bk-lg::after { width: 8px; height: 32px; }
+.bk-lg.tl { left: -12px; top: -12px; }
+.bk-lg.tr { right: -12px; top: -12px; }
+.bk-lg.bl { left: -12px; bottom: -12px; }
+.bk-lg.br { right: -12px; bottom: -12px; }
+
+/* ---------- SHARED PRIMITIVES ---------- */
+.t-panel {
+  background: var(--panel);
+  backdrop-filter: blur(var(--panel-blur));
+  -webkit-backdrop-filter: blur(var(--panel-blur));
+  border: 1px solid var(--panel-border);
+  border-radius: var(--r-panel);
+}
+
+.btn {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  padding: 11px 22px;
+  border-radius: var(--r-btn);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  line-height: 1.1;
+}
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.btn-secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+}
+.btn-secondary .sub-tag {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
+  font-family: var(--font-label);
+}
+.btn-quiet {
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid transparent;
+  padding: 10px 14px;
+}
+.btn-quiet.is-focused {
+  color: var(--ink);
+  background: var(--quiet-hover);
+}
+
+.chip {
+  font-family: var(--font-label);
+  font-size: 14.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 8px 18px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border);
+  background: var(--chip-bg);
+  color: var(--ink-2);
+  font-weight: 450;
+}
+.chip.active {
+  background: var(--pill-active);
+  color: var(--pill-active-ink);
+  border-color: var(--pill-active);
+}
+
+/* Form primitives */
+.input-box {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-input);
+  background: var(--input-bg);
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+  font-family: var(--font-serif);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.input-box.focused {
+  border-color: var(--ink);
+  background: var(--input-focus-bg);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.input-box.error {
+  border-color: var(--status-err);
+  background: var(--status-err-bg);
+}
+.caret {
+  display: inline-block;
+  width: 1.5px;
+  height: 18px;
+  background: var(--accent);
+  margin-left: 2px;
+  vertical-align: middle;
+}
+.err-msg {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--status-err-ink);
+  line-height: 1.35;
+}
+
+.radio {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.radio.on { border-color: var(--ink); }
+.radio.on::after {
+  content: "";
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.check {
+  width: 18px; height: 18px;
+  border-radius: var(--r-check);
+  border: 1.5px solid var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.check.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.switch {
+  width: 44px; height: 24px;
+  border-radius: var(--r-pill);
+  background: var(--track-bg);
+  border: 1px solid var(--border-strong);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  flex-shrink: 0;
+}
+.switch::after {
+  content: "";
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  display: block;
+}
+.switch.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  justify-content: flex-end;
+}
+.switch.on::after { background: var(--accent-ink); }
+
+/* Numbered wake / sequence steps */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.step.active { color: var(--ink); }
+.step-num {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+.step.active .step-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Ranked thin progress bars */
+.rank-item { display: flex; flex-direction: column; gap: 5px; }
+.rank-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  color: var(--ink);
+}
+.rank-top .rn { color: var(--ink-3); margin-right: 10px; }
+.rank-top .rn.top { color: var(--accent); }
+.rank-top .rv { color: var(--ink-2); font-size: 14px; }
+.rank-track {
+  height: 2px;
+  background: var(--track-bg);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.rank-fill { height: 100%; background: var(--ink-3); }
+.rank-fill.top { background: var(--accent); }
+
+/* ---------- TV SHELL TOP BAR (1920x1080) ---------- */
+.tv-screen {
+  width: 1920px;
+  height: 1080px;
+  position: relative;
+  overflow: hidden;
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--scrim), var(--scrim)), var(--wallpaper);
+  background-size: cover;
+  background-position: center;
+}
+.tv-top {
+  position: absolute;
+  left: 88px;
+  right: 88px;
+  top: 44px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  z-index: 10;
+}
+.tv-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 30px;
+  margin-right: 26px;
+  border-right: 1px solid var(--border);
+}
+.tv-brand img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 50%;
+}
+.tv-brand .wm {
+  font-size: 28px;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+}
+.tv-tabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tv-tab {
+  font-size: 22px;
+  color: var(--ink-3);
+  padding: 10px 18px;
+  position: relative;
+  white-space: nowrap;
+}
+.tv-tab.on {
+  color: var(--ink);
+}
+.tv-tab.on .tab-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.tv-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+.tv-clock {
+  font-size: 26px;
+  color: var(--ink);
+  letter-spacing: 0.06em;
+}
+.tv-icons {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.tv-ic {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(18, 21, 20, 0.55);
+  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-2);
+}
+[data-theme="light"] .tv-ic {
+  background: rgba(248, 247, 243, 0.72);
+}
+
+/* ---------- SHARED TITLES AND LABELS ---------- */
+h1, h2, h3, h4,
+.device-name, .sw-title, .th-name, .card-title, .swatch-name {
+  font-family: var(--font-title);
+  font-weight: 500;
+  letter-spacing: var(--title-tracking, -0.02em);
+  text-transform: none;
+}
+h1.hero-txt, h2.hero-txt, h3.hero-txt,
+.hero-txt.device-name {
+  font-family: var(--hero-font);
+}
+.caps, .label, .btn-secondary .sub-tag, .chip {
+  font-family: var(--font-label);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.hdmi, .mini-online, .th-foot, .tok-pill {
+  font-family: var(--font-label);
+  letter-spacing: 0;
+}

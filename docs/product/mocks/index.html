@@ -5,21 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>12.0 · v0.1 screens</title>
 <style>
-  :root { color-scheme: dark; --bg: #0b0d0e; --text: #f3f5f1; --muted: #a7aeae; --spec: #ff5cbe; }
+  :root {
+    color-scheme: dark;
+    --bg: #0B0C0C; --surface: #131615; --ink: #F2F1EC; --ink-3: #7E827F;
+    --accent: #C7102C; --spec: #ff5cbe; --border: rgba(255,255,255,.11);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 40px 48px 96px; background: var(--bg); color: var(--text);
+  body { margin: 0; padding: 40px 48px 96px; background: var(--bg); color: var(--ink);
     font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-  header { max-width: 1400px; margin: 0 auto 36px; }
+  header { max-width: 1560px; margin: 0 auto 36px; }
   h1 { font-size: 40px; letter-spacing: -0.02em; margin: 0 0 10px; }
-  header p { margin: 6px 0 0; color: var(--muted); font-size: 18px; line-height: 1.6; }
+  header p { margin: 6px 0 0; color: var(--ink-3); font-size: 18px; line-height: 1.6; }
   header b { color: var(--spec); }
-  main { max-width: 1400px; margin: 0 auto; }
+  header code { font-size: 16px; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
+  main { max-width: 1560px; margin: 0 auto; }
   section { margin-bottom: 56px; }
   h2 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
   h2 span { color: var(--spec); font-weight: 700; margin-right: 10px; }
-  .note { margin: 0 0 14px; color: var(--muted); font-size: 17px; line-height: 1.55; }
+  .note { margin: 0 0 14px; color: var(--ink-3); font-size: 17px; line-height: 1.55; }
   figure { margin: 0; }
-  img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid #2a3036; }
+  img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); }
   .links { margin-top: 8px; font-size: 15px; }
   a { color: #8fd0ff; text-decoration: none; margin-right: 18px; }
   a:hover { text-decoration: underline; }
@@ -28,13 +34,14 @@
 <body>
 <header>
   <h1>12.0 · v0.1 screens</h1>
-  <p>1920×1080，10 英尺电视界面，遥控器或手柄，默认深色主题。<b>品红条和粉色标签是评审标注，不是界面</b>；奶油色虚线框是焦点。虚线一圈是焦点，细虚线一圈是「能到达但不能运行」的弱焦点。</p>
-  <p>每个屏幕下面的链接可以打开同一画面的实时 HTML 版。</p>
+  <p>1920×1080，10 英尺电视界面，遥控器或手柄，默认深色主题。<b>品红条和粉色标签是评审标注，不是界面</b>。</p>
+  <p>视觉层用 Speed 设计系统，已随仓库放在 <code>apps/web-launcher-mock/design-system/</code>（speed.css + 字体 + 壁纸 + token）。焦点是<b>四角点阵半包边</b>：卡片、面板、对话框用大号，按钮和选项用小号；能到达但不能运行的卡片用同一套点阵的小号 + 45% 透明度。强调色 #C7102C 表示「就是这个」，绿色小点 + Online 是不可聚焦的网络状态。</p>
+  <p>每个屏幕下面的链接可以打开同一画面的实时 HTML 版。改动说明、与 <code>hes-shell</code> 的对齐点、以及给 <code>appearance.rs</code> 的 token / metrics 对照表写在 README.md 里。</p>
 </header>
 <main>
   <section>
     <h2><span>12.0 · 1</span>Home</h2>
-    <p class="note">内容行，焦点在一张海报上。Menu / Start 打开设置，设置不在首页焦点路径上。假设：继续观看显示进度条。</p>
+    <p class="note">内容行，焦点在一张海报上。设置不在首页焦点路径上（Menu / Start 打开）；顶栏的时钟和网络状态不可聚焦。行标题右边是 hub 给的真实条数。假设：继续观看显示进度条。</p>
     <figure><img src="01-home.png" alt="12.0 1 Home"><div class="links"><a href="01-home.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
@@ -44,17 +51,17 @@
   </section>
   <section>
     <h2><span>12.0 · 3</span>没有内容源</h2>
-    <p class="note">空行不显示，只剩一个「Go add content」。按 OK 进设置里的内容来源（电影目录列表），不是文件浏览器。</p>
+    <p class="note">空行不显示，只剩一张「Add content」卡；文案是 hub 的 slot 字符串。按 OK 进设置里的内容来源（电影目录列表），不是文件浏览器。</p>
     <figure><img src="03-no-sources.png" alt="12.0 3 No sources"><div class="links"><a href="03-no-sources.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 4</span>游戏三种状态</h2>
-    <p class="note">只有已安装那张能启动；后两张按 OK 无事发生，但它们仍可聚焦，否则同一行的三态看不全。不可运行 = 压暗 + 角标短词（未安装 / 下载中）。以后「缺核心」「缺 BIOS」只换角标里的词，版式不动。</p>
+    <p class="note">只有已安装那张能启动；后两张按 OK 无事发生，但仍可聚焦（否则同一行的三态看不全），用「小号 + 45% 透明」的弱焦点。不可运行 = 压暗 + 角标短词（未安装 / 下载中）。以后「缺核心」「缺 BIOS」只换角标里的词。</p>
     <figure><img src="04-game-states.png" alt="12.0 4 Game states"><div class="links"><a href="04-game-states.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 5</span>全屏播放</h2>
-    <p class="note">全屏播放刚才确认的那张卡。没有常驻控制条（PRD 没有规定）。返回键退出播放回到首页，焦点留在本卡（见下一屏）。播放不了走第 6 屏样式，不是黑屏。</p>
+    <p class="note">全屏播放刚才确认的那张卡。没有常驻控制条（PRD 没有规定）。返回键退出播放回到首页，焦点留在本卡（见下一屏）。</p>
     <figure><img src="05-playback.png" alt="12.0 5 Playback"><div class="links"><a href="05-playback.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
@@ -64,22 +71,22 @@
   </section>
   <section>
     <h2><span>12.0 · 6</span>无法播放</h2>
-    <p class="note">背景回到启动器本身，对话框里放条目自己的封面（不用视频帧），不是黑屏；焦点在 Back。v0.1 不做转码，所以没有「转换格式」「换个播放器」。任何起不来的条目都用这一种样式。</p>
+    <p class="note">背景回到启动器本身，对话框里放条目自己的封面（不用视频帧），不是黑屏；错误按设计系统规则同时给图标和文字，焦点在 Back（遥控器 Back 键等价）。v0.1 不做转码。</p>
     <figure><img src="06-unsupported.png" alt="12.0 6 Cannot play"><div class="links"><a href="06-unsupported.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 7</span>内容来源</h2>
-    <p class="note">Menu / Start 进来。v0.1 里这个列表只有一类来源（电影目录），以后复古游戏目录和其他来源挂同一个列表。移除只停止扫描，不删文件；加回来能恢复条目和进度。用目录选择器代替遥控器输路径，输路径放到手机上。</p>
+    <p class="note">Menu / Start 进来。移除只停止扫描，不删文件；加回来能恢复条目和进度。用目录选择器代替遥控器输路径，输路径放到手机上。</p>
     <figure><img src="07-movie-folders.png" alt="12.0 7 Content sources"><div class="links"><a href="07-movie-folders.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 8</span>外观</h2>
-    <p class="note">主题换整套视觉（背景、文字、焦点色、卡片样式），不换布局；壁纸内置或自己的一张图，在标题和焦点环下面；图标是来源、内容行、设置入口的图标，不是应用图标；恢复默认一键回深色。</p>
+    <p class="note">主题换整套视觉（token），不换布局；壁纸内置三张（Red / Cobalt / Pale）或自己的一张图，永远在标题和焦点环下面；图标是来源、内容行、设置入口的图标，不是应用图标；恢复默认一键回深色。图里那层 veil 只是示意——壳会按壁纸亮度自己算 scrim（D10）。</p>
     <figure><img src="08-appearance.png" alt="12.0 8 Appearance"><div class="links"><a href="08-appearance.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 9</span>插件开启</h2>
-    <p class="note">顶栏多一个 Reminders 页签，首页多一个不超过一行高的 widget。页签能用方向键到达（从第一行向上），但首页打开时焦点仍在第一张内容卡。widget 没内容时不显示；widget 自己的焦点身份是 FocusId.Widget，不借用某一行。假设：示例插件叫 Reminders。</p>
+    <p class="note">顶栏多一个 Reminders 页签，首页多一个不超过一行高的 widget。widget 不是内容行：名字写在块内（胶囊小字），不占行标题。页签能用方向键到达，但首页打开时焦点仍在第一张内容卡。假设：示例插件叫 Reminders。</p>
     <figure><img src="09-plugin-on.png" alt="12.0 9 Plugin on"><div class="links"><a href="09-plugin-on.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
@@ -89,7 +96,7 @@
   </section>
   <section>
     <h2><span>12.0 · 11</span>搜索</h2>
-    <p class="note">搜索入口在顶栏，方向键可达；遥控器的 Search 键只是快捷键，手柄上没有 Search 键。电影和游戏同一列，焦点在一个结果上。</p>
+    <p class="note">搜索入口在顶栏，方向键可达（当前在搜索时带强调色小点）；遥控器的 Search 键只是快捷键。电影和游戏同一列，焦点在一个结果上。</p>
     <figure><img src="11-search.png" alt="12.0 11 Search"><div class="links"><a href="11-search.html" target="_blank">实时 HTML</a></div></figure>
   </section>
 </main>

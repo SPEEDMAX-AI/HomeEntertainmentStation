@@ -13,23 +13,39 @@
     <span class="screen-name">Content sources</span>
     <em>Settings › Content sources. One source type in v0.1. Removing stops scanning and never deletes files. Picker, not path typing.</em>
   </div>
-  <div class="screen">
-    <div class="settings-col">
-      <div class="kicker">SETTINGS</div>
-      <h1 class="page-title">Content sources</h1>
-      <div class="group">
-        <h3>Movie folders</h3>
-        <div class="folder"><span>/media/movies</span><span class="remove">Remove</span></div>
-        <div class="folder"><span>/media/family</span><span class="remove focus">Remove <span class="flag">Focus</span></span></div>
-        <p class="hint">Removing stops scanning. Files are not deleted, and adding the folder back restores its items and progress.</p>
+  <div class="screen bare">
+    <div class="caps">Settings</div>
+    <h1 class="page-title">Content sources</h1>
+    <div class="group">
+      <h3>Movie folders</h3>
+      <div class="folder">
+        <span>/media/movies</span>
+        <span class="btn btn-secondary remove">Remove</span>
       </div>
-      <div class="group">
-        <h3>Add folder<span class="spec-tag">Folder picker</span></h3>
-        <div class="picker">/media/movies</div>
-        <div class="picker">/media/family</div>
-        <div class="picker">/media/recordings</div>
-        <p class="hint">Pick a folder from the hub's volumes. To enter a path, use your phone; the remote is not used for typing.</p>
+      <div class="folder">
+        <span>/media/family</span>
+        <span class="btn btn-secondary remove focus">
+          <span class="bk tl"></span><span class="bk tr"></span><span class="bk bl"></span><span class="bk br"></span>
+          Remove <span class="flag">Focus</span>
+        </span>
       </div>
+      <p class="hint">Removing stops scanning. Files are not deleted, and adding the folder back restores its items and progress.</p>
+    </div>
+    <div class="group">
+      <h3>Add folder<span class="spec-tag">Folder picker</span></h3>
+      <div class="picker">
+        <svg class="row-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 3h9v9H3z"/></svg>
+        <span>/media/movies</span>
+      </div>
+      <div class="picker">
+        <svg class="row-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 3h9v9H3z"/></svg>
+        <span>/media/family</span>
+      </div>
+      <div class="picker">
+        <svg class="row-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h7l2 3h9v9H3z"/></svg>
+        <span>/media/recordings</span>
+      </div>
+      <p class="hint">Pick a folder from the hub's volumes. To enter a path, use your phone; the remote is not used for typing.</p>
     </div>
   </div>
 </div>
