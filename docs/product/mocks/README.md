@@ -32,6 +32,7 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 - `viewAll` cards are in the contract but v0.1 emits no route and no card; rows scroll sideways. Not drawn.
 - A plugin widget is its own strip, not a content row, and it carries its own dot-matrix row title (`REMINDERS`, 12.0·9) like the content rows do. WIRE §8 now agrees: one widget per row, `key = widget:<pluginId>`, `title = widget.title`. `home.rs` still builds the old aggregated `widgets` row until gpui dev catches up.
 - Empty state copy is the hub's slot strings: `Add content` / `No movie folder is connected yet.`, with `Press OK to open Settings › Content sources.` on screen.
+- Content sources (WIRE §11): `Add folder` on 12.0·7 is an entry row (full-strength focus) that opens the candidate page; candidates come from `GET /v1/source-candidates` and are drawn as names only — `name` is shown, `path` is only echoed back to `POST /v1/sources`. Adding returns to 12.0·7 with the new source listed; an empty candidate list is one line, `No folders to add yet.` Existing entries on 12.0·7 still show their root, which is what identifies a source once it is added.
 - Offline (D2, `01-home-offline.html`): the cached snapshot draws read-only — every card dims, the confirm key does nothing, so the focused card takes the weak bracket, and the top bar's network status turns `Offline`. After 10 minutes without the hub the snapshot is dropped and the screen shows “backend not ready” instead.
 - An error always carries an icon **and** text (design system rule): the red circled `!` next to the title on 12.0·6. Focus sits on `Back`, and the remote's Back key does the same, so the button is not the only way out.
 - Wallpaper sits under titles and focus brackets. The frames veil it at 80–88 %, which is what the shell's adaptive scrim lands on for this bright collage (D10); the colour is the design system's `--scrim` colour.
@@ -43,7 +44,7 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 3. **Empty state**: `Add content` is the action, the screen itself says `Press OK to open Settings › Content sources.`, and there is no second button.
 4. **Game states**: the short badges stay `Not installed` / `Downloading 42%`; the downloading card keeps its bar; both non-runnable cards stay focusable but never promise an action (no “press OK to install”).
 5. **Cannot play**: one generic sentence — title `Can’t play this file`, body says this box cannot play the file's format, the only action is `Back`. No missing-core / missing-BIOS wording, no transcoding.
-6. **Content sources**: both notes stay — removing never deletes files and re-adding restores items and progress; paths are entered on the phone, the remote does not type.
+6. **Content sources**: removing never deletes files and re-adding restores items and progress. **`Add folder` is an entry row, not a hint** (WIRE §11, PRD F-07, 2027-01-01): it opens a page listing the folders the hub can already see (`GET /v1/source-candidates`), names only, focus on the first, OK adds it (`POST /v1/sources`) and returns here with the new source listed. No path is shown or edited, no input box, no keyboard, and v0.1 has no phone page. Folders the hub cannot see are not listed; an empty list is one line (`No folders to add yet.`), no box and no button.
 7. **Appearance**: `Dark` (default) and `Light`; three built-in wallpapers plus `Your own image` (`Red` / `Cobalt` / `Pale` are mock labels, not product names); two built-in icon sets plus your own image, with the “source / content row / Settings entry, never app icons” line; `Restore defaults` stays.
 8. **Plugin**: the sample is `Reminders` with `Friday · Movie night at 8:00`; with the plugin off the top bar has no tab. The widget strip carries its own row title (user, after the redesign lost it).
 9. **Search**: movies and games share one list in v0.1; the `Movie` / `Game` kind labels stay.
@@ -108,7 +109,7 @@ Fonts: titles and labels `Instrument Sans` (500 titles, 450 labels, natural case
 
 ## Screens
 
-PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with the version it belongs to (`v0.1`, `v0.2`, `v1.0`).
+PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard, add-folder page, its empty state, the quick-menu confirm) the v0.1 set is 21 frames. Every frame's bottom strip starts with the version it belongs to (`v0.1`, `v0.2`, `v1.0`).
 
 | File | 12.0 | What to check |
 | --- | --- | --- |
@@ -120,7 +121,9 @@ PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with
 | [05-playback.html](05-playback.html) | 5 | Fullscreen playback, no persistent controls. |
 | [05-return.html](05-return.html) | 5 | Back returns focus to the card that was playing. |
 | [06-unsupported.html](06-unsupported.html) | 6 | Item cover stays behind the message, never black. Icon + text, focus on Back. |
-| [07-movie-folders.html](07-movie-folders.html) | 7 | Content sources list. Removing stops scanning and never deletes files. Folder picker, not path typing. |
+| [07-movie-folders.html](07-movie-folders.html) | 7 | Content sources list. Removing stops scanning and never deletes files. `Add folder` is a full-strength focusable entry row, not a hint; no path typing anywhere. |
+| [07-add-folder.html](07-add-folder.html) | 7 | The `Add folder` page: folders the hub can already see, name only (no path, no keyboard), focus on the first candidate. OK adds and returns to 12.0·7; Back returns without adding. |
+| [07-add-folder-empty.html](07-add-folder-empty.html) | 7 | The same page when the hub offers no folders: one line, `No folders to add yet.`, no box, no button, nothing to focus. |
 | [08-appearance.html](08-appearance.html) | 8 | Theme, wallpaper, icons, restore defaults. Titles and focus brackets sit above the wallpaper. |
 | [09-plugin-on.html](09-plugin-on.html) | 9 | One plugin tab (D-pad reachable) and one widget shorter than a row, with its own row title. |
 | [10-plugin-off.html](10-plugin-off.html) | 10 | Tab and widget gone. No tab bar. |
