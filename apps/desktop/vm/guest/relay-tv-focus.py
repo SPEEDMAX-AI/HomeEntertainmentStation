@@ -137,20 +137,42 @@ def present(needle):
         # reverts it within a frame (see start-gtv-emulator.sh).
         run("xdotool", "windowactivate", window)
         time.sleep(0.3)
+        # Helper strips the app opens beside its real window (the Android emulator's
+        # 54x418 control bar) have no place on a TV and reappear when it is raised.
+        _cls, _name, pid = window_info(window)
+        if pid:
+            for sibling in run("xdotool", "search", "--pid", pid).split():
+                if sibling == window:
+                    continue
+                actual = window_size(sibling)
+                if actual and actual[0] < 200 and 100 < actual[1] < 1000:
+                    run("xdotool", "windowunmap", sibling)
         size = run("xdotool", "getdisplaygeometry").split()
         if len(size) == 2:
             screen_w, screen_h = int(size[0]), int(size[1])
-            run("xdotool", "windowsize", window, size[0], size[1])
-            run("xdotool", "windowmove", window, "0", "0")
-            time.sleep(0.2)
-            # A window that keeps its own aspect ratio (the Android emulator) ends
-            # up smaller than the screen; centre it so the bars are even.
-            actual = window_size(window)
-            if actual:
-                left = max(0, (screen_w - actual[0]) // 2)
-                top = max(0, (screen_h - actual[1]) // 2)
-                if left or top:
-                    run("xdotool", "windowmove", window, str(left), str(top))
+            # Animated entry: shrink the window to a card, then let KWin's
+            # fullscreen effect grow it back over the shell's mosaic. Windows that
+            # keep their own geometry (the Android emulator, which drops the
+            # state again within a frame) miss the state and fall through to the
+            # plain "size to screen and centre" path.
+            small_w, small_h = int(screen_w * 0.42), int(screen_h * 0.42)
+            run("xdotool", "windowstate", "--remove", "FULLSCREEN", window)
+            run("xdotool", "windowsize", window, str(small_w), str(small_h))
+            run("xdotool", "windowmove", window,
+                str((screen_w - small_w) // 2), str((screen_h - small_h) // 2))
+            time.sleep(0.05)
+            run("xdotool", "windowstate", "--add", "FULLSCREEN", window)
+            time.sleep(0.35)
+            if "FULLSCREEN" not in run("xprop", "-id", window, "_NET_WM_STATE"):
+                run("xdotool", "windowsize", window, size[0], size[1])
+                run("xdotool", "windowmove", window, "0", "0")
+                time.sleep(0.2)
+                actual = window_size(window)
+                if actual:
+                    left = max(0, (screen_w - actual[0]) // 2)
+                    top = max(0, (screen_h - actual[1]) // 2)
+                    if left or top:
+                        run("xdotool", "windowmove", window, str(left), str(top))
         return True
     return False
 
