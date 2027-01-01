@@ -212,6 +212,10 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
         };
         // (key, pressed at, already fired Home while held)
         let mut held: Vec<(PadKey, Instant, bool)> = Vec::new();
+        // V0.2-MERGE: holding a direction repeats it (320 ms, then every 200 ms).
+        let origin = Instant::now();
+        let mut repeat = keymap::Repeat::new();
+        let now_ms = |origin: Instant| origin.elapsed().as_millis() as u32;
         loop {
             while let Some(event) = gilrs.next_event() {
                 let button = match event.event {
@@ -226,6 +230,7 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                     held.push((key, Instant::now(), false));
                     if !waits {
                         if let Some(PadCommand::Nav(step)) = keymap::pad_command(key, 0) {
+                            repeat.press(key, now_ms(origin));
                             push(&inbox, Msg::Input(Control::Nav(step)));
                         } else if key == PadKey::Confirm {
                             push(&inbox, Msg::Input(Control::Confirm));
@@ -235,6 +240,7 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                     }
                 } else if let Some(position) = held.iter().position(|(held_key, _, _)| *held_key == key) {
                     let (_, since, fired) = held.remove(position);
+                    repeat.release(key);
                     let hold_ms = since.elapsed().as_millis() as u32;
                     if !fired {
                         if let Some(PadCommand::Global(command)) = keymap::pad_command(key, hold_ms) {
@@ -251,6 +257,12 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                 {
                     *fired = true;
                     push(&inbox, Msg::Input(Control::Home));
+                }
+            }
+            // V0.2-MERGE: a held direction repeats from 320 ms on, every 200 ms, until released.
+            if let Some(key) = repeat.tick(now_ms(origin)) {
+                if let Some(PadCommand::Nav(step)) = keymap::pad_command(key, 0) {
+                    push(&inbox, Msg::Input(Control::Nav(step)));
                 }
             }
             std::thread::sleep(Duration::from_millis(16));
@@ -345,6 +357,9 @@ struct Shell {
     /// V0.2: the control bar over playback. `None` = hidden; `Some(until)` also expires 5 s after
     /// the last key (V0.2-WIRE §2).
     control_bar: Option<Instant>,
+    /// V0.2-MERGE: a held direction that has hit the edge sounds `edge` once; the repeats stay
+    /// silent until the focus moves again or another key comes in.
+    edge_muted: bool,
     /// The session list as last fetched: where the control bar reads position, pause and queue.
     playing_state: Option<hes_client::SessionSummary>,
     /// V0.2-WIRE §1 / designer 53: when the session that runs is a live channel, the overlay shows
@@ -419,6 +434,7 @@ impl Shell {
             search_pending: false,
             menu: None,
             control_bar: None,
+            edge_muted: false,
             playing_state: None,
             plugins: Vec::new(),
             plugin_view: None,
@@ -621,6 +637,10 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // V0.2-MERGE: anything that is not a direction releases the edge silence.
+        if !matches!(control, Control::Nav(_)) {
+            self.edge_muted = false;
+        }
         // V0.2 playback: while a session is running the controls belong to the control bar.
         if self.playing.is_some() {
             self.apply_playback_control(control);
@@ -686,11 +706,17 @@ impl Shell {
                     if let Some(focus) = self.focus_pos {
                         let next = self.screen.step(focus, step);
                         // V0.2-MERGE: a real move sounds `move`, hitting the edge sounds `edge`.
-                        self.chime(if next == focus {
-                            hes_shell::sound::Sound::Edge
+                        if next == focus {
+                            // A held direction that hits the edge sounds `edge` once, not every
+                            // repeat until it is let go.
+                            if !self.edge_muted {
+                                self.edge_muted = true;
+                                self.chime(hes_shell::sound::Sound::Edge);
+                            }
                         } else {
-                            hes_shell::sound::Sound::Move
-                        });
+                            self.edge_muted = false;
+                            self.chime(hes_shell::sound::Sound::Move);
+                        }
                         self.focus_pos = Some(next);
                     }
                 }
