@@ -13,7 +13,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MEDIA_ROOT="${MEDIA_ROOT:-$HOME/media}"
+MEDIA_ROOT="${MEDIA_ROOT:-$HOME/hes-fixtures/media}"
 CACHE="${CACHE:-$MEDIA_ROOT/.cache}"
 LIVE_DIR="$MEDIA_ROOT/live"
 SRC_TSV="$HERE/fixtures/media-sources.tsv"

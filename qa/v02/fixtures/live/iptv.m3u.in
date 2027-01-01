@@ -1,5 +1,7 @@
-# QA live fixture — 4 groups, 24 channels. Rendered into $MEDIA_ROOT/live/iptv.m3u by
-# `qa/v02/fetch-media.sh --live-only` (@MEDIA@ -> $MEDIA_ROOT).
+# QA live fixture - 4 real groups, 25 channels to dedupe to 23 playable, plus two
+# unreachable transports and one duplicate URL (26 #EXTINF entries in all).
+# Rendered into $MEDIA_ROOT/live/iptv.m3u by `qa/v02/fetch-media.sh --live-only`
+# (@MEDIA@ -> $MEDIA_ROOT, default ~/hes-fixtures/media).
 #
 # Deliberately includes the cases the live connector has to survive:
 #  - tvg-id / tvg-name / tvg-chno / group-title as attributes (the normal case)

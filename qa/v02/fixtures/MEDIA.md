@@ -13,14 +13,30 @@
 
 ## 1. 一键重建
 
+**骼径（稳定，不随人变）**：全部素材在 **`~/hes-fixtures/media/`**（`/home/arch/hes-fixtures/media/`）：
+
+```
+~/hes-fixtures/media/
+  movies/   6 部 CC-BY 片段 + 各自的 -poster.jpg + Sample.mp4（12 s，v0.1 卡点）
+  videos/   4 段 30–40 s 短夹
+  photos/   12 张 CC0 / CC-BY / PD 照片
+  music/    2 张 CC0 专辑（7 + 8 首，各带 cover.jpg）
+  live/     iptv.m3u / iptv-1000.m3u / epg.xmltv + loop-1..6.mp4（符号链接）
+  steam-fixture/  v0.1 的 Steam 夹具（不在取数脚本里）
+```
+
+**Jellyfin / Emby 测试台就扫这个路径**（linux dev 的两个实例指向它；建库与账号脚本归 linux dev，不在本套里）。
+VM 上 `~/media` 是一个指向 `~/hes-fixtures/media` 的**符号链接**（dev hub 的 `movies` 源还写着旧路径），
+换一台 VM 时只需要跑 `fetch-media.sh`，两个路径都会存在。
+
 ```bash
-bash qa/v02/fetch-media.sh              # 下载 + 剪片 + 海报 + 相册 + 专辑 + 直播夹具 -> ~/media
+bash qa/v02/fetch-media.sh              # 下载 + 剪片 + 海报 + 相册 + 专辑 + 直播夹具 -> ~/hes-fixtures/media
 bash qa/v02/fetch-media.sh --live-only  # 只重渲染 iptv.m3u / iptv-1000.m3u / epg.xmltv（不联网）
 bash qa/v02/fetch-media.sh --report-sha # 只下源、打 sha256（填回 media-sources.tsv 用）
 bash qa/v02/fetch-media.sh --force      # 已存在的产物也重建
 ```
 
-幂等：源的 sha256 对得上就不重下；产物存在就不重建。源文件很大，缓存在 `~/media/.cache/`，
+幂等：源的 sha256 对得上就不重下；产物存在就不重建。源文件很大，缓存在 `~/hes-fixtures/media/.cache/`，
 剪完就删（`KEEP_SOURCES=1` 可以留着）。VM 上第一次完整跑约 1.3 GB 下载，磁盘临时占用峰值约 2 GB。
 
 接进 hub：
@@ -30,7 +46,7 @@ bash qa/v02/seed-media.sh --dry-run    # 看会做什么
 bash qa/v02/seed-media.sh --cleanup    # 删掉它建过的源
 ```
 
-## 2. 电影（`~/media/movies/`）
+## 2. 电影（`~/hes-fixtures/media/movies/`）
 
 全部是 Blender 开放电影（CC-BY），取官网/archive.org 的完整片源的 90–150 s 片段，转 720p h264+aac mp4；
 每部配一张 `-poster.jpg`（2:3 竖版，从片段里取一帧裁成 720×1080）。
@@ -52,25 +68,25 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 `Tears-of-Steel` 项的 `tears_of_steel_1080p.mkv`（575 MB）。
 
 **保留的旧夹具**（不在取数脚本里，不要删）：
-- `~/media/movies/Sample.mp4` — 12 s 合成片（linux dev 造的），**v0.1 验收 3 的「短片 41%」卡点靠它**，
+- `~/hes-fixtures/media/movies/Sample.mp4` — 12 s 合成片（linux dev 造的），**v0.1 验收 3 的「短片 41%」卡点靠它**，
   也是 `qa/v01` 夹具集（`~/qa/v01/fixtures/`）里的同名文件。
-- `~/media/movies/Second.mp4` — 同期的第二个合成片，换血后**删掉**（它只在 v0.1 的“两排同条目”走查里当过第二张卡）。
+- `~/hes-fixtures/media/movies/Second.mp4` — 同期的第二个合成片，换血后**删掉**（它只在 v0.1 的“两排同条目”走查里当过第二张卡）。
 
-## 3. 个人视频（`~/media/videos/`）、相册（`~/media/photos/`）、音乐（`~/media/music/`）
+## 3. 个人视频（`~/hes-fixtures/media/videos/`）、相册（`~/hes-fixtures/media/photos/`）、音乐（`~/hes-fixtures/media/music/`）
 
 | 分类 | 落点 | 内容 |
 |---|---|---|
-| 个人视频 | `~/media/videos/` | 4 段 30–40 s 短夹，从上面四部 CC-BY 影片里另剪一段：
+| 个人视频 | `~/hes-fixtures/media/videos/` | 4 段 30–40 s 短夹，从上面四部 CC-BY 影片里另剪一段：
 `Backyard Friends`（BBB 20 s 起 30 s）、`Mountain Crossing`（Sintel 5 s 起 40 s）、
 `Rooftop Lab`（Tears of Steel 310 s 起 35 s）、`The Island`（Cosmos 210 s 起 40 s） |
-| 相册 | `~/media/photos/` | **12 张**来自 Wikimedia Commons 的 CC0 / CC-BY / 公有领域照片（1600–1920 px），
+| 相册 | `~/hes-fixtures/media/photos/` | **12 张**来自 Wikimedia Commons 的 CC0 / CC-BY / 公有领域照片（1600–1920 px），
 逐张的来源/作者/许可证见 `media-sources.tsv` 的 `p01..p12` 行 |
-| 音乐 | `~/media/music/` | **2 张 CC0 专辑**（Musopen – The Complete Chopin Collection，`archive.org/details/musopen-chopin`）：
+| 音乐 | `~/hes-fixtures/media/music/` | **2 张 CC0 专辑**（Musopen – The Complete Chopin Collection，`archive.org/details/musopen-chopin`）：
 `Chopin - Nocturnes`（7 首）、`Chopin - Ballades and Impromptus`（8 首），共 15 首 mp3，每张一首一个文件 |
 | 专辑封面 | `music/*/cover.jpg` | 用本套相册里的 CC0 / 公有领域两张照片（`p11` Oregon Trail、`p06` Quebec 夜景）——
 **不是专辑原始封面**（Musopen 项里的 PNG 是 800×200 的条形图，不适合当封面） |
 
-## 4. 直播夹具（`~/media/live/`，不是下载的媒体，`--live-only` 就能重建）
+## 4. 直播夹具（`~/hes-fixtures/media/live/`，不是下载的媒体，`--live-only` 就能重建）
 
 | 文件 | 内容 |
 |---|---|
@@ -78,7 +94,7 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 加 `rtp://` / `udp://` 各 1（不可播）与一条 URL 重复（去重后剩 25）。其中 1 条 URL 带 `|User-Agent=...` 后缀 |
 | `iptv-1000.m3u` | **20 组 × 50 = 1000 条**（无 EPG），「一千频道不卡」用 |
 | `epg.xmltv` | 渲染当天 00:00 UTC 起 **3 天**、每小时一条，**只给新闻/电影两组**（13 个 `tvg-id`，含 dup 那条），936 条 programme |
-| `loop-1..6.mp4` | 指向 `~/media/movies/` 六部片段的符号链接；频道 URL 用 `file://$MEDIA_ROOT/live/loop-N.mp4`，
+| `loop-1..6.mp4` | 指向 `~/hes-fixtures/media/movies/` 六部片段的符号链接；频道 URL 用 `file://$MEDIA_ROOT/live/loop-N.mp4`，
 **整条链路不靠外网**，换一台机器也能复现 |
 
 **故意没有 EPG 的组**（音乐 / 购物 / Sport / 未分组）：这些频道必须显示“没有节目信息”而不是造一个节目名。
