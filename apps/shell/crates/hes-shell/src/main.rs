@@ -67,7 +67,6 @@ enum Page {
     /// declarative node tree. Back goes home with the focus untouched.
     PluginView {
         plugin_id: String,
-        surface: hes_client::PluginSurface,
     },
 }
 
@@ -318,6 +317,11 @@ struct Shell {
     search_cell: (usize, usize),
     /// `123` mode of the on-screen keyboard (`false` = letters).
     search_digits: bool,
+    /// Search page navigation (F-30): `true` = the focus is in the result list, `false` = it is on
+    /// the on-screen keyboard. Tab flips it, Down on the last result returns to the keyboard and
+    /// Up on the keyboard's first row goes into the results.
+    search_in_results: bool,
+    search_result_focus: usize,
     search_results: Option<Vec<hes_client::ItemRef>>,
     search_pending: bool,
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
@@ -378,6 +382,8 @@ impl Shell {
             search_query: String::new(),
             search_cell: (0, 0),
             search_digits: false,
+            search_in_results: false,
+            search_result_focus: 0,
             search_results: None,
             search_pending: false,
             menu: None,
@@ -496,7 +502,11 @@ impl Shell {
             }
             Msg::Search(response) => {
                 self.search_pending = false;
+                let first_page = !self.search_in_results;
                 self.search_results = Some(response.items);
+                if first_page {
+                    self.search_result_focus = 0;
+                }
             }
             Msg::Plugins(plugins) => self.plugins = plugins,
             Msg::Apps(apps) => {
@@ -930,11 +940,12 @@ impl Shell {
     /// typed character (keyboard or Deck keyboard mapping) goes in directly.
     fn apply_search_control(&mut self, control: Control) {
         match control {
-            Control::Nav(step) => {
-                self.search_cell = search::step(self.search_cell, step, self.search_digits)
-            }
+            Control::Nav(step) => self.move_search_focus(step),
             Control::Confirm => {
-                if let Some(key) = search::key_at(self.search_cell.0, self.search_cell.1, self.search_digits)
+                if self.search_in_results {
+                    self.confirm_search_result();
+                } else if let Some(key) =
+                    search::key_at(self.search_cell.0, self.search_cell.1, self.search_digits)
                 {
                     self.press_search_key(key);
                 }
@@ -961,6 +972,82 @@ impl Shell {
         }
     }
 
+    /// F-30: the focus leaves the keyboard for the results and comes back. Up on the keyboard's
+    /// first row goes into the result list (when there is one); Down past the last result returns
+    /// to the keyboard.
+    fn move_search_focus(&mut self, step: Step) {
+        let count = self.search_results.as_ref().map(|items| items.len()).unwrap_or(0);
+        if self.search_in_results {
+            match step {
+                Step::Up => {
+                    if self.search_result_focus > 0 {
+                        self.search_result_focus -= 1;
+                    } else {
+                        self.search_in_results = false;
+                    }
+                }
+                Step::Down => {
+                    if self.search_result_focus + 1 < count {
+                        self.search_result_focus += 1;
+                    } else {
+                        self.search_in_results = false;
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+        match step {
+            Step::Up if self.search_cell.0 == 0 => {
+                if count > 0 {
+                    self.search_in_results = true;
+                    self.search_result_focus = 0;
+                }
+            }
+            other => self.search_cell = search::step(self.search_cell, other, self.search_digits),
+        }
+    }
+
+    /// Tab flips between the result list and the keyboard; with no results there is nowhere to go.
+    fn toggle_search_focus(&mut self) {
+        let count = self.search_results.as_ref().map(|items| items.len()).unwrap_or(0);
+        if self.search_in_results {
+            self.search_in_results = false;
+        } else if count > 0 {
+            self.search_in_results = true;
+            self.search_result_focus = self.search_result_focus.min(count - 1);
+        }
+    }
+
+    /// Confirm on a result runs it: the same `POST /v1/action-plans` path the home cards use and
+    /// the same `shell:action_sent` line. Offline, or with no result, it sends nothing.
+    fn confirm_search_result(&mut self) {
+        let Some(item) = self
+            .search_results
+            .as_ref()
+            .and_then(|items| items.get(self.search_result_focus))
+        else {
+            return;
+        };
+        if !self.online {
+            return;
+        }
+        let item_id = item.id.clone();
+        let action = item
+            .actions
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "play".to_string());
+        timeline::emit(&self.timeline.action_sent(&item_id));
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.request_plan(&item_id, &action) {
+            Ok(plan) => push(&inbox, Msg::Plan(plan)),
+            Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+        });
+        self.page = Page::Home;
+    }
+
     fn press_search_key(&mut self, key: search::Key) {
         match key {
             search::Key::Submit => self.submit_search(),
@@ -979,6 +1066,8 @@ impl Shell {
         // The keyboard opens on Q, in letters mode (12.0·11).
         self.search_cell = (0, 0);
         self.search_digits = false;
+        self.search_in_results = false;
+        self.search_result_focus = 0;
         self.search_results = None;
         self.notice = None;
     }
@@ -989,7 +1078,6 @@ impl Shell {
         self.plugin_view = None;
         self.page = Page::PluginView {
             plugin_id: plugin_id.clone(),
-            surface,
         };
         self.notice = None;
         let client = self.client.clone();
@@ -1118,7 +1206,16 @@ impl Shell {
             "right" => Some(Control::Nav(Step::Right)),
             "up" => Some(Control::Nav(Step::Up)),
             "down" => Some(Control::Nav(Step::Down)),
-            "enter" => Some(if searchable { Control::Search } else { Control::Confirm }),
+            // F-29: on the search page the confirm key presses whatever cell is focused - a letter
+            // types, `Done` submits. It no longer means "submit" by itself.
+            "enter" => Some(Control::Confirm),
+            // F-30: Tab flips between the result list and the on-screen keyboard.
+            "tab" if searchable => {
+                self.toggle_search_focus();
+                cx.notify();
+                return;
+            }
+            "tab" => None,
             "space" if searchable => Some(Control::Type(" ".to_string())),
             "space" => Some(Control::Confirm),
             "m" if !searchable => Some(Control::Menu),
@@ -1563,7 +1660,7 @@ impl Shell {
     fn render_plugin_view(&self, u: U, tokens: appearance::Tokens) -> Div {
         use hes_client::PluginNode;
         let title = match &self.page {
-            Page::PluginView { plugin_id, .. } => self
+            Page::PluginView { plugin_id } => self
                 .plugin_view
                 .as_ref()
                 .map(|view| view.title.clone())
@@ -2072,25 +2169,30 @@ impl Shell {
         match &self.search_results {
             Some(items) if items.is_empty() => empty_line = Some("No results.".to_string()),
             Some(items) => {
-                for item in items.iter().take(6) {
-                    result_row = result_row.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .w(u.px(metrics::CARD_W))
-                            .gap(u.px(8.0))
-                            .child(
-                                div()
-                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
-                                    .child(item.title.clone()),
-                            )
-                            .child(
-                                div()
-                                    .text_size(u.px(metrics::KIND_SIZE))
-                                    .text_color(rgb(tokens.text_muted))
-                                    .child(kind_label(&item.kind)),
-                            ),
-                    );
+                for (index, item) in items.iter().take(6).enumerate() {
+                    let focused = self.search_in_results && index == self.search_result_focus;
+                    let mut card = div()
+                        .flex()
+                        .flex_col()
+                        .w(u.px(metrics::CARD_W))
+                        .gap(u.px(8.0))
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                .child(item.title.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::KIND_SIZE))
+                                .text_color(rgb(tokens.text_muted))
+                                .child(kind_label(&item.kind)),
+                        );
+                    if focused {
+                        card = card
+                            .relative()
+                            .children(brackets(u, tokens.focus_ring, true, 1.0));
+                    }
+                    result_row = result_row.child(card);
                 }
             }
             None => {}
@@ -2108,7 +2210,7 @@ impl Shell {
         for (row_index, row) in search::keyboard(self.search_digits).into_iter().enumerate() {
             let mut line = div().flex().gap(u.px(10.0));
             for (col, key) in row.into_iter().enumerate() {
-                let focused = self.search_cell == (row_index, col);
+                let focused = !self.search_in_results && self.search_cell == (row_index, col);
                 // The bottom row's wide keys (123, space, ., -, Clear, Done) get more room.
                 let width = if row_index == 3 { 150.0 } else { 96.0 };
                 let mut cell = div()
