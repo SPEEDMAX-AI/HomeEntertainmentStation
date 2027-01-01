@@ -310,6 +310,7 @@ html, body {
   color: var(--ink);
 }
 .entry p { margin-top: 14px; font-size: 32px; color: var(--ink-2); }
+.entry .hint { margin-top: 18px; }
 
 /* ---------- playback and the cannot-play dialog ---------- */
 .stage { position: absolute; inset: 0; }
