@@ -105,6 +105,7 @@ ItemRef {
 - `shell:focus` 在**焦点变化时**打一行（包括初始焦点）。验收 7（同一片在两排不跳错）、验收 3 的焦点回位、验收 12 的焦点保持靠它机判。
 - 验收 3 的终点不用日志：在 guest 用同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`，与 journald 的 `__MONOTONIC_TIMESTAMP` 相减。
 - 离线或 `runnable.ok == false` 时按确认不打 `shell:action_sent`；但 `shell:focus` 照打。
+- **验收 13（休眠）的机判**：不要求壳在醒来后重打一行 `shell:focus`。判据是：睡前最后一行 `shell:focus` 与**醒后没有新的 `shell:focus` 行**（焦点没变）、醒后截屏在首页且焦点同一张卡、无 `shell:action_sent`、journal 里有一对 suspend/wake 事件。壳发的是平台动作（`systemctl suspend`，logind），不进 `POST /v1/action-plans`。
 - systemd 单元名：`hes-hub.service`、`hes-shell.service`（用户级 unit）；QA 默认按这两个名做 restart-hook。
 
 ## 7. 源配置端点与 `GET /v1/items/<id>`（v0.1 F-07 需要）
