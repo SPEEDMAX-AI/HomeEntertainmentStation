@@ -12,6 +12,19 @@ sealed interface AsyncValue<out T> {
   data class Failure<T>(val error: ProviderError, val previous: T? = null) : AsyncValue<T>
 }
 
+/**
+ * Real content of a section, or null while no real source has answered yet. The repository
+ * substitutes the complete mock section when every real source for a section failed
+ * (sourceId `local-mock-*`); the Watching API must never expose those sample cards, so a
+ * mock-sourced section maps to an empty list instead of its values.
+ */
+fun <T> AsyncValue<List<T>>.realSectionValue(): List<T>? = when (this) {
+  is AsyncValue.Success -> if (sourceId.startsWith("local-mock")) emptyList() else value
+  is AsyncValue.Loading -> previous
+  is AsyncValue.Failure -> previous
+  AsyncValue.NotLoaded -> null
+}
+
 enum class ProviderErrorReason {
   UNAVAILABLE,
   PERMISSION_DENIED,

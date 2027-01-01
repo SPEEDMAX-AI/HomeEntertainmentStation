@@ -60,20 +60,29 @@ headless AVD is `adb shell monkey -p <package> -c android.intent.category.LEANBA
 plus `input keyevent`/`input tap` (TV apps ignore taps on non-Compose surfaces; `DPAD_*` +
 `CENTER` is reliable).
 
-## The API only answers while the launcher is in front
+## The API runs in a foreground service
 
-Android freezes cached apps. When another app (Tubi, Haystack, the stock launcher) is on
-screen, the launcher's process is frozen: the loopback socket stays in `LISTEN`, the kernel
-accepts connections, but the handler threads never run, so `curl` through the adb forward
-times out (`http=000`) while `ps` still shows `com.speedtv.launcher`. Bring the launcher
-back to the foreground before reading the API:
+`WatchingApiService` owns the server (`127.0.0.1:8787`) and observes the repository itself; it
+is started from `MainActivity.onCreate` and enters the foreground with the `specialUse` type
+(`FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE`, channel `watching_api`).
+
+Before that, the server lived in the activity: Android's cached-app freezer stopped the
+launcher's threads as soon as another app (Tubi, Haystack, the stock launcher) was on screen,
+so the socket stayed in `LISTEN` and the kernel accepted connections while the handler threads
+never ran — `curl` through the adb forward timed out (`http=000`) even though `ps` still
+showed `com.speedtv.launcher`. Measured on `emulator-5554` with the service installed: with
+Tubi in the foreground for 40+ seconds, `/v1/watching?limit=40` answered `200` and an artwork
+URL from that payload answered `200 image/jpeg 57906`.
+
+If the API ever stops answering, check the service before blaming the client:
 
 ```bash
-adb -s emulator-5554 shell am start -n com.speedtv.launcher/.MainActivity
+adb -s emulator-5554 shell "dumpsys activity services com.speedtv.launcher | grep -E 'ServiceRecord|isForeground'"
 ```
 
-A foreground service (or `adb shell cmd deviceidle` exemption) would keep the API up while
-an app is playing; that is still an open follow-up.
+Expect `isForeground=true` and `types=0x40000000` (special use). `am force-stop` kills the
+service too; opening the launcher (`am start -n com.speedtv.launcher/.MainActivity`) starts it
+again.
 
 ## Artwork URLs follow the request Host
 

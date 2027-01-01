@@ -18,6 +18,10 @@
     <!-- Normal permission used to show real network status in the toolbar. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Keeps the loopback Watching API answering while another app is on screen; without it
+         Android's cached-app freezer stops the launcher's threads and the API times out. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Optional, user-granted Usage Access for Recently used app ordering. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"
@@ -91,6 +95,15 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+        <!-- Local Watching API server read by the desktop shell over `adb forward`. -->
+        <service
+            android:name=".WatchingApiService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the loopback Watching API reachable over adb forward while other apps are on screen" />
         </service>
         <activity
             android:name=".PreviewVideoActivity"
