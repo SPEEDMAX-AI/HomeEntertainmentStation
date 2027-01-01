@@ -142,6 +142,30 @@ directory (default: a `cores/` sibling of the ROM root; `options.biosDir` likewi
   (D1 fingerprint + the path-derived `native_key`).
 - Empty ROM root -> empty scan (no rows), missing ROM root -> `ConnectorError::Config`.
 
+`jellyfin` and `emby` (v0.2, V0.2-WIRE §4): one client, two manifests - the same `X-Emby-Token`
+header, the same `/Users/{id}/Items` listing, the same `UserData` progress. `location` is the
+server base URL; `options` is `{ token?, username?, password?, userId? }` (`token` wins;
+username/password signs in through `POST /Users/AuthenticateByName`, and `userId` falls back to the
+id the sign-in returned, then `/Users/Me`). `secrets` lists `token` and `password` so the hub keeps
+them out of `GET /v1/sources`.
+
+- **The connector never hands out a key**: artwork URLs are plain `<base>/Items/<id>/Images/...`
+  (only when the item carries image tags), the play offer locator is opaque (`item:<id>`), and the
+  hub is what proxies images and appends `api_key` when it builds the stream URL. Playback is
+  direct: no download, no transcode.
+- **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
+  season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
+  persons, folders and other server item types are not cards.
+- **Progress is read, not written**: the server's `UserData` becomes `ItemCandidate.resume`, and
+  the store folds it into `user_state` for the default profile. A played item stores a full
+  position (so continue-watching sees it finished), an untouched one stores nothing, and a
+  **newer local write wins** - the remote must not rewind what this hub just played. Writing
+  progress back to the server is not v0.2.
+- **Failures**: unreachable → `ConnectorError::Remote { Offline }`, 401/403 (or a sign-in without a
+  token) → `ConnectorError::Remote { Unauthorized }`, other 4xx → `Config`, 5xx → `Transient`.
+  `hes_core::remote_source_error_copy(name, kind, items_from_last_scan)` builds the `error{title,
+  body, action}` copy with the two cases told apart (`offline` / `unknown` reason tokens).
+
 ## Tests
 
 ```
@@ -149,10 +173,12 @@ cargo test --workspace
 ```
 
 Covers rename-keeps-progress, empty-scan-keeps-library, real deletion, folder metadata + series
-grouping, the Steam `StateFlags` rule (acceptance 4/5/8 and the Steam part of 9), and for live:
+grouping, the Steam `StateFlags` rule (acceptance 4/5/8 and the Steam part of 9), for live:
 playlist parsing/grouping, EPG matching (tvg-id then name), the hub-computed `now`/`next` +
 `progressMs` projection, the offline-channel rule, source failure (transient vs config, guide
 failure keeping the channel list) and the store round trip of the live columns (migration v2);
 and for retro: platform resolution, title cleaning, the core/BIOS precheck (`missing-core` before
 `missing-bios`), no offer when unplayable, and the store round trip of the retro columns
-(migration v3).
+(migration v3); and for the remote libraries: auth (token and username/password), item-kind
+mapping, token-free artwork, opaque offer locators, progress read-out folded into `user_state`
+(newer local wins), the offline-vs-unauthorized error split and its copy.

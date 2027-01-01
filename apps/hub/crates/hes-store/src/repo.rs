@@ -455,6 +455,13 @@ pub fn apply_scan(
             summary.updated += 1;
         }
         upsert_identity(&tx, connector_id, source_id, candidate, &item_id)?;
+        // A remote library reports its own progress (V0.2-WIRE §4); the hub folds it into
+        // `user_state` so continue-watching works the same for remote and local items.
+        if let Some(resume) = &candidate.resume {
+            if resume.is_worth_storing() {
+                apply_remote_progress(&tx, &item_id, resume)?;
+            }
+        }
         seen.push(item_id.as_str().to_owned());
     }
 
@@ -473,6 +480,57 @@ pub fn apply_scan(
 
     tx.commit()?;
     Ok(summary)
+}
+
+/// Fold a remote server's reported progress into `user_state` for the default profile.
+///
+/// The remote is the source of truth for a remote item, but a **newer** local write (this hub just
+/// played it, and the remote may not have been told until later) wins: progress is only written
+/// when the local row has no timestamp or the remote timestamp is at least as recent.
+fn apply_remote_progress(
+    conn: &Connection,
+    item_id: &ItemId,
+    resume: &hes_core::RemoteResume,
+) -> Result<(), StoreError> {
+    let profile = default_profile(conn)?;
+    let existing: Option<Option<String>> = conn
+        .query_row(
+            "SELECT last_watched_at FROM user_state WHERE item_id = ?1 AND profile_id = ?2",
+            params![item_id.as_str(), profile.id.as_str()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let keep_local = match (existing.flatten(), resume.last_played_at) {
+        (Some(local), Some(remote)) => parse_time(local) > remote,
+        _ => false,
+    };
+    if keep_local {
+        return Ok(());
+    }
+
+    let progress = Progress::new(resume.stored_position_ms(), resume.duration_ms);
+    let watched_at = resume
+        .last_played_at
+        .map(|time| time.to_rfc3339())
+        .unwrap_or_else(|| Utc::now().to_rfc3339());
+    conn.execute(
+        "INSERT INTO user_state (item_id, profile_id, position_ms, duration_ms, percent, last_watched_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(item_id, profile_id) DO UPDATE SET
+            position_ms = excluded.position_ms,
+            duration_ms = excluded.duration_ms,
+            percent = excluded.percent,
+            last_watched_at = excluded.last_watched_at",
+        params![
+            item_id.as_str(),
+            profile.id.as_str(),
+            progress.position_ms as i64,
+            progress.duration_ms as i64,
+            progress.percent as f64,
+            watched_at
+        ],
+    )?;
+    Ok(())
 }
 
 /// Which item is this candidate? Existing native key -> fingerprint (rename) -> alias -> new UUID.

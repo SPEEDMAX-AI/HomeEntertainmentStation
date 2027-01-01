@@ -193,6 +193,10 @@ pub struct ItemCandidate {
     /// Retro-game data (v0.2): core + BIOS precheck done at catalogue time.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retro: Option<crate::RetroInfo>,
+    /// Progress the remote server reports for this item (v0.2 remote libraries). The hub folds it
+    /// into `user_state`, which is where platform state lives - an item never carries it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<crate::RemoteResume>,
     /// File fingerprint of the byte carrier, when the item is backed by a local file (D1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<crate::FileFingerprint>,
@@ -224,6 +228,7 @@ impl ItemCandidate {
             game: None,
             live: None,
             retro: None,
+            resume: None,
             fingerprint: None,
             aliases: Vec::new(),
             data: serde_json::Value::Null,

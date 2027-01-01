@@ -145,8 +145,8 @@ pub fn live_source_error_copy(
     }
 }
 
-/// `1026` -> `1,026`.
-fn with_thousands(value: usize) -> String {
+/// `1026` -> `1,026`. Shared by the source-error copy helpers.
+pub fn with_thousands(value: usize) -> String {
     let digits = value.to_string();
     let mut out = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, ch) in digits.chars().enumerate() {

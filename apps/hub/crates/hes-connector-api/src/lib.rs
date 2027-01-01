@@ -122,6 +122,13 @@ pub enum ConnectorError {
     /// This connector does not support the requested source kind.
     #[error("unsupported source: {0}")]
     Unsupported(String),
+    /// A remote server could not be used, and the hub needs to know *why* to pick the right copy
+    /// (V0.2-WIRE §4: unreachable and rejected credentials are different problems).
+    #[error("{detail}")]
+    Remote {
+        kind: hes_core::RemoteErrorKind,
+        detail: String,
+    },
 }
 
 /// A connector produces candidates; identity belongs to the hub (D1).
