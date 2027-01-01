@@ -347,6 +347,9 @@ struct Shell {
     control_bar: Option<Instant>,
     /// The session list as last fetched: where the control bar reads position, pause and queue.
     playing_state: Option<hes_client::SessionSummary>,
+    /// V0.2-WIRE §1 / designer 53: when the session that runs is a live channel, the overlay shows
+    /// the `LIVE` pill and the guide instead of a progress bar (no timeshift in v0.2).
+    playing_live: Option<(String, hes_shell::home::LiveCard)>,
     plugins: Vec<hes_client::PluginSummary>,
     /// The plugin view on screen, once the hub answered.
     plugin_view: Option<hes_client::PluginView>,
@@ -434,6 +437,7 @@ impl Shell {
             sources: Vec::new(),
             sources_loaded: false,
             children: Vec::new(),
+            playing_live: None,
             candidates: None,
             appearance_options: None,
             wallpaper_path: None,
@@ -1296,6 +1300,7 @@ impl Shell {
                 if !self.online {
                     return;
                 }
+                self.playing_live = self.live_channel(&item);
                 timeline::emit(&self.timeline.action_sent(&item));
                 let client = self.client.clone();
                 let inbox = self.inbox.clone();
@@ -1322,6 +1327,18 @@ impl Shell {
     /// V0.2-WIRE §2, D5.1: while a session runs the shell takes the keys and the hub makes mpv do
     /// it. Up shows the control bar, OK pauses/resumes, Left -10 s, Right +30 s, Back closes the bar
     /// first and only then stops the session. The bar hides 5 s after the last key.
+    /// V0.2-WIRE §1 / designer 53: the live chrome of an item about to play, if it is a channel.
+    fn live_channel(&self, item_id: &str) -> Option<(String, hes_shell::home::LiveCard)> {
+        let entry = self
+            .screen
+            .rows
+            .iter()
+            .flat_map(|visible| visible.entries.iter())
+            .chain(self.children.iter())
+            .find(|entry| matches!(&entry.focus, FocusId::Item { item, .. } if item == item_id))?;
+        entry.live.clone().map(|live| (entry.label.clone(), live))
+    }
+
     /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
     fn open_children(&mut self, row: &str) {
         let title = self
@@ -1572,18 +1589,96 @@ impl Render for Shell {
         if self.playing.is_some() {
             // Nothing but the bar: the picture is mpv's, underneath this see-through window.
             let playing = root;
+            // Designer 53: while a live channel runs the overlay is the LIVE pill and the guide -
+            // no progress bar and no pause, since a live stream has neither (V0.2-WIRE §2).
+            if let Some((channel, card)) = self.playing_live.clone() {
+                if self.control_bar.filter(|until| Instant::now() < *until).is_none() {
+                    return playing;
+                }
+                let now =
+                    card.now_title.unwrap_or_else(|| hes_shell::home::LIVE_NO_EPG.to_owned());
+                let mut guide = div()
+                    .flex()
+                    .flex_col()
+                    .gap(u.px(4.0))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(u.px(10.0))
+                            .child(
+                                div()
+                                    .px(u.px(10.0))
+                                    .py(u.px(4.0))
+                                    .rounded(u.px(6.0))
+                                    .bg(rgb(tokens.accent))
+                                    .text_color(rgb(tokens.background))
+                                    .text_size(u.px(metrics::KIND_SIZE))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child("LIVE"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                    .font_weight(FontWeight::BOLD)
+                                    .child(channel),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::CARD_SUB_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child(now),
+                    );
+                if let Some(next) = card.next_title {
+                    guide = guide.child(
+                        div()
+                            .text_size(u.px(metrics::CARD_SUB_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child(format!("Next {next}")),
+                    );
+                }
+                let live_bar = div()
+                    .absolute()
+                    .left(u.px(metrics::SCREEN_PAD_X))
+                    .right(u.px(metrics::SCREEN_PAD_X))
+                    .bottom(u.px(metrics::SCREEN_PAD_BOTTOM))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(u.px(96.0))
+                    .px(u.px(32.0))
+                    .rounded(u.px(tokens.dialog_radius))
+                    .bg(rgb(tokens.surface))
+                    .border_1()
+                    .border_color(rgb(tokens.panel_border))
+                    .child(guide)
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::KIND_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child("Back close"),
+                    );
+                return playing.child(live_bar);
+            }
             // The control bar hides itself 5 s after the last key (V0.2-WIRE §2).
             let bar = self.control_bar.filter(|until| Instant::now() < *until).map(|_| {
                 let state = self.playing_state.clone();
                 let position = state.as_ref().and_then(|s| s.position_ms).unwrap_or(0);
                 let duration = state.as_ref().and_then(|s| s.duration_ms).unwrap_or(0);
                 let paused = state.as_ref().map(|s| s.paused).unwrap_or(false);
-                let label = format!(
-                    "{} / {}   {}",
-                    clock(position),
-                    clock(duration),
-                    if paused { "Paused" } else { "Playing" }
-                );
+                // A session that does not know its length (a remote stream, V0.2-WIRE §4) draws
+                // the position alone instead of a made-up `00:00` total.
+                let label = if duration == 0 {
+                    format!("{}   {}", clock(position), if paused { "Paused" } else { "Playing" })
+                } else {
+                    format!(
+                        "{} / {}   {}",
+                        clock(position),
+                        clock(duration),
+                        if paused { "Paused" } else { "Playing" }
+                    )
+                };
                 div()
                     .absolute()
                     .left(u.px(metrics::SCREEN_PAD_X))
