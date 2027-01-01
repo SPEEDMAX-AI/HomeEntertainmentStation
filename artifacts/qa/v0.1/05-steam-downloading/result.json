@@ -4,11 +4,11 @@
   "title": "下载/更新中显示不可用，确认不重启下载",
   "owner": "linux dev + ip tv dev + gpui dev",
   "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T11:27:00Z",
+  "ran_at_utc": "2027-01-01T11:36:59Z",
   "commit": {
-    "HEAD": "7e0e40dda9373a743200de54c03bf091708e35ae",
-    "origin/dev": "33c972235a3d4c39b184a3c6e1aee5e8dd32a87a",
-    "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
+    "HEAD": "637b5348c66e1f9b6fb3860b5bfaea74717497c1",
+    "origin/dev": "f1316fe05242c5d431d9a0e9edab2b7e5873b8c7",
+    "origin/gpui-shell-v01": "4ad665e25849c94ff3af6d9d8d4f297b0525c004",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -34,7 +34,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 1 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 16 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -44,9 +44,34 @@
   ],
   "checks": [
     {
-      "name": "downloading-game-marked",
-      "ok": false,
-      "detail": "games with reasonCode=not-ready: []"
+      "name": "dev-hub-game-states",
+      "ok": null,
+      "detail": "dev hub game items by runnable token: {}"
+    },
+    {
+      "name": "fixture-games-present",
+      "ok": true,
+      "detail": "games on the fixture steam library: {\"QA Uninstalled Game\": [[], {\"ok\": false, \"reasonCode\": \"not-installed\", \"reason\": \"not installed\"}], \"QA Downloading Game\": [[], {\"ok\": false, \"reasonCode\": \"not-ready\", \"reason\": \"still downloading or updating\"}], \"QA Installed Game\": [[\"play\"], {\"ok\": true, \"reasonCode\": null, \"reason\": null}]}"
+    },
+    {
+      "name": "play-offer-only-on-runnable-game",
+      "ok": true,
+      "detail": "games carrying actions=[play]: ['QA Installed Game']"
+    },
+    {
+      "name": "fixture-game-marked-not-ready",
+      "ok": true,
+      "detail": "games with reasonCode=not-ready (appmanifest StateFlags=6, fixture 900002): ['QA Downloading Game']; all reasonCodes seen: ['not-installed', 'not-ready', 'ok']"
+    },
+    {
+      "name": "blocked-game-has-no-play",
+      "ok": true,
+      "detail": "actions=[[]]"
+    },
+    {
+      "name": "interactive-confirm-half",
+      "ok": null,
+      "detail": "OK on the blocked card must send no shell:action_sent and leave Steam untouched; that half needs a clean screen and is written out in docs/qa/v0.1-acceptance.md"
     },
     {
       "name": "interactive-probe",
@@ -55,5 +80,11 @@
     }
   ],
   "blockers": [],
-  "evidence": []
+  "evidence": [
+    "qa-hub.json",
+    "qa-hub-start.txt",
+    "qa-hub-home.body",
+    "qa-hub-sources.body",
+    "qa-hub-search.body"
+  ]
 }

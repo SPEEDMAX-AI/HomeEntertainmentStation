@@ -1,5 +1,6 @@
-{"monotonic_us": 867975446, "realtime_us": 1798802814565046, "unit": "hes-hub.service", "pid": "46346", "message": "2027-01-01T11:26:54.557576Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
-{"monotonic_us": 867975446, "realtime_us": 1798802814565046, "unit": "hes-hub.service", "pid": "46346", "message": "hub:start"}
-{"monotonic_us": 867984888, "realtime_us": 1798802814574487, "unit": "hes-hub.service", "pid": "46346", "message": "2027-01-01T11:26:54.574446Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
-{"monotonic_us": 867985101, "realtime_us": 1798802814574701, "unit": "hes-hub.service", "pid": "46346", "message": "hub:ready port=8787 revision=1"}
-{"monotonic_us": 868425142, "realtime_us": 1798802815014741, "unit": "hes-shell.service", "pid": "46347", "message": "shell:first_frame t=460"}
+{"monotonic_us": 1463849613, "realtime_us": 1798803410439212, "unit": "hes-hub.service", "pid": "116647", "message": "hub:start t=0"}
+{"monotonic_us": 1463850312, "realtime_us": 1798803410439912, "unit": "hes-hub.service", "pid": "116647", "message": "2027-01-01T11:36:50.439294Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 1463857240, "realtime_us": 1798803410446839, "unit": "hes-hub.service", "pid": "116647", "message": "2027-01-01T11:36:50.446790Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 1463857240, "realtime_us": 1798803410446839, "unit": "hes-hub.service", "pid": "116647", "message": "hub:ready t=7"}
+{"monotonic_us": 1464064071, "realtime_us": 1798803410653671, "unit": "hes-shell.service", "pid": "116648", "message": "shell:first_frame t=208"}
+{"monotonic_us": 1464064071, "realtime_us": 1798803410653671, "unit": "hes-shell.service", "pid": "116648", "message": "shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=208"}

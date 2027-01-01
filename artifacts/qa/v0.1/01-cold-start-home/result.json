@@ -4,11 +4,11 @@
   "title": "冷启动首页 3 秒内出现；后端不在线也能画首页",
   "owner": "gpui dev + linux dev",
   "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T11:26:59Z",
+  "ran_at_utc": "2027-01-01T11:36:55Z",
   "commit": {
-    "HEAD": "7e0e40dda9373a743200de54c03bf091708e35ae",
-    "origin/dev": "33c972235a3d4c39b184a3c6e1aee5e8dd32a87a",
-    "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
+    "HEAD": "637b5348c66e1f9b6fb3860b5bfaea74717497c1",
+    "origin/dev": "f1316fe05242c5d431d9a0e9edab2b7e5873b8c7",
+    "origin/gpui-shell-v01": "4ad665e25849c94ff3af6d9d8d4f297b0525c004",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -23,17 +23,8 @@
     "journal __MONOTONIC_TIMESTAMP(shell:first_frame) - __MONOTONIC_TIMESTAMP(hub:start) <= 3000 ms; 3 runs, median reported",
     "offline branch: with hub stopped the shell still draws the cached snapshot, prints shell:first_frame with t<=3000, shows offline in the top bar, and OK sends no shell:action_sent"
   ],
-  "criteria_status": "pending-markers",
-  "criteria_gaps": [
-    {
-      "what": "hub:start / hub:ready lines (WIRE §6; linux dev's hub logs tracing lines today)",
-      "owner": "linux dev"
-    },
-    {
-      "what": "shell:first_frame emitted from the GPUI window binary on the QA VM (main.rs exists in gpui-shell-v01)",
-      "owner": "gpui dev"
-    }
-  ],
+  "criteria_status": "ready",
+  "criteria_gaps": [],
   "preconditions": [
     {
       "name": "hub-api",
@@ -43,7 +34,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 1 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 13 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -58,14 +49,14 @@
     {
       "name": "hub-start-marker",
       "ok": true,
-      "detail": "4 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
+      "detail": "32 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
     }
   ],
   "checks": [
     {
       "name": "cold-start-median<=3000ms",
       "ok": true,
-      "detail": "deltas=[1337, 450, 184] median=450 ms (limit 3000)"
+      "detail": "deltas=[220, 214, 228] median=220 ms (limit 3000)"
     },
     {
       "name": "offline-branch",
