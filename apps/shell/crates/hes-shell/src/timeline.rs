@@ -5,7 +5,7 @@
 //! ```text
 //! shell:first_frame t=<ms since the shell process started> commit=<short sha|unknown>
 //! shell:action_sent item=<itemId> t=<ms since the shell process started>
-//! shell:focus kind=<item|widget|tab|search|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
+//! shell:focus kind=<item|live|widget|tab|search|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
 //! ```
 //!
 //! They go to stdout, one line each, flushed immediately, so a systemd unit or a test harness can
@@ -80,6 +80,17 @@ impl Timeline {
             kind,
             clean(&row),
             clean(&item),
+            self.ms()
+        )
+    }
+
+    /// V0.2-WIRE §1 + WIRE §6: a focus on a live channel card reports `kind=live` so QA can tell a
+    /// channel from an ordinary item. Same `row=` / `item=` shape as every other focus line.
+    pub fn focus_live(&self, row: &str, item: &str) -> String {
+        format!(
+            "shell:focus kind=live row={} item={} t={}",
+            clean(row),
+            clean(item),
             self.ms()
         )
     }

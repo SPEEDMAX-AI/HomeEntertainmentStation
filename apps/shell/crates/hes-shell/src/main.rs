@@ -1406,7 +1406,11 @@ impl Render for Shell {
         let focus_id = self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned());
         if !self.focus_logged || self.logged_focus != focus_id {
             match &focus_id {
-                Some(id) => timeline::emit(&self.timeline.focus(id)),
+                Some(id) => match hes_shell::home::live_focus(&self.screen, id) {
+                    // WIRE §6 (v0.2): a live channel card has its own focus kind.
+                    Some((row, item)) => timeline::emit(&self.timeline.focus_live(&row, &item)),
+                    None => timeline::emit(&self.timeline.focus(id)),
+                },
                 None => timeline::emit(&self.timeline.focus_none()),
             }
             self.logged_focus = focus_id;
@@ -2514,7 +2518,41 @@ impl Shell {
                 .rounded(u.px(tokens.card_radius))
                 .bg(rgb(tokens.surface))
                 .overflow_hidden()
-                .children(artwork_image(entry, &self.art, u))
+                // V0.2-WIRE §1: a live channel card has no poster - an outlined TV, the
+                // channel number when the hub sent one, then `now.title` and the bar below.
+                .when(entry.live.is_none(), |el| el.children(artwork_image(entry, &self.art, u)))
+                .when_some(entry.live.clone(), |el, live| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .items_center()
+                            .justify_center()
+                            .gap(u.px(6.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .w(u.px(76.0))
+                                    .h(u.px(52.0))
+                                    .rounded(u.px(8.0))
+                                    .border_1()
+                                    .border_color(rgb(tokens.text_muted))
+                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(tokens.text_primary))
+                                    .child(live.number.clone().unwrap_or_default()),
+                            )
+                            .child(
+                                div()
+                                    .w(u.px(28.0))
+                                    .h(u.px(3.0))
+                                    .rounded(u.px(2.0))
+                                    .bg(rgb(tokens.text_muted)),
+                            ),
+                    )
+                })
                 .when_some(entry.progress, |el, progress| {
                     el.child(
                         div()
