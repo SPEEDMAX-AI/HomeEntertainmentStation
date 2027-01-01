@@ -1,0 +1,93 @@
+/* 12.0 · 16 Smart home, 12.0 · 17 device actions, 12.0 · 18 NAS library.
+   Layout only for these three frames. Every colour, radius and font comes from
+   speed.css (via mock.css); the only value written here is the focus-bracket
+   dot, which is drawn by currentColor in .ico .knob. */
+
+/* ---------- shared ---------- */
+.page-title { position: relative; display: inline-block; margin-bottom: 16px; }
+.page-title .spec-tag { left: 100%; right: auto; top: 50%; transform: translateY(-50%); margin-left: 22px; }
+.row-head .spec-tag { position: static; }
+
+/* a filled dot inside an otherwise stroked icon */
+.ico .knob { fill: currentColor; stroke: none; }
+
+/* ---------- 12.0 · 16 smart home ---------- */
+/* a row of tiles (room, scenes): same card as a content row, art only holds an icon */
+.sh-row-cards { display: flex; gap: 40px; padding: 18px 10px 20px; }
+/* the common devices are a grid, so ten of them fit under the tile row */
+.sh-grid { display: flex; flex-wrap: wrap; gap: 22px 40px; padding: 18px 10px 6px; }
+
+.sh-art { display: flex; align-items: center; justify-content: center; border: 1px solid var(--border); }
+.sh-art .ico { width: 66px; height: 66px; color: var(--ink); }
+
+.sh-room .art, .sh-scene .art { height: 156px; }
+.sh-dev { width: 300px; flex: none; }
+.sh-dev .art { height: 120px; }
+.sh-dev .sub { font-size: 21px; }
+
+/* An entry that cannot act keeps its place and its name; the cover dims and the
+   status word says why - Offline (device away) or Unavailable (not controllable). */
+.sh-dev.off .ico,
+.sh-dev.offline .ico,
+.sh-dev.unavail .ico { color: var(--ink-3); }
+.sh-dev.offline .sub,
+.sh-dev.unavail .sub { color: var(--ink-3); }
+
+/* ---------- 12.0 · 17 device actions ---------- */
+.sh-panel { padding: 44px 48px 46px; margin-top: 40px; }
+
+.sh-head { display: flex; align-items: center; gap: 36px; }
+.sh-tile {
+  width: 208px;
+  height: 208px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.sh-tile .ico { width: 104px; height: 104px; }
+.sh-head .page-title { margin: 0; }
+.sh-where { margin-top: 12px; font-family: var(--font-label); font-size: 22px; font-weight: 450; color: var(--ink-3); }
+.sh-state { margin-top: 18px; font-size: 38px; color: var(--ink); }
+
+/* every action is one press; there is no slider and no picker */
+.sh-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 30px; margin-top: 4px; }
+.act {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  height: 92px;
+  padding: 0 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+.act.focus { z-index: 5; border-color: var(--border-strong); }
+.act .flag { position: static; }
+.act .note {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-label);
+  font-weight: 450;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+/* an action the hub cannot run: same shape, dimmed, with the reason spelled out */
+.act.off { color: var(--ink-3); }
+.act.off .note { color: var(--ink-3); }
+
+/* ---------- 12.0 · 18 NAS library ---------- */
+.sh-src { margin: 0 0 26px; font-family: var(--font-label); font-size: 22px; font-weight: 450; color: var(--ink-2); }
+.sh-hint { margin-top: 30px; }

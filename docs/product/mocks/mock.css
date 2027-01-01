@@ -583,6 +583,8 @@ html, body {
 .set-row .sub { margin-top: 4px; min-height: 0; font-family: var(--font-serif); font-size: 20px; color: var(--ink-2); text-shadow: none; }
 .set-row .go { margin-left: auto; font-family: var(--font-label); font-size: 24px; color: var(--ink-3); }
 .set-row .flag { left: auto; right: 96px; top: 50%; transform: translateY(-50%); }
+/* a row you can reach but cannot open: dimmer label, weaker bracket */
+.set-row.idle { color: var(--ink-2); }
 .switch-wrap { position: relative; display: inline-flex; align-items: center; margin-left: auto; }
 .set-row .switch { width: 66px; height: 36px; }
 .set-row .switch::after { width: 24px; height: 24px; }

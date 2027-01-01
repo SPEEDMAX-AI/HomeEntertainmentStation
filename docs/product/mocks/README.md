@@ -128,9 +128,16 @@ PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with
 | [11-search-keyboard.html](11-search-keyboard.html) | 11 | The keyboard that belongs to search (Linux has no IME). It types search words only. |
 | [12-settings.html](12-settings.html) | 12 | Settings home: content sources, appearance, plugins, apps. 12.0·7 and 12.0·8 are its sub-pages. |
 | [13-plugins.html](13-plugins.html) | 13 | One sample plugin with its switch. Off turns 12.0·9 into 12.0·10. |
-| [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icon grid, nothing on the home screen. |
+| [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icons, no chevron — the rows take focus but the confirm key does nothing in v0.1. Names come from hub config; Browser and Files are examples. |
 | [15-quick-menu.html](15-quick-menu.html) | 15 | Menu / Start overlay: Settings, Sleep, Restart, Power off. No app list, no lock screen. |
 | [15-quick-menu-confirm.html](15-quick-menu-confirm.html) | 15 | Restart and Power off ask a second time; Sleep does not. |
+| [40-smart-home.html](40-smart-home.html) | 16 (v1.0) | Smart home page: rooms and scenes first, devices after. OK changes only that entry's status text. `Offline` / `Unavailable` are the only words a dead entry shows. |
+| [41-device-detail.html](41-device-detail.html) | 17 (v1.0) | One device's action panel: one OK, one action, no sliders. The dim row says `Unavailable` and does nothing. |
+| [42-nas-library.html](42-nas-library.html) | 18 (v0.2) | A NAS folder is another content source: one row per connected folder, the same cards as the local library — not a file manager. |
+
+Frames 40–42 are **not v0.1**: smart home is v1.0 and the NAS library is v0.2. Each caption says so. The assumptions and open questions the sub-designers collected are in `NOTES-smart-home-nas.md` (and the media / photos-music notes once those land).
+
+No live TV screens in this batch.
 
 No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
 
