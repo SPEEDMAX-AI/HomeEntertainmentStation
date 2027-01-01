@@ -1,0 +1,1 @@
+[{"id":"qa-tab","title":"QA Tab","enabled":true,"provides":["tab"],"permissions":["display"]},{"id":"qa-widget","title":"QA Widget","enabled":true,"provides":["widget"],"permissions":["display","data"]}]

@@ -110,6 +110,31 @@ cat > "$PLUGINS/qa-widget/data.json" <<'EOF'
 { "items": [ { "text": "QA fixture widget" } ] }
 EOF
 
+# Declarative view trees (D6: a plugin's screen is JSON, never code). view.tab.json /
+# view.widget.json are the file names the hub's plugin host reads (hes-hub/src/plugins.rs).
+# PluginNode is internally tagged (`#[serde(tag = "type")]`), so every node carries "type".
+cat > "$PLUGINS/qa-tab/view.tab.json" <<'EOF'
+{
+  "pluginId": "qa-tab",
+  "title": "QA Tab",
+  "root": {
+    "type": "column",
+    "children": [
+      { "type": "text", "text": "QA fixture tab" },
+      { "type": "text", "text": "second line" }
+    ]
+  }
+}
+EOF
+
+cat > "$PLUGINS/qa-widget/view.widget.json" <<'EOF'
+{
+  "pluginId": "qa-widget",
+  "title": "QA Widget",
+  "root": { "type": "text", "text": "QA fixture widget" }
+}
+EOF
+
 cat > "$PLUGINS/qa-broken/manifest.json" <<'EOF'
 { "id": "qa-broken", "title": "QA Broken", "provides": ["tab"]
 EOF

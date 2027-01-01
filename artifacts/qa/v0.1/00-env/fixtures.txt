@@ -13,8 +13,10 @@ plugins=/home/arch/qa/v01/fixtures/plugins
 /home/arch/qa/v01/fixtures/movies/poster.jpg 1049 bytes
 /home/arch/qa/v01/fixtures/plugins/qa-broken/manifest.json 63 bytes
 /home/arch/qa/v01/fixtures/plugins/qa-tab/manifest.json 95 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-tab/view.tab.json 211 bytes
 /home/arch/qa/v01/fixtures/plugins/qa-widget/data.json 49 bytes
 /home/arch/qa/v01/fixtures/plugins/qa-widget/manifest.json 112 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-widget/view.widget.json 113 bytes
 /home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900001.acf 228 bytes
 /home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900002.acf 231 bytes
 /home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900003.acf 226 bytes

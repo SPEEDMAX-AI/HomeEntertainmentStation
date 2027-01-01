@@ -10,7 +10,7 @@
 # HTTP endpoint for when it lands; `start <mode>` is the path that works today.
 #
 # Usage:
-#   qa_hub.sh start [zero|folder|steam|fixtures|mixed] [fresh]   # fixtures is the default
+#   qa_hub.sh start [zero|folder|steam|fixtures|mixed|plugins] [fresh]   # fixtures is the default
 #   qa_hub.sh stop | status
 #   qa_hub.sh add-source folder|steam [root]       # POST /v1/sources (WIRE §7)
 #   qa_hub.sh sources | home | seed-progress [positionMs] [durationMs]
@@ -64,6 +64,18 @@ location = "$FIX/mixed"
 library_kind = "movie"
 EOF
       ;;
+    plugins)
+      # Fixture folder source + the fixture plugins, which the hub scans from
+      # <data_dir>/plugins at startup (hes-hub/src/plugins.rs).
+      cat >> "$CONF" <<EOF
+
+[[sources]]
+id = "qa-movies"
+connector = "folder"
+location = "$FIX/movies"
+library_kind = "movie"
+EOF
+      ;;
   esac
   case "$mode" in
     steam|fixtures)
@@ -77,8 +89,8 @@ EOF
       ;;
   esac
   case "$mode" in
-    zero|folder|steam|fixtures|mixed) ;;
-    *) echo "mode must be zero|folder|steam|fixtures|mixed" >&2; exit 2 ;;
+    zero|folder|steam|fixtures|mixed|plugins) ;;
+    *) echo "mode must be zero|folder|steam|fixtures|mixed|plugins" >&2; exit 2 ;;
   esac
 }
 
@@ -95,6 +107,10 @@ case "${1:-status}" in
     if [ "$mode" = zero ] || [ "${3:-}" = fresh ]; then
       rm -rf "$DATA"
       mkdir -p "$DATA"
+    fi
+    if [ "$mode" = plugins ]; then
+      mkdir -p "$DATA/plugins"
+      cp -r "$FIX/plugins/." "$DATA/plugins/"
     fi
     if curl -sS -m 1 "$BASE/v1/health" >/dev/null 2>&1; then
       echo "qa hub already running on $BASE"

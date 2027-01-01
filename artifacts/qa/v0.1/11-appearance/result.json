@@ -4,10 +4,10 @@
   "title": "换主题/壁纸/图标立即生效、重启还在、一键回默认",
   "owner": "gpui dev + linux dev",
   "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:02:43Z",
+  "ran_at_utc": "2027-01-01T12:06:59Z",
   "commit": {
-    "HEAD": "8d6e067c113153c937dc23f1fae4479d311aa9aa",
-    "origin/dev": "a3a79ad125738cb1ab13d3a819b39b22f84e9df3",
+    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -35,7 +35,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 39 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 43 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -55,11 +55,48 @@
       "detail": "GET /v1/appearance/options -> HTTP 200; options present (WIRE §10)"
     },
     {
-      "name": "interactive-probe",
+      "name": "appearance-options",
+      "ok": true,
+      "detail": "GET /v1/appearance/options -> HTTP 200; themes=['dark', 'light'] wallpapers=['default'] iconPacks=['default']"
+    },
+    {
+      "name": "put-theme-round-trips",
+      "ok": true,
+      "detail": "PUT themeId='light' -> HTTP 200; GET themeId='light' (was 'dark')"
+    },
+    {
+      "name": "theme-survives-hub-restart",
+      "ok": true,
+      "detail": "after restart: themeId='light', revision=1"
+    },
+    {
+      "name": "wallpaper-upload-and-list",
+      "ok": true,
+      "detail": "POST /v1/appearance/wallpaper -> HTTP 201; options wallpapers now: ['default', 'own-1798805217']"
+    },
+    {
+      "name": "wallpaper-asset-served",
+      "ok": true,
+      "detail": "GET /v1/assets/appearance/wallpaper -> HTTP 200, 584 bytes"
+    },
+    {
+      "name": "restore-defaults",
+      "ok": true,
+      "detail": "restored='dark' wallpaper={'source': 'builtin', 'id': None, 'path': None} vs start='dark'"
+    },
+    {
+      "name": "interactive-screen-change",
       "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "detail": "the shell must repaint with the new theme/wallpaper without a restart and the Appearance page must open (F-19: the subpage currently renders only a section heading); run from the TV path once the shell has both fixes - the checks above are the data half only"
     }
   ],
   "blockers": [],
-  "evidence": []
+  "evidence": [
+    "qa-hub-start.txt",
+    "appearance-before.body",
+    "appearance-after.body",
+    "appearance-after-restart.body",
+    "options.body",
+    "appearance-restored.body"
+  ]
 }

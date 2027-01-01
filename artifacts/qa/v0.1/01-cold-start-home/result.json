@@ -4,10 +4,10 @@
   "title": "冷启动首页 3 秒内出现；后端不在线也能画首页",
   "owner": "gpui dev + linux dev",
   "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:02:26Z",
+  "ran_at_utc": "2027-01-01T12:06:44Z",
   "commit": {
-    "HEAD": "8d6e067c113153c937dc23f1fae4479d311aa9aa",
-    "origin/dev": "a3a79ad125738cb1ab13d3a819b39b22f84e9df3",
+    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -34,7 +34,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 36 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 40 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -49,14 +49,14 @@
     {
       "name": "hub-start-marker",
       "ok": true,
-      "detail": "130 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
+      "detail": "136 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
     }
   ],
   "checks": [
     {
       "name": "cold-start-median<=3000ms",
       "ok": true,
-      "detail": "deltas=[584, 666, 447] median=584 ms (limit 3000)"
+      "detail": "deltas=[360, 210, 279] median=279 ms (limit 3000)"
     },
     {
       "name": "offline-branch",

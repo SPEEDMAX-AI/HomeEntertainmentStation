@@ -1,0 +1,143 @@
+{
+  "mode": "plugins",
+  "url": "http://127.0.0.1:8788",
+  "start_rc": 0,
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 179155, mode plugins, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
+  "health_http": 200,
+  "health": {
+    "ok": true,
+    "revision": 2,
+    "version": "0.1.0"
+  },
+  "home_http": 200,
+  "home": {
+    "revision": 2,
+    "role": "hub",
+    "slots": [],
+    "rows": [
+      {
+        "id": "all",
+        "kind": "DISCOVERY",
+        "title": "全部",
+        "metaCount": 2,
+        "stale": false,
+        "cardShape": "POSTER",
+        "items": [
+          {
+            "id": "a268d53b-bba0-4d0e-a3e6-5d4fca398c13",
+            "kind": "movie",
+            "title": "QARename Movie",
+            "sourceId": "folder",
+            "subtitle": null,
+            "canonicalId": "c:h:29bd9dbc35f49337",
+            "artwork": {
+              "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+              "backdrop": null,
+              "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+            },
+            "badges": [],
+            "progress": null,
+            "runnable": null,
+            "actions": [
+              "play"
+            ]
+          },
+          {
+            "id": "d73b1828-a96d-4319-b091-677e68ebc6b0",
+            "kind": "movie",
+            "title": "QATest Movie",
+            "sourceId": "folder",
+            "subtitle": null,
+            "canonicalId": "c:h:d41a3563200a2215",
+            "artwork": {
+              "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+              "backdrop": null,
+              "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+            },
+            "badges": [],
+            "progress": null,
+            "runnable": null,
+            "actions": [
+              "play"
+            ]
+          }
+        ],
+        "total": 2,
+        "viewAll": null
+      }
+    ],
+    "widgets": [
+      {
+        "pluginId": "qa-widget",
+        "title": "QA Widget"
+      }
+    ],
+    "tabs": [
+      {
+        "pluginId": "qa-tab",
+        "title": "QA Tab"
+      }
+    ]
+  },
+  "sources_http": 200,
+  "sources": {
+    "revision": 0,
+    "sources": [
+      {
+        "id": "qa-movies",
+        "kind": "folder",
+        "displayName": "movies",
+        "config": {
+          "root": "/home/arch/qa/v01/fixtures/movies"
+        },
+        "state": "active",
+        "lastScanAt": "2027-01-01T12:04:44Z",
+        "itemCount": 2
+      }
+    ]
+  },
+  "search_http": 200,
+  "search": {
+    "query": "QA",
+    "items": [
+      {
+        "id": "a268d53b-bba0-4d0e-a3e6-5d4fca398c13",
+        "kind": "movie",
+        "title": "QARename Movie",
+        "sourceId": "folder",
+        "subtitle": null,
+        "canonicalId": "c:h:29bd9dbc35f49337",
+        "artwork": {
+          "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+          "backdrop": null,
+          "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+        },
+        "badges": [],
+        "progress": null,
+        "runnable": null,
+        "actions": [
+          "play"
+        ]
+      },
+      {
+        "id": "d73b1828-a96d-4319-b091-677e68ebc6b0",
+        "kind": "movie",
+        "title": "QATest Movie",
+        "sourceId": "folder",
+        "subtitle": null,
+        "canonicalId": "c:h:d41a3563200a2215",
+        "artwork": {
+          "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+          "backdrop": null,
+          "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+        },
+        "badges": [],
+        "progress": null,
+        "runnable": null,
+        "actions": [
+          "play"
+        ]
+      }
+    ]
+  }
+}

@@ -248,6 +248,39 @@ class Ctx:
         self.guest("rm -f /tmp/hes-qa-body")
         return http, body
 
+    def qa_hub_request(self, method: str, path: str, dest: Path, body: Any = None,
+                       content_type: str = "application/json") -> tuple[int, Any]:
+        """One write request against the isolated QA hub (PUT/POST/DELETE)."""
+        if body is None:
+            payload = ""
+        elif isinstance(body, (bytes, bytearray)):
+            payload = ""  # raw bytes are uploaded from a guest file below
+        else:
+            payload = "-d '" + json.dumps(body, ensure_ascii=False).replace("'", "'") + "'"
+        sender = f"-H 'content-type: {content_type}'"
+        if isinstance(body, (bytes, bytearray)):
+            guest_file = "/tmp/hes-qa-upload"
+            sftp = self.client.open_sftp()
+            try:
+                with sftp.open(guest_file, "wb") as handle:
+                    handle.write(bytes(body))
+            finally:
+                sftp.close()
+            payload = f"--data-binary '@{guest_file}'"
+        cmd = (f"curl -sS -m 10 -X {method} -o /tmp/hes-qa-body -w '%{{http_code}}' "
+               f"{sender} {payload} '{self.args.qa_hub_url}{path}'")
+        code, out, err = self.guest(cmd, timeout=40)
+        http = int(out.strip()) if out.strip().isdigit() else 0
+        parsed: Any = None
+        if self.pull("/tmp/hes-qa-body", dest):
+            text = dest.read_text(encoding="utf-8", errors="replace")
+            try:
+                parsed = json.loads(text)
+            except json.JSONDecodeError:
+                parsed = text
+        self.guest("rm -f /tmp/hes-qa-body /tmp/hes-qa-upload")
+        return http, parsed
+
     def qa_hub(self, mode: str, outdir: Path, seed_progress: bool = False) -> dict[str, Any]:
         """Bring up the isolated QA hub (port 8788) in <mode>, snapshot its API, stop it.
 
@@ -809,7 +842,7 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
 
 # Items whose interactive probe is scripted in this runner. Anything else records its
 # API-level checks as observations (ok=None) so a partial look never reads as a pass.
-PROBED_ITEMS = {"01", "07"}
+PROBED_ITEMS = {"01", "07", "11", "12"}
 
 
 def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
@@ -924,6 +957,170 @@ def probe_07(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     return checks_out, evidence
 
 
+def probe_11(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 11 data half: PUT /v1/appearance round-trips, survives a hub restart,
+    restoring defaults returns the starting appearance, and a file wallpaper is served.
+    Runs on the isolated QA hub (8788) so the dev hub's appearance is never touched.
+    """
+    checks_out: list[dict[str, Any]] = []
+    evidence = ["qa-hub-start.txt"]
+    # The hub has to stay up for the whole probe (ctx.qa_hub stops it again on return).
+    start_rc, start_out, _ = ctx.guest(
+        f"bash {ctx.guest_dir}/qa_hub.sh start fixtures fresh", timeout=90)
+    (outdir / "qa-hub-start.txt").write_text(start_out, encoding="utf-8")
+    if start_rc != 0:
+        return ([{"name": "qa-hub-fixture", "ok": False,
+                  "detail": f"QA hub did not start: rc={start_rc} {start_out[:120]}"}], evidence)
+    try:
+        before_http, before = ctx.qa_hub_get("/v1/appearance", outdir / "appearance-before.body")
+        opts_http, opts = ctx.qa_hub_get("/v1/appearance/options", outdir / "options.body")
+        checks_out.append({"name": "appearance-options", "ok": opts_http == 200,
+                           "detail": f"GET /v1/appearance/options -> HTTP {opts_http}; "
+                                     f"themes={[t.get('id') for t in (opts or {}).get('themes', [])]} "
+                                     f"wallpapers={[w.get('id') for w in (opts or {}).get('wallpapers', [])]} "
+                                     f"iconPacks={[p.get('id') for p in (opts or {}).get('iconPacks', [])]}"})
+
+        themes = [t.get("id") for t in (opts or {}).get("themes", [])]
+        target = next((t for t in themes if t and t != (before or {}).get("themeId")), None)
+        changed = dict(before or {})
+        if target:
+            changed["themeId"] = target
+        put_http, put_body = ctx.qa_hub_request("PUT", "/v1/appearance", outdir / "appearance-put.body", changed)
+        get_http, after = ctx.qa_hub_get("/v1/appearance", outdir / "appearance-after.body")
+        checks_out.append({"name": "put-theme-round-trips",
+                           "ok": put_http == 200 and (after or {}).get("themeId") == changed.get("themeId")
+                                 and (after or {}).get("themeId") != (before or {}).get("themeId"),
+                           "detail": f"PUT themeId={changed.get('themeId')!r} -> HTTP {put_http}; "
+                                     f"GET themeId={(after or {}).get('themeId')!r} "
+                                     f"(was {(before or {}).get('themeId')!r})"})
+
+        # restart the QA hub: the appearance must still be the changed one
+        ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
+        rc2, out2, _ = ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh start fixtures", timeout=90)
+        (outdir / "qa-hub-restart.txt").write_text(out2, encoding="utf-8")
+        after_restart_http, after_restart = ctx.qa_hub_get("/v1/appearance", outdir / "appearance-after-restart.body")
+        checks_out.append({"name": "theme-survives-hub-restart",
+                           "ok": rc2 == 0 and checks.appearance_without_revision(after_restart or {})
+                                 == checks.appearance_without_revision(after or {}),
+                           "detail": f"after restart: themeId={(after_restart or {}).get('themeId')!r}, "
+                                     f"revision={(after_restart or {}).get('revision')}"})
+
+        # upload a file wallpaper, then make sure it is served and listed
+        jpg = outdir / "wallpaper.jpg"
+        code, out, _ = ctx.guest(
+            f"ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=0x336699:size=320x180 -frames:v 1 /tmp/hes-qa-wallpaper.jpg "
+            f"&& base64 -w0 /tmp/hes-qa-wallpaper.jpg && rm -f /tmp/hes-qa-wallpaper.jpg", timeout=60)
+        if code == 0 and out.strip():
+            import base64
+            jpg.write_bytes(base64.b64decode(out.strip()))
+            up_http, up_body = ctx.qa_hub_request("POST", "/v1/appearance/wallpaper",
+                                                  outdir / "wallpaper-upload.body", bytes(jpg.read_bytes()),
+                                                  content_type="image/jpeg")
+            opts2_http, opts2 = ctx.qa_hub_get("/v1/appearance/options", outdir / "options-after-upload.body")
+            own = [w.get("id") for w in (opts2 or {}).get("wallpapers", []) if str(w.get("id", "")).startswith("own")]
+            checks_out.append({"name": "wallpaper-upload-and-list",
+                               "ok": up_http in (200, 201) and bool(own),
+                               "detail": f"POST /v1/appearance/wallpaper -> HTTP {up_http}; "
+                                         f"options wallpapers now: {[w.get('id') for w in (opts2 or {}).get('wallpapers', [])]}"})
+            if up_http in (200, 201) and isinstance(up_body, dict):
+                selected = dict(after_restart or {})
+                selected["wallpaper"] = {"source": "file", "id": up_body.get("id"), "path": None}
+                ctx.qa_hub_request("PUT", "/v1/appearance", outdir / "appearance-wallpaper-put.body", selected)
+                w_http, _ = ctx.qa_hub_get("/v1/assets/appearance/wallpaper", outdir / "wallpaper-asset.body")
+                size = (outdir / "wallpaper-asset.body").stat().st_size if (outdir / "wallpaper-asset.body").exists() else 0
+                checks_out.append({"name": "wallpaper-asset-served", "ok": w_http == 200 and size > 0,
+                                   "detail": f"GET /v1/assets/appearance/wallpaper -> HTTP {w_http}, {size} bytes"})
+
+        # restore defaults: PUT the starting appearance back
+        ctx.qa_hub_request("PUT", "/v1/appearance", outdir / "appearance-restore.body", before or {})
+        _, restored = ctx.qa_hub_get("/v1/appearance", outdir / "appearance-restored.body")
+        checks_out.append({"name": "restore-defaults",
+                           "ok": checks.appearance_without_revision(restored or {})
+                                 == checks.appearance_without_revision(before or {}),
+                           "detail": f"restored={(restored or {}).get('themeId')!r} "
+                                     f"wallpaper={(restored or {}).get('wallpaper')} "
+                                     f"vs start={(before or {}).get('themeId')!r}"})
+        checks_out.append({"name": "interactive-screen-change", "ok": None,
+                           "detail": "the shell must repaint with the new theme/wallpaper without a restart "
+                                     "and the Appearance page must open (F-19: the subpage currently renders "
+                                     "only a section heading); run from the TV path once the shell has "
+                                     "both fixes - the checks above are the data half only"})
+    finally:
+        ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
+    evidence += ["appearance-before.body", "appearance-after.body", "appearance-after-restart.body",
+                 "options.body", "appearance-restored.body"]
+    return checks_out, evidence
+
+
+def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 12 data half: fixture plugins load, show up in /v1/home tabs+widgets,
+    turning one off through PUT /v1/plugins/<id> removes it, and that survives a hub restart.
+    A broken manifest is skipped by the host instead of breaking the other plugins.
+    """
+    checks_out: list[dict[str, Any]] = []
+    evidence = ["qa-hub-start.txt"]
+    start_rc, start_out, _ = ctx.guest(
+        f"bash {ctx.guest_dir}/qa_hub.sh start plugins fresh", timeout=90)
+    (outdir / "qa-hub-start.txt").write_text(start_out, encoding="utf-8")
+    if start_rc != 0:
+        return ([{"name": "qa-hub-fixture", "ok": False,
+                  "detail": f"QA hub did not start: rc={start_rc} {start_out[:120]}"}], evidence)
+    try:
+        http, plugins = ctx.qa_hub_get("/v1/plugins", outdir / "plugins.json")
+        installed = [p.get("id") for p in (plugins or [])] if isinstance(plugins, list) else []
+        checks_out.append({"name": "fixture-plugins-load",
+                           "ok": "qa-tab" in installed and "qa-widget" in installed and "qa-broken" not in installed,
+                           "detail": f"GET /v1/plugins -> HTTP {http}; installed={installed} "
+                                     "(qa-broken has an invalid manifest and must be skipped)"})
+        _, home_on = ctx.qa_hub_get("/v1/home", outdir / "home-plugin-on.body")
+        tabs, widgets = checks.plugin_home_entries(home_on or {})
+        checks_out.append({"name": "plugins-in-home-tabs-and-widgets",
+                           "ok": "qa-tab" in tabs and "qa-widget" in widgets,
+                           "detail": f"/v1/home tabs={tabs} widgets={widgets}"})
+        v_http, view = ctx.qa_hub_get("/v1/plugins/qa-tab/view?surface=tab", outdir / "view-qa-tab.json")
+        checks_out.append({"name": "plugin-view-declarative",
+                           "ok": v_http == 200 and isinstance(view, dict) and view.get("root") is not None
+                                 and not view.get("unavailable"),
+                           "detail": f"GET /v1/plugins/qa-tab/view?surface=tab -> HTTP {v_http}; "
+                                     f"root={'yes' if isinstance(view, dict) and view.get('root') else 'no'} "
+                                     f"unavailable={(view or {}).get('unavailable') if isinstance(view, dict) else None}"})
+
+        put_http, put_body = ctx.qa_hub_request("PUT", "/v1/plugins/qa-tab", outdir / "plugin-off.body",
+                                                {"enabled": False})
+        _, home_off = ctx.qa_hub_get("/v1/home", outdir / "home-plugin-off.body")
+        tabs_off, widgets_off = checks.plugin_home_entries(home_off or {})
+        checks_out.append({"name": "disable-removes-tab",
+                           "ok": put_http == 200 and "qa-tab" not in tabs_off and "qa-widget" in widgets_off,
+                           "detail": f"PUT /v1/plugins/qa-tab enabled=false -> HTTP {put_http}; "
+                                     f"/v1/home tabs={tabs_off} widgets={widgets_off}"})
+
+        ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
+        rc2, out2, _ = ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh start plugins", timeout=90)
+        (outdir / "qa-hub-restart.txt").write_text(out2, encoding="utf-8")
+        _, home_restart = ctx.qa_hub_get("/v1/home", outdir / "home-after-restart.body")
+        tabs_r, widgets_r = checks.plugin_home_entries(home_restart or {})
+        checks_out.append({"name": "disabled-plugin-stays-off-after-restart",
+                           "ok": rc2 == 0 and "qa-tab" not in tabs_r and "qa-widget" in widgets_r,
+                           "detail": f"after restart: /v1/home tabs={tabs_r} widgets={widgets_r}"})
+        b_http, b_view = ctx.qa_hub_get("/v1/plugins/qa-broken/view?surface=tab",
+                                        outdir / "view-qa-broken.json")
+        unavailable = b_view.get("unavailable") if isinstance(b_view, dict) else None
+        checks_out.append({"name": "broken-plugin-isolated",
+                           "ok": b_http in (200, 404) and (unavailable is not None or b_http == 404),
+                           "detail": f"qa-broken view -> HTTP {b_http}, unavailable={unavailable!r} "
+                                     "(a bad manifest/view must not take the other plugins down)"})
+        checks_out.append({"name": "interactive-screen-half", "ok": None,
+                           "detail": "the plugin tab and widget must draw on the home screen and be turned "
+                                     "off from Settings > Plugins with the remote, with playback carrying on; "
+                                     "the dev hub has no plugins installed, so the screen half needs a shell "
+                                     "pointed at a hub that has them"})
+    finally:
+        ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
+    evidence += ["plugins.json", "home-plugin-on.body", "view-qa-tab.json",
+                 "home-plugin-off.body", "home-after-restart.body"]
+    return checks_out, evidence
+
+
 def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     slug = SLUG[item_id]
     title, owner = next((t, o) for i, _, t, o in ITEMS if i == item_id)
@@ -942,6 +1139,12 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
             checks_out = checks_out + probe_checks
         elif item_id == "07":
             probe_checks, evidence = probe_07(ctx, env, outdir)
+            checks_out = checks_out + probe_checks
+        elif item_id == "11":
+            probe_checks, evidence = probe_11(ctx, env, outdir)
+            checks_out = checks_out + probe_checks
+        elif item_id == "12":
+            probe_checks, evidence = probe_12(ctx, env, outdir)
             checks_out = checks_out + probe_checks
     elif not blocked:
         if item_id in QA_HUB_ITEMS:
