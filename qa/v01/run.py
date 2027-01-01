@@ -500,6 +500,77 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
     return [hub]
 
 
+# Items whose interactive probe is scripted in this runner. Anything else records its
+# API-level checks as observations (ok=None) so a partial look never reads as a pass.
+PROBED_ITEMS = {"01"}
+
+
+def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 1 online branch: 3 x (restart hes-hub + hes-shell), delta from journal
+    __MONOTONIC_TIMESTAMP(hub:start) to __MONOTONIC_TIMESTAMP(shell:first_frame)."""
+    evidence: list[str] = []
+    checks_out: list[dict[str, Any]] = []
+    runs: list[dict[str, Any]] = []
+    all_rows: list[dict[str, Any]] = []
+
+    sessions = env.api.get("sessions", {})
+    try:
+        active_sessions = len(json.loads(sessions.get("body") or "{}").get("sessions", []))
+    except json.JSONDecodeError:
+        active_sessions = 0
+    if active_sessions:
+        checks_out.append({"name": "no-active-session", "ok": False,
+                           "detail": f"/v1/sessions has {active_sessions} active session(s); not restarting mid-playback"})
+        return checks_out, evidence
+
+    for i in range(1, 4):
+        since = ctx.guest_ok("date -u +'%Y-%m-%d %H:%M:%S UTC'").strip()
+        code, out, err = ctx.guest(f"{ctx.args.restart_all_cmd}", timeout=60)
+        rows: list[dict[str, Any]] = []
+        for attempt in range(4):
+            time.sleep(1.5)
+            rows = ctx.logs_dump(outdir, since=since, name=f"markers-run{i}.jsonl")
+            if checks.parse_markers(rows, "shell:first_frame"):
+                break
+        all_rows.extend(rows)
+        frame = checks.first_frame_ms_after(rows, "hub:start")
+        starts = checks.hub_start_rows(rows)
+        readies = checks.hub_ready_rows(rows)
+        ready_delta = checks.marker_delta_ms(starts[0], readies[0]) if starts and readies else None
+        frame_msg = checks.parse_markers(rows, "shell:first_frame")
+        runs.append({
+            "run": i,
+            "restart_exit_code": code,
+            "restart_stderr": err.strip()[:200],
+            "delta_ms": frame,
+            "hub_ready_delta_ms": ready_delta,
+            "shell_t_ms": checks.parse_kv(frame_msg[0]["message"]).get("t") if frame_msg else None,
+            "start_marker": starts[0]["message"][:120] if starts else None,
+            "first_frame_utc": frame_msg[0].get("realtime_us") if frame_msg else None,
+        })
+        if i == 1:
+            shot = ctx.screenshot(outdir / "home.png")
+            if shot:
+                evidence.append(shot)
+
+    deltas = [r["delta_ms"] for r in runs if r["delta_ms"] is not None]
+    timing = {"runs": runs, "median_ms": sorted(deltas)[len(deltas) // 2] if deltas else None,
+              "max_ms": max(deltas) if deltas else None,
+              "passing_limit_ms": 3000}
+    (outdir / "timing.json").write_text(json.dumps(timing, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (outdir / "markers.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in all_rows) + "\n", encoding="utf-8")
+    evidence += ["timing.json", "markers.jsonl"]
+
+    ok_online = bool(deltas) and timing["median_ms"] is not None and timing["median_ms"] <= 3000
+    checks_out.append({"name": "cold-start-median<=3000ms", "ok": ok_online,
+                       "detail": f"deltas={deltas} median={timing['median_ms']} ms (limit 3000)"})
+    checks_out.append({"name": "offline-branch", "ok": None,
+                       "detail": "not run this round: the VM screen is occupied by a Steam game (INSIDE), "
+                                 "so the offline indicator / confirm-key-does-nothing half cannot be judged on the shell"})
+    return checks_out, evidence
+
+
 def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     slug = SLUG[item_id]
     title, owner = next((t, o) for i, _, t, o in ITEMS if i == item_id)
@@ -509,6 +580,18 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     pre = preconditions_for(env, item_id)
     blocked = [p for p in pre if not p["ok"]]
     checks_out = item_checks(env, item_id)
+    evidence: list[str] = []
+    if not blocked and item_id in PROBED_ITEMS:
+        if item_id == "01":
+            probe_checks, evidence = probe_01(ctx, env, outdir)
+            checks_out = checks_out + probe_checks
+    elif not blocked:
+        checks_out = checks_out + [{
+            "name": "interactive-probe",
+            "ok": None,
+            "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md "
+                      "but not scripted in the runner yet; the checks above are observations only",
+        }]
     if blocked:
         verdict = "blocked"
     elif any(c.get("ok") is None for c in checks_out) or not checks_out:
@@ -534,7 +617,7 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
         "preconditions": pre,
         "checks": checks_out,
         "blockers": [{"name": b["name"], "detail": b["detail"]} for b in blocked],
-        "evidence": [],
+        "evidence": evidence,
     }
 
     (outdir / "result.json").write_text(

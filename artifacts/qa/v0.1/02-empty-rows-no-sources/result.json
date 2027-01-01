@@ -3,11 +3,11 @@
   "slug": "empty-rows-no-sources",
   "title": "空行不出现；无源时显示去接入内容入口",
   "owner": "linux dev + ip tv dev + gpui dev",
-  "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T11:24:52Z",
+  "verdict": "criteria-tbd",
+  "ran_at_utc": "2027-01-01T11:26:59Z",
   "commit": {
-    "HEAD": "c93d074583a6179268f8ef049d4a27573d221dac",
-    "origin/dev": "696ae47da96d5527b800e4f0b81020e319c18cc4",
+    "HEAD": "7e0e40dda9373a743200de54c03bf091708e35ae",
+    "origin/dev": "33c972235a3d4c39b184a3c6e1aee5e8dd32a87a",
     "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
@@ -33,8 +33,8 @@
     },
     {
       "name": "v0.1-shell",
-      "ok": false,
-      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "ok": true,
+      "detail": "journal has 1 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -47,13 +47,13 @@
       "name": "no-empty-row",
       "ok": true,
       "detail": "rows with zero items: []"
-    }
-  ],
-  "blockers": [
+    },
     {
-      "name": "v0.1-shell",
-      "detail": "journal has 0 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "name": "interactive-probe",
+      "ok": null,
+      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
     }
   ],
+  "blockers": [],
   "evidence": []
 }
