@@ -1,2 +1,2 @@
-qa hub up on http://127.0.0.1:8788 (pid 230205, mode fixtures, data_dir /home/arch/qa/v01/data)
+qa hub up on http://127.0.0.1:8788 (pid 240035, mode fixtures, data_dir /home/arch/qa/v01/data)
 {"ok":true,"revision":2,"version":"0.1.0"}

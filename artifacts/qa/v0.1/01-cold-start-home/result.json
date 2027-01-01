@@ -4,11 +4,11 @@
   "title": "冷启动首页 3 秒内出现；后端不在线也能画首页",
   "owner": "gpui dev + linux dev",
   "verdict": "pass",
-  "ran_at_utc": "2027-01-01T13:20:33Z",
+  "ran_at_utc": "2027-01-01T13:38:59Z",
   "commit": {
-    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
-    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
-    "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
+    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
+    "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -27,13 +27,13 @@
   "criteria_gaps": [],
   "build_commits": {
     "hub": "2440847",
-    "shell": "2440847"
+    "shell": "91be294"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='91be294' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 101 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 120 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -58,14 +58,14 @@
     {
       "name": "hub-start-marker",
       "ok": true,
-      "detail": "330 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
+      "detail": "370 in journal, first: 2027-01-01T11:17:32.792099Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml "
     }
   ],
   "checks": [
     {
       "name": "cold-start-median<=3000ms",
       "ok": true,
-      "detail": "deltas=[196, 173, 178] median=178 ms (limit 3000)"
+      "detail": "deltas=[218, 213, 205] median=213 ms (limit 3000)"
     },
     {
       "name": "offline-hub-really-down",
@@ -75,7 +75,7 @@
     {
       "name": "offline-first-frame<=3000ms",
       "ok": true,
-      "detail": "hes-hub stopped, hes-shell restarted (ignore-dependencies): shell:first_frame t=180 ms (limit 3000; the shell's own t=, the hub is down so there is no hub:start to subtract)"
+      "detail": "hes-hub stopped, hes-shell restarted (ignore-dependencies): shell:first_frame t=246 ms (limit 3000; the shell's own t=, the hub is down so there is no hub:start to subtract)"
     },
     {
       "name": "offline-home-drawn-from-snapshot",
@@ -85,7 +85,7 @@
     {
       "name": "offline-indicator-shown",
       "ok": true,
-      "detail": "offline home differs from the online home by 1.34% of pixels (>5/255); the visible form (an `OFFLINE` pill in the top bar, cards dimmed) is judged from offline-home.png - the mock also asks for a red dot"
+      "detail": "offline home differs from the online home by 1.09% of pixels (>5/255); the visible form (an `OFFLINE` pill in the top bar, cards dimmed) is judged from offline-home.png - the mock also asks for a red dot"
     },
     {
       "name": "offline-confirm-sends-nothing",

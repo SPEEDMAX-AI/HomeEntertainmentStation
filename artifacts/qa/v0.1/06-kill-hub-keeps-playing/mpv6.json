@@ -1,1831 +1,1707 @@
 {
-  "probe_started_monotonic_us": 7750961779,
-  "seen_at_utc": "2027-01-01T13:21:37+00:00",
+  "probe_started_monotonic_us": 8895068451,
+  "seen_at_utc": "2027-01-01T13:40:41+00:00",
   "sockets_tried": [
-    "/run/user/1000/hes/mpv-ses_053d4581713e.sock"
+    "/run/user/1000/hes/mpv-ses_e70103f63d3b.sock"
   ],
   "first_frame": {
     "time_pos": 0.041667,
-    "monotonic_us": 7752341849
+    "monotonic_us": 8896431691
   },
   "samples": [
     {
       "time_pos": 0.083333,
-      "monotonic_us": 7752425503
+      "monotonic_us": 8896520635
     },
     {
       "time_pos": 0.125,
-      "monotonic_us": 7752425791
+      "monotonic_us": 8896521018
     },
     {
       "time_pos": 0.166667,
-      "monotonic_us": 7752472493
+      "monotonic_us": 8896558763
     },
     {
       "time_pos": 0.208333,
-      "monotonic_us": 7752517702
+      "monotonic_us": 8896607781
     },
     {
       "time_pos": 0.25,
-      "monotonic_us": 7752553742
+      "monotonic_us": 8896640268
     },
     {
       "time_pos": 0.291667,
-      "monotonic_us": 7752593272
+      "monotonic_us": 8896683418
     },
     {
       "time_pos": 0.333333,
-      "monotonic_us": 7752634557
+      "monotonic_us": 8896719733
     },
     {
       "time_pos": 0.375,
-      "monotonic_us": 7752671072
+      "monotonic_us": 8896766614
     },
     {
       "time_pos": 0.416667,
-      "monotonic_us": 7752718728
+      "monotonic_us": 8896807515
     },
     {
       "time_pos": 0.458333,
-      "monotonic_us": 7752759912
+      "monotonic_us": 8896850194
     },
     {
       "time_pos": 0.5,
-      "monotonic_us": 7752801433
+      "monotonic_us": 8896891928
     },
     {
       "time_pos": 0.541667,
-      "monotonic_us": 7752842941
+      "monotonic_us": 8896933922
     },
     {
       "time_pos": 0.583333,
-      "monotonic_us": 7752884940
+      "monotonic_us": 8896968144
     },
     {
       "time_pos": 0.625,
-      "monotonic_us": 7752919228
+      "monotonic_us": 8897017708
     },
     {
       "time_pos": 0.666667,
-      "monotonic_us": 7752968097
+      "monotonic_us": 8897058378
     },
     {
       "time_pos": 0.708333,
-      "monotonic_us": 7753009810
+      "monotonic_us": 8897100082
     },
     {
       "time_pos": 0.75,
-      "monotonic_us": 7753051631
+      "monotonic_us": 8897141935
     },
     {
       "time_pos": 0.791667,
-      "monotonic_us": 7753092988
+      "monotonic_us": 8897184104
     },
     {
       "time_pos": 0.833333,
-      "monotonic_us": 7753134863
+      "monotonic_us": 8897216177
     },
     {
       "time_pos": 0.875,
-      "monotonic_us": 7753167480
+      "monotonic_us": 8897265745
     },
     {
       "time_pos": 0.916667,
-      "monotonic_us": 7753217177
+      "monotonic_us": 8897308853
     },
     {
       "time_pos": 0.958333,
-      "monotonic_us": 7753260080
+      "monotonic_us": 8897349994
     },
     {
       "time_pos": 1.0,
-      "monotonic_us": 7753301476
+      "monotonic_us": 8897391836
     },
     {
       "time_pos": 1.041667,
-      "monotonic_us": 7753343549
+      "monotonic_us": 8897434354
     },
     {
       "time_pos": 1.083333,
-      "monotonic_us": 7753384612
+      "monotonic_us": 8897474761
     },
     {
       "time_pos": 1.125,
-      "monotonic_us": 7753426364
+      "monotonic_us": 8897514151
     },
     {
       "time_pos": 1.166667,
-      "monotonic_us": 7753465337
+      "monotonic_us": 8897558058
     },
     {
       "time_pos": 1.208333,
-      "monotonic_us": 7753509899
+      "monotonic_us": 8897599859
     },
     {
       "time_pos": 1.25,
-      "monotonic_us": 7753551718
+      "monotonic_us": 8897641672
     },
     {
       "time_pos": 1.291667,
-      "monotonic_us": 7753593300
+      "monotonic_us": 8897683125
     },
     {
       "time_pos": 1.333333,
-      "monotonic_us": 7753634425
+      "monotonic_us": 8897724979
     },
     {
       "time_pos": 1.375,
-      "monotonic_us": 7753679995
+      "monotonic_us": 8897762464
     },
     {
       "time_pos": 1.416667,
-      "monotonic_us": 7753713570
+      "monotonic_us": 8897808277
     },
     {
       "time_pos": 1.458333,
-      "monotonic_us": 7753759625
+      "monotonic_us": 8897849742
     },
     {
       "time_pos": 1.5,
-      "monotonic_us": 7753801768
+      "monotonic_us": 8897891684
     },
     {
       "time_pos": 1.541667,
-      "monotonic_us": 7753843384
+      "monotonic_us": 8897933341
     },
     {
       "time_pos": 1.583333,
-      "monotonic_us": 7753884907
+      "monotonic_us": 8897974807
     },
     {
       "time_pos": 1.625,
-      "monotonic_us": 7753926948
+      "monotonic_us": 8898010741
     },
     {
       "time_pos": 1.666667,
-      "monotonic_us": 7753961743
+      "monotonic_us": 8898058333
     },
     {
       "time_pos": 1.708333,
-      "monotonic_us": 7754009882
+      "monotonic_us": 8898100063
     },
     {
       "time_pos": 1.75,
-      "monotonic_us": 7754051659
+      "monotonic_us": 8898141727
     },
     {
       "time_pos": 1.791667,
-      "monotonic_us": 7754093319
+      "monotonic_us": 8898183528
     },
     {
       "time_pos": 1.833333,
-      "monotonic_us": 7754134756
+      "monotonic_us": 8898225847
     },
     {
       "time_pos": 1.875,
-      "monotonic_us": 7754176565
+      "monotonic_us": 8898259128
     },
     {
       "time_pos": 1.916667,
-      "monotonic_us": 7754209857
+      "monotonic_us": 8898308785
     },
     {
       "time_pos": 1.958333,
-      "monotonic_us": 7754259557
+      "monotonic_us": 8898349999
     },
     {
       "time_pos": 2.0,
-      "monotonic_us": 7754302285
+      "monotonic_us": 8898392072
     },
     {
       "time_pos": 2.041667,
-      "monotonic_us": 7754343317
+      "monotonic_us": 8898433314
     },
     {
       "time_pos": 2.083333,
-      "monotonic_us": 7754384893
+      "monotonic_us": 8898474536
     },
     {
       "time_pos": 2.125,
-      "monotonic_us": 7754426433
+      "monotonic_us": 8898507201
     },
     {
       "time_pos": 2.166667,
-      "monotonic_us": 7754458060
+      "monotonic_us": 8898557050
     },
     {
       "time_pos": 2.208333,
-      "monotonic_us": 7754507761
+      "monotonic_us": 8898599770
     },
     {
       "time_pos": 2.25,
-      "monotonic_us": 7754552192
+      "monotonic_us": 8898641883
     },
     {
       "time_pos": 2.291667,
-      "monotonic_us": 7754593171
+      "monotonic_us": 8898683726
     },
     {
       "time_pos": 2.333333,
-      "monotonic_us": 7754634719
+      "monotonic_us": 8898725110
     },
     {
       "time_pos": 2.375,
-      "monotonic_us": 7754676409
+      "monotonic_us": 8898766665
     },
     {
       "time_pos": 2.416667,
-      "monotonic_us": 7754718404
+      "monotonic_us": 8898805054
     },
     {
       "time_pos": 2.458333,
-      "monotonic_us": 7754756087
+      "monotonic_us": 8898849700
     },
     {
       "time_pos": 2.5,
-      "monotonic_us": 7754801792
+      "monotonic_us": 8898892094
     },
     {
       "time_pos": 2.541667,
-      "monotonic_us": 7754843219
+      "monotonic_us": 8898933385
     },
     {
       "time_pos": 2.583333,
-      "monotonic_us": 7754884544
+      "monotonic_us": 8898974983
     },
     {
       "time_pos": 2.625,
-      "monotonic_us": 7754926435
+      "monotonic_us": 8899016917
     },
     {
       "time_pos": 2.666667,
-      "monotonic_us": 7754968199
+      "monotonic_us": 8899053386
     },
     {
       "time_pos": 2.708333,
-      "monotonic_us": 7755004304
+      "monotonic_us": 8899099962
     },
     {
       "time_pos": 2.75,
-      "monotonic_us": 7755052296
+      "monotonic_us": 8899141736
     },
     {
       "time_pos": 2.791667,
-      "monotonic_us": 7755093592
+      "monotonic_us": 8899183792
     },
     {
       "time_pos": 2.833333,
-      "monotonic_us": 7755134698
+      "monotonic_us": 8899224780
     },
     {
       "time_pos": 2.875,
-      "monotonic_us": 7755176497
+      "monotonic_us": 8899266530
     },
     {
       "time_pos": 2.916667,
-      "monotonic_us": 7755217939
+      "monotonic_us": 8899301721
     },
     {
       "time_pos": 2.958333,
-      "monotonic_us": 7755252576
+      "monotonic_us": 8899351737
     },
     {
       "time_pos": 3.0,
-      "monotonic_us": 7755301352
+      "monotonic_us": 8899391563
     },
     {
       "time_pos": 3.041667,
-      "monotonic_us": 7755343265
+      "monotonic_us": 8899433549
     },
     {
       "time_pos": 3.083333,
-      "monotonic_us": 7755384691
+      "monotonic_us": 8899474960
     },
     {
       "time_pos": 3.125,
-      "monotonic_us": 7755426444
+      "monotonic_us": 8899516701
     },
     {
       "time_pos": 3.166667,
-      "monotonic_us": 7755468287
+      "monotonic_us": 8899550149
     },
     {
       "time_pos": 3.208333,
-      "monotonic_us": 7755500794
+      "monotonic_us": 8899599961
     },
     {
       "time_pos": 3.25,
-      "monotonic_us": 7755550609
+      "monotonic_us": 8899642132
     },
     {
       "time_pos": 3.291667,
-      "monotonic_us": 7755594177
+      "monotonic_us": 8899683474
     },
     {
       "time_pos": 3.333333,
-      "monotonic_us": 7755634597
+      "monotonic_us": 8899724733
     },
     {
       "time_pos": 3.375,
-      "monotonic_us": 7755676541
+      "monotonic_us": 8899766422
     },
     {
       "time_pos": 3.416667,
-      "monotonic_us": 7755717822
+      "monotonic_us": 8899798631
     },
     {
       "time_pos": 3.458333,
-      "monotonic_us": 7755760703
+      "monotonic_us": 8899848334
     },
     {
       "time_pos": 3.5,
-      "monotonic_us": 7755798860
+      "monotonic_us": 8899891849
     },
     {
       "time_pos": 3.541667,
-      "monotonic_us": 7755843932
+      "monotonic_us": 8899933532
     },
     {
       "time_pos": 3.583333,
-      "monotonic_us": 7755884622
+      "monotonic_us": 8899975208
     },
     {
       "time_pos": 3.625,
-      "monotonic_us": 7755926402
+      "monotonic_us": 8900017103
     },
     {
       "time_pos": 3.666667,
-      "monotonic_us": 7755968262
+      "monotonic_us": 8900058156
     },
     {
       "time_pos": 3.708333,
-      "monotonic_us": 7756011396
+      "monotonic_us": 8900096534
     },
     {
       "time_pos": 3.75,
-      "monotonic_us": 7756047071
+      "monotonic_us": 8900141838
     },
     {
       "time_pos": 3.791667,
-      "monotonic_us": 7756092791
+      "monotonic_us": 8900183136
     },
     {
       "time_pos": 3.833333,
-      "monotonic_us": 7756134732
+      "monotonic_us": 8900225095
     },
     {
       "time_pos": 3.875,
-      "monotonic_us": 7756176310
+      "monotonic_us": 8900267015
     },
     {
       "time_pos": 3.916667,
-      "monotonic_us": 7756217786
+      "monotonic_us": 8900308527
     },
     {
       "time_pos": 3.958333,
-      "monotonic_us": 7756262064
+      "monotonic_us": 8900344861
     },
     {
       "time_pos": 4.0,
-      "monotonic_us": 7756295232
+      "monotonic_us": 8900392053
     },
     {
       "time_pos": 4.041667,
-      "monotonic_us": 7756343184
+      "monotonic_us": 8900433178
     },
     {
       "time_pos": 4.083333,
-      "monotonic_us": 7756384674
+      "monotonic_us": 8900474589
     },
     {
       "time_pos": 4.125,
-      "monotonic_us": 7756426373
+      "monotonic_us": 8900516150
     },
     {
       "time_pos": 4.166667,
-      "monotonic_us": 7756468091
+      "monotonic_us": 8900558610
     },
     {
       "time_pos": 4.208333,
-      "monotonic_us": 7756509662
+      "monotonic_us": 8900593081
     },
     {
       "time_pos": 4.25,
-      "monotonic_us": 7756543265
+      "monotonic_us": 8900641372
     },
     {
       "time_pos": 4.291667,
-      "monotonic_us": 7756592894
+      "monotonic_us": 8900683539
     },
     {
       "time_pos": 4.333333,
-      "monotonic_us": 7756634934
+      "monotonic_us": 8900724820
     },
     {
       "time_pos": 4.375,
-      "monotonic_us": 7756676379
+      "monotonic_us": 8900766711
     },
     {
       "time_pos": 4.416667,
-      "monotonic_us": 7756717867
+      "monotonic_us": 8900808373
     },
     {
       "time_pos": 4.458333,
-      "monotonic_us": 7756759628
+      "monotonic_us": 8900841091
     },
     {
       "time_pos": 4.5,
-      "monotonic_us": 7756791649
+      "monotonic_us": 8900890775
     },
     {
       "time_pos": 4.541667,
-      "monotonic_us": 7756841513
+      "monotonic_us": 8900933938
     },
     {
       "time_pos": 4.583333,
-      "monotonic_us": 7756885324
+      "monotonic_us": 8900974565
     },
     {
       "time_pos": 4.625,
-      "monotonic_us": 7756926310
+      "monotonic_us": 8901017109
     },
     {
       "time_pos": 4.666667,
-      "monotonic_us": 7756967981
+      "monotonic_us": 8901057743
     },
     {
       "time_pos": 4.708333,
-      "monotonic_us": 7757009996
+      "monotonic_us": 8901089693
     },
     {
       "time_pos": 4.75,
-      "monotonic_us": 7757051519
+      "monotonic_us": 8901139447
     },
     {
       "time_pos": 4.791667,
-      "monotonic_us": 7757089545
+      "monotonic_us": 8901183344
     },
     {
       "time_pos": 4.833333,
-      "monotonic_us": 7757134871
+      "monotonic_us": 8901224868
     },
     {
       "time_pos": 4.875,
-      "monotonic_us": 7757176428
+      "monotonic_us": 8901266985
     },
     {
       "time_pos": 4.916667,
-      "monotonic_us": 7757218214
+      "monotonic_us": 8901308676
     },
     {
       "time_pos": 4.958333,
-      "monotonic_us": 7757259871
+      "monotonic_us": 8901349996
     },
     {
       "time_pos": 5.0,
-      "monotonic_us": 7757301172
+      "monotonic_us": 8901387442
     },
     {
       "time_pos": 5.041667,
-      "monotonic_us": 7757337704
+      "monotonic_us": 8901433657
     },
     {
       "time_pos": 5.083333,
-      "monotonic_us": 7757384394
+      "monotonic_us": 8901474841
     },
     {
       "time_pos": 5.125,
-      "monotonic_us": 7757426415
+      "monotonic_us": 8901516381
     },
     {
       "time_pos": 5.166667,
-      "monotonic_us": 7757468349
+      "monotonic_us": 8901558502
     },
     {
       "time_pos": 5.208333,
-      "monotonic_us": 7757509905
+      "monotonic_us": 8901600420
     },
     {
       "time_pos": 5.25,
-      "monotonic_us": 7757551564
+      "monotonic_us": 8901635480
     },
     {
       "time_pos": 5.291667,
-      "monotonic_us": 7757586050
+      "monotonic_us": 8901683914
     },
     {
       "time_pos": 5.333333,
-      "monotonic_us": 7757635970
+      "monotonic_us": 8901724780
     },
     {
       "time_pos": 5.375,
-      "monotonic_us": 7757676277
+      "monotonic_us": 8901766920
     },
     {
       "time_pos": 5.416667,
-      "monotonic_us": 7757718289
+      "monotonic_us": 8901808737
     },
     {
       "time_pos": 5.458333,
-      "monotonic_us": 7757759704
+      "monotonic_us": 8901850271
     },
     {
       "time_pos": 5.5,
-      "monotonic_us": 7757801510
+      "monotonic_us": 8901883822
     },
     {
       "time_pos": 5.541667,
-      "monotonic_us": 7757834477
+      "monotonic_us": 8901933067
     },
     {
       "time_pos": 5.583333,
-      "monotonic_us": 7757884225
+      "monotonic_us": 8901974945
     },
     {
       "time_pos": 5.625,
-      "monotonic_us": 7757926149
+      "monotonic_us": 8902016717
     },
     {
       "time_pos": 5.666667,
-      "monotonic_us": 7757968131
+      "monotonic_us": 8902058403
     },
     {
       "time_pos": 5.708333,
-      "monotonic_us": 7758009380
+      "monotonic_us": 8902099957
     },
     {
       "time_pos": 5.75,
-      "monotonic_us": 7758051267
+      "monotonic_us": 8902132293
     },
     {
       "time_pos": 5.791667,
-      "monotonic_us": 7758092924
+      "monotonic_us": 8902181890
     },
     {
       "time_pos": 5.833333,
-      "monotonic_us": 7758132400
+      "monotonic_us": 8902225032
     },
     {
       "time_pos": 5.875,
-      "monotonic_us": 7758176615
+      "monotonic_us": 8902266623
     },
     {
       "time_pos": 5.916667,
-      "monotonic_us": 7758217947
+      "monotonic_us": 8902308466
     },
     {
       "time_pos": 5.958333,
-      "monotonic_us": 7758259077
+      "monotonic_us": 8902350175
     },
     {
       "time_pos": 6.0,
-      "monotonic_us": 7758301326
+      "monotonic_us": 8902391208
     },
     {
       "time_pos": 6.041667,
-      "monotonic_us": 7758343065
+      "monotonic_us": 8902430157
     },
     {
       "time_pos": 6.083333,
-      "monotonic_us": 7758380530
+      "monotonic_us": 8902474461
     },
     {
       "time_pos": 6.125,
-      "monotonic_us": 7758427161
+      "monotonic_us": 8902516760
     },
     {
       "time_pos": 6.166667,
-      "monotonic_us": 7758468114
+      "monotonic_us": 8902558513
     },
     {
       "time_pos": 6.208333,
-      "monotonic_us": 7758509778
+      "monotonic_us": 8902600350
     },
     {
       "time_pos": 6.25,
-      "monotonic_us": 7758551386
+      "monotonic_us": 8902641276
     },
     {
       "time_pos": 6.291667,
-      "monotonic_us": 7758592988
+      "monotonic_us": 8902678670
     },
     {
       "time_pos": 6.333333,
-      "monotonic_us": 7758628857
+      "monotonic_us": 8902725057
     },
     {
       "time_pos": 6.375,
-      "monotonic_us": 7758676456
+      "monotonic_us": 8902766355
     },
     {
       "time_pos": 6.416667,
-      "monotonic_us": 7758718077
+      "monotonic_us": 8902809180
     },
     {
       "time_pos": 6.458333,
-      "monotonic_us": 7758759709
+      "monotonic_us": 8902850417
     },
     {
       "time_pos": 6.5,
-      "monotonic_us": 7758801477
+      "monotonic_us": 8902891641
     },
     {
       "time_pos": 6.541667,
-      "monotonic_us": 7758843075
+      "monotonic_us": 8902926906
     },
     {
       "time_pos": 6.583333,
-      "monotonic_us": 7758876971
+      "monotonic_us": 8902974939
     },
     {
       "time_pos": 6.625,
-      "monotonic_us": 7758926436
+      "monotonic_us": 8903016257
     },
     {
       "time_pos": 6.666667,
-      "monotonic_us": 7758968296
+      "monotonic_us": 8903058401
     },
     {
       "time_pos": 6.708333,
-      "monotonic_us": 7759009586
+      "monotonic_us": 8903099994
     },
     {
       "time_pos": 6.75,
-      "monotonic_us": 7759051438
+      "monotonic_us": 8903141711
     },
     {
       "time_pos": 6.791667,
-      "monotonic_us": 7759093157
+      "monotonic_us": 8903175200
     },
     {
       "time_pos": 6.833333,
-      "monotonic_us": 7759125360
+      "monotonic_us": 8903224817
     },
     {
       "time_pos": 6.875,
-      "monotonic_us": 7759175055
+      "monotonic_us": 8903266434
     },
     {
       "time_pos": 6.916667,
-      "monotonic_us": 7759218158
+      "monotonic_us": 8903308868
     },
     {
       "time_pos": 6.958333,
-      "monotonic_us": 7759259540
+      "monotonic_us": 8903349596
     },
     {
       "time_pos": 7.0,
-      "monotonic_us": 7759301456
+      "monotonic_us": 8903391561
     },
     {
       "time_pos": 7.041667,
-      "monotonic_us": 7759343049
+      "monotonic_us": 8903423551
     },
     {
       "time_pos": 7.083333,
-      "monotonic_us": 7759384269
+      "monotonic_us": 8903473103
     },
     {
       "time_pos": 7.125,
-      "monotonic_us": 7759423153
+      "monotonic_us": 8903516757
     },
     {
       "time_pos": 7.166667,
-      "monotonic_us": 7759468121
+      "monotonic_us": 8903558796
     },
     {
       "time_pos": 7.208333,
-      "monotonic_us": 7759509571
+      "monotonic_us": 8903599569
     },
     {
       "time_pos": 7.25,
-      "monotonic_us": 7759551400
+      "monotonic_us": 8903642853
     },
     {
       "time_pos": 7.291667,
-      "monotonic_us": 7759593350
+      "monotonic_us": 8903682788
     },
     {
       "time_pos": 7.333333,
-      "monotonic_us": 7759635197
+      "monotonic_us": 8903721224
     },
     {
       "time_pos": 7.375,
-      "monotonic_us": 7759671362
+      "monotonic_us": 8903766663
     },
     {
       "time_pos": 7.416667,
-      "monotonic_us": 7759717897
+      "monotonic_us": 8903808396
     },
     {
       "time_pos": 7.458333,
-      "monotonic_us": 7759759958
+      "monotonic_us": 8903850196
     },
     {
       "time_pos": 7.5,
-      "monotonic_us": 7759801604
+      "monotonic_us": 8903893546
     },
     {
       "time_pos": 7.541667,
-      "monotonic_us": 7759843094
+      "monotonic_us": 8903933126
     },
     {
       "time_pos": 7.583333,
-      "monotonic_us": 7759884980
+      "monotonic_us": 8903969564
     },
     {
       "time_pos": 7.625,
-      "monotonic_us": 7759919604
+      "monotonic_us": 8904016736
     },
     {
       "time_pos": 7.666667,
-      "monotonic_us": 7759967772
+      "monotonic_us": 8904057949
     },
     {
       "time_pos": 7.708333,
-      "monotonic_us": 7760009493
+      "monotonic_us": 8904099443
     },
     {
       "time_pos": 7.75,
-      "monotonic_us": 7760051229
+      "monotonic_us": 8904141983
     },
     {
       "time_pos": 7.791667,
-      "monotonic_us": 7760093074
+      "monotonic_us": 8904183071
     },
     {
       "time_pos": 7.833333,
-      "monotonic_us": 7760134410
+      "monotonic_us": 8904217736
     },
     {
       "time_pos": 7.875,
-      "monotonic_us": 7760167761
+      "monotonic_us": 8904266280
     },
     {
       "time_pos": 7.916667,
-      "monotonic_us": 7760217406
+      "monotonic_us": 8904307970
     },
     {
       "time_pos": 7.958333,
-      "monotonic_us": 7760259604
+      "monotonic_us": 8904349925
     },
     {
       "time_pos": 8.0,
-      "monotonic_us": 7760301723
+      "monotonic_us": 8904390986
     },
     {
       "time_pos": 8.041667,
-      "monotonic_us": 7760342798
+      "monotonic_us": 8904433063
     },
     {
       "time_pos": 8.083333,
-      "monotonic_us": 7760384565
+      "monotonic_us": 8904466201
     },
     {
       "time_pos": 8.125,
-      "monotonic_us": 7760415954
+      "monotonic_us": 8904515854
     },
     {
       "time_pos": 8.166667,
-      "monotonic_us": 7760465666
+      "monotonic_us": 8904558951
     },
     {
       "time_pos": 8.208333,
-      "monotonic_us": 7760509886
+      "monotonic_us": 8904599956
     },
     {
       "time_pos": 8.25,
-      "monotonic_us": 7760553099
+      "monotonic_us": 8904641082
     },
     {
       "time_pos": 8.291667,
-      "monotonic_us": 7760593038
+      "monotonic_us": 8904683964
     },
     {
       "time_pos": 8.333333,
-      "monotonic_us": 7760634874
+      "monotonic_us": 8904715232
     },
     {
       "time_pos": 8.375,
-      "monotonic_us": 7760676088
+      "monotonic_us": 8904764888
     },
     {
       "time_pos": 8.416667,
-      "monotonic_us": 7760713837
+      "monotonic_us": 8904808378
     },
     {
       "time_pos": 8.458333,
-      "monotonic_us": 7760759417
+      "monotonic_us": 8904848944
     },
     {
       "time_pos": 8.5,
-      "monotonic_us": 7760801552
+      "monotonic_us": 8904891076
     },
     {
       "time_pos": 8.541667,
-      "monotonic_us": 7760842674
+      "monotonic_us": 8904933703
     },
     {
       "time_pos": 8.583333,
-      "monotonic_us": 7760884599
+      "monotonic_us": 8904975296
     },
     {
       "time_pos": 8.625,
-      "monotonic_us": 7760926412
+      "monotonic_us": 8905013104
     },
     {
       "time_pos": 8.666667,
-      "monotonic_us": 7760962049
+      "monotonic_us": 8905058301
     },
     {
       "time_pos": 8.708333,
-      "monotonic_us": 7761009357
+      "monotonic_us": 8905099470
     },
     {
       "time_pos": 8.75,
-      "monotonic_us": 7761051362
+      "monotonic_us": 8905141368
     },
     {
       "time_pos": 8.791667,
-      "monotonic_us": 7761093484
+      "monotonic_us": 8905183521
     },
     {
       "time_pos": 8.833333,
-      "monotonic_us": 7761134954
+      "monotonic_us": 8905224691
     },
     {
       "time_pos": 8.875,
-      "monotonic_us": 7761176273
+      "monotonic_us": 8905261730
     },
     {
       "time_pos": 8.916667,
-      "monotonic_us": 7761210555
+      "monotonic_us": 8905308261
     },
     {
       "time_pos": 8.958333,
-      "monotonic_us": 7761259425
+      "monotonic_us": 8905349919
     },
     {
       "time_pos": 9.0,
-      "monotonic_us": 7761300828
+      "monotonic_us": 8905391964
     },
     {
       "time_pos": 9.041667,
-      "monotonic_us": 7761342796
+      "monotonic_us": 8905433518
     },
     {
       "time_pos": 9.083333,
-      "monotonic_us": 7761384160
+      "monotonic_us": 8905474686
     },
     {
       "time_pos": 9.125,
-      "monotonic_us": 7761426059
+      "monotonic_us": 8905509962
     },
     {
       "time_pos": 9.166667,
-      "monotonic_us": 7761458650
+      "monotonic_us": 8905558171
     },
     {
       "time_pos": 9.208333,
-      "monotonic_us": 7761508354
+      "monotonic_us": 8905599192
     },
     {
       "time_pos": 9.25,
-      "monotonic_us": 7761551449
+      "monotonic_us": 8905641873
     },
     {
       "time_pos": 9.291667,
-      "monotonic_us": 7761592969
+      "monotonic_us": 8905683168
     },
     {
       "time_pos": 9.333333,
-      "monotonic_us": 7761634458
+      "monotonic_us": 8905724576
     },
     {
       "time_pos": 9.375,
-      "monotonic_us": 7761676253
+      "monotonic_us": 8905758462
     },
     {
       "time_pos": 9.416667,
-      "monotonic_us": 7761718064
+      "monotonic_us": 8905807998
     },
     {
       "time_pos": 9.458333,
-      "monotonic_us": 7761756691
+      "monotonic_us": 8905850058
     },
     {
       "time_pos": 9.5,
-      "monotonic_us": 7761801473
+      "monotonic_us": 8905891367
     },
     {
       "time_pos": 9.541667,
-      "monotonic_us": 7761843283
+      "monotonic_us": 8905933388
     },
     {
       "time_pos": 9.583333,
-      "monotonic_us": 7761884462
+      "monotonic_us": 8905974955
     },
     {
       "time_pos": 9.625,
-      "monotonic_us": 7761926096
+      "monotonic_us": 8906007211
     },
     {
       "time_pos": 9.666667,
-      "monotonic_us": 7761967782
+      "monotonic_us": 8906056961
     },
     {
       "time_pos": 9.708333,
-      "monotonic_us": 7762004825
+      "monotonic_us": 8906099765
     },
     {
       "time_pos": 9.75,
-      "monotonic_us": 7762051215
+      "monotonic_us": 8906141715
     },
     {
       "time_pos": 9.791667,
-      "monotonic_us": 7762093591
+      "monotonic_us": 8906183836
     },
     {
       "time_pos": 9.833333,
-      "monotonic_us": 7762134103
+      "monotonic_us": 8906225094
     },
     {
       "time_pos": 9.875,
-      "monotonic_us": 7762176365
+      "monotonic_us": 8906266738
     },
     {
       "time_pos": 9.916667,
-      "monotonic_us": 7762218397
+      "monotonic_us": 8906305121
     },
     {
       "time_pos": 9.958333,
-      "monotonic_us": 7762252846
+      "monotonic_us": 8906350099
     },
     {
       "time_pos": 10.0,
-      "monotonic_us": 7762300871
+      "monotonic_us": 8906392067
     },
     {
       "time_pos": 10.041667,
-      "monotonic_us": 7762342670
+      "monotonic_us": 8906432741
     },
     {
       "time_pos": 10.083333,
-      "monotonic_us": 7762384483
+      "monotonic_us": 8906474707
     },
     {
       "time_pos": 10.125,
-      "monotonic_us": 7762426157
+      "monotonic_us": 8906516525
     },
     {
       "time_pos": 10.166667,
-      "monotonic_us": 7762467462
+      "monotonic_us": 8906553452
     },
     {
       "time_pos": 10.208333,
-      "monotonic_us": 7762500952
+      "monotonic_us": 8906599693
     },
     {
       "time_pos": 10.25,
-      "monotonic_us": 7762550539
+      "monotonic_us": 8906642136
     },
     {
       "time_pos": 10.291667,
-      "monotonic_us": 7762593550
+      "monotonic_us": 8906683659
     },
     {
       "time_pos": 10.333333,
-      "monotonic_us": 7762634760
+      "monotonic_us": 8906725102
     },
     {
       "time_pos": 10.375,
-      "monotonic_us": 7762676400
+      "monotonic_us": 8906766724
     },
     {
       "time_pos": 10.416667,
-      "monotonic_us": 7762717695
+      "monotonic_us": 8906801515
     },
     {
       "time_pos": 10.458333,
-      "monotonic_us": 7762759665
+      "monotonic_us": 8906849745
     },
     {
       "time_pos": 10.5,
-      "monotonic_us": 7762798732
+      "monotonic_us": 8906892098
     },
     {
       "time_pos": 10.541667,
-      "monotonic_us": 7762843648
+      "monotonic_us": 8906933776
     },
     {
       "time_pos": 10.583333,
-      "monotonic_us": 7762884445
+      "monotonic_us": 8906974936
     },
     {
       "time_pos": 10.625,
-      "monotonic_us": 7762926173
+      "monotonic_us": 8907016119
     },
     {
       "time_pos": 10.666667,
-      "monotonic_us": 7762967812
+      "monotonic_us": 8907049888
     },
     {
       "time_pos": 10.708333,
-      "monotonic_us": 7763009629
+      "monotonic_us": 8907099484
     },
     {
       "time_pos": 10.75,
-      "monotonic_us": 7763047051
+      "monotonic_us": 8907141597
     },
     {
       "time_pos": 10.791667,
-      "monotonic_us": 7763092121
+      "monotonic_us": 8907183419
     },
     {
       "time_pos": 10.833333,
-      "monotonic_us": 7763134992
+      "monotonic_us": 8907224672
     },
     {
       "time_pos": 10.875,
-      "monotonic_us": 7763176373
+      "monotonic_us": 8907266553
     },
     {
       "time_pos": 10.916667,
-      "monotonic_us": 7763217920
+      "monotonic_us": 8907298275
     },
     {
       "time_pos": 10.958333,
-      "monotonic_us": 7763259041
+      "monotonic_us": 8907347898
     },
     {
       "time_pos": 11.0,
-      "monotonic_us": 7763295188
+      "monotonic_us": 8907391408
     },
     {
       "time_pos": 11.041667,
-      "monotonic_us": 7763343192
+      "monotonic_us": 8907433089
     },
     {
       "time_pos": 11.083333,
-      "monotonic_us": 7763384268
+      "monotonic_us": 8907475069
     },
     {
       "time_pos": 11.125,
-      "monotonic_us": 7763425891
+      "monotonic_us": 8907516399
     },
     {
       "time_pos": 11.166667,
-      "monotonic_us": 7763467940
+      "monotonic_us": 8907558418
     },
     {
       "time_pos": 11.208333,
-      "monotonic_us": 7763509187
+      "monotonic_us": 8907596104
     },
     {
       "time_pos": 11.25,
-      "monotonic_us": 7763543363
+      "monotonic_us": 8907640591
     },
     {
       "time_pos": 11.291667,
-      "monotonic_us": 7763592979
+      "monotonic_us": 8907684987
     },
     {
       "time_pos": 11.333333,
-      "monotonic_us": 7763634517
+      "monotonic_us": 8907724804
     },
     {
       "time_pos": 11.375,
-      "monotonic_us": 7763676076
+      "monotonic_us": 8907766123
     },
     {
       "time_pos": 11.416667,
-      "monotonic_us": 7763717723
+      "monotonic_us": 8907808251
     },
     {
       "time_pos": 11.458333,
-      "monotonic_us": 7763759216
+      "monotonic_us": 8907844539
     },
     {
       "time_pos": 11.5,
-      "monotonic_us": 7763791597
+      "monotonic_us": 8907891316
     },
     {
       "time_pos": 11.541667,
-      "monotonic_us": 7763841337
+      "monotonic_us": 8907935388
     },
     {
       "time_pos": 11.583333,
-      "monotonic_us": 7763884360
+      "monotonic_us": 8907974401
     },
     {
       "time_pos": 11.625,
-      "monotonic_us": 7763925967
+      "monotonic_us": 8908016524
     },
     {
       "time_pos": 11.666667,
-      "monotonic_us": 7763967959
+      "monotonic_us": 8908058497
     },
     {
       "time_pos": 11.708333,
-      "monotonic_us": 7764009322
+      "monotonic_us": 8908092856
     },
     {
       "time_pos": 11.75,
-      "monotonic_us": 7764051261
+      "monotonic_us": 8908141543
     },
     {
       "time_pos": 11.791667,
-      "monotonic_us": 7764089307
+      "monotonic_us": 8908182822
     },
     {
       "time_pos": 11.833333,
-      "monotonic_us": 7764134709
+      "monotonic_us": 8908224581
     },
     {
       "time_pos": 11.875,
-      "monotonic_us": 7764176436
+      "monotonic_us": 8908265837
     },
     {
       "time_pos": 11.916667,
-      "monotonic_us": 7764217890
+      "monotonic_us": 8908308349
     },
     {
       "time_pos": 11.958333,
-      "monotonic_us": 7764259164
+      "monotonic_us": 8908341433
     },
     {
       "time_pos": 12.0,
-      "monotonic_us": 7764301282
+      "monotonic_us": 8908391050
     },
     {
       "time_pos": 12.041667,
-      "monotonic_us": 7764337382
+      "monotonic_us": 8908433543
     },
     {
       "time_pos": 12.083333,
-      "monotonic_us": 7764383923
+      "monotonic_us": 8908474143
     },
     {
       "time_pos": 12.125,
-      "monotonic_us": 7764426313
+      "monotonic_us": 8908516720
     },
     {
       "time_pos": 12.166667,
-      "monotonic_us": 7764467830
+      "monotonic_us": 8908558593
     },
     {
       "time_pos": 12.208333,
-      "monotonic_us": 7764509261
+      "monotonic_us": 8908589545
     },
     {
       "time_pos": 12.25,
-      "monotonic_us": 7764551091
+      "monotonic_us": 8908639558
     },
     {
       "time_pos": 12.291667,
-      "monotonic_us": 7764585471
+      "monotonic_us": 8908683300
     },
     {
       "time_pos": 12.333333,
-      "monotonic_us": 7764635086
+      "monotonic_us": 8908724369
     },
     {
       "time_pos": 12.375,
-      "monotonic_us": 7764676289
+      "monotonic_us": 8908765770
     },
     {
       "time_pos": 12.416667,
-      "monotonic_us": 7764717841
+      "monotonic_us": 8908808640
     },
     {
       "time_pos": 12.458333,
-      "monotonic_us": 7764759906
+      "monotonic_us": 8908849934
     },
     {
       "time_pos": 12.5,
-      "monotonic_us": 7764801490
+      "monotonic_us": 8908887430
     },
     {
       "time_pos": 12.541667,
-      "monotonic_us": 7764833590
+      "monotonic_us": 8908933667
     },
     {
       "time_pos": 12.583333,
-      "monotonic_us": 7764883209
+      "monotonic_us": 8908975053
     },
     {
       "time_pos": 12.625,
-      "monotonic_us": 7764926067
+      "monotonic_us": 8909016686
     },
     {
       "time_pos": 12.666667,
-      "monotonic_us": 7764967850
+      "monotonic_us": 8909057645
     },
     {
       "time_pos": 12.708333,
-      "monotonic_us": 7765009212
+      "monotonic_us": 8909099668
     },
     {
       "time_pos": 12.75,
-      "monotonic_us": 7765051040
+      "monotonic_us": 8909135754
     },
     {
       "time_pos": 12.791667,
-      "monotonic_us": 7765092704
+      "monotonic_us": 8909185614
     },
     {
       "time_pos": 12.833333,
-      "monotonic_us": 7765131643
+      "monotonic_us": 8909224501
     },
     {
       "time_pos": 12.875,
-      "monotonic_us": 7765176206
+      "monotonic_us": 8909265895
     },
     {
       "time_pos": 12.916667,
-      "monotonic_us": 7765217826
+      "monotonic_us": 8909307786
     },
     {
       "time_pos": 12.958333,
-      "monotonic_us": 7765259418
+      "monotonic_us": 8909349728
     },
     {
       "time_pos": 13.0,
-      "monotonic_us": 7765301119
+      "monotonic_us": 8909384201
     },
     {
       "time_pos": 13.041667,
-      "monotonic_us": 7765344831
+      "monotonic_us": 8909432780
     },
     {
       "time_pos": 13.083333,
-      "monotonic_us": 7765379926
+      "monotonic_us": 8909474577
     },
     {
       "time_pos": 13.125,
-      "monotonic_us": 7765425983
+      "monotonic_us": 8909516543
     },
     {
       "time_pos": 13.166667,
-      "monotonic_us": 7765467959
+      "monotonic_us": 8909557678
     },
     {
       "time_pos": 13.208333,
-      "monotonic_us": 7765509370
+      "monotonic_us": 8909599954
     },
     {
       "time_pos": 13.25,
-      "monotonic_us": 7765551215
+      "monotonic_us": 8909632343
     },
     {
       "time_pos": 13.291667,
-      "monotonic_us": 7765594968
+      "monotonic_us": 8909681973
     },
     {
       "time_pos": 13.333333,
-      "monotonic_us": 7765628079
+      "monotonic_us": 8909724182
     },
     {
       "time_pos": 13.375,
-      "monotonic_us": 7765676078
+      "monotonic_us": 8909766690
     },
     {
       "time_pos": 13.416667,
-      "monotonic_us": 7765717496
+      "monotonic_us": 8909808264
     },
     {
       "time_pos": 13.458333,
-      "monotonic_us": 7765759613
+      "monotonic_us": 8909849787
     },
     {
       "time_pos": 13.5,
-      "monotonic_us": 7765801258
+      "monotonic_us": 8909891583
     },
     {
       "time_pos": 13.541667,
-      "monotonic_us": 7765843072
+      "monotonic_us": 8909930105
     },
     {
       "time_pos": 13.583333,
-      "monotonic_us": 7765876315
+      "monotonic_us": 8909974938
     },
     {
       "time_pos": 13.625,
-      "monotonic_us": 7765925831
+      "monotonic_us": 8910016491
     },
     {
       "time_pos": 13.666667,
-      "monotonic_us": 7765968029
+      "monotonic_us": 8910058045
     },
     {
       "time_pos": 13.708333,
-      "monotonic_us": 7766009266
+      "monotonic_us": 8910099382
     },
     {
       "time_pos": 13.75,
-      "monotonic_us": 7766051916
+      "monotonic_us": 8910141365
     },
     {
       "time_pos": 13.791667,
-      "monotonic_us": 7766092655
+      "monotonic_us": 8910178504
     },
     {
       "time_pos": 13.833333,
-      "monotonic_us": 7766124393
+      "monotonic_us": 8910224854
     },
     {
       "time_pos": 13.875,
-      "monotonic_us": 7766174215
+      "monotonic_us": 8910266332
     },
     {
       "time_pos": 13.916667,
-      "monotonic_us": 7766218183
+      "monotonic_us": 8910307661
     },
     {
       "time_pos": 13.958333,
-      "monotonic_us": 7766259374
+      "monotonic_us": 8910349952
     },
     {
       "time_pos": 14.0,
-      "monotonic_us": 7766301803
+      "monotonic_us": 8910391497
     },
     {
       "time_pos": 14.041667,
-      "monotonic_us": 7766342931
+      "monotonic_us": 8910427075
     },
     {
       "time_pos": 14.083333,
-      "monotonic_us": 7766374630
+      "monotonic_us": 8910475142
     },
     {
       "time_pos": 14.125,
-      "monotonic_us": 7766422743
+      "monotonic_us": 8910516778
     },
     {
       "time_pos": 14.166667,
-      "monotonic_us": 7766467775
+      "monotonic_us": 8910558206
     },
     {
       "time_pos": 14.208333,
-      "monotonic_us": 7766509272
+      "monotonic_us": 8910600375
     },
     {
       "time_pos": 14.25,
-      "monotonic_us": 7766551278
+      "monotonic_us": 8910641326
     },
     {
       "time_pos": 14.291667,
-      "monotonic_us": 7766592679
+      "monotonic_us": 8910675298
     },
     {
       "time_pos": 14.333333,
-      "monotonic_us": 7766634388
+      "monotonic_us": 8910724640
     },
     {
       "time_pos": 14.375,
-      "monotonic_us": 7766670928
+      "monotonic_us": 8910766126
     },
     {
       "time_pos": 14.416667,
-      "monotonic_us": 7766717518
+      "monotonic_us": 8910808077
     },
     {
       "time_pos": 14.458333,
-      "monotonic_us": 7766759652
+      "monotonic_us": 8910848820
     },
     {
       "time_pos": 14.5,
-      "monotonic_us": 7766800741
+      "monotonic_us": 8910891095
     },
     {
       "time_pos": 14.541667,
-      "monotonic_us": 7766842842
+      "monotonic_us": 8910923681
     },
     {
       "time_pos": 14.583333,
-      "monotonic_us": 7766884207
+      "monotonic_us": 8910973381
     },
     {
       "time_pos": 14.625,
-      "monotonic_us": 7766919114
+      "monotonic_us": 8911016377
     },
     {
       "time_pos": 14.666667,
-      "monotonic_us": 7766968134
+      "monotonic_us": 8911057549
     },
     {
       "time_pos": 14.708333,
-      "monotonic_us": 7767009156
+      "monotonic_us": 8911099480
     },
     {
       "time_pos": 14.75,
-      "monotonic_us": 7767050928
+      "monotonic_us": 8911141206
     },
     {
       "time_pos": 14.791667,
-      "monotonic_us": 7767092357
+      "monotonic_us": 8911182900
     },
     {
       "time_pos": 14.833333,
-      "monotonic_us": 7767134116
+      "monotonic_us": 8911221497
     },
     {
       "time_pos": 14.875,
-      "monotonic_us": 7767167191
+      "monotonic_us": 8911266145
     },
     {
       "time_pos": 14.916667,
-      "monotonic_us": 7767217123
+      "monotonic_us": 8911308508
     },
     {
       "time_pos": 14.958333,
-      "monotonic_us": 7767259517
+      "monotonic_us": 8911350128
     },
     {
       "time_pos": 15.0,
-      "monotonic_us": 7767301261
+      "monotonic_us": 8911391568
     },
     {
       "time_pos": 15.041667,
-      "monotonic_us": 7767342692
+      "monotonic_us": 8911433064
     },
     {
       "time_pos": 15.083333,
-      "monotonic_us": 7767384030
+      "monotonic_us": 8911469893
     },
     {
       "time_pos": 15.125,
-      "monotonic_us": 7767425956
+      "monotonic_us": 8911516164
     },
     {
       "time_pos": 15.166667,
-      "monotonic_us": 7767465127
+      "monotonic_us": 8911557775
     },
     {
       "time_pos": 15.208333,
-      "monotonic_us": 7767509492
+      "monotonic_us": 8911599934
     },
     {
       "time_pos": 15.25,
-      "monotonic_us": 7767551107
+      "monotonic_us": 8911641243
     },
     {
       "time_pos": 15.291667,
-      "monotonic_us": 7767593073
+      "monotonic_us": 8911683287
     },
     {
       "time_pos": 15.333333,
-      "monotonic_us": 7767634400
+      "monotonic_us": 8911718130
     },
     {
       "time_pos": 15.375,
-      "monotonic_us": 7767676069
+      "monotonic_us": 8911766132
     },
     {
       "time_pos": 15.416667,
-      "monotonic_us": 7767713254
+      "monotonic_us": 8911807840
     },
     {
       "time_pos": 15.458333,
-      "monotonic_us": 7767759430
+      "monotonic_us": 8911849465
     },
     {
       "time_pos": 15.5,
-      "monotonic_us": 7767801092
+      "monotonic_us": 8911891692
     },
     {
       "time_pos": 15.541667,
-      "monotonic_us": 7767843300
+      "monotonic_us": 8911933118
     },
     {
       "time_pos": 15.583333,
-      "monotonic_us": 7767884510
+      "monotonic_us": 8911966445
     },
     {
       "time_pos": 15.625,
-      "monotonic_us": 7767926069
+      "monotonic_us": 8912016130
     },
     {
       "time_pos": 15.666667,
-      "monotonic_us": 7767961553
+      "monotonic_us": 8912057777
     },
     {
       "time_pos": 15.708333,
-      "monotonic_us": 7768009123
+      "monotonic_us": 8912099574
     },
     {
       "time_pos": 15.75,
-      "monotonic_us": 7768050977
+      "monotonic_us": 8912140988
     },
     {
       "time_pos": 15.791667,
-      "monotonic_us": 7768092991
+      "monotonic_us": 8912183379
     },
     {
       "time_pos": 15.833333,
-      "monotonic_us": 7768134350
+      "monotonic_us": 8912214666
     },
     {
       "time_pos": 15.875,
-      "monotonic_us": 7768176364
+      "monotonic_us": 8912264318
     },
     {
       "time_pos": 15.916667,
-      "monotonic_us": 7768209824
+      "monotonic_us": 8912308180
     },
     {
       "time_pos": 15.958333,
-      "monotonic_us": 7768259155
+      "monotonic_us": 8912349399
     },
     {
       "time_pos": 16.0,
-      "monotonic_us": 7768301047
+      "monotonic_us": 8912391127
     },
     {
       "time_pos": 16.041667,
-      "monotonic_us": 7768342710
+      "monotonic_us": 8912432900
     },
     {
       "time_pos": 16.083333,
-      "monotonic_us": 7768384303
+      "monotonic_us": 8912475023
     },
     {
       "time_pos": 16.125,
-      "monotonic_us": 7768425816
+      "monotonic_us": 8912512469
     },
     {
       "time_pos": 16.166667,
-      "monotonic_us": 7768458032
+      "monotonic_us": 8912557931
     },
     {
       "time_pos": 16.208333,
-      "monotonic_us": 7768507682
+      "monotonic_us": 8912599266
     },
     {
       "time_pos": 16.25,
-      "monotonic_us": 7768551028
+      "monotonic_us": 8912641623
     },
     {
       "time_pos": 16.291667,
-      "monotonic_us": 7768592527
+      "monotonic_us": 8912682781
     },
     {
       "time_pos": 16.333333,
-      "monotonic_us": 7768634524
+      "monotonic_us": 8912724405
     },
     {
       "time_pos": 16.375,
-      "monotonic_us": 7768676132
+      "monotonic_us": 8912760680
     },
     {
       "time_pos": 16.416667,
-      "monotonic_us": 7768717782
+      "monotonic_us": 8912807660
     },
     {
       "time_pos": 16.458333,
-      "monotonic_us": 7768756114
+      "monotonic_us": 8912849343
     },
     {
       "time_pos": 16.5,
-      "monotonic_us": 7768801289
+      "monotonic_us": 8912891915
     },
     {
       "time_pos": 16.541667,
-      "monotonic_us": 7768842939
+      "monotonic_us": 8912932597
     },
     {
       "time_pos": 16.583333,
-      "monotonic_us": 7768883896
+      "monotonic_us": 8912974383
     },
     {
       "time_pos": 16.625,
-      "monotonic_us": 7768926332
+      "monotonic_us": 8913008847
     },
     {
       "time_pos": 16.666667,
-      "monotonic_us": 7768967883
+      "monotonic_us": 8913058186
     },
     {
       "time_pos": 16.708333,
-      "monotonic_us": 7769006897
+      "monotonic_us": 8913099444
     },
     {
       "time_pos": 16.75,
-      "monotonic_us": 7769050887
+      "monotonic_us": 8913141642
     },
     {
       "time_pos": 16.791667,
-      "monotonic_us": 7769092403
+      "monotonic_us": 8913183025
     },
     {
       "time_pos": 16.833333,
-      "monotonic_us": 7769133908
+      "monotonic_us": 8913224485
     },
     {
       "time_pos": 16.875,
-      "monotonic_us": 7769176197
+      "monotonic_us": 8913257277
     },
     {
       "time_pos": 16.916667,
-      "monotonic_us": 7769217843
+      "monotonic_us": 8913306907
     },
     {
       "time_pos": 16.958333,
-      "monotonic_us": 7769255104
+      "monotonic_us": 8913349282
     },
     {
       "time_pos": 17.0,
-      "monotonic_us": 7769300797
+      "monotonic_us": 8913391410
     },
     {
       "time_pos": 17.041667,
-      "monotonic_us": 7769343052
+      "monotonic_us": 8913432765
     },
     {
       "time_pos": 17.083333,
-      "monotonic_us": 7769384720
+      "monotonic_us": 8913475065
     },
     {
       "time_pos": 17.125,
-      "monotonic_us": 7769426200
+      "monotonic_us": 8913516876
     },
     {
       "time_pos": 17.166667,
-      "monotonic_us": 7769467736
+      "monotonic_us": 8913555167
     },
     {
       "time_pos": 17.208333,
-      "monotonic_us": 7769503275
+      "monotonic_us": 8913598864
     },
     {
       "time_pos": 17.25,
-      "monotonic_us": 7769551081
+      "monotonic_us": 8913641077
     },
     {
       "time_pos": 17.291667,
-      "monotonic_us": 7769593057
+      "monotonic_us": 8913683333
     },
     {
       "time_pos": 17.333333,
-      "monotonic_us": 7769634139
+      "monotonic_us": 8913724333
     },
     {
       "time_pos": 17.375,
-      "monotonic_us": 7769676256
+      "monotonic_us": 8913766304
     },
     {
       "time_pos": 17.416667,
-      "monotonic_us": 7769717833
+      "monotonic_us": 8913803540
     },
     {
       "time_pos": 17.458333,
-      "monotonic_us": 7769751366
+      "monotonic_us": 8913849580
     },
     {
       "time_pos": 17.5,
-      "monotonic_us": 7769800961
+      "monotonic_us": 8913891178
     },
     {
       "time_pos": 17.541667,
-      "monotonic_us": 7769842321
+      "monotonic_us": 8913932843
     },
     {
       "time_pos": 17.583333,
-      "monotonic_us": 7769885082
+      "monotonic_us": 8913975060
     },
     {
       "time_pos": 17.625,
-      "monotonic_us": 7769926060
+      "monotonic_us": 8914016427
     },
     {
       "time_pos": 17.666667,
-      "monotonic_us": 7769968162
-    },
-    {
-      "time_pos": 17.708333,
-      "monotonic_us": 7769999581
-    },
-    {
-      "time_pos": 17.75,
-      "monotonic_us": 7770050780
-    },
-    {
-      "time_pos": 17.791667,
-      "monotonic_us": 7770092663
-    },
-    {
-      "time_pos": 17.833333,
-      "monotonic_us": 7770135883
-    },
-    {
-      "time_pos": 17.875,
-      "monotonic_us": 7770176047
-    },
-    {
-      "time_pos": 17.916667,
-      "monotonic_us": 7770217790
-    },
-    {
-      "time_pos": 17.958333,
-      "monotonic_us": 7770258836
-    },
-    {
-      "time_pos": 18.0,
-      "monotonic_us": 7770297585
-    },
-    {
-      "time_pos": 18.041667,
-      "monotonic_us": 7770342423
-    },
-    {
-      "time_pos": 18.083333,
-      "monotonic_us": 7770383569
-    },
-    {
-      "time_pos": 18.125,
-      "monotonic_us": 7770425900
-    },
-    {
-      "time_pos": 18.166667,
-      "monotonic_us": 7770467749
-    },
-    {
-      "time_pos": 18.208333,
-      "monotonic_us": 7770509720
-    },
-    {
-      "time_pos": 18.25,
-      "monotonic_us": 7770545902
-    },
-    {
-      "time_pos": 18.291667,
-      "monotonic_us": 7770592972
-    },
-    {
-      "time_pos": 18.333333,
-      "monotonic_us": 7770634354
-    },
-    {
-      "time_pos": 18.375,
-      "monotonic_us": 7770675741
-    },
-    {
-      "time_pos": 18.416667,
-      "monotonic_us": 7770717518
-    },
-    {
-      "time_pos": 18.458333,
-      "monotonic_us": 7770758920
-    },
-    {
-      "time_pos": 18.5,
-      "monotonic_us": 7770794174
-    },
-    {
-      "time_pos": 18.541667,
-      "monotonic_us": 7770842679
-    },
-    {
-      "time_pos": 18.583333,
-      "monotonic_us": 7770884230
-    },
-    {
-      "time_pos": 18.625,
-      "monotonic_us": 7770925931
-    },
-    {
-      "time_pos": 18.666667,
-      "monotonic_us": 7770967300
-    },
-    {
-      "time_pos": 18.708333,
-      "monotonic_us": 7771009320
-    },
-    {
-      "time_pos": 18.75,
-      "monotonic_us": 7771042391
-    },
-    {
-      "time_pos": 18.791667,
-      "monotonic_us": 7771092056
-    },
-    {
-      "time_pos": 18.833333,
-      "monotonic_us": 7771134414
-    },
-    {
-      "time_pos": 18.875,
-      "monotonic_us": 7771175999
-    },
-    {
-      "time_pos": 18.916667,
-      "monotonic_us": 7771217423
-    },
-    {
-      "time_pos": 18.958333,
-      "monotonic_us": 7771259646
+      "monotonic_us": 8914051769
     }
   ],
   "error": null,
-  "socket": "/run/user/1000/hes/mpv-ses_053d4581713e.sock"
+  "socket": "/run/user/1000/hes/mpv-ses_e70103f63d3b.sock"
 }

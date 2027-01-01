@@ -1,0 +1,4 @@
+appmanifest_900001.acf
+appmanifest_900002.acf
+appmanifest_900003.acf
+libraryfolders.vdf

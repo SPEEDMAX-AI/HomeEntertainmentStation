@@ -6,10 +6,10 @@
       "seeded_position_ms": 1000,
       "seeded_duration_ms": 12000,
       "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "action_monotonic_us": 7694970558,
-      "first_frame_us": 7695282473,
-      "delta_ms": 312,
-      "last_time_pos_s": 3.666667,
+      "action_monotonic_us": 8801410445,
+      "first_frame_us": 8801693414,
+      "delta_ms": 283,
+      "last_time_pos_s": 3.733333,
       "sessions_http": 200,
       "playing_item_ids": [
         "f8300631-238a-40a1-a49d-2e9304fcaf57"
@@ -17,12 +17,12 @@
       "playing_states": [
         "playing"
       ],
-      "mpv_process": "229236 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_af537076f3be.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_af537076f3be/stream",
+      "mpv_process": "238275 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_164ccceb7e79.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_164ccceb7e79/stream",
       "back_exited": true,
       "sessions_after_back": [],
       "continue_row_kind": "CONTINUE",
       "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "continue_first_progress_ms": 3667
+      "continue_first_progress_ms": 3733
     },
     {
       "run": 2,
@@ -30,33 +30,9 @@
       "seeded_position_ms": 1000,
       "seeded_duration_ms": 12000,
       "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "action_monotonic_us": 7708163870,
-      "first_frame_us": 7708464222,
-      "delta_ms": 300,
-      "last_time_pos_s": 3.2,
-      "sessions_http": 200,
-      "playing_item_ids": [
-        "f8300631-238a-40a1-a49d-2e9304fcaf57"
-      ],
-      "playing_states": [
-        "playing"
-      ],
-      "mpv_process": "229370 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_b09e88af748a.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_b09e88af748a/stream",
-      "back_exited": true,
-      "sessions_after_back": [],
-      "continue_row_kind": "CONTINUE",
-      "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "continue_first_progress_ms": 3200
-    },
-    {
-      "run": 3,
-      "focused_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "seeded_position_ms": 1000,
-      "seeded_duration_ms": 12000,
-      "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
-      "action_monotonic_us": 7721665332,
-      "first_frame_us": 7721944685,
-      "delta_ms": 279,
+      "action_monotonic_us": 8814573611,
+      "first_frame_us": 8814842664,
+      "delta_ms": 269,
       "last_time_pos_s": 3.266667,
       "sessions_http": 200,
       "playing_item_ids": [
@@ -65,15 +41,39 @@
       "playing_states": [
         "playing"
       ],
-      "mpv_process": "229504 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_f8cdcaf3c3dd.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_f8cdcaf3c3dd/stream",
+      "mpv_process": "238409 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_c73215e4885b.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_c73215e4885b/stream",
       "back_exited": true,
       "sessions_after_back": [],
       "continue_row_kind": "CONTINUE",
       "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
       "continue_first_progress_ms": 3267
+    },
+    {
+      "run": 3,
+      "focused_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "seeded_position_ms": 1000,
+      "seeded_duration_ms": 12000,
+      "action_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "action_monotonic_us": 8827257560,
+      "first_frame_us": 8827568537,
+      "delta_ms": 311,
+      "last_time_pos_s": 3.2,
+      "sessions_http": 200,
+      "playing_item_ids": [
+        "f8300631-238a-40a1-a49d-2e9304fcaf57"
+      ],
+      "playing_states": [
+        "playing"
+      ],
+      "mpv_process": "238541 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_bc2d8b7e76e1.sock --fullscreen --start=1.000 --title=Sample -- http://127.0.0.1:8787/v1/media/ses_bc2d8b7e76e1/stream",
+      "back_exited": true,
+      "sessions_after_back": [],
+      "continue_row_kind": "CONTINUE",
+      "continue_first_item": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+      "continue_first_progress_ms": 3200
     }
   ],
-  "median_ms": 300,
-  "max_ms": 312,
+  "median_ms": 283,
+  "max_ms": 311,
   "passing_limit_ms": 2000
 }

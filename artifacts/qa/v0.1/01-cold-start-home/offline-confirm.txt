@@ -1,4 +1,4 @@
 ENTER on the first card with hes-hub stopped
 action_sent lines after ENTER=0
-shell:focus lines in the window=1 last=shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=180
+shell:focus lines in the window=1 last=shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=246
 hub process while offline='' /v1/health HTTP='000'
