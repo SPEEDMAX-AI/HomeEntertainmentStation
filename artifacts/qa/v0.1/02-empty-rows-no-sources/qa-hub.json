@@ -2,7 +2,7 @@
   "mode": "zero",
   "url": "http://127.0.0.1:8788",
   "start_rc": 0,
-  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 238064, mode zero, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":1,\"version\":\"0.1.0\"}",
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 243005, mode zero, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":1,\"version\":\"0.1.0\"}",
   "health_http": 200,
   "health": {
     "ok": true,
@@ -51,7 +51,7 @@
         "cardShape": "POSTER",
         "items": [
           {
-            "id": "902bca37-c43a-4539-8e7e-e88babe45563",
+            "id": "1b84dbdc-c291-476c-9943-8970d8fde8eb",
             "kind": "movie",
             "title": "QARename Movie",
             "sourceId": "folder",
@@ -70,7 +70,7 @@
             ]
           },
           {
-            "id": "60b31430-880c-4417-8cdc-853c6eeda411",
+            "id": "91992b5c-38d7-43bc-9c10-7be9250274e6",
             "kind": "movie",
             "title": "QATest Movie",
             "sourceId": "folder",
@@ -101,14 +101,14 @@
     "revision": 1,
     "sources": [
       {
-        "id": "src_738e5734",
+        "id": "src_9d8a4663",
         "kind": "folder",
         "displayName": "movies",
         "config": {
           "root": "/home/arch/qa/v01/fixtures/movies"
         },
         "state": "active",
-        "lastScanAt": "2027-01-01T13:39:00Z",
+        "lastScanAt": "2027-01-01T13:47:49Z",
         "itemCount": 2
       }
     ]

@@ -1,147 +1,151 @@
 {
-  "probe_started_monotonic_us": 8826281079,
-  "seen_at_utc": "2027-01-01T13:39:32+00:00",
+  "probe_started_monotonic_us": 9356139114,
+  "seen_at_utc": "2027-01-01T13:48:22+00:00",
   "sockets_tried": [
-    "/run/user/1000/hes/mpv-ses_bc2d8b7e76e1.sock"
+    "/run/user/1000/hes/mpv-ses_c62694278c5a.sock"
   ],
   "first_frame": {
     "time_pos": 1.0,
-    "monotonic_us": 8827568537
+    "monotonic_us": 9357377195
   },
   "samples": [
     {
       "time_pos": 1.066667,
-      "monotonic_us": 8827663052
+      "monotonic_us": 9357471187
     },
     {
       "time_pos": 1.133333,
-      "monotonic_us": 8827729634
+      "monotonic_us": 9357566201
     },
     {
       "time_pos": 1.2,
-      "monotonic_us": 8827796469
+      "monotonic_us": 9357604841
     },
     {
       "time_pos": 1.266667,
-      "monotonic_us": 8827864928
+      "monotonic_us": 9357671253
     },
     {
       "time_pos": 1.333333,
-      "monotonic_us": 8827929678
+      "monotonic_us": 9357738060
     },
     {
       "time_pos": 1.4,
-      "monotonic_us": 8827996489
+      "monotonic_us": 9357804702
     },
     {
       "time_pos": 1.466667,
-      "monotonic_us": 8828063078
+      "monotonic_us": 9357871289
     },
     {
       "time_pos": 1.533333,
-      "monotonic_us": 8828129715
+      "monotonic_us": 9357937902
     },
     {
       "time_pos": 1.6,
-      "monotonic_us": 8828196469
+      "monotonic_us": 9358004620
     },
     {
       "time_pos": 1.666667,
-      "monotonic_us": 8828263047
+      "monotonic_us": 9358071286
     },
     {
       "time_pos": 1.733333,
-      "monotonic_us": 8828329770
+      "monotonic_us": 9358137892
     },
     {
       "time_pos": 1.8,
-      "monotonic_us": 8828396391
+      "monotonic_us": 9358204582
     },
     {
       "time_pos": 1.866667,
-      "monotonic_us": 8828463054
+      "monotonic_us": 9358271361
     },
     {
       "time_pos": 1.933333,
-      "monotonic_us": 8828529738
+      "monotonic_us": 9358337921
     },
     {
       "time_pos": 2.0,
-      "monotonic_us": 8828596399
+      "monotonic_us": 9358404514
     },
     {
       "time_pos": 2.066667,
-      "monotonic_us": 8828663060
+      "monotonic_us": 9358471340
     },
     {
       "time_pos": 2.133333,
-      "monotonic_us": 8828729782
+      "monotonic_us": 9358537959
     },
     {
       "time_pos": 2.2,
-      "monotonic_us": 8828796442
+      "monotonic_us": 9358604608
     },
     {
       "time_pos": 2.266667,
-      "monotonic_us": 8828863066
+      "monotonic_us": 9358671380
     },
     {
       "time_pos": 2.333333,
-      "monotonic_us": 8828929694
+      "monotonic_us": 9358737901
     },
     {
       "time_pos": 2.4,
-      "monotonic_us": 8828996395
+      "monotonic_us": 9358804640
     },
     {
       "time_pos": 2.466667,
-      "monotonic_us": 8829063125
+      "monotonic_us": 9358871183
     },
     {
       "time_pos": 2.533333,
-      "monotonic_us": 8829129661
+      "monotonic_us": 9358937872
     },
     {
       "time_pos": 2.6,
-      "monotonic_us": 8829196350
+      "monotonic_us": 9359004602
     },
     {
       "time_pos": 2.666667,
-      "monotonic_us": 8829263021
+      "monotonic_us": 9359071432
     },
     {
       "time_pos": 2.733333,
-      "monotonic_us": 8829329661
+      "monotonic_us": 9359137931
     },
     {
       "time_pos": 2.8,
-      "monotonic_us": 8829396386
+      "monotonic_us": 9359204611
     },
     {
       "time_pos": 2.866667,
-      "monotonic_us": 8829462992
+      "monotonic_us": 9359271336
     },
     {
       "time_pos": 2.933333,
-      "monotonic_us": 8829529684
+      "monotonic_us": 9359337895
     },
     {
       "time_pos": 3.0,
-      "monotonic_us": 8829596360
+      "monotonic_us": 9359404609
     },
     {
       "time_pos": 3.066667,
-      "monotonic_us": 8829662996
+      "monotonic_us": 9359471259
     },
     {
       "time_pos": 3.133333,
-      "monotonic_us": 8829729700
+      "monotonic_us": 9359538019
     },
     {
       "time_pos": 3.2,
-      "monotonic_us": 8829796366
+      "monotonic_us": 9359604498
+    },
+    {
+      "time_pos": 3.266667,
+      "monotonic_us": 9359671143
     }
   ],
   "error": null,
-  "socket": "/run/user/1000/hes/mpv-ses_bc2d8b7e76e1.sock"
+  "socket": "/run/user/1000/hes/mpv-ses_c62694278c5a.sock"
 }

@@ -1,3 +1,3 @@
-{"monotonic_us": 8878668748, "realtime_us": 1798810825258347, "unit": "hes-shell.service", "pid": "238719", "message": "shell:focus kind=item row=recent-games item=8ab49dc9-f198-4929-ac99-e00c4a556054 t=35155"}
-{"monotonic_us": 8879314243, "realtime_us": 1798810825903842, "unit": "hes-shell.service", "pid": "238719", "message": "shell:focus kind=item row=recent-games item=dad2f353-a257-4b2d-b799-93ec7d0f9d4a t=35800"}
-{"monotonic_us": 8879960587, "realtime_us": 1798810826550187, "unit": "hes-shell.service", "pid": "238719", "message": "shell:action_sent item=dad2f353-a257-4b2d-b799-93ec7d0f9d4a t=36447"}
+{"monotonic_us": 9407757767, "realtime_us": 1798811354347366, "unit": "hes-shell.service", "pid": "243657", "message": "shell:focus kind=item row=recent-games item=8ab49dc9-f198-4929-ac99-e00c4a556054 t=35126"}
+{"monotonic_us": 9408405230, "realtime_us": 1798811354994830, "unit": "hes-shell.service", "pid": "243657", "message": "shell:focus kind=item row=recent-games item=dad2f353-a257-4b2d-b799-93ec7d0f9d4a t=35774"}
+{"monotonic_us": 9409061399, "realtime_us": 1798811355650998, "unit": "hes-shell.service", "pid": "243657", "message": "shell:action_sent item=dad2f353-a257-4b2d-b799-93ec7d0f9d4a t=36430"}

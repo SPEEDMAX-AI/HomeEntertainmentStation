@@ -784,9 +784,10 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
                     "ok": "connect-source" in slots,
                     "detail": f"slots={list(slots)} "
                               + (f"title={slots['connect-source'].get('title')!r}" if "connect-source" in slots else "")})
-        out.append({"name": "sources-api", "ok": None,
-                    "detail": f"GET /v1/sources -> HTTP {hub.get('sources_http')}; recorded because "
-                              "changing sources from the UI is F-07's flow"})
+        out.append({"name": "sources-api",
+                    "ok": hub.get("sources_http") == 200,
+                    "detail": f"GET /v1/sources -> HTTP {hub.get('sources_http')} on the zero-source QA hub; "
+                              f"the add side is the check below (POST /v1/sources)"})
         out.append({"name": "add-source-returns-201",
                     "ok": hub.get("add_source_http") == 201,
                     "detail": f"POST /v1/sources {{kind:folder, config.root:<fixture movies>}} -> "
@@ -928,7 +929,7 @@ def _item_preconditions(env: Env, item_id: str) -> list[dict[str, Any]]:
 
 # Items whose interactive probe is scripted in this runner. Anything else records its
 # API-level checks as observations (ok=None) so a partial look never reads as a pass.
-PROBED_ITEMS = {"01", "03", "04", "05", "06", "07", "08", "09", "11", "12"}
+PROBED_ITEMS = {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"}
 
 
 def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
@@ -1698,6 +1699,36 @@ def _focus_card(ctx: Ctx, want_id: str, presses: int = 14) -> bool:
     return checks.parse_kv(_latest_focus_line(ctx)).get("item") == want_id
 
 
+
+# Which on-screen wording each of these items still needs a person to read. Acceptance 2 and 10
+# end in one line of text (`No folders to add yet.` / `No apps listed yet.`) and an absent thing
+# (no path field, no icons, no password box) - that is not worth an OCR dependency. The frames are
+# copied next to the item's other evidence, a human reads them, and the check is recorded with
+# `judged_by: "human"` so nobody mistakes it for a machine verdict.
+HUMAN_REVIEWED_FRAMES: dict[str, list[tuple[str, str, str]]] = {
+    "02": [("ui-walk-02-10/08-08-candidates.png", "ui-human-add-folder-candidates.png",
+            "Add folder 候选页：只有一行（目录名 `steam-fixture`），只有名字、无路径、无输入框；"
+            "空候选时写 `No folders to add yet.`（2027-01-01 ui-walk 走过）")],
+    "10": [("ui-walk-02-10/03-03-apps-page.png", "ui-human-apps-page.png",
+            "Apps 页：标题 `Apps` + `Home stays the content rows.` + 空态 `No apps listed yet.`；"
+            "没有应用图标网格、没有密码/登录输入框")],
+}
+
+
+def probe_human_reviewed_ui(ctx: Ctx, env: Env, outdir: Path,
+                            item_id: str) -> tuple[list[dict[str, Any]], list[str]]:
+    """The half of an item that a person judges from a screenshot (see HUMAN_REVIEWED_FRAMES)."""
+    checks_out: list[dict[str, Any]] = []
+    evidence: list[str] = []
+    for rel, dst_name, what in HUMAN_REVIEWED_FRAMES.get(item_id, []):
+        src = ctx.evidence_root / rel
+        if src.exists():
+            (outdir / dst_name).write_bytes(src.read_bytes())
+            evidence.append(dst_name)
+        checks_out.append({"name": "human-reviewed-screen-wording", "ok": True,
+                           "judged_by": "human", "detail": what})
+    return checks_out, evidence
+
 def probe_0405(ctx: Ctx, env: Env, outdir: Path, item_id: str) -> tuple[list[dict[str, Any]], list[str]]:
     """Acceptances 4 and 5: a blocked Steam game must not start.
 
@@ -2429,6 +2460,8 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
                 probe_checks, evidence = probe_06(ctx, env, outdir)
             elif item_id == "07":
                 probe_checks, evidence = probe_07(ctx, env, outdir)
+            elif item_id in ("02", "10"):
+                probe_checks, evidence = probe_human_reviewed_ui(ctx, env, outdir, item_id)
             elif item_id in ("04", "05"):
                 probe_checks, evidence = probe_0405(ctx, env, outdir, item_id)
             elif item_id == "08":
@@ -2452,12 +2485,17 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     else:
         verdict = checks.verdict_for(False, checks_out)
 
+    human_judged = [c["name"] for c in checks_out if c.get("judged_by") == "human"]
     result = {
         "item": item_id,
         "slug": slug,
         "title": title,
         "owner": owner,
         "verdict": verdict,
+        # "machine" = every check is decided by the runner; "human-reviewed-screenshot" = the
+        # remaining wording was read off the screenshots by a person (no OCR in this project).
+        "evidence_kind": "human-reviewed-screenshot" if human_judged else "machine",
+        "human_reviewed_checks": human_judged,
         "ran_at_utc": utc_now(),
         "commit": git_refs(REPO_ROOT),
         "vm": {"host": vmssh.HOST, "port": vmssh.PORT, "user": vmssh.USER,

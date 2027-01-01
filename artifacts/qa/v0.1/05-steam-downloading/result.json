@@ -4,9 +4,11 @@
   "title": "下载/更新中显示不可用，确认不重启下载",
   "owner": "linux dev + ip tv dev + gpui dev",
   "verdict": "pass",
-  "ran_at_utc": "2027-01-01T13:40:34Z",
+  "evidence_kind": "machine",
+  "human_reviewed_checks": [],
+  "ran_at_utc": "2027-01-01T13:49:24Z",
   "commit": {
-    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "HEAD": "3fe1b03161395db8b8701d126277db10ab660c28",
     "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
     "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -43,7 +45,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 125 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 135 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -60,7 +62,7 @@
     {
       "name": "fixture-games-present",
       "ok": true,
-      "detail": "games on the fixture steam library: {\"QA Downloading Game\": [[], {\"ok\": false, \"reasonCode\": \"not-ready\", \"reason\": \"still downloading or updating\"}], \"QA Uninstalled Game\": [[], {\"ok\": false, \"reasonCode\": \"not-installed\", \"reason\": \"not installed\"}], \"QA Installed Game\": [[\"play\"], {\"ok\": true, \"reasonCode\": null, \"reason\": null}]}"
+      "detail": "games on the fixture steam library: {\"QA Installed Game\": [[\"play\"], {\"ok\": true, \"reasonCode\": null, \"reason\": null}], \"QA Uninstalled Game\": [[], {\"ok\": false, \"reasonCode\": \"not-installed\", \"reason\": \"not installed\"}], \"QA Downloading Game\": [[], {\"ok\": false, \"reasonCode\": \"not-ready\", \"reason\": \"still downloading or updating\"}]}"
     },
     {
       "name": "play-offer-only-on-runnable-game",
@@ -80,7 +82,7 @@
     {
       "name": "steam-fixture-source-added",
       "ok": true,
-      "detail": "POST /v1/sources {kind:steam, config.root:~/media/steam-fixture} -> '\"lastScanAt\":\"2027-01-01T13:39:53Z\",\"itemCount\":3}}\\nhttp=201' (QA fixture source, archived with DELETE in the cleanup)"
+      "detail": "POST /v1/sources {kind:steam, config.root:~/media/steam-fixture} -> '\"lastScanAt\":\"2027-01-01T13:48:42Z\",\"itemCount\":3}}\\nhttp=201' (QA fixture source, archived with DELETE in the cleanup)"
     },
     {
       "name": "game-cards-on-home",
@@ -110,7 +112,7 @@
     {
       "name": "steam-fixture-source-removed",
       "ok": true,
-      "detail": "after DELETE the dev hub's sources are: [':\"movies\",\"kind\":\"folder\",\"displayName\":\"movies\",\"config\":{\"root\":\"/home/arch/media/movies\"},\"state\":\"active\",\"lastScanAt\":\"2027-01-01T13:40:14Z\",\"itemCount\":2}]}']"
+      "detail": "after DELETE the dev hub's sources are: [':\"movies\",\"kind\":\"folder\",\"displayName\":\"movies\",\"config\":{\"root\":\"/home/arch/media/movies\"},\"state\":\"active\",\"lastScanAt\":\"2027-01-01T13:49:03Z\",\"itemCount\":2}]}']"
     }
   ],
   "blockers": [],

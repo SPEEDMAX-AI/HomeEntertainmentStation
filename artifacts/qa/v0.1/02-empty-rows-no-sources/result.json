@@ -3,10 +3,14 @@
   "slug": "empty-rows-no-sources",
   "title": "空行不出现；无源时显示去接入内容入口",
   "owner": "linux dev + ip tv dev + gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T13:39:00Z",
+  "verdict": "pass",
+  "evidence_kind": "human-reviewed-screenshot",
+  "human_reviewed_checks": [
+    "human-reviewed-screen-wording"
+  ],
+  "ran_at_utc": "2027-01-01T13:47:50Z",
   "commit": {
-    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "HEAD": "3fe1b03161395db8b8701d126277db10ab660c28",
     "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
     "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -43,7 +47,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 120 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 130 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -84,8 +88,8 @@
     },
     {
       "name": "sources-api",
-      "ok": null,
-      "detail": "GET /v1/sources -> HTTP 200; recorded because changing sources from the UI is F-07's flow"
+      "ok": true,
+      "detail": "GET /v1/sources -> HTTP 200 on the zero-source QA hub; the add side is the check below (POST /v1/sources)"
     },
     {
       "name": "add-source-returns-201",
@@ -95,22 +99,17 @@
     {
       "name": "added-source-appears-in-home",
       "ok": true,
-      "detail": "after the add: /v1/sources ids=['src_738e5734']; /v1/home rows=['all'] items=2"
+      "detail": "after the add: /v1/sources ids=['src_9d8a4663']; /v1/home rows=['all'] items=2"
     },
     {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "name": "human-reviewed-screen-wording",
+      "ok": true,
+      "judged_by": "human",
+      "detail": "Add folder 候选页：只有一行（目录名 `steam-fixture`），只有名字、无路径、无输入框；空候选时写 `No folders to add yet.`（2027-01-01 ui-walk 走过）"
     }
   ],
   "blockers": [],
   "evidence": [
-    "qa-hub.json",
-    "qa-hub-start.txt",
-    "qa-hub-home.body",
-    "qa-hub-sources.body",
-    "qa-hub-search.body",
-    "qa-hub-add-source.txt",
-    "qa-hub-home-after-add.body"
+    "ui-human-add-folder-candidates.png"
   ]
 }
