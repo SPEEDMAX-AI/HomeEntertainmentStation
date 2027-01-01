@@ -15,7 +15,7 @@ projections; no crate under `apps/hub` defines a second copy of `ItemRef`, `Home
 | `hes-core` | Domain types and rules. No IO, no network. `Item` / `Offer` / `Canonical` / `Profile` / `UserState` / `ErrorCode` (with `http_status` and `to_wire`) / D1 fingerprint + `compare_form` + `canonical_id` / `LiveInfo` (guide window + `now_next`). `wire::item_ref` / `wire::item_ref_at` and `wire::runnable_ref` project into the frozen wire shapes. |
 | `hes-store` | SQLite schema and forward-only migrations, repositories, single-writer queue. |
 | `hes-connector-api` | Connector trait, manifest, capability layers, static registry. |
-| `hes-connectors` | `folder`, `steam` and (v0.2) `live`. `builtin_connectors()` is the static registry. |
+| `hes-connectors` | `folder`, `steam`, and (v0.2) `live`, `retro`, `jellyfin`, `emby`, `android-tv`. `builtin_connectors()` is the static registry. |
 
 The shell never depends on any of these - it talks HTTP through `hes-proto` / `hes-client`.
 
@@ -180,5 +180,9 @@ failure keeping the channel list) and the store round trip of the live columns (
 and for retro: platform resolution, title cleaning, the core/BIOS precheck (`missing-core` before
 `missing-bios`), no offer when unplayable, and the store round trip of the retro columns
 (migration v3); and for the remote libraries: auth (token and username/password), item-kind
-mapping, token-free artwork, opaque offer locators, progress read-out folded into `user_state`
-(newer local wins), the offline-vs-unauthorized error split and its copy.
+mapping, token-free artwork keys, opaque offer locators, progress read-out folded into
+`user_state` (newer local wins), the offline-vs-unauthorized error split and its copy, and the
+`/Users/Me` → `/Users` fallback; and for `android-tv`: watch-next entries becoming cards
+(duplicates, unknown types and launch-less entries dropped), device-scoped native keys, progress
+read-out, and `device_step` producing the documented `open_intent` step with its step-level
+`onFailure`.

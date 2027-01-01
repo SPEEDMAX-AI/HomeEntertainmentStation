@@ -162,15 +162,18 @@ struct RemoteConfig {
 
 impl RemoteConfig {
     fn from_source(source: &SourceConfig) -> Result<Self, ConnectorError> {
-        let base_url = source.location.trim().trim_end_matches('/').to_owned();
+        Self::from_parts(&source.location, &source.options)
+    }
+
+    fn from_parts(location: &str, options: &Value) -> Result<Self, ConnectorError> {
+        let base_url = location.trim().trim_end_matches('/').to_owned();
         if !base_url.starts_with("http://") && !base_url.starts_with("https://") {
             return Err(ConnectorError::Config(format!(
                 "media server URL must be http or https, got {base_url:?}"
             )));
         }
         let text = |key: &str| -> Option<String> {
-            source
-                .options
+            options
                 .get(key)
                 .and_then(|value| value.as_str())
                 .map(str::trim)
@@ -182,8 +185,7 @@ impl RemoteConfig {
             token: text("token"),
             username: text("username"),
             // A password is taken verbatim: only the emptiness check looks at length.
-            password: source
-                .options
+            password: options
                 .get("password")
                 .and_then(|value| value.as_str())
                 .filter(|value| !value.is_empty())
@@ -327,18 +329,46 @@ impl RemoteConnector {
     }
 
     /// Which account to list items for: `options.userId`, the one the sign-in returned, or
-    /// `/Users/Me` (what the token belongs to).
+    /// `/Users/Me` - and when that fails, the first account `/Users` lists.
+    ///
+    /// Emby 4.10 answers `/Users/Me` with **HTTP 500**, so a token-only source cannot rely on it;
+    /// a single-account server (the usual case) is resolved from `/Users` instead.
     fn user_id(&self, config: &RemoteConfig, token: &str) -> Result<String, ConnectorError> {
         if let Some(id) = &config.user_id {
             return Ok(id.clone());
         }
-        let url = format!("{}/Users/Me", config.base_url);
-        let me = self.json(&url, &self.auth_headers(token))?;
-        me.get("Id")
+        let me_url = format!("{}/Users/Me", config.base_url);
+        if let Ok(me) = self.json(&me_url, &self.auth_headers(token)) {
+            if let Some(id) = me.get("Id").and_then(Value::as_str) {
+                return Ok(id.to_owned());
+            }
+        }
+        let users_url = format!("{}/Users", config.base_url);
+        let users = self.json(&users_url, &self.auth_headers(token))?;
+        users
+            .as_array()
+            .and_then(|users| users.first())
+            .and_then(|user| user.get("Id"))
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .ok_or_else(|| ConnectorError::Config(format!("{url} carried no user id")))
+            .ok_or_else(|| {
+                ConnectorError::Config(format!(
+                    "{users_url} listed no user to scan as; set options.userId"
+                ))
+            })
     }
+}
+
+/// The token the hub needs to proxy this source's images and build its stream URLs.
+///
+/// `options.token` when the source has one, otherwise a sign-in with `username`/`password`. The
+/// hub calls this rather than re-implementing the login; tokens are never put on an item or on the
+/// wire, and never written to the store.
+pub fn resolve_token(base_url: &str, options: &Value) -> Result<String, ConnectorError> {
+    let connector = RemoteConnector::jellyfin();
+    let config = RemoteConfig::from_parts(base_url, options)?;
+    let (token, _) = connector.authenticate(&config)?;
+    Ok(token)
 }
 
 /// Which of our kinds a server item type maps to. `None` means "not something we catalogue".
@@ -394,7 +424,7 @@ fn resume_from(user_data: &Value, runtime_ms: Option<u64>) -> Option<RemoteResum
 
 /// Map one server item to a candidate. Unknown item types (seasons, folders, persons) return
 /// `None` - they are not cards.
-fn candidate_for(item: &Value, base_url: &str, connector_id: &str) -> Option<ItemCandidate> {
+fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
     let id = item.get("Id")?.as_str()?.to_owned();
     let remote_type = item.get("Type")?.as_str()?.to_owned();
     let kind = kind_for(&remote_type)?;
@@ -459,7 +489,9 @@ fn candidate_for(item: &Value, base_url: &str, connector_id: &str) -> Option<Ite
         }
     }
 
-    // Artwork stays token-free: the hub proxies these through its own path.
+    // Artwork is an opaque *key*, not a URL: the server needs `X-Emby-Token` to serve the bytes,
+    // so the hub builds `/v1/remote/<sourceId>/image/<key>` and adds the token itself. The shell
+    // never sees a server address or a key of its own.
     let image_tags = item.get("ImageTags");
     let has_primary = image_tags
         .and_then(|tags| tags.get("Primary"))
@@ -472,8 +504,8 @@ fn candidate_for(item: &Value, base_url: &str, connector_id: &str) -> Option<Ite
         .unwrap_or(false);
     if has_primary || has_backdrop {
         candidate.artwork = Artwork {
-            poster: has_primary.then(|| format!("{base_url}/Items/{id}/Images/Primary")),
-            backdrop: has_backdrop.then(|| format!("{base_url}/Items/{id}/Images/Backdrop/0")),
+            poster: has_primary.then(|| format!("remote:primary:{id}")),
+            backdrop: has_backdrop.then(|| format!("remote:backdrop:{id}")),
             thumb: None,
         };
     }
@@ -526,7 +558,7 @@ impl Connector for RemoteConnector {
 
         let mut candidates: Vec<ItemCandidate> = items
             .iter()
-            .filter_map(|item| candidate_for(item, &config.base_url, self.flavour.id()))
+            .filter_map(|item| candidate_for(item, self.flavour.id()))
             .collect();
         candidates.sort_by(|a, b| a.native_key.cmp(&b.native_key));
         Ok(candidates)

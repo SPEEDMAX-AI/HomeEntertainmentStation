@@ -1,8 +1,10 @@
 //! Built-in connectors. v0.1 ships `folder` (local movies) and `steam`; v0.2 adds `live` (IPTV),
-//! `retro` (ROMs + emulator core/BIOS precheck) and `jellyfin` / `emby` (remote libraries).
+//! `retro` (ROMs + emulator core/BIOS precheck), `jellyfin` / `emby` (remote libraries) and
+//! `android-tv` (the TV's Watch Next snapshot).
 //!
 //! Registration is static: no dynamic loading, no third-party connector API (D-HUB/ARCHITECT A7).
 
+pub mod android_tv;
 pub mod folder;
 pub mod jellyfin;
 pub mod live;
@@ -16,6 +18,7 @@ use hes_connector_api::Connector;
 /// list.
 pub fn builtin_connectors() -> Vec<Box<dyn Connector>> {
     vec![
+        Box::new(android_tv::AndroidTvConnector::new()),
         Box::new(folder::FolderConnector::new()),
         Box::new(jellyfin::RemoteConnector::emby()),
         Box::new(jellyfin::RemoteConnector::jellyfin()),

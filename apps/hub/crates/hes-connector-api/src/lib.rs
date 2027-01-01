@@ -131,6 +131,24 @@ pub enum ConnectorError {
     },
 }
 
+/// One step another device has to execute, as the connector that owns the capability sees it
+/// (`04-device-protocol` §2.4.3).
+///
+/// The connector supplies `op`, `params` and the optional **step-level** `onFailure` (unified
+/// contract A2 - a retry path is a step, never a `params.fallback` key). The hub fills in `target`
+/// and executes the step; a connector never names a device here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceStep {
+    /// `open_intent` / `select_input` / `play` / `wake` / `launch_steam` / `actuate`.
+    pub op: String,
+    #[serde(default)]
+    pub params: serde_json::Value,
+    /// Run this instead when the step fails; the retry carries no `onFailure` of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_failure: Option<hes_core::hes_proto::FailureStep>,
+}
+
 /// A connector produces candidates; identity belongs to the hub (D1).
 ///
 /// `refresh` is the only method the supervisor calls. It blocks: the hub runs it on a blocking
@@ -141,6 +159,22 @@ pub trait Connector: Send + Sync {
     /// Scan a source and return what it currently contains. Partial results must still be
     /// returned as success - an unreadable subdirectory is not a reason to drop the library.
     fn refresh(&self, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError>;
+
+    /// Turn an offer locator this connector produced into a step for `target_device` to run.
+    ///
+    /// The hub adds `target` and executes the step; it never interprets `params`. A connector
+    /// that offers nothing but local playback keeps the default: an error, which the hub reads as
+    /// "this offer is not a device step".
+    fn device_step(
+        &self,
+        locator: &str,
+        target_device: &str,
+    ) -> Result<DeviceStep, ConnectorError> {
+        let _ = (locator, target_device);
+        Err(ConnectorError::Unsupported(
+            "this connector produces no device steps".to_owned(),
+        ))
+    }
 }
 
 /// Static registry: connector manifests plus a factory per connector id.

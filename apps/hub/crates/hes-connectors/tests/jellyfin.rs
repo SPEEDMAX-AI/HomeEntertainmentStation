@@ -255,16 +255,18 @@ fn a_token_lists_items_and_maps_every_kind() {
         Some("movie-1")
     );
 
-    // Artwork is a plain URL with no key in it - the hub is what proxies it.
+    // Artwork is an opaque key: the server needs the token to serve the image, so the hub builds
+    // `/v1/remote/<sourceId>/image/<key>` and the shell never holds a key or a server URL.
     let poster = movie.artwork.poster.as_deref().unwrap();
-    assert_eq!(poster, "http://127.0.0.1:8096/Items/movie-1/Images/Primary");
+    assert_eq!(poster, "remote:primary:movie-1");
     assert!(
-        !poster.contains("token"),
-        "the shell never gets a key: {poster}"
+        !poster.contains("http"),
+        "artwork is a key, not a URL: {poster}"
     );
+    assert!(!poster.contains("token"));
     assert_eq!(
         movie.artwork.backdrop.as_deref(),
-        Some("http://127.0.0.1:8096/Items/movie-1/Images/Backdrop/0")
+        Some("remote:backdrop:movie-1")
     );
 
     // The offer locator is opaque; the hub appends the api_key when it builds the stream URL.
@@ -477,18 +479,46 @@ fn emby_is_the_same_client_under_its_own_id() {
         Some("movie-1")
     );
     assert_eq!(movie.offers[0].connector_id.as_str(), "emby");
-    assert!(movie
-        .artwork
-        .poster
-        .as_deref()
-        .unwrap()
-        .starts_with("http://127.0.0.1:8097/Items/"));
+    assert_eq!(
+        movie.artwork.poster.as_deref(),
+        Some("remote:primary:movie-1"),
+        "the key does not depend on which server it came from"
+    );
     assert_eq!(
         transport
             .header_for(&items_url("http://127.0.0.1:8097", "u"), "X-Emby-Token")
             .as_deref(),
         Some("t")
     );
+}
+
+#[test]
+fn a_token_source_falls_back_to_the_user_list_when_me_fails() {
+    // Emby 4.10 answers `/Users/Me` with HTTP 500, so a token-only source has to be resolvable
+    // from `/Users` too.
+    let transport = FakeTransport::new()
+        .get_err(
+            &format!("{BASE}/Users/Me"),
+            ConnectorError::Transient("HTTP 500".to_owned()),
+        )
+        .get(
+            &format!("{BASE}/Users"),
+            "[{\"Id\":\"admin-1\",\"Name\":\"admin\"}]",
+        )
+        .get(&items_url(BASE, "admin-1"), &items_body());
+    let connector = RemoteConnector::new(Flavour::Emby, transport);
+    let candidates = scan(&connector, with_token()).unwrap();
+    assert_eq!(candidates.len(), 6);
+}
+
+#[test]
+fn resolve_token_hands_the_hub_the_configured_token_without_a_request() {
+    let token = jellyfin::resolve_token(BASE, &serde_json::json!({ "token": "configured" }))
+        .expect("a configured token needs no sign-in");
+    assert_eq!(token, "configured");
+    // Nothing to sign in with is still a configuration error, not a crash.
+    let error = jellyfin::resolve_token(BASE, &Value::Null).unwrap_err();
+    assert!(matches!(error, ConnectorError::Config(_)), "got {error:?}");
 }
 
 #[test]

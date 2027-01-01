@@ -512,6 +512,51 @@ http://provider/x1.m3u8\n";
 }
 
 #[test]
+fn a_local_guide_in_the_playlist_header_is_used() {
+    // A local source (QA's fixture on the VM) advertises its guide as `x-tvg-url="file://..."`:
+    // the header value has to be fetchable the same way `options.epgUrl` is, or `now`/`next` stay
+    // empty for a source that never touches the network.
+    let dir = std::env::temp_dir().join(format!("hes-live-header-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let guide = dir.join("epg.xmltv");
+    std::fs::write(&guide, GUIDE).unwrap();
+    let guide_url = format!("file://{}", guide.to_string_lossy().replace('\\', "/"));
+    let playlist = dir.join("iptv.m3u");
+    std::fs::write(
+        &playlist,
+        format!(
+            "#EXTM3U x-tvg-url=\"{guide_url}\"\n\
+#EXTINF:-1 tvg-id=\"cctv1\" group-title=\"央视频\",CCTV-1 综合\n\
+file:///srv/media/live/loop-1.mp4\n"
+        ),
+    )
+    .unwrap();
+
+    let connector = LiveConnector::with(Arc::new(live::HttpFetcher::new()), Arc::new(fixed_now));
+    let source = SourceConfig::new(
+        "src-live",
+        live::CONNECTOR_ID,
+        "live",
+        format!("file://{}", playlist.to_string_lossy().replace('\\', "/")),
+    );
+    let candidates = connector.refresh(&ScanContext::new(source)).unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(
+        candidates[0]
+            .live
+            .as_ref()
+            .unwrap()
+            .programmes
+            .iter()
+            .map(|programme| programme.title.as_str())
+            .collect::<Vec<_>>(),
+        vec!["新闻30分", "新闻联播", "焦点访谈"],
+        "the guide came from the header and was read off disk"
+    );
+}
+
+#[test]
 fn each_source_gets_its_own_native_keys_and_they_are_stable() {
     let fetcher = FakeFetcher::new(vec![
         ("http://provider/playlist.m3u", Ok(PLAYLIST)),

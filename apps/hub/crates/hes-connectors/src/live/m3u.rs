@@ -22,7 +22,8 @@ pub struct M3uChannel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M3u {
     pub channels: Vec<M3uChannel>,
-    /// `x-tvg-url` / `url-tvg` from the `#EXTM3U` header, when it is an http(s) URL.
+    /// `x-tvg-url` / `url-tvg` from the `#EXTM3U` header. Anything the connector can fetch counts:
+    /// an http(s) URL, a `file://` URL or an absolute path (a local fixture runs without network).
     pub epg_url: Option<String>,
 }
 
@@ -88,7 +89,11 @@ pub fn parse(text: &str) -> Result<M3u, ConnectorError> {
     let mut epg_url = None;
     for key in ["x-tvg-url", "url-tvg"] {
         if let Some(value) = attr(header_line, key) {
-            if value.starts_with("http://") || value.starts_with("https://") {
+            let fetchable = value.starts_with("http://")
+                || value.starts_with("https://")
+                || value.starts_with("file://")
+                || (!value.contains("://") && std::path::Path::new(&value).is_absolute());
+            if fetchable {
                 epg_url = Some(value);
                 break;
             }
