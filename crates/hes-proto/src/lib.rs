@@ -695,6 +695,49 @@ pub struct NewSource {
     pub config: serde_json::Value,
 }
 
+/// `POST /v1/sources` answer (WIRE §7): `201 { source }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCreated {
+    pub source: SourceEntry,
+}
+
+/// `GET /v1/appearance/options` (WIRE §10): what the settings page may pick from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceOptions {
+    #[serde(default)]
+    pub themes: Vec<ThemeOption>,
+    #[serde(default)]
+    pub wallpapers: Vec<WallpaperOption>,
+    #[serde(default)]
+    pub icon_packs: Vec<IconPackOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeOption {
+    pub id: String,
+    pub name: String,
+}
+
+/// `kind` is `builtin` (shipped with the hub) or `own` (uploaded bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperOption {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconPackOption {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
 /// `POST /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
 /// v0.1 reads it and starts nothing - no icon grid, no launching.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -731,7 +774,16 @@ pub enum Topic {
     Components,
     /// A session started, changed state or ended (WIRE §5).
     Session,
+    /// The configured source list changed (added, scanned, removed): WIRE-V0.1 §7.
+    Sources,
 }
+
+/// `GET /v1/items/<id>`
+///
+/// Not frozen in `hes-proto` yet: the hub serialises the full internal `hes_core::Item`
+/// (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`). The shell reads
+/// `/v1/home` cards; this endpoint is for detail screens.
+pub type ItemDetail = serde_json::Value;
 
 /// `GET /v1/sessions` -> `{ revision, sessions }`: the sessions running right now. A session that
 /// left the list has ended - there is no history and no "playback ended" push (WIRE §5). Its

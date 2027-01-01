@@ -1,0 +1,337 @@
+//! `hes-http`：`/v1/*` 的 axum 路由（WIRE-V0.1 §1）。
+//!
+//! 这一层只做两件事：把 HTTP 翻译成 [`HubApi`] 调用，把结果按冻结的 DTO（`hes_proto`）
+//! 序列化。**没有业务判定**：能不能播、要不要给会话、什么时候 bump revision，都是
+//! hub（`hes-hub`）的事。这样路由层可以拿一个假 `HubApi` 单测，不用超时、不用磁盘。
+//!
+//! 约定（CONTRACT 1.5 / WIRE）：
+//! - 错误永远是 `{ "error": { "code": "NOT_PLAYABLE", "message": "…" } }`，壳按 `code` 选文案。
+//! - SSE 只做失效通知（[`Topic`]），正确性靠 `revision` 轮询（`/v1/health` 带 revision）。
+//! - `/v1/media/<sessionId>/stream` 支持 Range：播放器要 seek，没有 Range 会退化成从头读。
+
+use std::sync::Arc;
+
+use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::sse::{Event, KeepAlive, Sse};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};use futures::stream::Stream;
+use hes_proto::{
+    ApiError as WireError, ApiErrorBody, ErrorCode, Health, HomeSnapshot, Invalidate, PluginSurface,
+    PluginSummary, PluginView, ProgressReport, SearchResponse, SessionsResponse, Topic,
+};
+use serde::Deserialize;
+
+pub mod media;
+
+/// v0.1 的 hub 版本号，`/v1/health` 里带出去。
+pub const HUB_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 路由需要的东西全部经这个 trait 拿到：路由层不认 store，也不认连接器。
+pub trait HubApi: Send + Sync + 'static {
+    /// 最新 `HomeSnapshot.revision`（`/v1/health` 与快照必须一致）。
+    fn revision(&self) -> u64;
+    fn home(&self) -> HomeSnapshot;
+    /// `GET /v1/sessions`：还活着的会话（WIRE §5）。结束的会话从列表里消失。
+    fn sessions(&self) -> SessionsResponse;
+
+    fn appearance(&self) -> hes_proto::Appearance;
+    /// 写外观（含「一键恢复默认」——壳直接把默认对象 PUT 回来）。返回带新 revision 的对象。
+    fn put_appearance(&self, appearance: hes_proto::Appearance) -> hes_proto::Appearance;
+    /// 壁纸字节（`source: file` 时是用户自己的那张图）。
+    fn wallpaper_image(&self) -> Option<WallpaperImage>;
+
+    fn plugins(&self) -> Vec<PluginSummary>;
+    fn set_plugin_enabled(&self, id: &str, enabled: bool) -> Result<PluginSummary, ApiError>;
+    fn plugin_view(&self, id: &str, surface: PluginSurface) -> Result<PluginView, ApiError>;
+
+    /// 解一份 `ActionPlan`（`POST /v1/action-plans`）。条目不存在、装不了、格式不认都在这里拒。
+    fn action_plan(&self, request: hes_actions::plan::ActionRequest) -> Result<hes_proto::ActionPlan, ApiError>;
+    /// `POST /v1/progress`：进度只有 hub 一份（PRD 12.2 规则 6）。
+    fn report_progress(&self, report: ProgressReport) -> Result<(), ApiError>;
+    fn search(&self, query: &str) -> SearchResponse;
+
+    /// `GET /v1/sources` / `POST /v1/sources` / `DELETE /v1/sources/<id>`（WIRE §7）。
+    fn sources(&self) -> hes_proto::SourcesResponse;
+    fn add_source(&self, request: hes_proto::NewSource) -> Result<hes_proto::SourceEntry, ApiError>;
+    fn remove_source(&self, id: &str) -> Result<(), ApiError>;
+    /// `GET /v1/items/<id>`：完整条目（内部形状）。
+    fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
+    /// `GET /v1/apps`（WIRE §8）：只读，来自 `hub.toml` 的 `[[apps]]`。
+    fn apps(&self) -> hes_proto::AppsResponse;
+    /// `GET /v1/appearance/options`（WIRE §10）：内置 + 自己传的主题/壁纸/图标包。
+    fn appearance_options(&self) -> hes_proto::AppearanceOptions;
+    /// `POST /v1/appearance/wallpaper`：收一张自己壁纸的字节（手机/网页端上传，电视上只选）。
+    fn upload_wallpaper(
+        &self,
+        content_type: Option<&str>,
+        bytes: Vec<u8>,
+    ) -> Result<hes_proto::WallpaperOption, ApiError>;
+
+    /// 订阅失效通知（SSE）。每个订阅者一条 `broadcast`，慢了就丢——本来也只是通知。
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic>;
+
+    /// 一个会话的音节字节在哪（`/v1/media/<sessionId>/stream`）。会话不在或已过期就 `None`。
+    fn media_stream(&self, session_id: &str) -> Option<MediaSource>;
+}
+
+/// 壁纸图片字节（给壳画背景）。
+pub struct WallpaperImage {
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+/// 一个可读的媒体文件。
+pub struct MediaSource {
+    pub path: std::path::PathBuf,
+    pub content_type: String,
+}
+
+/// 路由层统一错误。`code` 直接进 JSON 的 `error.code`（wire 形状在 `hes_proto::ApiError`）。
+#[derive(Debug, Clone)]
+pub struct ApiError {
+    pub code: ErrorCode,
+    pub message: String,
+}
+
+impl ApiError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
+/// 错误码 → HTTP 状态（04 §2.5.4；与 `hes_core::ErrorCode::http_status` 同一张表，
+/// 等 ErrorCode 合并到一处后改成调它）。
+pub fn http_status(code: &ErrorCode) -> u16 {
+    match code {
+        ErrorCode::NotFound => 404,
+        ErrorCode::InvalidArgument => 400,
+        ErrorCode::NotInstalled
+        | ErrorCode::NotPlayable
+        | ErrorCode::NoCapableDevice
+        | ErrorCode::SessionConflict => 409,
+        ErrorCode::PlanExpired => 410,
+        ErrorCode::NotReady | ErrorCode::Unavailable => 503,
+        ErrorCode::Internal | ErrorCode::Unknown => 500,
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let status = StatusCode::from_u16(http_status(&self.code))
+            .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        let envelope = WireError {
+            error: ApiErrorBody {
+                code: self.code,
+                message: self.message,
+            },
+        };
+        (status, Json(envelope)).into_response()
+    }
+}
+
+#[derive(Clone)]
+pub struct AppState {
+    pub hub: Arc<dyn HubApi>,
+}
+
+/// 装配 `/v1/*` 路由。
+pub fn router(hub: Arc<dyn HubApi>) -> Router {
+    let state = AppState { hub };
+    Router::new()
+        .route("/v1/health", get(health))
+        .route("/v1/home", get(home))
+        .route("/v1/sessions", get(sessions))
+        .route("/v1/events", get(events))
+        .route("/v1/action-plans", post(action_plans))
+        .route("/v1/progress", post(progress))
+        .route("/v1/search", get(search))
+        .route("/v1/sources", get(sources).post(add_source))
+        .route("/v1/sources/{id}", axum::routing::delete(remove_source))
+        .route("/v1/items/{id}", get(item_detail))
+        .route("/v1/apps", get(apps))
+        .route("/v1/appearance", get(appearance).put(put_appearance))
+        .route("/v1/appearance/options", get(appearance_options))
+        .route("/v1/appearance/wallpaper", post(upload_wallpaper))
+        .route("/v1/plugins", get(plugins))
+        .route("/v1/plugins/{id}", axum::routing::put(put_plugin))
+        .route("/v1/plugins/{id}/view", get(plugin_view))
+        .route("/v1/media/{session_id}/stream", get(media::stream))
+        .route("/v1/assets/appearance/wallpaper", get(wallpaper))
+        .with_state(state)
+}
+
+async fn health(State(state): State<AppState>) -> Json<Health> {
+    Json(Health {
+        ok: true,
+        revision: state.hub.revision(),
+        version: HUB_VERSION.to_owned(),
+    })
+}
+
+async fn home(State(state): State<AppState>) -> Json<HomeSnapshot> {
+    Json(state.hub.home())
+}
+
+async fn sessions(State(state): State<AppState>) -> Json<SessionsResponse> {
+    Json(state.hub.sessions())
+}
+
+async fn events(
+    State(state): State<AppState>,
+) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
+    let rx = state.hub.subscribe();
+    // SSE 只发失效通知，不搬数据：壳收到 `invalidate` 后按 `topics` 重拉对应资源（WIRE §1）。
+    let stream = futures::stream::unfold(rx, |mut rx| async move {
+        loop {
+            match rx.recv().await {
+                Ok(topic) => {
+                    let payload = Invalidate { topics: vec![topic] };
+                    let data = serde_json::to_string(&payload).unwrap_or_else(|_| "{\"topics\":[]}".to_owned());
+                    let event = Event::default().event("invalidate").data(data);
+                    return Some((Ok(event), rx));
+                }
+                // 落后于广播（慢订阅者）就丢掉那几条：通知丢了，壳还有 revision 轮询兜底。
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    });
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}
+
+async fn action_plans(
+    State(state): State<AppState>,
+    Json(body): Json<hes_actions::plan::ActionRequest>,
+) -> Result<Json<hes_proto::ActionPlan>, ApiError> {
+    state.hub.action_plan(body).map(Json)
+}
+
+async fn progress(
+    State(state): State<AppState>,
+    Json(body): Json<ProgressReport>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.report_progress(body)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+async fn search(
+    State(state): State<AppState>,
+    Query(query): Query<SearchQuery>,
+) -> Result<Json<SearchResponse>, ApiError> {
+    if query.q.is_empty() {
+        return Err(ApiError::new(ErrorCode::InvalidArgument, "q 不能为空"));
+    }
+    Ok(Json(state.hub.search(&query.q)))
+}
+
+async fn sources(State(state): State<AppState>) -> Json<hes_proto::SourcesResponse> {
+    Json(state.hub.sources())
+}
+
+async fn add_source(
+    State(state): State<AppState>,
+    Json(body): Json<hes_proto::NewSource>,
+) -> Result<(StatusCode, Json<hes_proto::SourceCreated>), ApiError> {
+    let source = state.hub.add_source(body)?;
+    Ok((StatusCode::CREATED, Json(hes_proto::SourceCreated { source })))
+}
+
+async fn remove_source(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.remove_source(&id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn apps(State(state): State<AppState>) -> Json<hes_proto::AppsResponse> {
+    Json(state.hub.apps())
+}
+
+async fn item_detail(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<hes_proto::ItemDetail>, ApiError> {
+    state.hub.item_detail(&id).map(Json)
+}
+
+async fn appearance_options(State(state): State<AppState>) -> Json<hes_proto::AppearanceOptions> {
+    Json(state.hub.appearance_options())
+}
+
+async fn upload_wallpaper(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<hes_proto::WallpaperOption>), ApiError> {
+    let content_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let option = state
+        .hub
+        .upload_wallpaper(content_type.as_deref(), body.to_vec())?;
+    Ok((StatusCode::CREATED, Json(option)))
+}
+
+async fn appearance(State(state): State<AppState>) -> Json<hes_proto::Appearance> {
+    Json(state.hub.appearance())
+}
+
+async fn put_appearance(
+    State(state): State<AppState>,
+    Json(body): Json<hes_proto::Appearance>,
+) -> Json<hes_proto::Appearance> {
+    Json(state.hub.put_appearance(body))
+}
+
+async fn wallpaper(State(state): State<AppState>) -> Response {
+    match state.hub.wallpaper_image() {
+        Some(image) => (
+            [(header::CONTENT_TYPE, image.content_type)],
+            image.bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn plugins(State(state): State<AppState>) -> Json<Vec<PluginSummary>> {
+    Json(state.hub.plugins())
+}
+
+#[derive(Debug, Deserialize)]
+struct PluginToggle {
+    enabled: bool,
+}
+
+async fn put_plugin(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<PluginToggle>,
+) -> Result<Json<PluginSummary>, ApiError> {
+    state.hub.set_plugin_enabled(&id, body.enabled).map(Json)
+}
+
+#[derive(Debug, Deserialize)]
+struct ViewQuery {
+    surface: PluginSurface,
+}
+
+async fn plugin_view(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<ViewQuery>,
+) -> Result<Json<PluginView>, ApiError> {
+    state.hub.plugin_view(&id, query.surface).map(Json)
+}

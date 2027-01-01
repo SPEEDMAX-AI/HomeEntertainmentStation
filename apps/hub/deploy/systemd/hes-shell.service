@@ -1,0 +1,22 @@
+# Home Entertainment Station shell (user unit).
+#
+# The shell is a pure renderer: it reads /v1/* over HTTP and never touches
+# SQLite, the library directories or the connectors (HUB-RUNTIME 1). It is the
+# fullscreen kiosk surface, so it only makes sense inside the graphical session.
+
+[Unit]
+Description=Home Entertainment Station shell
+After=hes-hub.service graphical-session.target
+Wants=hes-hub.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hes-shell
+Restart=always
+RestartSec=1
+Environment=XDG_RUNTIME_DIR=%t
+Environment=DISPLAY=:1
+Environment=WAYLAND_DISPLAY=wayland-0
+
+[Install]
+WantedBy=graphical-session.target
