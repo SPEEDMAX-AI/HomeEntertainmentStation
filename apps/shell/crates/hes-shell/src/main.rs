@@ -635,12 +635,19 @@ impl Shell {
         let chip = div()
             .flex()
             .items_center()
-            .h(u.px(metrics::TAB_H))
-            .px(u.px(18.0))
-            .rounded(u.px(metrics::TAB_RADIUS))
-            .bg(rgb(tokens.surface))
+            .h(u.px(metrics::TAB_SIZE + 18.0))
+            .px(u.px(10.0))
             .text_size(u.px(metrics::TAB_SIZE))
-            .font_weight(FontWeight::BOLD)
+            // Tabs are plain text; the active one carries the accent dot underneath (speed.css).
+            .when(entry.focus == FocusId::Tab(self.screen.open_tab.clone().unwrap_or_default()), |el| {
+                el.child(
+                    div()
+                        .ml(u.px(6.0))
+                        .size(u.px(metrics::TAB_ACTIVE_DOT))
+                        .rounded_full()
+                        .bg(rgb(tokens.accent)),
+                )
+            })
             .child(entry.label.clone());
         if focused {
             chip.border_2()
@@ -804,7 +811,10 @@ impl Shell {
                 .border_2()
                 .border_dashed()
                 .border_color(rgb(tokens.focus_ring))
-                .rounded(u.px(tokens.ring_radius));
+                // The design system draws a four-corner dot-matrix bracket here; the inset is its
+                // geometry (full dot-matrix drawing is part of the visual pass).
+                .rounded(u.px(tokens.card_radius))
+                .m(u.px(metrics::BRACKET_INSET_LG));
         }
         card
     }

@@ -1,10 +1,12 @@
-//! D10 appearance: the one place visual tokens are defined (like `mock.css`'s `:root` block), the
-//! two built-in themes, and the adaptive scrim. Nothing outside this file names a colour, a radius
-//! or a type size - when the design system lands, it changes here and the skeleton stays.
+//! D10 appearance: the one place visual tokens are defined (the Rust side of `speed.css`'s `:root`
+//! block), the two built-in themes, and the adaptive scrim. Nothing outside this file names a
+//! colour, a radius or a type size - when the design system changes, it changes here and the
+//! skeleton stays.
 //!
-//! The values themselves are the provisional ones from `docs/product/mocks/mock.css`: dark graphite,
-//! Doto display type, a dotted focus ring. Layout, hierarchy and focus behaviour are the final
-//! spec; the pixel values will be tuned once more when the design system is frozen.
+//! Values come from the Speed Design System (`apps/web-launcher-mock/design-system/speed.css`) as
+//! the field checklist in `docs/product/mocks/README.md` spells out; the dark theme and the light
+//! theme are both read off that sheet. Alpha variants of a colour are an alpha field next to it
+//! (CSS writes `rgba(255,255,255,0.11)`), so adding a token is one field plus its literal.
 //!
 //! A theme is tokens only - no layout (CONTRACT §1.6). Contrast is the shell's job: a user's own
 //! wallpaper is never refused, a scrim derived from the wallpaper's own brightness is laid between
@@ -13,39 +15,70 @@
 /// How much contrast (WCAG ratio) text must reach over the wallpaper.
 pub const TEXT_CONTRAST: f32 = 4.5;
 
-/// Theme-dependent tokens: colours as `0xRRGGBB`, radii in 1080p design units.
+/// Theme-dependent tokens: colours as `0xRRGGBB` with an alpha field where the design system
+/// makes a colour translucent, radii and box geometry in 1080p design units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tokens {
+    // -- surfaces
     pub background: u32,
     pub surface: u32,
+    /// Dropdowns and raised controls (`--dropdown-bg`).
     pub surface_raised: u32,
+    pub input_bg: u32,
+    /// Translucent panel (`--panel`), drawn over a blur of `panel_blur`.
+    pub panel: u32,
+    pub panel_alpha: f32,
+    pub panel_blur: f32,
+
+    // -- ink
     pub text_primary: u32,
     pub text_secondary: u32,
     pub text_muted: u32,
     /// Title of a card that cannot be played: present, visibly weaker (mock `.card.inert .title`).
     pub text_idle: u32,
+
+    // -- lines
+    pub border: u32,
+    pub border_alpha: f32,
+    pub border_strong: u32,
+    pub border_strong_alpha: f32,
+    pub panel_border: u32,
+    pub panel_border_alpha: f32,
+    /// Track a bar sits on (`--track-bg`).
+    pub track_bg: u32,
+    pub track_bg_alpha: f32,
+
+    // -- focus
+    /// The dot-matrix bracket ink (`--bracket-ink`); focus is carried by the bracket, not a scale.
     pub focus_ring: u32,
-    /// Alpha of the weaker ring a reachable-but-not-playable card still shows (mock `.weak`).
+    /// Alpha of the weaker bracket a reachable-but-not-playable card still shows.
     pub focus_weak_alpha: f32,
-    /// Accent: progress fill, the colour a play bar uses.
+
+    // -- status and accent
+    /// Accent (`--accent`): "this is it" - the active tab dot, the active search entry, playback
+    /// progress.
     pub accent: u32,
     pub success: u32,
     pub warning: u32,
     pub danger: u32,
-    pub info: u32,
-    /// Short reason badge on a card that cannot run.
+    /// Error text and the offline status dot (`--status-err-ink`).
+    pub danger_ink: u32,
+
+    // -- badges and progress
+    /// Short reason badge on a card that cannot run: translucent chip over the artwork.
     pub badge_background: u32,
+    pub badge_background_alpha: f32,
+    pub badge_blur: f32,
     pub badge_text: u32,
     /// Alpha of the track a progress bar sits on.
     pub progress_track_alpha: f32,
+
+    // -- shape
     pub card_radius: f32,
+    /// Rows and choices.
     pub surface_radius: f32,
     pub dialog_radius: f32,
-    pub ring_radius: f32,
-    pub ring_width: f32,
-    pub ring_offset: f32,
-    pub card_shadow_alpha: f32,
-    /// The scrim a wallpaper sits under before any contrast correction.
+    /// The scrim a wallpaper sits under before any contrast correction (`--scrim`).
     pub scrim_base_alpha: f32,
 }
 
@@ -55,36 +88,46 @@ pub struct Theme {
     pub tokens: Tokens,
 }
 
-/// The dark theme: the default, and the one `mock.css` draws.
+/// The dark theme: the default, and the one `speed.css` draws first (Dark + Speed Red).
 const DARK: Theme = Theme {
     id: "dark",
     name: "Dark",
     tokens: Tokens {
-        background: 0x0b0d0e,
-        surface: 0x141819,
-        surface_raised: 0x16191b,
-        text_primary: 0xf3f5f1,
-        text_secondary: 0xc8cfcc,
-        text_muted: 0xb7bebf,
-        text_idle: 0xaeb6b6,
-        focus_ring: 0xf0f0ec,
+        background: 0x0b0c0c,
+        surface: 0x131615,
+        surface_raised: 0x141817,
+        input_bg: 0x0d0f0e,
+        panel: 0x101312,
+        panel_alpha: 0.88,
+        panel_blur: 20.0,
+        text_primary: 0xf2f1ec,
+        text_secondary: 0xb3b6b2,
+        text_muted: 0x7e827f,
+        text_idle: 0xb3b6b2,
+        border: 0xffffff,
+        border_alpha: 0.11,
+        border_strong: 0xffffff,
+        border_strong_alpha: 0.24,
+        panel_border: 0xffffff,
+        panel_border_alpha: 0.13,
+        track_bg: 0xffffff,
+        track_bg_alpha: 0.09,
+        focus_ring: 0xf2f1ec,
         focus_weak_alpha: 0.45,
-        accent: 0xed3038,
-        success: 0x3fb96b,
-        warning: 0xe6a23c,
-        danger: 0xe2504b,
-        info: 0x4c9bee,
-        badge_background: 0x0e1113,
-        badge_text: 0xeef2f1,
+        accent: 0xc7102c,
+        success: 0x7ad49b,
+        warning: 0xe0a33a,
+        danger: 0xe0314b,
+        danger_ink: 0xf05268,
+        badge_background: 0x0c0d0c,
+        badge_background_alpha: 0.78,
+        badge_blur: 10.0,
+        badge_text: 0xf2f1ec,
         progress_track_alpha: 0.28,
-        card_radius: 10.0,
-        surface_radius: 12.0,
+        card_radius: 12.0,
+        surface_radius: 14.0,
         dialog_radius: 18.0,
-        ring_radius: 14.0,
-        ring_width: 3.0,
-        ring_offset: 5.0,
-        card_shadow_alpha: 0.45,
-        scrim_base_alpha: 0.25,
+        scrim_base_alpha: 0.16,
     },
 };
 
@@ -92,31 +135,41 @@ const LIGHT: Theme = Theme {
     id: "light",
     name: "Light",
     tokens: Tokens {
-        background: 0xf2efe8,
-        surface: 0xffffff,
-        surface_raised: 0xf7f5ef,
-        text_primary: 0x14161c,
-        text_secondary: 0x3c4249,
-        text_muted: 0x5b6066,
-        text_idle: 0x6e747a,
-        focus_ring: 0x14161c,
+        background: 0xf3f2ee,
+        surface: 0xeae8e2,
+        surface_raised: 0xf8f7f3,
+        input_bg: 0xffffff,
+        panel: 0xf8f7f3,
+        panel_alpha: 0.88,
+        panel_blur: 20.0,
+        text_primary: 0x141615,
+        text_secondary: 0x4a4d4b,
+        text_muted: 0x757976,
+        text_idle: 0x4a4d4b,
+        border: 0x121413,
+        border_alpha: 0.12,
+        border_strong: 0x121413,
+        border_strong_alpha: 0.26,
+        panel_border: 0x121413,
+        panel_border_alpha: 0.14,
+        track_bg: 0x121413,
+        track_bg_alpha: 0.11,
+        focus_ring: 0x141615,
         focus_weak_alpha: 0.45,
-        accent: 0xd0202b,
-        success: 0x1f8f4d,
+        accent: 0xc7102c,
+        success: 0x1f9d55,
         warning: 0xa86410,
-        danger: 0xb3261e,
-        info: 0x1f6fd0,
-        badge_background: 0x0b0d0e,
-        badge_text: 0xf3f5f1,
+        danger: 0xc7102c,
+        danger_ink: 0xb80f29,
+        badge_background: 0x0c0d0c,
+        badge_background_alpha: 0.78,
+        badge_blur: 10.0,
+        badge_text: 0xf2f1ec,
         progress_track_alpha: 0.22,
-        card_radius: 10.0,
-        surface_radius: 12.0,
+        card_radius: 12.0,
+        surface_radius: 14.0,
         dialog_radius: 18.0,
-        ring_radius: 14.0,
-        ring_width: 3.0,
-        ring_offset: 5.0,
-        card_shadow_alpha: 0.25,
-        scrim_base_alpha: 0.15,
+        scrim_base_alpha: 0.16,
     },
 };
 
@@ -132,50 +185,73 @@ pub fn theme(id: &str) -> &'static Theme {
         .unwrap_or(&DARK)
 }
 
-/// Type sizes and geometry: the same in every theme (mock.css). 1080p design units.
+/// Type sizes and geometry: the same in every theme (speed.css + mock.css). 1080p design units.
 pub mod metrics {
-    // 顶栏
-    pub const TOP_BAR_H: f32 = 64.0;
-    pub const BRAND_SIZE: f32 = 34.0;
-    pub const CLOCK_SIZE: f32 = 30.0;
+    // 顶栏：44 的上边距 + 76 的栏，内容从 148 开始
+    pub const TOP_BAR_TOP: f32 = 44.0;
+    pub const TOP_BAR_H: f32 = 76.0;
+    pub const TOP_BAR_INSET_X: f32 = 88.0;
+    pub const BRAND_SIZE: f32 = 30.0;
+    pub const CLOCK_SIZE: f32 = 26.0;
+    /// Tab 是纯文字 + 活动项下方的 accent 圆点，没有 chip、没有圆角。
     pub const TAB_SIZE: f32 = 22.0;
-    pub const TAB_H: f32 = 52.0;
-    pub const TAB_RADIUS: f32 = 10.0;
+    pub const TAB_ACTIVE_DOT: f32 = 6.0;
+    pub const SEARCH_LABEL_SIZE: f32 = 20.0;
+    /// 行标题右侧的数字（只写数字，不写单位）。
+    pub const ROW_META_SIZE: f32 = 20.0;
 
     // 内容行与卡片
-    pub const ROW_TITLE_SIZE: f32 = 24.0;
+    pub const ROW_TITLE_SIZE: f32 = 32.0;
+    /// Dense 行（行数多、卡片矮）。
+    pub const ROW_TITLE_SIZE_DENSE: f32 = 26.0;
     pub const CARD_W: f32 = 300.0;
     pub const CARD_ART_H: f32 = 156.0;
     pub const CARD_GAP: f32 = 40.0;
-    pub const SCROLLER_PAD_TOP: f32 = 40.0;
-    pub const SCROLLER_PAD_BOTTOM: f32 = 34.0;
-    pub const CARD_TITLE_SIZE: f32 = 26.0;
-    pub const CARD_SUB_SIZE: f32 = 22.0;
+    pub const SCROLLER_PAD_TOP: f32 = 30.0;
+    pub const SCROLLER_PAD_BOTTOM: f32 = 18.0;
+    pub const SCROLLER_PAD_TOP_DENSE: f32 = 16.0;
+    pub const CARD_TITLE_SIZE: f32 = 23.0;
+    pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
+    pub const CARD_SUB_SIZE: f32 = 19.0;
     pub const PROGRESS_H: f32 = 6.0;
-    pub const PROGRESS_INSET: f32 = 12.0;
+    pub const PROGRESS_INSET: f32 = 14.0;
     pub const BADGE_SIZE: f32 = 18.0;
 
     // 插件 widget：比一行矮
-    pub const WIDGET_BODY_H: f32 = 78.0;
+    pub const WIDGET_BODY_H: f32 = 84.0;
+    pub const WIDGET_BODY_H_DENSE: f32 = 70.0;
     pub const WIDGET_BODY_SIZE: f32 = 30.0;
+    pub const WIDGET_BODY_SIZE_DENSE: f32 = 26.0;
+    /// Widget 的名称是块内的一个小标签。
+    pub const WIDGET_LABEL_SIZE: f32 = 21.0;
 
     // 空态、对话框、设置
     pub const EMPTY_TITLE_SIZE: f32 = 64.0;
     pub const EMPTY_BODY_SIZE: f32 = 32.0;
     pub const PAGE_TITLE_SIZE: f32 = 52.0;
-    pub const DIALOG_TITLE_SIZE: f32 = 56.0;
+    pub const DIALOG_TITLE_SIZE: f32 = 54.0;
     pub const DIALOG_BODY_SIZE: f32 = 32.0;
-    pub const KICKER_SIZE: f32 = 24.0;
+    pub const KICKER_SIZE: f32 = 20.0;
     pub const HINT_SIZE: f32 = 22.0;
     pub const KIND_SIZE: f32 = 18.0;
 
     // 屏幕边距
-    pub const SCREEN_PAD_TOP: f32 = 22.0;
-    pub const SCREEN_PAD_X: f32 = 72.0;
+    pub const SCREEN_PAD_TOP: f32 = 148.0;
+    /// 没有顶栏的设置页从这里开始。
+    pub const SCREEN_PAD_TOP_NO_BAR: f32 = 88.0;
+    pub const SCREEN_PAD_X: f32 = 88.0;
     pub const SCREEN_PAD_BOTTOM: f32 = 60.0;
 
-    /// `scale(1.045)` on the focused card in the mock.
-    pub const FOCUS_SCALE: f32 = 1.045;
+    // 焦点：设计系统的四角点阵半包边（`bk bk-lg` 卡片/面板/对话框，`bk` 按钮/选项），
+    // 不靠 scale - 焦点完全由包边承担。
+    pub const BRACKET_ARM_LG: f32 = 32.0;
+    pub const BRACKET_ARM: f32 = 15.0;
+    pub const BRACKET_GRID_LG: f32 = 8.0;
+    pub const BRACKET_GRID: f32 = 5.0;
+    pub const BRACKET_DOT_LG: f32 = 2.2;
+    pub const BRACKET_DOT: f32 = 1.5;
+    pub const BRACKET_INSET_LG: f32 = 12.0;
+    pub const BRACKET_INSET: f32 = 8.0;
 }
 
 /// Relative luminance (WCAG) of an sRGB colour given as `0xRRGGBB`.
@@ -244,17 +320,24 @@ mod tests {
     }
 
     #[test]
-    fn the_dark_theme_carries_the_mock_css_values() {
-        // `docs/product/mocks/mock.css` `:root`: --bg #0b0d0e, --surface #141819, --text #f3f5f1,
-        // --muted #b7bebf, --focus #f0f0ec; progress fill #ed3038 in `.prog i`.
+    fn the_dark_theme_carries_the_speed_design_system_values() {
+        // `apps/web-launcher-mock/design-system/speed.css` + the README checklist:
+        // --bg #0B0C0C, --surface #131615, --ink #F2F1EC, --ink-3 #7E827F, --bracket-ink #F2F1EC,
+        // --accent #C7102C, --r-card 12px, --panel rgba(16,19,18,.88).
         let dark = theme("dark").tokens;
-        assert_eq!(dark.background, 0x0b0d0e);
-        assert_eq!(dark.surface, 0x141819);
-        assert_eq!(dark.text_primary, 0xf3f5f1);
-        assert_eq!(dark.text_muted, 0xb7bebf);
-        assert_eq!(dark.focus_ring, 0xf0f0ec);
-        assert_eq!(dark.accent, 0xed3038);
-        assert_eq!(dark.card_radius, 10.0);
+        assert_eq!(dark.background, 0x0b0c0c);
+        assert_eq!(dark.surface, 0x131615);
+        assert_eq!(dark.text_primary, 0xf2f1ec);
+        assert_eq!(dark.text_muted, 0x7e827f);
+        assert_eq!(dark.focus_ring, 0xf2f1ec);
+        assert_eq!(dark.accent, 0xc7102c);
+        assert_eq!(dark.card_radius, 12.0);
+        assert_eq!((dark.panel, dark.panel_alpha), (0x101312, 0.88));
+        assert_eq!(dark.border_alpha, 0.11);
+        assert_eq!(dark.scrim_base_alpha, 0.16);
+        // Light mode is read off the same sheet, so the two must stay distinct.
+        assert_ne!(theme("light").tokens.background, dark.background);
+        assert_eq!(theme("light").tokens.focus_ring, 0x141615);
     }
 
     #[test]
