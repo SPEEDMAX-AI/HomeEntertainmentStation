@@ -6,6 +6,9 @@
 /* ---------- channel card inside a home row ---------- */
 /* a review tag sits in the flow of the row heading, as on the smart-home frame */
 .row-head .spec-tag { position: static; }
+/* three live rows plus the channel sub-line need a slightly tighter scroller than 12.0·1,
+   otherwise the third row's second line lands under the caption strip */
+.screen.live-home .scroller { padding: 14px 10px 16px; }
 /* the channel number lives top-left inside the art box, so the focus tag goes top-right */
 .card.lv .flag { left: auto; right: 10px; }
 .lv-art {
@@ -28,6 +31,18 @@
 .card.lv .sub { font-size: 21px; }
 /* a channel with no EPG still keeps its card: the now line just says nothing is known */
 .card.lv.no-epg .sub { color: var(--ink-3); }
+
+/* the row's viewAll entry (HomeRow.viewAll, enabled in v0.2): a card-shaped tile at the end of
+   the row, no poster art. OK opens 51 - every channel in that group. */
+.va-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+}
+.va-art .va-ico { width: 54px; height: 54px; color: var(--ink-2); }
+.card.va .title { color: var(--ink-2); }
 
 /* ---------- 51: one group's channels ---------- */
 .lv-list { margin-top: 44px; }
