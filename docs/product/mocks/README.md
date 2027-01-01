@@ -43,7 +43,7 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 3. **Empty state**: `Add content` is the action, the screen itself says `Press OK to open Settings › Content sources.`, and there is no second button.
 4. **Game states**: the short badges stay `Not installed` / `Downloading 42%`; the downloading card keeps its bar; both non-runnable cards stay focusable but never promise an action (no “press OK to install”).
 5. **Cannot play**: one generic sentence — title `Can’t play this file`, body says this box cannot play the file's format, the only action is `Back`. No missing-core / missing-BIOS wording, no transcoding.
-6. **Content sources**: both notes stay — removing never deletes files and re-adding restores items and progress; paths are entered on the phone, the remote does not type.
+6. **Content sources**: removing never deletes files and re-adding restores items and progress; the list is only folders the hub can already see, focus a folder and OK adds it; there is no path keyboard on the remote and no phone page in v0.1.
 7. **Appearance**: `Dark` (default) and `Light`; three built-in wallpapers plus `Your own image` (`Red` / `Cobalt` / `Pale` are mock labels, not product names); two built-in icon sets plus your own image, with the “source / content row / Settings entry, never app icons” line; `Restore defaults` stays.
 8. **Plugin**: the sample is `Reminders` with `Friday · Movie night at 8:00`; with the plugin off the top bar has no tab. The widget strip carries its own row title (user, after the redesign lost it).
 9. **Search**: movies and games share one list in v0.1; the `Movie` / `Game` kind labels stay.
@@ -120,7 +120,7 @@ PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with
 | [05-playback.html](05-playback.html) | 5 | Fullscreen playback, no persistent controls. |
 | [05-return.html](05-return.html) | 5 | Back returns focus to the card that was playing. |
 | [06-unsupported.html](06-unsupported.html) | 6 | Item cover stays behind the message, never black. Icon + text, focus on Back. |
-| [07-movie-folders.html](07-movie-folders.html) | 7 | Content sources list. Removing stops scanning and never deletes files. Folder picker, not path typing. |
+| [07-movie-folders.html](07-movie-folders.html) | 7 | Content sources list. Removing stops scanning and never deletes files. The add list is only folders the hub can already see: focus one, OK adds it. No path keyboard on the remote; unreachable folders are not listed in v0.1. |
 | [08-appearance.html](08-appearance.html) | 8 | Theme, wallpaper, icons, restore defaults. Titles and focus brackets sit above the wallpaper. |
 | [09-plugin-on.html](09-plugin-on.html) | 9 | One plugin tab (D-pad reachable) and one widget shorter than a row, with its own row title. |
 | [10-plugin-off.html](10-plugin-off.html) | 10 | Tab and widget gone. No tab bar. |
