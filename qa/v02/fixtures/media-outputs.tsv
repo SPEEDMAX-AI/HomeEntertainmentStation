@@ -1,19 +1,19 @@
 # src_id	out_path	op
 # op: copy | clip:START:SECONDS | posterfrom:SECOND:relative_clip | symlink:relative_target
 # ---- movies (6) -------------------------------------------------------------
-bbb	movies/Big Buck Bunny (2008).mp4	clip:65:120
-sintel	movies/Sintel (2010).mp4	clip:340:120
-tos	movies/Tears of Steel (2012).mp4	clip:120:120
-cosmos	movies/Cosmos Laundromat (2015).mp4	clip:60:120
-cama1	movies/Caminandes - Llama Drama (2013).mp4	clip:0:90
-cama3	movies/Caminandes 3 - Llamigos (2016).mp4	clip:0:150
+bbb	movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4	clip:65:120
+sintel	movies/Sintel (2010)/Sintel (2010).mp4	clip:340:120
+tos	movies/Tears of Steel (2012)/Tears of Steel (2012).mp4	clip:120:120
+cosmos	movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4	clip:60:120
+cama1	movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4	clip:0:90
+cama3	movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4	clip:0:150
 # ---- posters (2:3 crops from the clips) -------------------------------------
--	movies/Big Buck Bunny (2008)-poster.jpg	posterfrom:24:movies/Big Buck Bunny (2008).mp4
--	movies/Sintel (2010)-poster.jpg	posterfrom:30:movies/Sintel (2010).mp4
--	movies/Tears of Steel (2012)-poster.jpg	posterfrom:40:movies/Tears of Steel (2012).mp4
--	movies/Cosmos Laundromat (2015)-poster.jpg	posterfrom:20:movies/Cosmos Laundromat (2015).mp4
--	movies/Caminandes - Llama Drama (2013)-poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013).mp4
--	movies/Caminandes 3 - Llamigos (2016)-poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016).mp4
+-	movies/Big Buck Bunny (2008)/poster.jpg	posterfrom:24:movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4
+-	movies/Sintel (2010)/poster.jpg	posterfrom:30:movies/Sintel (2010)/Sintel (2010).mp4
+-	movies/Tears of Steel (2012)/poster.jpg	posterfrom:40:movies/Tears of Steel (2012)/Tears of Steel (2012).mp4
+-	movies/Cosmos Laundromat (2015)/poster.jpg	posterfrom:20:movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4
+-	movies/Caminandes - Llama Drama (2013)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4
+-	movies/Caminandes 3 - Llamigos (2016)/poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4
 # ---- personal videos (4 short clips, 30-40 s) --------------------------------
 bbb	videos/Backyard Friends.mp4	clip:20:30
 sintel	videos/Mountain Crossing.mp4	clip:5:40
@@ -60,4 +60,10 @@ cosmos	movies/Blender Shorts/Blender Shorts S01E04.mp4	clip:330:70
 -	movies/Blender Shorts/Blender Shorts S01E02-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E02.mp4
 -	movies/Blender Shorts/Blender Shorts S01E03-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E03.mp4
 -	movies/Blender Shorts/Blender Shorts S01E04-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
--	movies/Blender Shorts/folder.jpg	posterfrom:35:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/poster.jpg	posterfrom:35:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/Blender Shorts S01E01.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/Blender Shorts S01E02.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E02.mp4
+-	movies/Blender Shorts/Blender Shorts S01E03.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E03.mp4
+-	movies/Blender Shorts/Blender Shorts S01E04.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
+p11	music/Chopin - Nocturnes/folder.jpg	copy
+p06	music/Chopin - Ballades and Impromptus/folder.jpg	copy

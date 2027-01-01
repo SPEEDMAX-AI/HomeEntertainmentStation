@@ -33,6 +33,7 @@ for arg in "$@"; do
 done
 
 log() { printf '[fetch-media] %s\n' "$*" >&2; }
+continues=0
 
 # ---------------------------------------------------------------- live fixtures
 
@@ -43,7 +44,12 @@ link_live_loops() {
   local n=0
   while IFS=$'\t' read -r src out op; do
     [[ -z "$src" || "$src" == \#* ]] && continue
-    case "$out" in movies/*/*) continue ;; movies/*.mp4) ;; *) continue ;; esac
+    case "$out" in
+      movies/*/*.mp4)
+        case "$out" in "movies/Blender Shorts/"*) continue ;; esac
+        ;;
+      *) continue ;;
+    esac
     n=$((n + 1))
     [ "$n" -gt 6 ] && break
     if [ -f "$MEDIA_ROOT/$out" ]; then
@@ -199,11 +205,28 @@ build_output() { # src_cache out_path op src_id
   log "built $out ($(du -h "$target" | cut -f1))"
 }
 
+# True when at least one output of this source is still missing (then the source has to be
+# fetched again). All outputs present -> nothing to do for this source at all, so the big
+# downloads are skipped on a re-run.
+source_has_pending_outputs() {
+  local src="$1" o_src o_out o_op
+  while IFS=$'\t' read -r o_src o_out o_op; do
+    [[ -z "${o_src:-}" || "$o_src" == \#* ]] && continue
+    [ "$o_src" = "$src" ] || continue
+    if [ ! -s "$MEDIA_ROOT/$o_out" ] || [ "$FORCE" = 1 ]; then return 0; fi
+  done < "$OUT_TSV"
+  return 1
+}
+
 run_manifest() {
   mkdir -p "$MEDIA_ROOT" "$CACHE"
   local src url want cache_name lic author page
   while IFS=$'\t' read -r src url want cache_name lic author page; do
     [[ -z "${src:-}" || "$src" == \#* ]] && continue
+    if [ "$MODE" = build ] && ! source_has_pending_outputs "$src"; then
+      continues=$((continues + 1))
+      continue
+    fi
     local cache="$CACHE/$cache_name"
     fetch_source "$url" "$want" "$cache"
     if [ "$MODE" = report ]; then
@@ -227,6 +250,7 @@ run_manifest() {
     [ "$o_src" = "-" ] || continue
     build_output /dev/null "$o_out" "$o_op" "-"
   done < "$OUT_TSV"
+  [ "${continues:-0}" -gt 0 ] && log "$continues sources already complete (skipped)"
 }
 
 case "$MODE" in

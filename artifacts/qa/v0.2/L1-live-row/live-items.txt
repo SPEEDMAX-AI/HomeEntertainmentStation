@@ -1,0 +1,31 @@
+== Sport 2
+    SP1 Arena | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    SP2 Motors | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+== 新闻 6
+    HN1 News | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    HN2 World | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    HN3 Business | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    HN4 Weather | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    HN5 Talk | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    HN6 Documentary | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+== 未分组 3
+    RTP Feed | kind= live | runnable= False | actions= [] | now= None None | next= None | progress= None
+    UDP Feed | kind= live | runnable= False | actions= [] | now= None None | next= None | progress= None
+    X1 Local | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+== 电影 6
+    Cinema Action | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    Cinema Classics | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    Cinema Family | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    Cinema Late | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    Cinema One | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    Cinema Two | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+== 购物 3
+    SH1 Store | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    SH2 Kitchen | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    SH3 Gadgets | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+== 音乐 5
+    MU1 Classics | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    MU2 Jazz | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    MU3 Rock | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    MU4 Piano | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None
+    MU5 Live Stage | kind= live | runnable= True | actions= ['play'] | now= None None | next= None | progress= None

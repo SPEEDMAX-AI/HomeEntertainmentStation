@@ -48,17 +48,22 @@ bash qa/v02/seed-media.sh --cleanup    # 删掉它建过的源
 
 ## 2. 电影（`~/hes-fixtures/media/movies/`）
 
-全部是 Blender 开放电影（CC-BY），取官网/archive.org 的完整片源的 90–150 s 片段，转 720p h264+aac mp4；
-每部配一张 `-poster.jpg`（2:3 竖版，从片段里取一帧裁成 720×1080）。
+全部是 Blender 开放电影（CC-BY），取官网/archive.org 的完整片源的 90–150 s 片段，转 720p h264+aac mp4。
 
-| 输出文件 | 源（archive.org 项 / 文件） | 许可证 | 作者 | 裁剪 | 海报取帧 |
+**目录命名约定（给 Emby / Jellyfin 与 hub 两边都认）**：**每部片一个文件夹**，里面放
+`<片名>/<片名>.mp4` + `<片名>/poster.jpg`（2:3 竖版 720×1080，从片段里取一帧裁成）。
+之前平铺的 `<片名>-poster.jpg` Emby **不认**（实测它给 Photo 出了 `ImageTags`，Movie/Audio 是 `{}`），
+而 `poster.jpg` 在一个只有一部片的文件夹里，hub 的 folder 连接器（`POSTER_NAMES` 里有 `poster.jpg`）
+和 Emby/Jellyfin 两家都读得到。
+
+| 文件夹 / 文件 | 源（archive.org 项 / 文件） | 许可证 | 作者 | 裁剪 | `poster.jpg` 取帧 |
 |---|---|---|---|---|---|
-| `Big Buck Bunny (2008).mp4` | `BigBuckBunny` / `big_buck_bunny_720p_h264.mov` | CC-BY 3.0 | Blender Foundation | 65 s 起 120 s | 片段 24 s |
-| `Sintel (2010).mp4` | `Sintel` / `sintel-2048-stereo.mp4` | CC-BY 3.0 | Blender Foundation | 340 s 起 120 s | 片段 30 s |
-| `Tears of Steel (2012).mp4` | `tearsofsteelblendervfxopenmovie800p` / `Tears of Steel - Blender VFX Open Movie 800p.mp4` | CC-BY 3.0 | Blender Foundation | 120 s 起 120 s | 片段 40 s |
-| `Cosmos Laundromat (2015).mp4` | `CosmosLaundromatFirstCycle` / `Cosmos Laundromat - First Cycle (1080p).mp4` | CC-BY 4.0 | Blender Foundation | 60 s 起 120 s | 片段 20 s |
-| `Caminandes - Llama Drama (2013).mp4` | `Caminandes1LlamaDrama` / `01_llama_drama_1080p.mp4` | CC-BY 3.0 | Pablo Vázquez | 全片 90 s | 片段 15 s |
-| `Caminandes 3 - Llamigos (2016).mp4` | `CaminandesLlamigos` / `Caminandes_ Llamigos-1080p.mp4` | CC-BY 3.0 | Blender Foundation | 全片 150 s | 片段 20 s |
+| `Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4` | `BigBuckBunny` / `big_buck_bunny_720p_h264.mov` | CC-BY 3.0 | Blender Foundation | 65 s 起 120 s | 片段 24 s |
+| `Sintel (2010)/Sintel (2010).mp4` | `Sintel` / `sintel-2048-stereo.mp4` | CC-BY 3.0 | Blender Foundation | 340 s 起 120 s | 片段 30 s |
+| `Tears of Steel (2012)/Tears of Steel (2012).mp4` | `tearsofsteelblendervfxopenmovie800p` / `Tears of Steel - Blender VFX Open Movie 800p.mp4` | CC-BY 3.0 | Blender Foundation | 120 s 起 120 s | 片段 40 s |
+| `Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4` | `CosmosLaundromatFirstCycle` / `Cosmos Laundromat - First Cycle (1080p).mp4` | CC-BY 4.0 | Blender Foundation | 60 s 起 120 s | 片段 20 s |
+| `Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4` | `Caminandes1LlamaDrama` / `01_llama_drama_1080p.mp4` | CC-BY 3.0 | Pablo Vázquez | 全片 90 s | 片段 15 s |
+| `Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4` | `CaminandesLlamigos` / `Caminandes_ Llamigos-1080p.mp4` | CC-BY 3.0 | Blender Foundation | 全片 150 s | 片段 20 s |
 
 URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `media-sources.tsv`）。
 
@@ -83,8 +88,9 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 逐张的来源/作者/许可证见 `media-sources.tsv` 的 `p01..p12` 行 |
 | 音乐 | `~/hes-fixtures/media/music/` | **2 张 CC0 专辑**（Musopen – The Complete Chopin Collection，`archive.org/details/musopen-chopin`）：
 `Chopin - Nocturnes`（7 首）、`Chopin - Ballades and Impromptus`（8 首），共 15 首 mp3，每张一首一个文件 |
-| 专辑封面 | `music/*/cover.jpg` | 用本套相册里的 CC0 / 公有领域两张照片（`p11` Oregon Trail、`p06` Quebec 夜景）——
-**不是专辑原始封面**（Musopen 项里的 PNG 是 800×200 的条形图，不适合当封面） |
+| 专辑封面 | `music/*/cover.jpg` + `music/*/folder.jpg` | 用本套相册里的 CC0 / 公有领域两张照片（`p11` Oregon Trail、`p06` Quebec 夜景）——
+**不是专辑原始封面**（Musopen 项里的 PNG 是 800×200 的条形图，不适合当封面）。两张同名图并存：`cover.jpg` 给 hub/一般播放器，
+`folder.jpg` 给 Emby/Jellyfin 认 |
 
 ## 4. 直播夹具（`~/hes-fixtures/media/live/`，不是下载的媒体，`--live-only` 就能重建）
 
@@ -116,10 +122,11 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 | E03 | `Blender Shorts S01E03.mp4` | *Tears of Steel*（`tearsofsteelblendervfxopenmovie800p`） | 源 250 s 起 65 s | CC-BY 3.0, Blender Foundation |
 | E04 | `Blender Shorts S01E04.mp4` | *Cosmos Laundromat: First Cycle*（`CosmosLaundromatFirstCycle`） | 源 330 s 起 70 s | CC-BY 4.0, Blender Foundation |
 
-- 每集带自己的 `-poster.jpg`；剧目录下另放一张 **`folder.jpg`**（Jellyfin/Emby 拿它当剧集封面，hub 的 folder 连接器不读它）。
+- 每集带自己的 `-poster.jpg`（hub）与同名 `Blender Shorts S01E01.jpg`（Emby/Jellyfin 的单集缩略图）；
+  剧目录下另放一张 **`poster.jpg`**（剧集封面，两家都认）。
 - folder 连接器把带 `SxxEyy` 的文件归到一个 `series` 条目（剧名 = 文件名里 `S01` 前的部分，即 `Blender Shorts`），
   4 个 `episode` 挂在它下面。
-- **这 4 集在 hub 的首页上是额外 4 张卡**（v0.1 的 folder 连接器把集也当条目列），所以素材换血后的
+- **这 4 集在 hub 的首页上是额外 4 张卡**（v0.1 的 folder 连接器把集也当条目列），所以素材换血后
   `all` 行从 6 涨到 11；**v0.1 那 13 条已经收口，不用重跑**；若担心影响就单独用一个源只指 `movies/Blender Shorts/`。
 
 ## 5. 署名表（CC-BY 的部分，分发时带上）
