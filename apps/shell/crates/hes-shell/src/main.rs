@@ -684,7 +684,14 @@ impl Shell {
             Control::Nav(step) => {
                 if self.playing.is_none() {
                     if let Some(focus) = self.focus_pos {
-                        self.focus_pos = Some(self.screen.step(focus, step));
+                        let next = self.screen.step(focus, step);
+                        // V0.2-MERGE: a real move sounds `move`, hitting the edge sounds `edge`.
+                        self.chime(if next == focus {
+                            hes_shell::sound::Sound::Edge
+                        } else {
+                            hes_shell::sound::Sound::Move
+                        });
+                        self.focus_pos = Some(next);
                     }
                 }
             }
@@ -693,7 +700,10 @@ impl Shell {
                     self.confirm();
                 }
             }
-            Control::Back => self.run_command(Command::Back),
+            Control::Back => {
+                self.chime(hes_shell::sound::Sound::Back);
+                self.run_command(Command::Back);
+            }
             Control::Menu => self.open_quick_menu(),
             Control::Home => self.run_command(Command::Home),
             Control::Search => self.open_search(),
@@ -1291,10 +1301,23 @@ impl Shell {
 
     /// The confirm key: only `Confirm::Run` talks to the hub, and only then is
     /// `shell:action_sent` printed (offline and not-runnable cards are `Nothing`).
+    /// V0.2-MERGE: every sound the shell makes prints `shell:sound name=<...> t=<ms>` first, so QA
+    /// can check the trigger table with `HES_SOUND=0` muting the speakers. Sound is the shell's
+    /// own output stream: it never reaches the hub or the wire, and it is not a setting.
+    fn chime(&self, sound: hes_shell::sound::Sound) {
+        timeline::emit(&self.timeline.sound(sound.name()));
+        if std::env::var("HES_SOUND").map(|value| value != "0").unwrap_or(true) {
+            hes_shell::sound::play(sound);
+        }
+    }
+
     fn confirm(&mut self) {
         let Some(focus) = self.focus_pos else {
             return;
         };
+        // V0.2-MERGE: only a confirm that really does something sounds `ok` - an unavailable or
+        // dimmed card decides `Confirm::Nothing` and stays silent.
+        let acts = !matches!(self.screen.confirm(focus), Confirm::Nothing);
         match self.screen.confirm(focus) {
             Confirm::Run { item, action } => {
                 if !self.online {
@@ -1321,6 +1344,9 @@ impl Shell {
             // turns the card into one that cannot be opened instead of showing an error.
             Confirm::OpenViewAll { row, .. } => self.open_children(&row),
             Confirm::Nothing => {}
+        }
+        if acts {
+            self.chime(hes_shell::sound::Sound::Ok);
         }
     }
 
@@ -3044,6 +3070,10 @@ fn main() {
     let dirty = Arc::new(AtomicBool::new(false));
 
     application().run(move |cx: &mut App| {
+        // V0.2-MERGE: the key sounds are the shell's own output stream, muted by `HES_SOUND=0`.
+        if std::env::var("HES_SOUND").map(|value| value != "0").unwrap_or(true) {
+            hes_shell::sound::init();
+        }
         let inbox = Arc::new(Mutex::new(Vec::new()));
         spawn_events(client.clone(), inbox.clone(), dirty.clone());
         spawn_poller(client.clone(), inbox.clone(), dirty.clone());

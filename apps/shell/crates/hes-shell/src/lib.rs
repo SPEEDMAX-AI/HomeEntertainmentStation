@@ -15,4 +15,5 @@ pub mod plugin_view;
 pub mod plan;
 pub mod search;
 pub mod settings;
+pub mod sound;
 pub mod timeline;
