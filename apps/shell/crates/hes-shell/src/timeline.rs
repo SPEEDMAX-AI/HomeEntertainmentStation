@@ -45,12 +45,13 @@ impl Timeline {
 
     /// `shell:focus kind=<kind> row=<rowId|-> item=<itemId|-> t=<ms>`: printed whenever the focus
     /// lands somewhere new, initial focus included. A content card keeps the row in its identity
-    /// (`FocusId.Item(rowId, itemId)`), which is what acceptance 7 checks; a widget or tab
-    /// carries its plugin id in the `item` slot.
+    /// (`FocusId.Item(rowId, itemId)`), which is what acceptance 7 checks; a widget carries its
+    /// own row key `widget:<pluginId>` and `item=-` (WIRE §8); a tab carries its plugin id in the
+    /// `item` slot.
     pub fn focus(&self, id: &FocusId) -> String {
         let (kind, row, item) = match id {
             FocusId::Item { row, item } => ("item", row.clone(), item.clone()),
-            FocusId::Widget(plugin) => ("widget", "-".to_string(), plugin.clone()),
+            FocusId::Widget(plugin) => ("widget", format!("widget:{plugin}"), "-".to_string()),
             FocusId::Tab(plugin) => ("tab", "-".to_string(), plugin.clone()),
             FocusId::Search => ("search", "-".to_string(), "-".to_string()),
             FocusId::Slot(slot) => ("slot", "-".to_string(), slot.clone()),
@@ -118,7 +119,7 @@ mod tests {
         let line = timeline.focus(&FocusId::Item { row: "continue".into(), item: "item-1".into() });
         assert!(line.starts_with("shell:focus kind=item row=continue item=item-1 t="), "got {line}");
         let widget = timeline.focus(&FocusId::Widget("clock".into()));
-        assert!(widget.starts_with("shell:focus kind=widget row=- item=clock t="), "got {widget}");
+        assert!(widget.starts_with("shell:focus kind=widget row=widget:clock item=- t="), "got {widget}");
         let tab = timeline.focus(&FocusId::Tab("notes".into()));
         assert!(tab.starts_with("shell:focus kind=tab row=- item=notes t="), "got {tab}");
         let search = timeline.focus(&FocusId::Search);

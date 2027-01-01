@@ -7,7 +7,8 @@
 //! - empty content rows do not render (PRD §12.2 rule 4);
 //! - with no source at all the screen shows the "connect a source" cards, never a blank page;
 //! - the tab bar only exists when enabled plugin tabs exist (CONTRACT §1.4);
-//! - widgets sit outside the content rows and never push them off the screen;
+//! - every widget is its own row (`widget:<pluginId>`, WIRE §8) after the content rows and never
+//!   pushes them off the screen;
 //! - offline the snapshot is read-only: cards are dimmed and the confirm key does nothing (D2);
 //! - a card the hub marked not runnable cannot be confirmed (PRD §12.2 rule 7).
 
@@ -36,7 +37,8 @@ pub struct Entry {
 /// One focusable strip, top to bottom.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VisibleRow {
-    /// Stable row id (`row` for content rows, `widgets` / `slots` for the shell's own strips).
+    /// Stable row id (`row` for content rows, `widget:<pluginId>` for a widget's own row, `slots`
+/// for the empty-state strip).
     pub key: String,
     pub title: String,
     /// Line after the title: the real total from the hub, `STALE` when the hub flagged it.
@@ -249,30 +251,28 @@ impl Screen {
             });
         }
 
-        // Widgets are their own strip outside the content rows (CONTRACT §1.4): one row high, and
-        // never at the cost of a content row.
-        if !snapshot.widgets.is_empty() {
+        // One row per widget (WIRE §8): a widget is not a content row and never share a row
+        // with another widget. The row key is `widget:<pluginId>` so a widget focus never looks
+        // like a content row's `rowId`; the widget's own title is the heading, no meta, no STALE.
+        // Empty widgets produce no rows at all, so content rows are never pushed out.
+        for widget in &snapshot.widgets {
             rows.push(VisibleRow {
-                key: "widgets".to_string(),
-                title: String::new(),
+                key: format!("widget:{}", widget.plugin_id),
+                title: widget.title.clone(),
                 meta: String::new(),
                 shape: CardShape::Landscape,
                 stale: false,
-                entries: snapshot
-                    .widgets
-                    .iter()
-                    .map(|widget| Entry {
-                        focus: FocusId::Widget(widget.plugin_id.clone()),
-                        label: widget.title.clone(),
-                        subtitle: None,
-                        artwork: None,
-                        badges: Vec::new(),
-                        progress: None,
-                        dimmed: !online,
-                        actionable: true,
-                        route: None,
-                    })
-                    .collect(),
+                entries: vec![Entry {
+                    focus: FocusId::Widget(widget.plugin_id.clone()),
+                    label: widget.title.clone(),
+                    subtitle: None,
+                    artwork: None,
+                    badges: Vec::new(),
+                    progress: None,
+                    dimmed: !online,
+                    actionable: true,
+                    route: None,
+                }],
             });
         }
 
@@ -622,7 +622,8 @@ mod tests {
     }
 
     #[test]
-    fn widgets_get_their_own_strip_after_the_content_rows() {
+    fn every_widget_gets_its_own_row_named_after_its_plugin() {
+        // WIRE §8: one widget is one row, never a shared `widgets` strip.
         let mut snapshot = snapshot(vec![row(
             "continue",
             RowKind::Continue,
@@ -630,16 +631,33 @@ mod tests {
             1,
             None,
         )]);
-        snapshot.widgets = vec![HomeWidget { plugin_id: "clock".into(), title: "Clock".into() }];
+        snapshot.widgets = vec![
+            HomeWidget { plugin_id: "reminders".into(), title: "Reminders".into() },
+            HomeWidget { plugin_id: "clock".into(), title: "Clock".into() },
+        ];
         let screen = Screen::build(Some(&snapshot), true);
-        assert_eq!(screen.rows.len(), 2);
+        assert_eq!(screen.rows.len(), 3);
         assert_eq!(screen.rows[0].key, "continue");
-        assert_eq!(screen.rows[1].key, "widgets");
+        for (index, (key, title)) in
+            [(1, ("widget:reminders", "Reminders")), (2, ("widget:clock", "Clock"))]
+        {
+            let row = &screen.rows[index];
+            assert_eq!(row.key, key, "the key names the plugin, not a content row id");
+            assert_eq!(row.title, title, "the widget's own title is the row heading");
+            assert!(row.meta.is_empty(), "no count, no STALE on a widget row");
+            assert!(!row.stale);
+            assert_eq!(row.entries.len(), 1, "a widget row holds just that widget");
+        }
+        // Focus is the plugin, not any content row's rowId.
         let widget_focus = Focus::Row { row: 1, col: 0 };
-        assert_eq!(screen.focus_id(widget_focus), Some(&FocusId::Widget("clock".into())));
-        assert_eq!(screen.confirm(widget_focus), Confirm::EnterWidget("clock".into()));
-        // Widgets never push the content rows away: they are a row of their own.
+        assert_eq!(screen.focus_id(widget_focus), Some(&FocusId::Widget("reminders".into())));
+        assert_eq!(screen.confirm(widget_focus), Confirm::EnterWidget("reminders".into()));
+        // Widgets never push the content rows away: the initial focus is still the first card.
         assert_eq!(screen.initial_focus(), Some(Focus::Row { row: 0, col: 0 }));
+        // No widgets at all means no widget rows.
+        let mut bare = snapshot.clone();
+        bare.widgets = Vec::new();
+        assert_eq!(Screen::build(Some(&bare), true).rows.len(), 1);
     }
 
     #[test]
