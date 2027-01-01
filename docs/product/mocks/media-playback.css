@@ -1,5 +1,8 @@
-/* Screen-specific styles for the four v0.2 media frames:
-   12.0 · 12 photos, 12.0 · 13 music, 12.0 · 14 now playing, 12.0 · 15 player.
+/* Screen-specific styles for the v0.2 photos, music and player frames
+   (30 photos, 31 music, 32 now playing, 33 player, 34 album tracks, 35/36 the two
+   player lists). Example covers and photos are cropped from the wallpaper sheets
+   that already ship in the repo, not real album art or photos, and no new image
+   files were added for the mocks.
    They sit on top of mock.css and the Speed Design System: every colour, type face,
    size and radius below is a speed.css token, and the only literal colours are the
    two patterns mock.css already uses - the black text shadow rgba(0, 0, 0, .) and
@@ -200,3 +203,52 @@
 /* the two track pickers sit apart from the transport - they open a list, they do not seek */
 .pl-tracks { display: flex; align-items: center; gap: 18px; margin-left: 34px; }
 .pl-chip { font-size: 22px; padding: 14px 26px; color: var(--ink); }
+
+/* ---------- 12.0 music: albums + artists rows, album track list ---------- */
+/* artists are a shorter card than a square album cover */
+.card .art.artist { height: 156px; }
+
+.tl { margin-top: 10px; display: flex; gap: 44px; align-items: flex-start; }
+.tl-art { position: relative; width: 300px; height: 300px; flex: none; overflow: hidden; border-radius: var(--r-card); }
+.tl-art img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: var(--r-card); }
+.tl-body { flex: 1; min-width: 0; }
+.tl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 68px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-title);
+  font-size: 25px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.tl-row .n { width: 40px; flex: none; font-family: var(--font-label); font-size: 19px; font-weight: 450; color: var(--ink-3); }
+.tl-row .val { margin-left: auto; flex: none; font-family: var(--font-serif); font-size: 22px; color: var(--ink-3); }
+.tl-row.current .n { color: var(--accent); }
+.tl-row.focus { z-index: 5; }
+.tl-row .flag { left: 100%; top: 50%; transform: translateY(-50%); margin-left: 18px; }
+.tl-row .spec-tag { position: static; margin-left: 18px; }
+
+/* the two lists the player's subtitle and audio pills open (35 / 36) */
+.pl-list { position: absolute; left: 88px; bottom: 470px; width: 460px; padding: 22px 22px 18px; }
+.pl-list .caps { display: block; padding: 0 8px 12px; }
+.pl-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 20px;
+  border-radius: var(--r-btn);
+  font-family: var(--font-title);
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.pl-opt + .pl-opt { margin-top: 4px; }
+.pl-opt.on { color: var(--ink); }
+.pl-opt.on .accent-dot { margin-right: 12px; }
+.pl-opt.focus { background: var(--quiet-hover); color: var(--ink); }
+.pl-opt .flag { left: 100%; top: 50%; transform: translateY(-50%); margin-left: 16px; }

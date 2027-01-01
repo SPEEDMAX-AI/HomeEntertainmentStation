@@ -1,4 +1,7 @@
-/* v0.2 multimedia frames (12.0 · 12–14): poster wall, item detail, personal videos.
+/* v0.2 multimedia frames (poster wall, item detail, personal videos).
+   Example titles, covers and thumbnails are cropped from the wallpaper sheets that
+   already ship in the repo - they are not real album art or photos, and no new image
+   files were added for the mocks.
    Loaded only by those files, after mock.css, so every colour, radius, font and the
    focus brackets come from speed.css / mock.css tokens. The one new gradient is the
    detail screen's backdrop veil: it is --bg mixed with transparent, because the
@@ -149,6 +152,9 @@
 }
 /* the version the hub would play for this box */
 .ver.default { border-color: var(--accent-border); }
+/* a version row the confirm key can act on: it takes the focus bracket when focused */
+.ver.focus { z-index: 5; border-color: var(--border-strong); }
+.ver .flag { left: 100%; top: 50%; transform: translateY(-50%); margin-left: 18px; }
 .ver small, .trk small {
   margin-left: auto;
   font-family: var(--font-label);

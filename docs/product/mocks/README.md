@@ -131,14 +131,17 @@ PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with
 | [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icons, no chevron — the rows take focus but the confirm key does nothing in v0.1. Names come from hub config; Browser and Files are examples. |
 | [15-quick-menu.html](15-quick-menu.html) | 15 | Menu / Start overlay: Settings, Sleep, Restart, Power off. No app list, no lock screen. |
 | [15-quick-menu-confirm.html](15-quick-menu-confirm.html) | 15 | Restart and Power off ask a second time; Sleep does not. |
-| [20-poster-wall.html](20-poster-wall.html) | 20 (v0.2) | The immersive view of the All row, not a tab and not v0.1. Only items with more than one version carry a `2160p` / `1080p` badge. |
-| [21-item-detail.html](21-item-detail.html) | 21 (v0.2) | One item's detail: versions listed (`2160p` default, `1080p`), episodes, tracks. The confirm key plays the hub's default version. |
-| [22-videos.html](22-videos.html) | 22 (v0.2) | Personal videos in a connected folder: rows with duration and a progress line where the item was left part-watched. |
-| [22-videos-empty.html](22-videos-empty.html) | 22 (v0.2) | The same screen with no videos: `No videos in this folder yet.` — not the Add content card, which is only for a box with no source at all. |
-| [30-photos.html](30-photos.html) | 30 (v0.2) | Album grid. Photos only: no film posters or album covers mixed in. |
-| [31-music.html](31-music.html) | 31 (v0.2) | Album grid: square covers, year, track count, running time. |
-| [32-now-playing.html](32-now-playing.html) | 32 (v0.2) | Music's own page — never drawn over a film. Progress, previous / pause / next, queue. |
-| [33-player.html](33-player.html) | 33 (v0.2) | The video control bar when it is summoned: back, 10s, pause, 30s, subtitles, audio. No speed control. 12.0·5 stays without controls. |
+| [20-poster-wall.html](20-poster-wall.html) | 20 (v0.2) | The immersive view of the All row, not a tab and not v0.1. The badge is the version that will play, and only an item with two or more versions carries one; 6 across × 2 of 7 rows is density, not a product metric. |
+| [21-item-detail.html](21-item-detail.html) | 21 (v0.2) | One item's detail: versions are selectable — focus a version and OK plays that file, the default is preselected when nothing is playing. `Continue S01E03` resumes the last episode; arbitrary episode picking is not offered. Tracks are read-only here. No content rating field exists. |
+| [22-videos.html](22-videos.html) | 22 (v0.2) | Personal videos are a home row, not a tab; this is that row's view. Rows with duration and a progress line where the item was left part-watched, same rule as films. |
+| [22-videos-empty.html](22-videos-empty.html) | 22 (v0.2) | Folder connected, no videos: `No videos in this folder yet.`, weak focus, no action. A box with no source at all shows 12.0·3 instead. |
+| [30-photos.html](30-photos.html) | 30 (v0.2) | Album grid; OK opens the photo rather than playing it. Photos only: no film posters or album covers mixed in. |
+| [31-music.html](31-music.html) | 31 (v0.2) | Two rows: albums, then artists. OK on an album opens 34; OK on a track plays it and lands on 32. |
+| [32-now-playing.html](32-now-playing.html) | 32 (v0.2) | Music's own page, reached from an album. The queue is the rest of this album. No volume control; starting a film or a game stops the music, so the two never share the screen. |
+| [33-player.html](33-player.html) | 33 (v0.2) | The video control bar, summoned with Up and hidden again after 5 s idle: OK pauses or resumes, 10 s back, 30 s forward, and the two pills that open 35 and 36. No speed control; 12.0·5 stays without controls. |
+| [34-album-tracks.html](34-album-tracks.html) | 34 (v0.2) | The album's track list: OK on a track plays it and lands on 32. Track 1 is marked as playing. |
+| [35-player-subtitles.html](35-player-subtitles.html) | 35 (v0.2) | The Subtitles pill's list; OK picks one and returns to the bar. Focus is in the list, not the bar. |
+| [36-player-audio.html](36-player-audio.html) | 36 (v0.2) | The Audio pill's list; same shape as 35. |
 | [40-smart-home.html](40-smart-home.html) | 40 (v1.0) | The smart home row on the home screen — not a page, no entry key: scenes first, devices after, max 8 from the hub. OK runs the default action in place; the status text is the readback. `Offline` / `Unavailable` keep their place. |
 | [42-nas-library.html](42-nas-library.html) | 42 (v0.2) | A NAS folder is another content source: one row per connected folder, the same cards as the local library — not a file manager. |
 
