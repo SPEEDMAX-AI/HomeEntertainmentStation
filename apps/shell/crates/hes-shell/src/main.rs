@@ -877,41 +877,48 @@ impl Shell {
                     }
                 }
             },
-            Msg::Input(control) => {
-                // V0.2-MERGE (MOTION-SOUND.md §4): the home screen sounds inside `apply_control`.
-                // The sub-pages - settings, sources, appearance, plugins, apps, the folder picker
-                // and the group page - sound here, by comparing the page before and after: a
-                // page that changed is `move` / `ok` / `back`, and a key that left it exactly as
-                // it was is `edge`.
-                let was_home = matches!(self.page, Page::Home);
-                let before = format!("{:?}", self.page);
-                // `Control` is not `Copy`, so remember what kind it was before `apply_control`.
-                let was_confirm = matches!(control, Control::Confirm);
-                let was_nav = matches!(control, Control::Nav(_));
-                let was_back = matches!(control, Control::Back | Control::Home);
-                self.apply_control(control);
-                let after = format!("{:?}", self.page);
-                if !was_home {
-                    if matches!(self.page, Page::Home) {
-                        // Left the sub-page (Back / Home): that is the `back` sound, never `edge`.
-                        self.chime(hes_shell::sound::Sound::Back);
-                    } else if after != before {
-                        self.chime(if was_confirm {
-                            hes_shell::sound::Sound::Ok
-                        } else if was_back {
-                            hes_shell::sound::Sound::Back
-                        } else {
-                            hes_shell::sound::Sound::Move
-                        });
-                    } else if was_confirm && matches!(self.page, Page::Children { .. }) {
-                        // A channel on the group page asks the hub for a plan without the page
-                        // changing; that is still an `ok`, not an `edge`.
-                        self.chime(hes_shell::sound::Sound::Ok);
-                    } else if was_nav {
-                        self.chime(hes_shell::sound::Sound::Edge);
-                    }
-                }
-            }
+            Msg::Input(control) => self.apply_control_sounded(control),
+        }
+    }
+
+    /// F-31: **both** input paths go through here - the keyboard (`on_key`) and the gamepad thread
+    /// (`Msg::Input`). The sub-page sounds used to sit in the `Msg::Input` arm alone, so a remote
+    /// (which arrives as a keyboard) never reached them: the home screen sounded inside
+    /// `apply_control`, and no sub-page sounded at all.
+    ///
+    /// V0.2-MERGE (MOTION-SOUND.md §4): the home screen sounds inside `apply_control` itself; the
+    /// sub-pages - settings, sources, appearance, plugins, apps, the folder picker and the group
+    /// page - sound here, by comparing the page before and after: a page that changed is `move` /
+    /// `ok` / `back`, and a key that left it exactly as it was is `edge`.
+    fn apply_control_sounded(&mut self, control: Control) {
+        let was_home = matches!(self.page, Page::Home);
+        let before = format!("{:?}", self.page);
+        // `Control` is not `Copy`, so remember what kind it was before `apply_control`.
+        let was_confirm = matches!(control, Control::Confirm);
+        let was_nav = matches!(control, Control::Nav(_));
+        let was_back = matches!(control, Control::Back | Control::Home);
+        self.apply_control(control);
+        let after = format!("{:?}", self.page);
+        if was_home {
+            return;
+        }
+        if matches!(self.page, Page::Home) {
+            // Left the sub-page (Back / Home): that is the `back` sound, never `edge`.
+            self.chime(hes_shell::sound::Sound::Back);
+        } else if after != before {
+            self.chime(if was_confirm {
+                hes_shell::sound::Sound::Ok
+            } else if was_back {
+                hes_shell::sound::Sound::Back
+            } else {
+                hes_shell::sound::Sound::Move
+            });
+        } else if was_confirm && matches!(self.page, Page::Children { .. }) {
+            // A channel on the group page asks the hub for a plan without the page changing;
+            // that is still an `ok`, not an `edge`.
+            self.chime(hes_shell::sound::Sound::Ok);
+        } else if was_nav {
+            self.chime(hes_shell::sound::Sound::Edge);
         }
     }
 
@@ -2135,7 +2142,7 @@ impl Shell {
             other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
         if let Some(control) = control {
-            self.apply_control(control);
+            self.apply_control_sounded(control);
             cx.notify();
         }
     }
