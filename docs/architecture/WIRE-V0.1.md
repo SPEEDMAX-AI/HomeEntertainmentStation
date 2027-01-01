@@ -112,6 +112,7 @@ ItemRef {
 - **验收 13（休眠）的机判**：不要求壳在醒来后重打一行 `shell:focus`。判据是：睡前最后一行 `shell:focus` 与**醒后没有新的 `shell:focus` 行**（焦点没变）、醒后截屏在首页且焦点同一张卡、无 `shell:action_sent`、journal 里有一对 suspend/wake 事件。壳发的是平台动作（`systemctl suspend`，logind），不进 `POST /v1/action-plans`。
 - **VM 上的验收 13 只能算半条**（linux dev 查实，写进了 `apps/hub/deploy/README.md` §6）：Arch VM 的 guest S3 **没有唤醒源**，真 suspend 后回不来，只能主机侧冷启动。所以 VM 上最多只能证「logind 接受睡眠请求 + 没打 `shell:action_sent`」——**这也记 `criteria-tbd`，不要记 pass**；「醒后回到启动器 + 焦点还是那张卡」必须在有唤醒源的真硬件（Steam Deck 或笔记本）上跑。宿主 `run-vm.ps1` 加 `-monitor` / `-qmp` 让 QA 发 `system_wakeup` 是一条可行路，但那是用户正在用的 VM 的启动参数，**需要用户点头**。
 - systemd 单元名：`hes-hub.service`、`hes-shell.service`（用户级 unit）；QA 默认按这两个名做 restart-hook。
+- **两个二进制都要在自己的第一行带上提交号**：`hub:start commit=<short-sha>`、`shell:first_frame … commit=<short-sha>`（编译时写入，`option_env!("HES_COMMIT")` 之类）。原因：已经出了三次「VM 上装的是哪个版本」的扯皮（F-19 是旧构建、F-22 也像旧构建），`strings` 猜不可靠。QA 每次跑之前先读这一行就知道是哪版。
 
 ## 7. 源配置端点与 `GET /v1/items/<id>`（v0.1 F-07 需要）
 
@@ -184,6 +185,7 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - `name` 是目录名（遥控器上只看名字，不显示完整路径），`path` 是回传给 `POST /v1/sources` 的值（`config.root`）；壳不拿它给用户看也不让编辑。
 - **添加流程**：07 页的 `Add folder` 不是提示行而是**入口**（全新焦点强度）→ 进一个**可选目录列表页** → 选一个确定 → `POST /v1/sources` → `201` → 扫描异步完成、SSE invalidate `home` → 回 07 列表，新 source 出现。
 - **同一份目录在两页上叫法要一样**：候选页的 `name` 是目录名，所以 `GET /v1/sources` 里 folder 源的 `displayName` **也是目录名**（root 的最后一段），**不是连接器名（“电影目录”）也不是完整 path**；steam 源用 `Steam`。壳不改 `displayName`，只画。07 页的源行不显示共 path。
+- **候选过滤掉已经加过的**：`GET /v1/source-candidates` 不列已经作为源存在的目录（包括 `error` 的）；全加过了就空列表 → 页面写 `No folders to add yet.`。移除一个源后，它的目录会重新出现在候选里（复用原 id，§7）。
 - **初始焦点**：07 页落在第一行（有源时就是第一条源，**无源时才是 `Add folder`**）；`Add folder` 是最后一行。
 - **候选用完了/空了**：那一页写一行字（`No folders to add yet.`），没有输入框、没有「输入路径」。
 - 重复添加同一个 `root`：hub 复用原 source id（§7），不报错、不丢进度。
