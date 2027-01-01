@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, AppContext, Context, Div, FontWeight, FocusHandle, KeyDownEvent, Render, Window,
-    WindowBackgroundAppearance, WindowBounds,
+    AnimationExt, App, AppContext, Context, Div, ElementId, FontWeight, FocusHandle, KeyDownEvent,
+    Render, SpringAnimation, SpringConfig, Window, WindowBackgroundAppearance, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
@@ -2899,14 +2899,36 @@ impl Shell {
                     .child(subtitle.clone()),
             );
         }
-        if focused {
-            card = card.relative().children(brackets(
-                u,
-                tokens.focus_ring,
-                true,
-                if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
-            ));
-        }
+        // MOTION-SOUND.md §2: the corner dots enter on `FOCUS_POP` instead of popping in. The
+        // spring's value goes through `motion::focus_pop`, which clamps it and hands back the dots'
+        // opacity and their inset; the id is per card so the spring is the card's own and does not
+        // restart on every redraw. A backend that never ticks leaves `s` at its target, which is
+        // exactly the static brackets of before.
+        let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
+        let ring = tokens.focus_ring;
+        let id = format!("focusring-{:?}-{}", entry.focus, entry.label);
+        // The mark sits in a zero-inset box that covers the card, so the corners keep the same
+        // coordinates they had when they were children of the card itself.
+        let mark = div()
+            .absolute()
+            .top(px(0.0))
+            .left(px(0.0))
+            .size_full()
+            .with_spring(
+                ElementId::from(id),
+                SpringAnimation::new(SpringConfig::new(
+                    hes_shell::motion::FOCUS_POP_STIFFNESS,
+                    hes_shell::motion::FOCUS_POP_DAMPING,
+                    hes_shell::motion::FOCUS_POP_MASS,
+                ))
+                .to(if focused { 1.0f32 } else { 0.0f32 }),
+                move |el, s: f32| {
+                    let (opacity, inset) = hes_shell::motion::focus_pop(Some(s), true);
+                    el.opacity(opacity)
+                        .children(brackets_at(u, ring, true, focus_alpha, inset))
+                },
+            );
+        card = card.relative().child(mark);
         card
     }
 }
@@ -2940,20 +2962,16 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
 /// confirm does nothing: a card that cannot run, an appearance row with nothing to choose, an
 /// apps row (read-only in v0.1), and every card while the hub is away (D2).
 fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
-    let (arm, grid, radius, inset) = if large {
-        (
-            metrics::BRACKET_ARM_LG,
-            metrics::BRACKET_GRID_LG,
-            metrics::BRACKET_DOT_LG,
-            metrics::BRACKET_INSET_LG,
-        )
+    let inset = if large { metrics::BRACKET_INSET_LG } else { metrics::BRACKET_INSET };
+    brackets_at(u, ink, large, alpha, inset)
+}
+
+/// The same four corners at an explicit `inset`: the focus pop animates that distance.
+fn brackets_at(u: U, ink: u32, large: bool, alpha: f32, inset: f32) -> Vec<Div> {
+    let (arm, grid, radius) = if large {
+        (metrics::BRACKET_ARM_LG, metrics::BRACKET_GRID_LG, metrics::BRACKET_DOT_LG)
     } else {
-        (
-            metrics::BRACKET_ARM,
-            metrics::BRACKET_GRID,
-            metrics::BRACKET_DOT,
-            metrics::BRACKET_INSET,
-        )
+        (metrics::BRACKET_ARM, metrics::BRACKET_GRID, metrics::BRACKET_DOT)
     };
     let dots = appearance::bracket_geometry(arm, grid);
     let mut corners = Vec::with_capacity(4);
