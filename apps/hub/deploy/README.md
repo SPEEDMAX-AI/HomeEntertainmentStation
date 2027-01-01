@@ -111,6 +111,10 @@ What the hub puts in the runtime dir (`$XDG_RUNTIME_DIR/hes/`, or `<data_dir>/ru
 | `mpv-<short>.session.json` | hub | who is playing what: `sessionId`, `itemId`, `deviceId`, `profileId`, `startedAt`, `returnTo`. After a hub restart `Hub::open` reads these, asks each live socket for `time-pos`, and adopts the session back (so `/v1/sessions` shows it playing again and progress keeps flowing). A descriptor whose socket does not answer is deleted |
 | `mpv-<short>.log` | mpv's stdout/stderr | failure classification reads its tail |
 
+Building the hub needs `apps/hub/assets/wallpaper-mosaic.png` (the built-in mosaic wallpaper is
+`include_bytes!`-ed into the binary) - a source tarball for a device has to carry `apps/hub`
+whole, not only `apps/hub/crates`.
+
 The mpv child is reaped by a wait thread (a dropped `Child` without `wait()` leaves one
 `<defunct>` per playback). `KillMode=process` in the hub unit still leaves the player running
 when the hub stops — systemd prints `Found left-over process (mpv) in control group ...
@@ -151,9 +155,11 @@ it the shell keeps the keyboard, KWin keeps the active fullscreen window (the sh
 and the shell's transparent surface lets the video show through — the control bar is drawn
 over the picture and OK pauses the film (`shell:control op=pause`).
 
-> The rule is **required for v0.2 controls and must not be present while v0.1 playback is being
-> checked**: with it, mpv sits behind the shell, so a v0.1 shell (no transparent overlay) shows
-> no video at all. Remove `~/.config/kwinrulesrc` and reconfigure KWin to go back.
+> **Part of the v0.2 device setup** (installed by default from here on). v0.1's BACK/HOME
+> evidence was recorded on `91e0587` before the rule existed; since `input.conf` is gone, "BACK
+> quits playback" now runs the v0.2 chain (KWin rule + transparent shell + `control.stop`) and is
+> checked as a v0.2 regression. Only a pre-v0.2 shell (no transparent overlay) needs the rule
+> removed, because underneath it mpv would be hidden with no way to draw over it.
 
 ## 3. Suspend (acceptance 13)
 
