@@ -95,7 +95,7 @@ The dev side changed to the new design system is one file. Current values there 
 | `CARD_SUB_SIZE` | `22.0` | `19.0` |
 | `PROGRESS_H` / `PROGRESS_INSET` | `6` / `12` | `6` / `14` |
 | `BADGE_SIZE` | `18.0` | `18.0` |
-| `WIDGET_BODY_H` / `WIDGET_BODY_SIZE` | `78` / `30` | `84` / `30` (dense `70` / `26`); the widget's name is a 21 px label inside the block |
+| `WIDGET_BODY_H` / `WIDGET_BODY_SIZE` | `78` / `30` | `84` / `30` (dense `70` / `26`); the widget strip carries its own dot-matrix row title |
 | `EMPTY_TITLE_SIZE` / `EMPTY_BODY_SIZE` | `64` / `32` | unchanged |
 | `PAGE_TITLE_SIZE` / `DIALOG_TITLE_SIZE` / `DIALOG_BODY_SIZE` | `52` / `56` / `32` | `52` / `54` / `32` |
 | `KICKER_SIZE` | `24.0` | `20.0` |
@@ -107,6 +107,8 @@ The dev side changed to the new design system is one file. Current values there 
 Fonts: titles and labels `Instrument Sans` (500 titles, 450 labels, natural case — no uppercase), body and values `Libre Caslon Condensed` (the public fallback for NType 82), dot-matrix emphasis `Doto` (wordmark and clock only, at most once or twice per screen).
 
 ## Screens
+
+PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with the version it belongs to (`v0.1`, `v0.2`, `v1.0`).
 
 | File | 12.0 | What to check |
 | --- | --- | --- |
@@ -123,5 +125,13 @@ Fonts: titles and labels `Instrument Sans` (500 titles, 450 labels, natural case
 | [09-plugin-on.html](09-plugin-on.html) | 9 | One plugin tab (D-pad reachable) and one widget shorter than a row, with its own row title. |
 | [10-plugin-off.html](10-plugin-off.html) | 10 | Tab and widget gone. No tab bar. |
 | [11-search.html](11-search.html) | 11 | Search entry in the top bar. A movie and a game, focus on one result. |
+| [11-search-keyboard.html](11-search-keyboard.html) | 11 | The keyboard that belongs to search (Linux has no IME). It types search words only. |
+| [12-settings.html](12-settings.html) | 12 | Settings home: content sources, appearance, plugins, apps. 12.0·7 and 12.0·8 are its sub-pages. |
+| [13-plugins.html](13-plugins.html) | 13 | One sample plugin with its switch. Off turns 12.0·9 into 12.0·10. |
+| [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icon grid, nothing on the home screen. |
+| [15-quick-menu.html](15-quick-menu.html) | 15 | Menu / Start overlay: Settings, Sleep, Restart, Power off. No app list, no lock screen. |
+| [15-quick-menu-confirm.html](15-quick-menu-confirm.html) | 15 | Restart and Power off ask a second time; Sleep does not. |
 
-No live TV, smart home, or NAS. Home is not an app grid. Films and games are placeholder library content for the frames.
+No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
+
+The top bar's round logo is `apps/web-launcher-mock/design-system/assets/logo_avatar.png` — one copy, shared by the mocks and the shell. The Android TV app keeps its own `res/drawable/logo_avatar.png`.
