@@ -312,6 +312,24 @@ fn empty_snapshot() -> HomeSnapshot {
 }
 
 /// 运行时目录：socket 与播放器日志。systemd 单元给 `$XDG_RUNTIME_DIR`。
+/// `POST /v1/sources` 的 `config` 里，除了 `root`/`location`（它们进 `location`）以外的键都
+/// 是连接器认的选项：live 的 `epgUrl`、远端库的 `userId`/`token`/`username`/`password`、
+/// android-tv 的 `deviceId`。**一个都不能丢**——丢了 EPG/登录/设备 id 就永远到不了连接器。
+/// 新配置没带任何选项时沿用旧源的（重加同一个根不该把已经配好的选项清掉）。
+fn source_options(
+    config: &serde_json::Value,
+    existing: Option<&serde_json::Value>,
+) -> serde_json::Value {
+    let mut map = config.as_object().cloned().unwrap_or_default();
+    map.remove("root");
+    map.remove("location");
+    if map.is_empty() {
+        existing.cloned().unwrap_or(serde_json::Value::Null)
+    } else {
+        serde_json::Value::Object(map)
+    }
+}
+
 /// 目录比较用的键：去掉尾斜杠（`/a/movies/` 与 `/a/movies` 是同一个目录）。
 fn folder_key(path: &str) -> String {
     path.trim_end_matches('/').to_owned()
@@ -812,7 +830,7 @@ impl HubApi for Hub {
             kind: kind.clone(),
             location: root.clone(),
             library_kind: existing.as_ref().and_then(|record| record.library_kind.clone()),
-            options: serde_json::Value::Null,
+            options: source_options(&request.config, existing.as_ref().map(|record| &record.options)),
             enabled: true,
             state: hes_core::SourceState::Configured,
             last_error: None,
@@ -1057,5 +1075,35 @@ impl HubApi for Hub {
             path: PathBuf::from(locator),
             content_type: content_type.to_owned(),
         })
+    }
+}
+
+#[cfg(test)]
+mod source_options_tests {
+    use super::source_options;
+    use serde_json::json;
+
+    #[test]
+    fn everything_but_root_and_location_is_kept_as_connector_options() {
+        let config = json!({
+            "location": "http://127.0.0.1:8090/test.m3u",
+            "epgUrl": "http://127.0.0.1:8090/epg.xml",
+        });
+        assert_eq!(source_options(&config, None), json!({ "epgUrl": "http://127.0.0.1:8090/epg.xml" }));
+
+        let config = json!({
+            "root": "http://127.0.0.1:8096",
+            "userId": "u1",
+            "token": "t0k",
+        });
+        assert_eq!(source_options(&config, None), json!({ "userId": "u1", "token": "t0k" }));
+    }
+
+    #[test]
+    fn re_adding_without_options_keeps_the_ones_already_stored() {
+        let config = json!({ "root": "/home/arch/hes-fixtures/media/movies" });
+        let existing = json!({ "epgUrl": "http://x/epg.xml" });
+        assert_eq!(source_options(&config, Some(&existing)), existing);
+        assert_eq!(source_options(&config, None), serde_json::Value::Null);
     }
 }
