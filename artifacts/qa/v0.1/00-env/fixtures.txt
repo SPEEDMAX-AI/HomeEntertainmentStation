@@ -1,0 +1,21 @@
+exit_code=0
+--- stdout ---
+fixtures_root=/home/arch/qa/v01/fixtures
+movies=/home/arch/qa/v01/fixtures/movies
+steam_steamapps=/home/arch/qa/v01/fixtures/steam/steamapps
+plugins=/home/arch/qa/v01/fixtures/plugins
+/home/arch/qa/v01/fixtures/movies/QARename Movie (2020).mp4 75667 bytes
+/home/arch/qa/v01/fixtures/movies/QATest Movie (2019).mp4 285755 bytes
+/home/arch/qa/v01/fixtures/movies/poster.jpg 1049 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-broken/manifest.json 63 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-tab/manifest.json 95 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-widget/data.json 49 bytes
+/home/arch/qa/v01/fixtures/plugins/qa-widget/manifest.json 112 bytes
+/home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900001.acf 228 bytes
+/home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900002.acf 231 bytes
+/home/arch/qa/v01/fixtures/steam/steamapps/appmanifest_900003.acf 226 bytes
+/home/arch/qa/v01/fixtures/steam/steamapps/libraryfolders.vdf 77 bytes
+
+--- stderr ---
+libx264 not available; movie fixture uses mpeg4
+

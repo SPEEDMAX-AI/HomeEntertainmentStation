@@ -34,3 +34,6 @@ captures/
 .vscode/
 *.iml
 
+# Python bytecode from qa/v01 scripts
+__pycache__/
+
