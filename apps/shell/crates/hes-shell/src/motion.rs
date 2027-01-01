@@ -1,0 +1,113 @@
+//! Motion tokens from `docs/product/mocks/design-system/MOTION-SOUND.md` (V0.2-MERGE).
+//!
+//! The numbers live here so the drawing code and the tests read the same source, and so the §2.5
+//! fallback is one place: a backend that does not tick turns every duration into 0 ms and these
+//! functions then hand back the end state.
+
+/// Designer cancelled the card scale (`FOCUS_SCALE = 1.0`): the focus does not grow, the four
+/// corner dots come in.
+pub const FOCUS_SCALE: f32 = 1.0;
+
+/// `FOCUS_POP = SpringConfig::new(520, 26, 1.0)`.
+pub const FOCUS_POP_STIFFNESS: f32 = 520.0;
+pub const FOCUS_POP_DAMPING: f32 = 26.0;
+pub const FOCUS_POP_MASS: f32 = 1.0;
+
+/// `ROW_SCROLL = SpringConfig::new(260, 30, 1.0)`.
+pub const ROW_SCROLL_STIFFNESS: f32 = 260.0;
+pub const ROW_SCROLL_DAMPING: f32 = 30.0;
+pub const ROW_SCROLL_MASS: f32 = 1.0;
+
+/// `PAGE_FADE = 340 ms ease_out_quint`,整页 `opacity 0→1` 加 `translateY 16→0`。
+pub const PAGE_FADE_MS: u64 = 340;
+pub const PAGE_FADE_OFFSET: f32 = 16.0;
+
+/// 浮层：快捷菜单、对话框、控制条、字幕/音轨列表。
+pub const OVERLAY_IN_MS: u64 = 180;
+pub const OVERLAY_OUT_MS: u64 = 120;
+pub const OVERLAY_OFFSET: f32 = 24.0;
+
+/// Where the corner dots rest and where they start: the inset is measured outwards, so the pop
+/// goes from the wider `(8, 14)` to the static `(12, 8)` for the large and the small bracket.
+pub const BRACKET_INSET_LARGE: f32 = 8.0;
+pub const BRACKET_INSET_SMALL: f32 = 14.0;
+pub const BRACKET_REST_LARGE: f32 = 12.0;
+pub const BRACKET_REST_SMALL: f32 = 8.0;
+
+/// What one frame of the focus pop looks like: `s` is the spring's value, clamped to `0..=1.1` per
+/// the design, and both the dots' opacity and the inset use `min(s, 1)`. `large` picks the pair of
+/// insets. `None` means the animation does not run (the §2.5 fallback): the end state.
+pub fn focus_pop(sample: Option<f32>, large: bool) -> (f32, f32) {
+    let rest = if large { BRACKET_REST_LARGE } else { BRACKET_REST_SMALL };
+    let start = if large { BRACKET_INSET_LARGE } else { BRACKET_INSET_SMALL };
+    let Some(sample) = sample else {
+        return (1.0, rest);
+    };
+    let s = sample.clamp(0.0, 1.1).min(1.0);
+    (s, start + (rest - start) * s)
+}
+
+/// The page fade's two values for a linear progress `t` in `0..=1`: opacity and how far the page
+/// still sits below its place. Without an animation (`None`) the page is already in place.
+pub fn page_fade(progress: Option<f32>) -> (f32, f32) {
+    let Some(progress) = progress else {
+        return (1.0, 0.0);
+    };
+    let eased = ease_out_quint(progress.clamp(0.0, 1.0));
+    (eased, PAGE_FADE_OFFSET * (1.0 - eased))
+}
+
+/// `ease_out_quint` as in gpui, kept here so the fallback and the drawing agree.
+pub fn ease_out_quint(t: f32) -> f32 {
+    1.0 - (1.0 - t).powi(5)
+}
+
+/// An overlay slides the same way in and out (`MOTION-SOUND.md`): the panel fades and rises from
+/// `OVERLAY_OFFSET`, the scrim fades in.
+pub fn overlay(progress: Option<f32>) -> (f32, f32) {
+    let Some(progress) = progress else {
+        return (1.0, 0.0);
+    };
+    let eased = ease_out_quint(progress.clamp(0.0, 1.0));
+    (eased, OVERLAY_OFFSET * (1.0 - eased))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_focus_pop_comes_in_from_the_wide_inset_and_lands_on_the_rest_inset() {
+        // Start of the spring: invisible, still wide.
+        assert_eq!(focus_pop(Some(0.0), true), (0.0, BRACKET_INSET_LARGE));
+        // Overshoot past 1.1 is clamped, and opacity/inset both use min(s, 1).
+        assert_eq!(focus_pop(Some(1.4), true), (1.0, BRACKET_REST_LARGE));
+        assert_eq!(focus_pop(Some(1.4), false), (1.0, BRACKET_REST_SMALL));
+        // Half way there.
+        let (opacity, inset) = focus_pop(Some(0.5), true);
+        assert!((opacity - 0.5).abs() < 0.001);
+        assert!((inset - 10.0).abs() < 0.001, "halfway between 8 and 12");
+        // No animation running: the end state (designer §2.5 fallback).
+        assert_eq!(focus_pop(None, true), (1.0, BRACKET_REST_LARGE));
+        assert_eq!(focus_pop(None, false), (1.0, BRACKET_REST_SMALL));
+        assert_eq!(FOCUS_SCALE, 1.0, "the design cancelled the card scale");
+    }
+
+    #[test]
+    fn the_page_fade_and_the_overlay_both_end_where_they_start_from() {
+        assert_eq!(page_fade(None), (1.0, 0.0));
+        assert_eq!(page_fade(Some(0.0)), (0.0, PAGE_FADE_OFFSET));
+        let (opacity, offset) = page_fade(Some(1.0));
+        assert!((opacity - 1.0).abs() < 0.001);
+        assert!(offset.abs() < 0.001);
+        let (opacity, offset) = page_fade(Some(0.5));
+        assert!(opacity > 0.5, "ease out: most of the fade happens early");
+        assert!(offset > 0.0 && offset < PAGE_FADE_OFFSET);
+
+        assert_eq!(overlay(None), (1.0, 0.0));
+        assert_eq!(overlay(Some(0.0)), (0.0, OVERLAY_OFFSET));
+        assert!((overlay(Some(1.0)).0 - 1.0).abs() < 0.001);
+        assert_eq!(PAGE_FADE_MS, 340);
+        assert_eq!((OVERLAY_IN_MS, OVERLAY_OUT_MS), (180, 120));
+    }
+}

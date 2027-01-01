@@ -10,6 +10,7 @@ pub mod focus;
 pub mod home;
 pub mod keymap;
 pub mod menu;
+pub mod motion;
 pub mod playback;
 pub mod plugin_view;
 pub mod plan;
