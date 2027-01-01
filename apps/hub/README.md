@@ -205,13 +205,23 @@ them out of `GET /v1/sources`.
 - **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
   season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
   persons, folders and other server item types are not cards.
+- **One offer per version**: the server's `MediaSources` are requested through `Fields` and each
+  source becomes its own `play` offer with `Offer.quality` (`width`, `height`, `hdr` from
+  `VideoRange`, `bitrateMs` in kbit/s - the server reports bits per second). A single source keeps
+  the plain `item:<id>` locator; several versions name their `MediaSourceId` after `#`
+  (`item:<id>#<mediaSourceId>`) so the hub can ask for that exact version when the viewer picks
+  one. The `2160p` badge and the version list are the hub's: it reads `Offer.quality`.
 - **Album membership is the server's**: a `song` (or `photo`) whose payload carries `AlbumId` points
   at that album; when it does not, the card stays unparented - the connector never groups by a rule
-  of its own. Measured on the Emby 4.10 testbed: its 15 `Audio` items all have `AlbumId: null` and
-  the server has **no `MusicAlbum` items at all**, because the mp3s carry no album tags; `Photo`
-  items have `Path` but no album concept. `ChildCount`/`RecursiveItemCount` (requested through
-  `Fields`) become `data.trackCount` on an album and `data.episodeCount` on a series when the server
-  sends them, which is what `ItemRef.meta` projects.
+  of its own. Measured on the Emby 4.10 testbed: before the mp3s carried album tags its 15 `Audio`
+  items all had `AlbumId: null` and the server had **no `MusicAlbum` items at all**; after the tags
+  were written it answers two albums (`Chopin - Nocturnes`, 7 tracks; `Chopin - Ballades and
+  Impromptus`, 8) with `ChildCount` and gives every song its `AlbumId`, `Album` and
+  `IndexNumber`, which lands in `data.track` (the same key the local music library uses - a track
+  number is ordering metadata, not an episode number). `Photo` items have `Path` but no album
+  concept. `ChildCount`/`RecursiveItemCount` (requested through `Fields`) become
+  `data.trackCount` on an album and `data.episodeCount` on a series when the server sends them,
+  which is what `ItemRef.meta` projects.
 - **Progress is read, not written**: the server's `UserData` becomes `ItemCandidate.resume`, and
   the store folds it into `user_state` for the default profile. A played item stores a full
   position (so continue-watching sees it finished), an untouched one stores nothing, and a

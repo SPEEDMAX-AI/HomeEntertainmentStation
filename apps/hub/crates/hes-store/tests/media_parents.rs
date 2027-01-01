@@ -105,3 +105,75 @@ fn an_album_parent_keeps_its_own_kind_on_a_song() {
         .expect("the parent row exists");
     assert_eq!(album_item.title, "Nocturnes");
 }
+
+#[test]
+fn episodes_keep_their_season_and_episode_numbers_for_the_detail_page() {
+    // `ItemDetail.seasons` groups the series' episodes by `seasonNumber` and sorts them by
+    // `episodeNumber`, so both numbers have to survive a scan -> store -> read round trip.
+    let store = Store::open(temp_db("seasons")).unwrap();
+    let connector = ConnectorId::new("folder");
+    let source = SourceId::new("src-series");
+    store
+        .writer()
+        .upsert_source(SourceRecord {
+            id: source.clone(),
+            connector_id: connector.clone(),
+            kind: "folder".to_owned(),
+            location: "/media/series".to_owned(),
+            library_kind: Some("series".to_owned()),
+            options: serde_json::Value::Null,
+            enabled: true,
+            state: SourceState::Ready,
+            last_error: None,
+            last_attempt_at: None,
+            last_success_at: None,
+            item_count: 0,
+        })
+        .unwrap();
+
+    let series = ItemCandidate::new("series:blender shorts", ItemKind::Series, "Blender Shorts");
+    let mut first = playable("ep:1", ItemKind::Episode, "Blender Shorts S01E01");
+    first.parent_native_key = Some("series:blender shorts".to_owned());
+    first.season_number = Some(1);
+    first.episode_number = Some(1);
+    let mut second = playable("ep:3", ItemKind::Episode, "Blender Shorts S01E03");
+    second.parent_native_key = Some("series:blender shorts".to_owned());
+    second.season_number = Some(1);
+    second.episode_number = Some(3);
+    let mut later = playable("ep:7", ItemKind::Episode, "Blender Shorts S02E02");
+    later.parent_native_key = Some("series:blender shorts".to_owned());
+    later.season_number = Some(2);
+    later.episode_number = Some(2);
+
+    store
+        .writer()
+        .apply_scan(connector, source, vec![series, first, second, later])
+        .unwrap();
+
+    let rows = store
+        .reader()
+        .items_for_home(&ProfileId::default_profile())
+        .unwrap();
+    let episodes: Vec<(Option<u16>, Option<u16>)> = rows
+        .iter()
+        .filter(|row| row.item.kind == ItemKind::Episode)
+        .map(|row| (row.item.season_number, row.item.episode_number))
+        .collect();
+    let mut sorted = episodes.clone();
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        vec![(Some(1), Some(1)), (Some(1), Some(3)), (Some(2), Some(2))],
+        "season and episode numbers are stored, not dropped"
+    );
+    for row in rows.iter().filter(|row| row.item.kind == ItemKind::Episode) {
+        assert_eq!(
+            row.item
+                .parent_ref
+                .as_ref()
+                .expect("an episode has a parent")
+                .kind,
+            ItemKind::Series
+        );
+    }
+}
