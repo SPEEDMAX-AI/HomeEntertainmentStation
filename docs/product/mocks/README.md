@@ -131,6 +131,7 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 | [11-search.html](11-search.html) | 11 | Search entry in the top bar. A movie and a game, focus on one result. |
 | [11-search-keyboard.html](11-search-keyboard.html) | 11 | The keyboard that belongs to search (Linux has no IME). It types search words only. |
 | [12-settings.html](12-settings.html) | 12 | Settings home: content sources, appearance, plugins, apps. 12.0·7 and 12.0·8 are its sub-pages. |
+| [12a-settings-lock.html](12a-settings-lock.html) | 12a (v0.2) | The v0.2 settings home: the accepted 12.0·12 plus `Devices` and, last, `Lock screen` with its state (`Off` by default) — six rows. `70a-settings-devices` is the earlier five-row state. 12.0·12 itself is untouched. |
 | [13-plugins.html](13-plugins.html) | 13 | One sample plugin with its switch. Off turns 12.0·9 into 12.0·10. |
 | [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icons, no chevron — the rows take focus but the confirm key does nothing in v0.1. Names come from hub config; Browser and Files are examples. |
 | [15-quick-menu.html](15-quick-menu.html) | 15 | Menu / Start overlay: Settings, Sleep, Restart, Power off. No app list, no lock screen. |
@@ -154,7 +155,7 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 | [53-live-playing.html](53-live-playing.html) | 53 (v0.2) | Fullscreen live: `LIVE` pill (design-system `--accent` / `--accent-ink`) with the channel number and name, then the hub's now / next strip. No seek bar and no pause on live in v0.2. |
 | [60-retro-row.html](60-retro-row.html) | 60 (v0.2) | `HomeRow.kind = RETRO`: games, not emulators. Games whose core or BIOS is missing dim, carry the hub's short badge (`Missing core` / `Missing BIOS`) and take the smaller half-strength bracket; the focused one shows that weak focus. |
 | [61-retro-blocked.html](61-retro-blocked.html) | 61 (v0.2) | The blocked game says why (12.0·6 pattern): game cover, red circled `!`, one sentence, focus on `Back`. Nothing starts into a black screen; the hub reported the reason when it catalogued the game. OK sends no action plan — the dialog is local. |
-| [70-android-tv-found.html](70-android-tv-found.html) | 70 (v0.2) | Android TV from the shell's side: a device row found on the network with `Connect` at the right, focus on the row. No address to type and no pairing code in v0.2. |
+| [70-android-tv-found.html](70-android-tv-found.html) | 70 (v0.2) | Android TV from the shell's side: a device row already known to this box with `Connect` at the right, focus on the row. No address to type here and no pairing code in v0.2 (the device is set up in `hub.toml`, mDNS discovery is best-effort). |
 | [70a-settings-devices.html](70a-settings-devices.html) | 70a (v0.2) | The v0.2 settings home: the accepted 12.0·12 plus a fifth row, `Devices`, last — it is a device entry, not a content source. 12.0·12 itself is unchanged. |
 | [71-android-tv-row.html](71-android-tv-row.html) | 71 (v0.2) | Connected: the TV adds one content row to Home (`Watch next`, with its own progress) — a row, not an app grid. |
 | [72-android-tv-failed.html](72-android-tv-failed.html) | 72 (v0.2) | The TV did not answer: same dialog as 12.0·6, one action `Try again`, `Back` closes it. |
@@ -164,8 +165,15 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 | [90-files-row.html](90-files-row.html) | 90 (v0.2) | `HomeRow.kind = FILES`: the folders the browser can open, as folder icons with their own names — a folder is an entry, not a poster. |
 | [91-files-browser.html](91-files-browser.html) | 91 (v0.2) | One folder's `children`: folders first, then files, each with its own name (files keep the extension). `›` means the confirm key opens it; the row marked `Can’t preview` has no chevron, dims and takes the weak bracket. |
 | [92-cannot-preview.html](92-cannot-preview.html) | 92 (v0.2) | A file this box cannot preview says so plainly (PRD §13.2): the 12.0·6 dialog, one sentence, focus on `Back`, nothing is opened. |
+| [100-lock-empty.html](100-lock-empty.html) | 100 (v0.2) | Boot lock screen, empty: heavy-veiled wallpaper, `STATION` + clock, four hollow dots, one hint line, 3×4 pad (0–9, delete, `OK`). Shown only when the shell starts with the lock on; no `shell:focus`, no action plan while it is up. |
+| [101-lock-typed.html](101-lock-typed.html) | 101 (v0.2) | Three digits in: three dots filled, focus on a digit key. OK on the pad submits (the remote's OK does the same). |
+| [102-lock-wrong.html](102-lock-wrong.html) | 102 (v0.2) | 401: dots clear, one red line `That PIN was not right. Try again.`, pad stays usable. |
+| [103-lock-cooldown.html](103-lock-cooldown.html) | 103 (v0.2) | 429 with `retryAfterMs`: `Too many tries. Try again in 0:25.` counting down, pad dimmed, weak focus, pressing does nothing. |
+| [110-lock-settings.html](110-lock-settings.html) | 110 (v0.2) | Lock screen settings: the switch (`Off by default · sleep and wake never ask`) plus `Change PIN`; turning it on with no PIN set goes to 112 first. |
+| [112-pin-set.html](112-pin-set.html) | 112 (v0.2) | `Set a PIN`: same keypad, four dots, then the same four again on 113. One `PUT /v1/lock/pin` only when both entries match. |
+| [113-pin-confirm.html](113-pin-confirm.html) | 113 (v0.2) | `Type it again`: a mismatch clears both entries and restarts at 112 (copy in FAILURE-COPY.md). |
 
-Frames 20–22, 30–33, 42, 50–53, 60–61, 70–72, 80–82 and 90–92 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions are in `NOTES-media.md`, `NOTES-photos-music-player.md`, `NOTES-smart-home-nas.md`, `NOTES-live-tv.md`, `NOTES-retro.md`, `NOTES-android-tv.md`, `NOTES-input-sources.md` and `NOTES-files.md`.
+Frames 20–22, 30–33, 42, 50–53, 60–61, 70–72, 80–82, 90–92, 100–103, 110, 112–113 and 12a are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions are in `NOTES-media.md`, `NOTES-photos-music-player.md`, `NOTES-smart-home-nas.md`, `NOTES-live-tv.md`, `NOTES-retro.md`, `NOTES-android-tv.md`, `NOTES-input-sources.md`, `NOTES-files.md` and `NOTES-lock-screen.md`.
 
 No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
 

@@ -91,6 +91,11 @@
 | `Menu` / `Search` | 打开快捷菜单 / 搜索 | `ok` | `shell:sound name=ok` |
 | 长按重复（`DPAD_REPEAT_*`） | 每一个真的动了焦点的重复步 | `move` | 每步一行 |
 | 长按重复 | 重复过程中撞到边界 | **只响一次** `edge`，之后到松手前都静音（不要 200 ms 一次的蜂鸣） | 一行 |
+| 锁屏数字键盘：按数字 / 删除 | 真的变了一位 | `move`（**不是 `ok`**——输四位不应响四声 chime） | `shell:sound name=move` |
+| 锁屏数字键盘：按 `OK` 提交 | 发出了 `POST /v1/lock/unlock` | `ok` | `shell:sound name=ok` |
+| 锁屏错 PIN / 冷却 | hub 回 401 / 429、红字出现或倒计时变化 | 不再额外响（不属于按键引起的变化） | — |
+| 冷却中按任何键 | 键盘变暗、按了不动 | `edge` | `shell:sound name=edge` |
+| 解锁成功 | 进了首页 | `back`（一层退完，和“关掉一个全屏页”同一个音） | `shell:sound name=back` |
 
 ---
 

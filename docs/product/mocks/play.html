@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="media.css">
 <link rel="stylesheet" href="media-playback.css">
 <link rel="stylesheet" href="smart-home.css">
+<link rel="stylesheet" href="lock.css">
 <style>
   /* the frames are 1920x1080 documents; here the same 1920x1080 frame is scaled to the window */
   html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
@@ -180,6 +181,7 @@
   /* which screen the OK key opens. Everything not listed here (20–42, the reference frames)
      can still be reached from the list and walked with the arrows. */
   var ROWS = {
+    '12a-settings-lock': { 'Content sources': '07-movie-folders', 'Appearance': '08-appearance', 'Plugins': '13-plugins', 'Apps': '14-apps', 'Devices': '70-android-tv-found', 'Lock screen': '110-lock-settings' },
     '70a-settings-devices': { 'Content sources': '07-movie-folders', 'Appearance': '08-appearance', 'Plugins': '13-plugins', 'Apps': '14-apps', 'Devices': '70-android-tv-found' },
     '12-settings': { 'Content sources': '07-movie-folders', 'Appearance': '08-appearance', 'Plugins': '13-plugins', 'Apps': '14-apps' }
   };
@@ -187,24 +189,32 @@
   var FLOWS = {
     '01-home': { ok: back2('05-playback'), menu: to('15-quick-menu'), search: to('11-search') },
     '12-settings': { ok: settingsRow, back: to('01-home') },
+    '12a-settings-lock': { ok: settingsRow, back: to('01-home') },
     '70a-settings-devices': { ok: settingsRow, back: to('01-home') },
+    '100-lock-empty': { ok: function () { return { to: '101-lock-typed', sound: 'move' }; }, back: null },
+    '101-lock-typed': { ok: lockDigit, back: to('100-lock-empty') },
+    '102-lock-wrong': { ok: lockDigit, back: to('100-lock-empty') },
+    '103-lock-cooldown': { ok: null, back: to('100-lock-empty') },
+    '110-lock-settings': { ok: lockSettings, back: to('12a-settings-lock') },
+    '112-pin-set': { ok: pinPad, back: to('110-lock-settings') },
+    '113-pin-confirm': { ok: pinConfirm, back: to('112-pin-set') },
     '01-home-offline': { ok: null },
     '02-same-title': { ok: to('05-playback') },
     '03-no-sources': { ok: to('07-movie-folders-empty') },
     '05-playback': { ok: to('05-return'), back: to('05-return') },
     '05-return': { ok: to('05-playback'), back: to('01-home') },
     '06-unsupported': { ok: to('01-home'), back: to('01-home') },
-    '07-movie-folders': { ok: sourceRow, back: to('70a-settings-devices') },
-    '07-movie-folders-empty': { ok: to('07-add-folder'), back: to('70a-settings-devices') },
+    '07-movie-folders': { ok: sourceRow, back: to('12a-settings-lock') },
+    '07-movie-folders-empty': { ok: to('07-add-folder'), back: to('12a-settings-lock') },
     '07-add-folder': { ok: to('07-movie-folders'), back: to('07-movie-folders') },
     '07-add-folder-empty': { ok: null, back: to('07-add-folder') },
-    '08-appearance': { ok: appearance, back: to('70a-settings-devices') },
+    '08-appearance': { ok: appearance, back: to('12a-settings-lock') },
     '09-plugin-on': { ok: to('05-playback'), menu: to('15-quick-menu'), back: to('13-plugins') },
     '10-plugin-off': { ok: to('05-playback'), menu: to('15-quick-menu'), back: to('13-plugins') },
     '11-search': { ok: to('11-search-keyboard'), back: to('01-home') },
     '11-search-keyboard': { ok: null, back: to('11-search') },
-    '13-plugins': { ok: togglePlugin, back: to('70a-settings-devices') },
-    '14-apps': { ok: null, back: to('70a-settings-devices') },
+    '13-plugins': { ok: togglePlugin, back: to('12a-settings-lock') },
+    '14-apps': { ok: null, back: to('12a-settings-lock') },
     '15-quick-menu': { ok: quickMenu, back: to('01-home') },
     '15-quick-menu-confirm': { ok: confirmDialog, back: to('15-quick-menu') },
     '20-poster-wall': { ok: to('21-item-detail') },
@@ -215,7 +225,7 @@
     '53-live-playing': { ok: to('51-live-channels'), back: to('51-live-channels') },
     '60-retro-row': { ok: rowOk('retro', inertOr('61-retro-blocked', '05-playback')), menu: to('15-quick-menu'), back: to('01-home') },
     '61-retro-blocked': { ok: to('60-retro-row'), back: to('60-retro-row') },
-    '70-android-tv-found': { ok: to('71-android-tv-row'), back: to('70a-settings-devices') },
+    '70-android-tv-found': { ok: to('71-android-tv-row'), back: to('12a-settings-lock') },
     '71-android-tv-row': { ok: to('05-playback'), back: to('70-android-tv-found') },
     '72-android-tv-failed': { ok: to('70-android-tv-found'), back: to('70-android-tv-found') },
     '80-input-row': { ok: rowOk('inputs', inertOr('81-input-failed', '82-input-switched')), menu: to('15-quick-menu'), back: to('01-home') },
@@ -421,6 +431,11 @@
       playSound('ok');
       return;
     }
+    if (!res.remove && (res.to || res.sound)) {
+      playSound(res.sound || 'ok');
+      if (res.to && FRAMES[res.to]) go(res.to);
+      return;
+    }
     if (res.remove) {
       var at = idx;
       res.remove.remove();
@@ -434,7 +449,7 @@
   var ROW_SOURCE = '07-movie-folders';
 
   function settingsRow(el) {
-    return rowTarget(el, ROWS['70a-settings-devices']);
+    return rowTarget(el, ROWS['12a-settings-lock']);
   }
   function sourceRow(el) {
     if (!el) return null;
@@ -451,9 +466,34 @@
   function quickMenu(el) {
     if (!el) return null;
     var text = el.textContent || '';
-    if (text.indexOf('Settings') !== -1) return '70a-settings-devices';
+    if (text.indexOf('Settings') !== -1) return '12a-settings-lock';
     if (text.indexOf('Sleep') !== -1) return '01-home';
     return '15-quick-menu-confirm';
+  }
+
+  /* lock screen: a digit key is a light tick, the OK key submits */
+  function lockDigit(el) {
+    if (el && el.classList.contains('confirm')) {
+      return { to: current === '101-lock-typed' ? '102-lock-wrong' : '103-lock-cooldown', sound: 'ok' };
+    }
+    return { sound: 'move' };
+  }
+
+  function lockSettings(el) {
+    if (!el) return null;
+    var text = el.textContent || '';
+    if (el.classList.contains('switch-wrap') || /Change PIN|Set PIN|Ask for a PIN/.test(text)) return '112-pin-set';
+    return null;
+  }
+
+  function pinPad(el) {
+    if (el && el.classList.contains('confirm')) return { to: '113-pin-confirm', sound: 'ok' };
+    return { sound: 'move' };
+  }
+
+  function pinConfirm(el) {
+    if (el && el.classList.contains('confirm')) return { to: '110-lock-settings', sound: 'ok' };
+    return { sound: 'move' };
   }
 
   function confirmDialog(el) {
