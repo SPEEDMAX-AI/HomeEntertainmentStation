@@ -2,18 +2,22 @@
 
 Cargo workspace for the hub. This directory holds the crates owned by the data-layer slice; the
 runtime crates (`hes-actions`, `hes-media`, `hes-http`, `hes-hub`) are added to `members` by the
-runtime slice. `hes-proto` lives at the repository root (`crates/hes-proto/`) and is not
-duplicated here.
+runtime slice.
+
+**Wire types live only in `crates/hes-proto/` at the repository root** (owned by the shell slice,
+schema by the architect). `hes-core` depends on it and re-exports the DTOs plus the domain -> wire
+projections; no crate under `apps/hub` defines a second copy of `ItemRef`, `HomeSnapshot`,
+`ActionPlan`, `Appearance` or the plugin view types. Dependency direction:
+`proto <- core <- store / connector-api <- connectors` (and `<- actions <- http <- hub`).
 
 | crate | What it owns |
 | --- | --- |
-| `hes-core` | Types and rules. No IO, no network. `Item` / `Offer` / `ItemRef` / `ActionPlan` / `HomeSnapshot` / `Profile` / `UserState` / error codes / D1 fingerprint + `compare_form` + `canonical_id` / `Appearance` / plugin manifest + view tree. |
+| `hes-core` | Domain types and rules. No IO, no network. `Item` / `Offer` / `Canonical` / `Profile` / `UserState` / `ErrorCode` (with `http_status` and `to_wire`) / D1 fingerprint + `compare_form` + `canonical_id`. `wire::item_ref` and `wire::runnable_ref` project into the frozen wire shapes. |
 | `hes-store` | SQLite schema and forward-only migrations, repositories, single-writer queue. |
 | `hes-connector-api` | Connector trait, manifest, capability layers, static registry. |
 | `hes-connectors` | `folder` and `steam`. `builtin_connectors()` is the static registry. |
 
-Dependency direction is fixed: `core <- store / connector-api <- connectors`. The shell never
-depends on any of these - it talks HTTP through `hes-proto` / `hes-client`.
+The shell never depends on any of these - it talks HTTP through `hes-proto` / `hes-client`.
 
 ## Identity (D1)
 

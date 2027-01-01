@@ -1,26 +1,24 @@
-//! Types and rules shared by every hub crate.
+//! Domain types and rules shared by every hub crate.
 //!
-//! This crate has no IO and no network access on purpose: it is the part both the hub and the
-//! shell can depend on. Everything here is frozen for v0.1 except additive changes.
+//! This crate has no IO and no network access on purpose. Wire types (the DTOs a shell or a device
+//! parses) are **not** defined here - their single home is `crates/hes-proto`, and this crate
+//! depends on it, not the other way round (HUB-RUNTIME 2027-01-01 revision). See [`wire`] for the
+//! re-exports and the domain -> wire projections.
 
-mod action;
-mod appearance;
 mod error;
-mod home;
 mod identity;
 mod ids;
 mod item;
 mod kind;
-mod plugin;
 mod user;
+mod wire;
 
-pub use action::*;
-pub use appearance::*;
 pub use error::*;
-pub use home::*;
 pub use identity::*;
 pub use ids::*;
 pub use item::*;
 pub use kind::*;
-pub use plugin::*;
 pub use user::*;
+pub use wire::*;
+
+pub use hes_proto;

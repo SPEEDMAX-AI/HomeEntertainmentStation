@@ -93,6 +93,17 @@ pub enum ActionKind {
     Actuate,
 }
 
+impl ActionKind {
+    /// Wire token, same string as the JSON value.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ActionKind::Play => "play",
+            ActionKind::Open => "open",
+            ActionKind::Actuate => "actuate",
+        }
+    }
+}
+
 /// Whether an offer can be executed right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

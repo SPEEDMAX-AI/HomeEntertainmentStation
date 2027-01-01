@@ -1,0 +1,13 @@
+# Shared wire DTOs for the hub and the shell. Lives at the repo root so both sides path-depend on
+# it (docs/architecture/WIRE-V0.1.md §0); the schema is the architect's, the code here is the
+# single implementation - hub must not hand-write a second copy.
+[workspace]
+
+[package]
+name = "hes-proto"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -1,0 +1,678 @@
+//! Wire DTOs shared by the hub (`apps/hub`) and the shell (`apps/shell`), in the shape
+//! `docs/product/CONTRACT.md` and `docs/architecture/WIRE-V0.1.md` freeze them:
+//! `HomeSnapshot` (§1.4), `ItemRef` (WIRE §2), `Appearance` (§1.6), plugin views (§1.7),
+//! `ActionPlan` (§1.2), plus the `/v1/health`, `/v1/search`, `/v1/progress` bodies and the SSE
+//! `invalidate` event (WIRE §1).
+//!
+//! One implementation, two consumers: the hub must not hand-write its own DTOs (WIRE §0). Fields
+//! the contract leaves optional are `#[serde(default)]` so a side that lags behind still parses.
+
+use serde::{Deserialize, Serialize};
+
+/* ---------- §1.4 home snapshot ---------- */
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeSnapshot {
+    pub revision: u64,
+    pub role: Role,
+    /// Slot cards shown only when no source is connected (01 domain §1.10).
+    #[serde(default)]
+    pub slots: Vec<SourceSlot>,
+    #[serde(default)]
+    pub rows: Vec<HomeRow>,
+    /// Enabled widget plugins; not content rows (CONTRACT §1.4).
+    #[serde(default)]
+    pub widgets: Vec<HomeWidget>,
+    /// Enabled tab plugins; empty means no tab bar.
+    #[serde(default)]
+    pub tabs: Vec<HomeTab>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Hub,
+    Attached,
+    Standalone,
+}
+
+/// One "connect a source" card, used when a fresh install has no source yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceSlot {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeRow {
+    /// Stable row id: focus is keyed by it, so one item in two rows stays two focus targets.
+    pub id: String,
+    pub kind: RowKind,
+    pub title: String,
+    #[serde(default)]
+    pub meta_count: Option<u64>,
+    #[serde(default)]
+    pub stale: bool,
+    pub card_shape: CardShape,
+    #[serde(default)]
+    pub items: Vec<ItemRef>,
+    /// Real total behind the row, separate from `items.len()` (the row shows at most 12).
+    #[serde(default)]
+    pub total: u64,
+    /// Data, not something the shell may infer from `total > items.len()`.
+    #[serde(default)]
+    pub view_all: Option<ViewTarget>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum RowKind {
+    Continue,
+    Recent,
+    State,
+    Discovery,
+    Input,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum CardShape {
+    Landscape,
+    Poster,
+}
+
+/// Where "view all" goes. `route` is the path the hub hands back; v0.1 never sends one, but the
+/// shape is frozen so the hub does not have to change when it does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewTarget {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+}
+
+/// One card in a row, and one hit in `/v1/search`: the frozen shape of WIRE-V0.1 §2. The full
+/// `Item` only comes from `GET /v1/items/<id>`; `progress` here is the hub's `userState` folded in
+/// (CONTRACT §1.1), which the shell reads and never edits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRef {
+    pub id: String,
+    /// `movie|series|episode|live|video|photo|album|song|file|game|app|inputSource|device`.
+    #[serde(default)]
+    pub kind: String,
+    pub title: String,
+    #[serde(default)]
+    pub source_id: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    /// The hub's "same work" id (CONTRACT §1.1); ties a Steam game to its retro copy etc.
+    #[serde(default)]
+    pub canonical_id: Option<String>,
+    /// Other items the same work is offered as (WIRE §2, CONTRACT A8).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related_ids: Vec<String>,
+    #[serde(default)]
+    pub artwork: Option<Artwork>,
+    #[serde(default)]
+    pub badges: Vec<Badge>,
+    #[serde(default)]
+    pub progress: Option<Progress>,
+    /// Absent means runnable (WIRE §2).
+    #[serde(default)]
+    pub runnable: Option<Runnable>,
+    /// `play` / `open` / `actuate` candidates the hub offers for this card.
+    #[serde(default)]
+    pub actions: Vec<String>,
+}
+
+impl ItemRef {
+    /// The hub's runnability call: absent means runnable, present means whatever `ok` says.
+    pub fn is_runnable(&self) -> bool {
+        self.runnable.as_ref().map(|runnable| runnable.ok).unwrap_or(true)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Artwork {
+    #[serde(default)]
+    pub poster: Option<String>,
+    #[serde(default)]
+    pub backdrop: Option<String>,
+    #[serde(default)]
+    pub thumb: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Badge {
+    pub text: String,
+    #[serde(default)]
+    pub tone: BadgeTone,
+}
+
+/// The five tones `badges[].tone` may take (WIRE §2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BadgeTone {
+    #[default]
+    Neutral,
+    Info,
+    Ok,
+    Warn,
+    Error,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    pub position_ms: u64,
+    pub duration_ms: u64,
+}
+
+impl Progress {
+    /// 0..1, clamped; 0 when the duration is unknown.
+    pub fn fraction(&self) -> f32 {
+        if self.duration_ms == 0 {
+            return 0.0;
+        }
+        (self.position_ms as f32 / self.duration_ms as f32).clamp(0.0, 1.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Runnable {
+    pub ok: bool,
+    /// A stable token, never prose (WIRE §2): `not-installed`, `not-ready`, `missing-core`,
+    /// `missing-bios`, `unsupported-format`, `offline`, `unknown`. The shell maps the token to its
+    /// own text table; `reason` is only a sentence for a human to read.
+    #[serde(default)]
+    pub reason_code: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// The tokens WIRE-V0.1 §2 freezes for `runnable.reasonCode`.
+pub mod reason {
+    /// A Steam game that is not installed.
+    pub const NOT_INSTALLED: &str = "not-installed";
+    /// Installed but not finished: downloading or updating (`StateFlags != 4`).
+    pub const NOT_READY: &str = "not-ready";
+    pub const MISSING_CORE: &str = "missing-core";
+    pub const MISSING_BIOS: &str = "missing-bios";
+    /// The hub decided when building the plan that this container/codec cannot be played.
+    pub const UNSUPPORTED_FORMAT: &str = "unsupported-format";
+    pub const OFFLINE: &str = "offline";
+    pub const UNKNOWN: &str = "unknown";
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeWidget {
+    pub plugin_id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeTab {
+    pub plugin_id: String,
+    pub title: String,
+}
+
+/* ---------- §1.6 appearance ---------- */
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Appearance {
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default = "default_theme_id")]
+    pub theme_id: String,
+    #[serde(default)]
+    pub wallpaper: Wallpaper,
+    #[serde(default)]
+    pub icons: Icons,
+}
+
+fn default_theme_id() -> String {
+    "dark".to_string()
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            theme_id: default_theme_id(),
+            wallpaper: Wallpaper::default(),
+            icons: Icons::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Wallpaper {
+    #[serde(default)]
+    pub source: WallpaperSource,
+    #[serde(default)]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+impl Default for Wallpaper {
+    fn default() -> Self {
+        Self { source: WallpaperSource::Builtin, id: None, path: None }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WallpaperSource {
+    #[default]
+    Builtin,
+    File,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Icons {
+    #[serde(default)]
+    pub pack_id: Option<String>,
+    #[serde(default)]
+    pub overrides: Vec<IconOverride>,
+}
+
+/// Icons only ever target `source`, `row` or `settings` - never a poster (§1.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconOverride {
+    pub target: IconTarget,
+    pub key: String,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum IconTarget {
+    Source,
+    Row,
+    Settings,
+}
+
+/* ---------- §1.7 plugins ---------- */
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginSummary {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub provides: Vec<PluginSurface>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PluginSurface {
+    Tab,
+    Widget,
+}
+
+/// A plugin's screen description: a declarative JSON tree, never code (D6).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum PluginNode {
+    Text(TextNode),
+    Row(ContainerNode),
+    Column(ContainerNode),
+    List(ListNode),
+    Image(ImageNode),
+    Badge(BadgeNode),
+    Action(ActionNode),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TextNode {
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub style: NodeStyle,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContainerNode {
+    #[serde(default)]
+    pub children: Vec<PluginNode>,
+    #[serde(default)]
+    pub gap: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListNode {
+    #[serde(default)]
+    pub children: Vec<PluginNode>,
+    #[serde(default)]
+    pub direction: ListDirection,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ListDirection {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageNode {
+    /// Either a hub asset path (`/v1/...`) or an absolute URL the hub allowed.
+    #[serde(default)]
+    pub src: String,
+    #[serde(default)]
+    pub fit: NodeFit,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NodeFit {
+    #[default]
+    Cover,
+    Contain,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BadgeNode {
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub tone: BadgeTone,
+}
+
+/// Something the user can confirm; `id` is what the shell sends back to the hub.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionNode {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub focusable: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NodeStyle {
+    #[default]
+    Body,
+    Title,
+    Caption,
+}
+
+/// What `GET /v1/plugins/<id>/view?surface=tab|widget` returns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginView {
+    pub plugin_id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub root: Option<PluginNode>,
+    /// Set when the host could not render this plugin (bad manifest, missing data, bad tree).
+    #[serde(default)]
+    pub unavailable: Option<String>,
+}
+
+/* ---------- §1.2 action plan ---------- */
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionPlan {
+    pub plan_id: String,
+    pub action: ActionKind,
+    pub item_id: String,
+    /// A `hes_core::ItemKind` token: `movie|series|episode|live|video|photo|album|song|file|game|app|inputSource|device`.
+    #[serde(default)]
+    pub item_kind: String,
+    /// ISO 8601 UTC, second precision (`2027-01-01T12:00:00Z`) - 04 §2.5.0, not an epoch number.
+    #[serde(default)]
+    pub issued_at: String,
+    #[serde(default)]
+    pub expires_at: String,
+    #[serde(default)]
+    pub session: Option<Session>,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+    #[serde(default)]
+    pub on_step_failure: StepFailure,
+    #[serde(default)]
+    pub ui: PlanUi,
+}
+
+/// The three actions, lowercase on the wire (CONTRACT §1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActionKind {
+    Play,
+    Open,
+    Actuate,
+}
+
+impl ActionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ActionKind::Play => "play",
+            ActionKind::Open => "open",
+            ActionKind::Actuate => "actuate",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub session_id: String,
+    #[serde(default)]
+    pub mode: String,
+    #[serde(default)]
+    pub replaces: Option<String>,
+    #[serde(default)]
+    pub controller: Option<String>,
+    #[serde(default)]
+    pub focus_device: Option<String>,
+    #[serde(default)]
+    pub return_to: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Step {
+    pub id: String,
+    /// `self` for steps this shell runs; a device id otherwise (the shell ignores those).
+    pub target: String,
+    pub op: String,
+    #[serde(default)]
+    pub when: StepWhen,
+    /// Always present on the wire; a missing one reads as 0 (no timeout).
+    #[serde(default)]
+    pub timeout_ms: u32,
+    #[serde(default)]
+    pub params: serde_json::Value,
+    #[serde(default)]
+    pub on_failure: Option<FailureStep>,
+}
+
+impl Step {
+    /// Only steps bound to this shell are the shell's to run (CONTRACT §1.2).
+    pub fn is_self(&self) -> bool {
+        self.target == "self"
+    }
+}
+
+/// When a step runs (WIRE-V0.1 §4.2): immediately, or `after:sN` where `sN` is another step's
+/// **id** - not "the previous step". It runs only once `sN` succeeded; a failed `sN` stops the
+/// plan (abort) or skips the steps that depend on it (continue).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum StepWhen {
+    #[default]
+    Immediate,
+    After(String),
+}
+
+impl StepWhen {
+    /// The step id this one waits for, when it waits at all.
+    pub fn after_id(&self) -> Option<&str> {
+        match self {
+            StepWhen::Immediate => None,
+            StepWhen::After(id) => Some(id.as_str()),
+        }
+    }
+}
+
+impl Serialize for StepWhen {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            StepWhen::Immediate => serializer.serialize_str("immediate"),
+            StepWhen::After(id) => serializer.serialize_str(&format!("after:{id}")),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StepWhen {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        match raw.strip_prefix("after:") {
+            Some(id) => Ok(StepWhen::After(id.to_string())),
+            None => Ok(StepWhen::Immediate),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FailureStep {
+    pub op: String,
+    #[serde(default)]
+    pub params: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StepFailure {
+    #[default]
+    Abort,
+    Continue,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlanUi {
+    #[serde(default)]
+    pub hint: Option<String>,
+    #[serde(default)]
+    pub focus: Option<String>,
+}
+
+/* ---------- §1.5 / WIRE §1 health, search, progress, events ---------- */
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Health {
+    #[serde(default)]
+    pub ok: bool,
+    /// Equals the newest `HomeSnapshot.revision`, so one round trip decides whether to refetch
+    /// `/v1/home` (WIRE §1).
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub version: String,
+}
+
+/// `GET /v1/search?q=` -> `{ query, items }`, items in the frozen `ItemRef` shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResponse {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub items: Vec<ItemRef>,
+}
+
+/// `POST /v1/progress` body (acceptance 3/6: the hub owns the one copy of progress).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressReport {
+    pub item_id: String,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+}
+
+/// What went stale in an SSE `invalidate` event (WIRE §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Topic {
+    Home,
+    Appearance,
+    Plugins,
+    Components,
+}
+
+/// `event: invalidate` payload: `{ "topics": ["home", ...] }`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invalidate {
+    #[serde(default)]
+    pub topics: Vec<Topic>,
+}
+
+/// Error body of any failed `/v1/*` call: `{ "error": { "code", "message" } }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiError {
+    pub error: ApiErrorBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiErrorBody {
+    pub code: ErrorCode,
+    #[serde(default)]
+    pub message: String,
+}
+
+/// The hub's error tokens. A code this list does not know reads as [`ErrorCode::Unknown`] so a
+/// newer hub never breaks an older shell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ErrorCode {
+    NotFound,
+    InvalidArgument,
+    NotInstalled,
+    NotPlayable,
+    PlanExpired,
+    NoCapableDevice,
+    SessionConflict,
+    NotReady,
+    Unavailable,
+    Internal,
+    #[serde(other)]
+    Unknown,
+}
+

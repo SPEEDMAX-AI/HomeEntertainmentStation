@@ -74,25 +74,33 @@ impl ErrorCode {
             _ => 500,
         }
     }
-}
 
-/// The one error body every endpoint returns.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ErrorEnvelope {
-    pub error: ErrorBody,
-}
+    /// The wire token from `hes-proto`. Domain-only codes (permission, timeout, conflict,
+    /// unknown) collapse onto the nearest wire code; the hub logs the domain code, the shell
+    /// switches on the wire code.
+    pub fn to_wire(self) -> crate::WireErrorCode {
+        use crate::WireErrorCode as Wire;
+        match self {
+            ErrorCode::NotFound => Wire::NotFound,
+            ErrorCode::InvalidArgument => Wire::InvalidArgument,
+            ErrorCode::Conflict => Wire::InvalidArgument,
+            ErrorCode::NotInstalled => Wire::NotInstalled,
+            ErrorCode::NotPlayable => Wire::NotPlayable,
+            ErrorCode::PlanExpired => Wire::PlanExpired,
+            ErrorCode::NoCapableDevice => Wire::NoCapableDevice,
+            ErrorCode::SessionConflict => Wire::SessionConflict,
+            ErrorCode::NotReady => Wire::NotReady,
+            ErrorCode::Unavailable | ErrorCode::Timeout => Wire::Unavailable,
+            ErrorCode::Internal => Wire::Internal,
+            ErrorCode::PermissionDenied | ErrorCode::Unknown => Wire::Unknown,
+        }
+    }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ErrorBody {
-    pub code: ErrorCode,
-    pub message: String,
-}
-
-impl ErrorEnvelope {
-    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
-        Self {
-            error: ErrorBody {
-                code,
+    /// The frozen error body (`hes_proto::ApiError`).
+    pub fn api_error(self, message: impl Into<String>) -> crate::ApiError {
+        crate::ApiError {
+            error: crate::ApiErrorBody {
+                code: self.to_wire(),
                 message: message.into(),
             },
         }

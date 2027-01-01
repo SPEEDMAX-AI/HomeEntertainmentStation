@@ -178,10 +178,19 @@ name = "hes-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hes-proto",
  "serde",
  "serde_json",
  "unicode-normalization",
  "uuid",
+]
+
+[[package]]
+name = "hes-proto"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
