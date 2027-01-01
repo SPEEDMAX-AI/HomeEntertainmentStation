@@ -1,36 +1,52 @@
-//! D10 appearance: the theme token table, the two built-in themes, and the adaptive scrim.
+//! D10 appearance: the one place visual tokens are defined (like `mock.css`'s `:root` block), the
+//! two built-in themes, and the adaptive scrim. Nothing outside this file names a colour, a radius
+//! or a type size - when the design system lands, it changes here and the skeleton stays.
+//!
+//! The values themselves are the provisional ones from `docs/product/mocks/mock.css`: dark graphite,
+//! Doto display type, a dotted focus ring. Layout, hierarchy and focus behaviour are the final
+//! spec; the pixel values will be tuned once more when the design system is frozen.
 //!
 //! A theme is tokens only - no layout (CONTRACT §1.6). Contrast is the shell's job: a user's own
 //! wallpaper is never refused, a scrim derived from the wallpaper's own brightness is laid between
-//! the picture and the text until the text reaches the contrast target (CONTRACT §1.6: "壁纸对比度
-//! 不靠拒绍用户的图").
+//! the picture and the text until the text reaches the contrast target.
 
 /// How much contrast (WCAG ratio) text must reach over the wallpaper.
 pub const TEXT_CONTRAST: f32 = 4.5;
 
-/// The token table: colours as `0xRRGGBB`, sizes in 1080p design units.
+/// Theme-dependent tokens: colours as `0xRRGGBB`, radii in 1080p design units.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Tokens {
     pub background: u32,
     pub surface: u32,
     pub surface_raised: u32,
-    pub border: u32,
     pub text_primary: u32,
     pub text_secondary: u32,
     pub text_muted: u32,
+    /// Title of a card that cannot be played: present, visibly weaker (mock `.card.inert .title`).
+    pub text_idle: u32,
     pub focus_ring: u32,
-    pub focus_ring_width: f32,
+    /// Alpha of the weaker ring a reachable-but-not-playable card still shows (mock `.weak`).
+    pub focus_weak_alpha: f32,
+    /// Accent: progress fill, the colour a play bar uses.
     pub accent: u32,
     pub success: u32,
     pub warning: u32,
     pub danger: u32,
     pub info: u32,
+    /// Short reason badge on a card that cannot run.
+    pub badge_background: u32,
+    pub badge_text: u32,
+    /// Alpha of the track a progress bar sits on.
+    pub progress_track_alpha: f32,
     pub card_radius: f32,
-    pub card_radius_small: f32,
+    pub surface_radius: f32,
+    pub dialog_radius: f32,
+    pub ring_radius: f32,
+    pub ring_width: f32,
+    pub ring_offset: f32,
     pub card_shadow_alpha: f32,
+    /// The scrim a wallpaper sits under before any contrast correction.
     pub scrim_base_alpha: f32,
-    pub progress_track: u32,
-    pub progress_fill: u32,
 }
 
 pub struct Theme {
@@ -39,30 +55,36 @@ pub struct Theme {
     pub tokens: Tokens,
 }
 
+/// The dark theme: the default, and the one `mock.css` draws.
 const DARK: Theme = Theme {
     id: "dark",
     name: "Dark",
     tokens: Tokens {
-        background: 0x0b0c0f,
-        surface: 0x14161b,
-        surface_raised: 0x20242c,
-        border: 0x2e3440,
-        text_primary: 0xf5f7fa,
-        text_secondary: 0xb9c0cc,
-        text_muted: 0x7b8391,
-        focus_ring: 0xffffff,
-        focus_ring_width: 4.0,
-        accent: 0xe23b3b,
+        background: 0x0b0d0e,
+        surface: 0x141819,
+        surface_raised: 0x16191b,
+        text_primary: 0xf3f5f1,
+        text_secondary: 0xc8cfcc,
+        text_muted: 0xb7bebf,
+        text_idle: 0xaeb6b6,
+        focus_ring: 0xf0f0ec,
+        focus_weak_alpha: 0.45,
+        accent: 0xed3038,
         success: 0x3fb96b,
         warning: 0xe6a23c,
         danger: 0xe2504b,
         info: 0x4c9bee,
-        card_radius: 28.0,
-        card_radius_small: 14.0,
+        badge_background: 0x0e1113,
+        badge_text: 0xeef2f1,
+        progress_track_alpha: 0.28,
+        card_radius: 10.0,
+        surface_radius: 12.0,
+        dialog_radius: 18.0,
+        ring_radius: 14.0,
+        ring_width: 3.0,
+        ring_offset: 5.0,
         card_shadow_alpha: 0.45,
         scrim_base_alpha: 0.25,
-        progress_track: 0x353b45,
-        progress_fill: 0xffffff,
     },
 };
 
@@ -70,26 +92,31 @@ const LIGHT: Theme = Theme {
     id: "light",
     name: "Light",
     tokens: Tokens {
-        background: 0xf4f5f7,
+        background: 0xf2efe8,
         surface: 0xffffff,
-        surface_raised: 0xeef0f4,
-        border: 0xd3d8e0,
-        text_primary: 0x11151c,
-        text_secondary: 0x44505f,
-        text_muted: 0x7a8593,
-        focus_ring: 0x11151c,
-        focus_ring_width: 4.0,
-        accent: 0xc22a2a,
+        surface_raised: 0xf7f5ef,
+        text_primary: 0x14161c,
+        text_secondary: 0x3c4249,
+        text_muted: 0x5b6066,
+        text_idle: 0x6e747a,
+        focus_ring: 0x14161c,
+        focus_weak_alpha: 0.45,
+        accent: 0xd0202b,
         success: 0x1f8f4d,
         warning: 0xa86410,
         danger: 0xb3261e,
         info: 0x1f6fd0,
-        card_radius: 28.0,
-        card_radius_small: 14.0,
+        badge_background: 0x0b0d0e,
+        badge_text: 0xf3f5f1,
+        progress_track_alpha: 0.22,
+        card_radius: 10.0,
+        surface_radius: 12.0,
+        dialog_radius: 18.0,
+        ring_radius: 14.0,
+        ring_width: 3.0,
+        ring_offset: 5.0,
         card_shadow_alpha: 0.25,
         scrim_base_alpha: 0.15,
-        progress_track: 0xc7ccd4,
-        progress_fill: 0x11151c,
     },
 };
 
@@ -103,6 +130,52 @@ pub fn theme(id: &str) -> &'static Theme {
         .find(|theme| theme.id == id)
         .copied()
         .unwrap_or(&DARK)
+}
+
+/// Type sizes and geometry: the same in every theme (mock.css). 1080p design units.
+pub mod metrics {
+    // 顶栏
+    pub const TOP_BAR_H: f32 = 64.0;
+    pub const BRAND_SIZE: f32 = 34.0;
+    pub const CLOCK_SIZE: f32 = 30.0;
+    pub const TAB_SIZE: f32 = 22.0;
+    pub const TAB_H: f32 = 52.0;
+    pub const TAB_RADIUS: f32 = 10.0;
+
+    // 内容行与卡片
+    pub const ROW_TITLE_SIZE: f32 = 24.0;
+    pub const CARD_W: f32 = 300.0;
+    pub const CARD_ART_H: f32 = 156.0;
+    pub const CARD_GAP: f32 = 40.0;
+    pub const SCROLLER_PAD_TOP: f32 = 40.0;
+    pub const SCROLLER_PAD_BOTTOM: f32 = 34.0;
+    pub const CARD_TITLE_SIZE: f32 = 26.0;
+    pub const CARD_SUB_SIZE: f32 = 22.0;
+    pub const PROGRESS_H: f32 = 6.0;
+    pub const PROGRESS_INSET: f32 = 12.0;
+    pub const BADGE_SIZE: f32 = 18.0;
+
+    // 插件 widget：比一行矮
+    pub const WIDGET_BODY_H: f32 = 78.0;
+    pub const WIDGET_BODY_SIZE: f32 = 30.0;
+
+    // 空态、对话框、设置
+    pub const EMPTY_TITLE_SIZE: f32 = 64.0;
+    pub const EMPTY_BODY_SIZE: f32 = 32.0;
+    pub const PAGE_TITLE_SIZE: f32 = 52.0;
+    pub const DIALOG_TITLE_SIZE: f32 = 56.0;
+    pub const DIALOG_BODY_SIZE: f32 = 32.0;
+    pub const KICKER_SIZE: f32 = 24.0;
+    pub const HINT_SIZE: f32 = 22.0;
+    pub const KIND_SIZE: f32 = 18.0;
+
+    // 屏幕边距
+    pub const SCREEN_PAD_TOP: f32 = 22.0;
+    pub const SCREEN_PAD_X: f32 = 72.0;
+    pub const SCREEN_PAD_BOTTOM: f32 = 60.0;
+
+    /// `scale(1.045)` on the focused card in the mock.
+    pub const FOCUS_SCALE: f32 = 1.045;
 }
 
 /// Relative luminance (WCAG) of an sRGB colour given as `0xRRGGBB`.
@@ -168,6 +241,20 @@ mod tests {
         assert_eq!(theme("neon-1999").id, "dark");
         assert_eq!(BUILTIN.len(), 2);
         assert_ne!(theme("dark").tokens.background, theme("light").tokens.background);
+    }
+
+    #[test]
+    fn the_dark_theme_carries_the_mock_css_values() {
+        // `docs/product/mocks/mock.css` `:root`: --bg #0b0d0e, --surface #141819, --text #f3f5f1,
+        // --muted #b7bebf, --focus #f0f0ec; progress fill #ed3038 in `.prog i`.
+        let dark = theme("dark").tokens;
+        assert_eq!(dark.background, 0x0b0d0e);
+        assert_eq!(dark.surface, 0x141819);
+        assert_eq!(dark.text_primary, 0xf3f5f1);
+        assert_eq!(dark.text_muted, 0xb7bebf);
+        assert_eq!(dark.focus_ring, 0xf0f0ec);
+        assert_eq!(dark.accent, 0xed3038);
+        assert_eq!(dark.card_radius, 10.0);
     }
 
     #[test]
