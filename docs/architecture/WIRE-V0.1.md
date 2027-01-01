@@ -98,12 +98,14 @@ ItemRef {
 
 **hub 与壳都必须跑在 systemd unit 里**（stdout 进 journal），或输出到固定日志文件并在 README 写清路径。一行一条、`key=value`，前缀固定：
 
-- hub：`hub:start t=<ms>`（开始处理请求前）、`hub:ready t=<ms>`（端点已绑、可以服务）
-- 壳：`shell:first_frame t=<ms>`、`shell:action_sent item=<id> t=<ms>`、`shell:focus kind=<item|widget|tab|search|slot|viewall> row=<rowId|-> item=<itemId|-> t=<ms>`
+- hub：`hub:start`（开始处理请求前）、`hub:ready`（端点已绑、可以服务；可带 `port=`、`revision=` 等附加键）
+- 壳：`shell:first_frame`、`shell:action_sent item=<id>`、`shell:focus kind=<item|widget|tab|search|slot|viewall> row=<rowId|-> item=<itemId|->`
 
-- `t` 是相对本进程启动的毫秒（`Instant`），**不同进程的 `t` 不能直接相减**。QA 用 journald 的 `__MONOTONIC_TIMESTAMP` 做两端锚点；验收 3 终点用 guest 同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`。
+- **`t=<ms>` 是可选的**（壳现在带，hub 不带）：跨进程相减本来就不成立，**权威时间锚点是 journald 的 `__MONOTONIC_TIMESTAMP`**。行名（`hub:start` / `hub:ready` / `shell:first_frame` / `shell:action_sent` / `shell:focus`）与必须带的键是硬的，`t=` 不是。
 - `shell:focus` 在**焦点变化时**打一行（包括初始焦点）。验收 7（同一片在两排不跳错）、验收 3 的焦点回位、验收 12 的焦点保持靠它机判。
+- 验收 3 的终点不用日志：在 guest 用同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`，与 journald 的 `__MONOTONIC_TIMESTAMP` 相减。
 - 离线或 `runnable.ok == false` 时按确认不打 `shell:action_sent`；但 `shell:focus` 照打。
+- systemd 单元名：`hes-hub.service`、`hes-shell.service`（用户级 unit）；QA 默认按这两个名做 restart-hook。
 
 ## 7. 源配置端点与 `GET /v1/items/<id>`（v0.1 F-07 需要）
 
