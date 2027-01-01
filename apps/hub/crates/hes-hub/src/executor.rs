@@ -95,10 +95,10 @@ mod unix {
                 MediaEvent::Paused(paused) => PlaybackSignal::Paused(paused),
                 MediaEvent::Ended(reason) => {
                     tracing::info!(session = %session_id, ?reason, "playback ended");
-                    if reason == EndReason::Error {
-                        PlaybackSignal::Failed
-                    } else {
-                        PlaybackSignal::Ended
+                    match reason {
+                        EndReason::Error => PlaybackSignal::Failed,
+                        EndReason::Eof => PlaybackSignal::Completed,
+                        _ => PlaybackSignal::Ended,
                     }
                 }
                 MediaEvent::Failed(failure) => {

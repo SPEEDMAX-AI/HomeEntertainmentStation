@@ -47,12 +47,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     let mut continue_items: Vec<&ItemWithUserState> = input
         .items
         .iter()
-        .filter(|entry| {
-            entry
-                .user_state
-                .progress
-                .is_some_and(|progress| !progress.is_finished() && !progress.is_untouched())
-        })
+        .filter(|entry| entry.user_state.progress.map(|progress| in_progress(&progress)).unwrap_or(false))
         .collect();
     continue_items.sort_by(|a, b| {
         b.user_state
@@ -130,6 +125,13 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         widgets: input.widgets,
         tabs: input.tabs,
     }
+}
+
+/// 继续观看只看**当前**进度（PRD F-02：看过没看完排第一、看完消失、重启后仍在）。
+/// 没有粘性的「看完」标记：播完的片子重新看了、进度掉回 95% 以下，它就该回到这一行。
+/// 两条判定都来自 `hes_core::Progress`（「看完」= 最后 5%，「刚开个头」= 15 秒且不到 5%）。
+fn in_progress(progress: &hes_core::Progress) -> bool {
+    progress.position_ms > 0 && !progress.is_finished() && !progress.is_untouched()
 }
 
 fn make_row(
@@ -294,6 +296,26 @@ mod tests {
         let runnable = card.runnable.as_ref().expect("runnable must be present");
         assert!(!runnable.ok);
         assert_eq!(runnable.reason_code.as_deref(), Some("not-ready"));
+    }
+
+    #[test]
+    fn a_finished_movie_comes_back_to_continue_when_watched_again() {
+        // F-16 / F-02: continue looks at the current progress only. Playing to the end drops the
+        // row; watching it again to the middle brings the row back.
+        let finished = entry(item("m1", "Alpha", ItemKind::Movie), watched(11_933, 12_000, 10));
+        assert!(build(&[finished], true).rows.iter().all(|row| row.id != ROW_CONTINUE));
+
+        let halfway = entry(item("m1", "Alpha", ItemKind::Movie), watched(5_000, 12_000, 1));
+        let snapshot = build(&[halfway], true);
+        assert_eq!(snapshot.rows[0].id, ROW_CONTINUE);
+        assert_eq!(snapshot.rows[0].total, 1);
+    }
+
+    #[test]
+    fn a_barely_started_short_clip_is_not_continue_watching() {
+        // 15s floor scaled to the clip length: 100ms of a 12s clip is not "watch again".
+        let started = entry(item("m1", "Alpha", ItemKind::Movie), watched(100, 12_000, 1));
+        assert!(build(&[started], true).rows.iter().all(|row| row.id != ROW_CONTINUE));
     }
 
     #[test]

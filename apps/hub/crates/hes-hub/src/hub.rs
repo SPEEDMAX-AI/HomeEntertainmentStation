@@ -203,6 +203,7 @@ impl Hub {
             signal,
             PlaybackSignal::Started
                 | PlaybackSignal::Paused(_)
+                | PlaybackSignal::Completed
                 | PlaybackSignal::Ended
                 | PlaybackSignal::Failed
         );
@@ -213,7 +214,10 @@ impl Hub {
         }
 
         if let Some(update) = &update {
-            let ended = matches!(signal, PlaybackSignal::Ended | PlaybackSignal::Failed);
+            let ended = matches!(
+                signal,
+                PlaybackSignal::Completed | PlaybackSignal::Ended | PlaybackSignal::Failed
+            );
             if let Err(error) = self.persist_progress(update, ended) {
                 tracing::error!(%error, "could not persist progress");
             }

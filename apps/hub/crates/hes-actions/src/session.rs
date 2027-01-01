@@ -51,7 +51,9 @@ pub enum PlaybackSignal {
     Position(u64),
     Duration(u64),
     Paused(bool),
-    /// 正常结束（播完、被停下、播放器退出）。
+    /// 播完了（EOF）：进度应当写成满的（验收 3「播完」）。
+    Completed,
+    /// 正常结束但不是播完（被停下、播放器退出）：保留最后的位置。
     Ended,
     /// 播放期失败：会话结束，但进度照旧落盘。
     Failed,
@@ -192,6 +194,16 @@ impl SessionManager {
                     None
                 }
             }
+            PlaybackSignal::Completed => {
+                if session.duration_ms > 0 {
+                    session.position_ms = session.duration_ms;
+                }
+                session.state = SessionState::Ended;
+                if self.active.as_ref() == Some(session_id) {
+                    self.active = None;
+                }
+                Some(snapshot_update(session))
+            }
             PlaybackSignal::Ended | PlaybackSignal::Failed => {
                 session.state = SessionState::Ended;
                 if self.active.as_ref() == Some(session_id) {
@@ -327,6 +339,38 @@ mod tests {
         assert!(!ended.finished);
         // 结束的会话不在 /v1/sessions 里。
         assert!(manager.live_sessions().is_empty());
+    }
+
+    #[test]
+    fn playing_to_the_end_persists_the_full_duration() {
+        // F-12 / 验收 3: mpv's last time-pos is one frame short of the duration; EOF means the
+        // film played to the end, so the stored position is the duration.
+        let mut manager = SessionManager::new();
+        let profile = ProfileId::default_profile();
+        let now = Utc::now();
+        manager.plan_accepted(&open("ses_f", 12_000), &profile, now);
+        manager.playback_signal(&SessionId::new("ses_f"), PlaybackSignal::Duration(12_000), now);
+        manager.playback_signal(&SessionId::new("ses_f"), PlaybackSignal::Position(11_933), now);
+        let update = manager
+            .playback_signal(&SessionId::new("ses_f"), PlaybackSignal::Completed, now)
+            .expect("persist on completion");
+        assert_eq!(update.position_ms, 12_000);
+        assert!(update.finished);
+    }
+
+    #[test]
+    fn stopping_early_keeps_the_last_position() {
+        let mut manager = SessionManager::new();
+        let profile = ProfileId::default_profile();
+        let now = Utc::now();
+        manager.plan_accepted(&open("ses_g", 600_000), &profile, now);
+        manager.playback_signal(&SessionId::new("ses_g"), PlaybackSignal::Duration(600_000), now);
+        manager.playback_signal(&SessionId::new("ses_g"), PlaybackSignal::Position(200_000), now);
+        let update = manager
+            .playback_signal(&SessionId::new("ses_g"), PlaybackSignal::Ended, now)
+            .expect("persist on stop");
+        assert_eq!(update.position_ms, 200_000);
+        assert!(!update.finished);
     }
 
     #[test]
