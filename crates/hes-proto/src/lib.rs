@@ -685,6 +685,28 @@ pub struct ChildrenResponse {
     pub items: Vec<ItemRef>,
 }
 
+/// `GET /v1/lock` (V0.2-WIRE §6): the hub's lock-screen state. The shell only decides whether to
+/// draw the screen from `enabled && pinSet`; `locked` is the hub's own view of the session and is
+/// not what the shell gates on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockState {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub pin_set: bool,
+    #[serde(default)]
+    pub locked: bool,
+}
+
+/// The body of a `429` from `POST /v1/lock/unlock`: how long to wait before trying again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockRetry {
+    #[serde(default)]
+    pub retry_after_ms: u64,
+}
+
 /// `GET /v1/appearance/options` (WIRE §10): what the Appearance page may choose from.
 /// `Appearance` itself is unchanged - the shell fills `Wallpaper { source, id }` /
 /// `Icons { packId }` from these ids and PUTs it back.

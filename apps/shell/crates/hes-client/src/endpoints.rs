@@ -20,6 +20,12 @@ pub const PROGRESS: &str = "/v1/progress";
 /// `GET /v1/search?q=` -> `{ query, items }`.
 pub const SEARCH: &str = "/v1/search";
 
+/// V0.2-WIRE §6: the lock screen's state (`GET`), its switch (`PUT`), the PIN (`PUT .../pin`) and
+/// the unlock attempt (`POST .../unlock`).
+pub const LOCK: &str = "/v1/lock";
+pub const LOCK_UNLOCK: &str = "/v1/lock/unlock";
+pub const LOCK_PIN: &str = "/v1/lock/pin";
+
 /// V0.2-WIRE §2: play control on a running session (pause / resume / seek / select_track / stop).
 pub fn session_control(session_id: &str) -> String {
     format!("/v1/sessions/{session_id}/control")

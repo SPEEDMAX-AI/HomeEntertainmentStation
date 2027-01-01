@@ -33,6 +33,26 @@ impl fmt::Display for ClientError {
 
 impl std::error::Error for ClientError {}
 
+/// What `POST /v1/lock/unlock` came back with (V0.2-WIRE §6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnlockOutcome {
+    /// `204`: the PIN was right.
+    Unlocked,
+    /// `401`: wrong PIN; the screen clears its dots and shows the warning.
+    WrongPin,
+    /// `429`: too many tries; the screen counts `retryAfterMs` down.
+    Cooldown(u64),
+}
+
+/// What `PUT /v1/lock` came back with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetLockOutcome {
+    /// `204`.
+    Saved,
+    /// `409`: `enabled = true` but no PIN has been set yet.
+    NeedsPin,
+}
+
 pub struct HubClient {
     base: String,
     cache: SnapshotStore,
@@ -110,6 +130,63 @@ impl HubClient {
     /// does not serve the endpoint answers 404, and the caller degrades.
     pub fn children(&self, id: &str) -> Result<ChildrenResponse, ClientError> {
         self.get_json(&endpoints::item_children(id))
+    }
+
+    /// `GET /v1/lock` (V0.2-WIRE §6). A hub without the endpoint answers 404, which is an error
+    /// here: the caller reads "no answer" as `enabled = false` and goes straight to home.
+    pub fn lock(&self) -> Result<LockState, ClientError> {
+        self.get_json(endpoints::LOCK)
+    }
+
+    /// `POST /v1/lock/unlock { pin }`: 204 unlocked, 401 wrong PIN, 429 with `retryAfterMs`. The
+    /// PIN is a string so a leading zero (`"0421"`) survives, and the hub counts the tries - the
+    /// shell never keeps a count of its own.
+    pub fn unlock(&self, pin: &str) -> Result<UnlockOutcome, ClientError> {
+        let body = serde_json::json!({ "pin": pin }).to_string();
+        let response = self
+            .agent
+            .post(&self.url(endpoints::LOCK_UNLOCK))
+            .set("content-type", "application/json")
+            .send_string(&body);
+        match response {
+            Ok(_) => Ok(UnlockOutcome::Unlocked),
+            Err(ureq::Error::Status(401, _)) => Ok(UnlockOutcome::WrongPin),
+            Err(ureq::Error::Status(429, response)) => {
+                let text = response.into_string().unwrap_or_default();
+                let retry = serde_json::from_str::<LockRetry>(&text)
+                    .map(|retry| retry.retry_after_ms)
+                    .unwrap_or(0);
+                Ok(UnlockOutcome::Cooldown(retry))
+            }
+            Err(error) => Err(ClientError::Http(error.to_string())),
+        }
+    }
+
+    /// `PUT /v1/lock { enabled }`: 204 saved, 409 `enabled = true` while no PIN is set yet (the
+    /// settings page then guides the user to set one).
+    pub fn put_lock(&self, enabled: bool) -> Result<SetLockOutcome, ClientError> {
+        let body = serde_json::json!({ "enabled": enabled }).to_string();
+        let response = self
+            .agent
+            .put(&self.url(endpoints::LOCK))
+            .set("content-type", "application/json")
+            .send_string(&body);
+        match response {
+            Ok(_) => Ok(SetLockOutcome::Saved),
+            Err(ureq::Error::Status(409, _)) => Ok(SetLockOutcome::NeedsPin),
+            Err(error) => Err(ClientError::Http(error.to_string())),
+        }
+    }
+
+    /// `PUT /v1/lock/pin { pin }`: the hub stores a salted hash, the plain PIN never touches disk.
+    pub fn put_lock_pin(&self, pin: &str) -> Result<(), ClientError> {
+        let body = serde_json::json!({ "pin": pin }).to_string();
+        self.agent
+            .put(&self.url(endpoints::LOCK_PIN))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map(|_| ())
+            .map_err(|error| ClientError::Http(error.to_string()))
     }
 
     /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
