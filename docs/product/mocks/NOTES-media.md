@@ -41,13 +41,15 @@
   - 同 §2.4：轨分内封/旁挂/下载三类；默认只按首选语言自动挑，其余在**播放中**切。
   - `domains/02-item-model.md` §2.3 A（`artwork.poster`/`backdrop`/`thumb`）、C（movie/series/episode/video：`releaseYear`、`runtimeMs`、`genres`、`originalLanguage`）、Offer.quality（width/height/hdr）；`WIRE-V0.1.md` §2（`progress`、`badges`）。
   - v0.2 字幕：PRD §13.2。
-- 画了什么：剧 `The Last of Us`。左竖版海报 260×390；中间：标题 58px + `2023 · Series · 2 seasons · Drama, Horror`（窄衬线）+ 三行简介 + 主按钮 `Continue S01E03`（accent 填充，**唯一焦点**，小号 `.bk`，Focus 胶囊在按钮外）+ 季选择（`Season 1` 选中 / `Season 2`）+ `EPISODES 9` 列表（4 集可见，`S01E03 Long, Long Time` 带 accent 续播进度条）；右侧 `.t-panel` 只读栏：`Versions — S01E03 · 2 files`（`2160p` HDR · Default 带 accent 点 + accent 边框；`1080p` SDR）+ `Tracks`（Audio English 5.1 / Subtitles English · default + 「Track choice happens in the playback menu.」）。
+  - `V0.2-WIRE §7`（2027-01-01，架构）：**v0.2 详情页不列轨道**（`SessionTracks` 是会话的，开播后才知道）；右栏只留 `Versions`。
+- 画了什么：剧 `The Last of Us`。左竖版海报 260×390；中间：标题 58px + `2023 · Series · 2 seasons · Drama, Horror`（窄衬线）+ 三行简介 + 主按钮 `Continue S01E03`（accent 填充，**唯一焦点**，小号 `.bk`，Focus 胶囊在按钮外）+ 季选择（`Season 1` 选中 / `Season 2`）+ `EPISODES 9` 列表（4 集可见，`S01E03 Long, Long Time` 带 accent 续播进度条）；右侧 `.t-panel` 只读栏：`Versions — S01E03 · 2 files`（`2160p` HDR · Default 带 accent 点 + accent 边框；`1080p` SDR）+ 一句 `Track choice happens in the playback menu.`。
+  **（2027-01-01 改）** 原来的 `Tracks` 区（Audio / Subtitles 两行 + `Read-only` 标注）已删——轨道不进详情页。
 - 假设：
   1. **分级（content rating）在冻结的条目字段里没有**：`WIRE` §2 的 `ItemRef` 和 `02-item-model.md` §2.3 C/D 都没有 certification，所以只画年份/时长/类型，不画分级。
   2. 主按钮文案与行为 `Continue S01E03` 取自 05 §2.2 的**推断**（剧详情页的继续看按钮 = 剧条目上的一个跳转）。
   3. 版本栏展示的是**继续看的那一集（S01E03）的两个文件**：05 §2.3 说音轨/字幕属于某个版本文件，所以剧的版本栏必须说明是哪个文件。
   4. 版本在详情页是只读信息，默认行由 hub 按设备能力挑（05 §1.2「版本列表，默认为空」）；按确定键播默认版本（产品口径）。
-  5. 音轨/字幕在详情页只读，切换只在播放中（05 §2.4）；因此没画 OpenSubtitles 强制署名（那行挂在「挑字幕的地方」，05 §2.4 待决 3/10）。
+  5. ~~音轨/字幕在详情页只读~~ → **已改**：v0.2 详情页根本**不列轨道**（`V0.2-WIRE §7`）；轨道只在开播后的播放菜单/两枚胶囊里（33/35/36）。因此详情页没有 OpenSubtitles 强制署名（那行挂在「挑字幕的地方」，05 §2.4 待决 3/10）。
   6. 占位内容：剧名、集名、时长（含 S01E03 的 76 min）、简介、音轨/字幕语言、2 季 9 集。
 - 待产品/架构拍板：
   1. **详情页是否在 v0.2 范围里**（PRD §12.0 的 11 屏里没有详情页；§13.2 的 v0.2 表也没单列）。
