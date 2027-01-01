@@ -13,7 +13,7 @@
 set -euo pipefail
 
 HUB="${HES_QA_HUB_URL:-http://127.0.0.1:8787}"
-MEDIA_ROOT="${MEDIA_ROOT:-$HOME/media}"
+MEDIA_ROOT="${MEDIA_ROOT:-$HOME/hes-fixtures/media}"
 STATE="$MEDIA_ROOT/.qa-seed-created"
 DRY=0
 CLEANUP=0
