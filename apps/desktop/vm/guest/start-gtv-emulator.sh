@@ -26,15 +26,20 @@ LOG=$HOME/.local/share/android-tv-emulator.log
 mkdir -p "$(dirname "$LOG")"
 
 if /usr/bin/adb devices 2>/dev/null | grep -q '^emulator-'; then
-  # Someone (in practice: an adb-only headless run) already owns this AVD; a
-  # second instance would not share the name, so leave it alone and say which
-  # case we hit - a headless one has no window to switch to.
   if xdotool search --name "Android Emulator - $AVD:5554" >/dev/null 2>&1; then
     echo "$(date '+%F %T') emulator already running (windowed)" >> "$LOG"
-  else
-    echo "$(date '+%F %T') an emulator is already up but has no window (headless); not starting a second one" >> "$LOG"
+    exit 0
   fi
-  exit 0
+  # adb sees an emulator but it has no window: a leftover from a previous kiosk
+  # session (its Qt window died with the old X server, or it was started
+  # headless). Its adb name would make a fresh instance fail, so shut it down
+  # and start a proper windowed one below.
+  echo "$(date '+%F %T') leftover emulator without a window; shutting it down" >> "$LOG"
+  /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1
+  for _ in $(seq 1 20); do
+    /usr/bin/adb devices 2>/dev/null | grep -q '^emulator-' || break
+    sleep 1
+  done
 fi
 
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" \
