@@ -12,7 +12,7 @@
 //! - offline the snapshot is read-only: cards are dimmed and the confirm key does nothing (D2);
 //! - a card the hub marked not runnable cannot be confirmed (PRD §12.2 rule 7).
 
-use hes_client::{Artwork, Badge, CardShape, HomeSnapshot, ItemRef, Progress};
+use hes_client::{Artwork, Badge, CardShape, HomeSnapshot, ItemRef, Progress, RowKind};
 
 use crate::focus::FocusId;
 
@@ -260,6 +260,9 @@ pub struct VisibleRow {
     pub meta: String,
     pub shape: CardShape,
     pub stale: bool,
+    /// The hub's row kind. V0.2-WIRE §7.1: it decides where `viewAll` goes - `DISCOVERY` opens the
+    /// six-column poster wall (`20`), `LIVE` / `FILES` stay a single column (`51` / `91`).
+    pub kind: RowKind,
     pub entries: Vec<Entry>,
 }
 
@@ -430,6 +433,7 @@ impl Screen {
                 meta,
                 shape: row.card_shape,
                 stale: row.stale,
+                kind: row.kind,
                 entries,
             });
         }
@@ -443,6 +447,7 @@ impl Screen {
                 meta: String::new(),
                 shape: CardShape::Landscape,
                 stale: false,
+                kind: RowKind::State,
                 entries: snapshot
                     .slots
                     .iter()
@@ -481,6 +486,7 @@ impl Screen {
                 meta: String::new(),
                 shape: CardShape::Landscape,
                 stale: false,
+                kind: RowKind::State,
                 entries: vec![Entry {
                     focus: FocusId::Widget(widget.plugin_id.clone()),
                     label: widget.title.clone(),

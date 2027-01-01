@@ -73,6 +73,9 @@ enum Page {
         row: String,
         focus: usize,
     },
+    /// V0.2-WIRE §7.1 / designer `20`: the six-column poster wall a `DISCOVERY` row's `viewAll`
+    /// opens. `LIVE` and `FILES` rows keep the single column of `Page::Children`.
+    PosterWall { focus: usize },
     /// Designer `110`: the lock screen's settings - the switch and `Change PIN`, plus the hint.
     LockSettings { focus: usize },
     /// Designer `112` / `113`: entering a new PIN, then the same PIN again. `stage` 0 is `112`.
@@ -103,7 +106,7 @@ enum Msg {
     Candidates(hes_client::SourceCandidatesResponse),
     PluginView(hes_client::PluginView),
     /// V0.2-WIRE §2: the children of a row answered.
-    Children { row: String, title: String, entries: Vec<hes_shell::home::Entry> },
+    Children { row: String, title: String, entries: Vec<hes_shell::home::Entry>, wall: bool },
     /// The hub has no children endpoint (404): the `viewAll` card becomes one that cannot open.
     ChildrenMissing { row: String },
     /// V0.2-WIRE §6: `GET /v1/lock` answered. `None` = no answer (404 or unreachable), which is
@@ -804,9 +807,13 @@ impl Shell {
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::PluginView(view) => self.plugin_view = Some(view),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
-            Msg::Children { row, title, entries } => {
+            Msg::Children { row, title, entries, wall } => {
                 self.children = entries;
-                self.page = Page::Children { title, row, focus: 0 };
+                self.page = if wall {
+                    Page::PosterWall { focus: 0 }
+                } else {
+                    Page::Children { title, row, focus: 0 }
+                };
             }
             Msg::ChildrenMissing { row } => {
                 // V0.2-WIRE §2: no children endpoint -> the card is not openable. It stays on
@@ -1000,6 +1007,10 @@ impl Shell {
         }
         if let Page::Children { focus, .. } = self.page {
             self.apply_children_control(focus, control);
+            return;
+        }
+        if let Page::PosterWall { focus } = self.page {
+            self.apply_wall_control(focus, control);
             return;
         }
         if let Page::LockSettings { focus } = self.page {
@@ -1728,24 +1739,25 @@ impl Shell {
             .find(|entry| matches!(&entry.focus, FocusId::Item { item, .. } if item == item_id))
             .map(|entry| entry.label.clone())
             .unwrap_or_default();
-        self.load_children(item_id, title);
+        self.load_children(item_id, title, false);
     }
 
     /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
     fn open_children(&mut self, row: &str) {
-        let title = self
-            .screen
-            .rows
-            .iter()
-            .find(|visible| visible.key == row)
-            .map(|visible| visible.title.clone())
-            .unwrap_or_default();
-        self.load_children(row, title);
+        let visible = self.screen.rows.iter().find(|visible| visible.key == row);
+        let title = visible.map(|visible| visible.title.clone()).unwrap_or_default();
+        // V0.2-WIRE §7.1: a `DISCOVERY` row's `viewAll` is the poster wall; `LIVE` and `FILES`
+        // stay one column.
+        let wall = matches!(
+            visible.map(|visible| visible.kind),
+            Some(hes_client::RowKind::Discovery)
+        );
+        self.load_children(row, title, wall);
     }
 
     /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the one endpoint behind `viewAll` and behind an
     /// `album` / `artist` card. A hub without it answers 404 and the card that led here is dimmed.
-    fn load_children(&mut self, id: &str, title: String) {
+    fn load_children(&mut self, id: &str, title: String, wall: bool) {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         let online = self.online;
@@ -1757,10 +1769,104 @@ impl Shell {
                     entries: hes_shell::home::entries_for_items(&row_owned, &response.items, online),
                     row: row_owned,
                     title,
+                    wall,
                 },
             ),
             Err(_) => push(&inbox, Msg::ChildrenMissing { row: row_owned }),
         });
+    }
+
+    /// V0.2-WIRE §7.1 / designer `20`: six columns of 2:3 posters. Left/Right move one poster,
+    /// Up/Down move a whole row. Confirm does what a card on the home screen does (a plan with
+    /// the card's own action, or its children when it has none).
+    fn apply_wall_control(&mut self, focus: usize, control: Control) {
+        const COLS: usize = 6;
+        let len = self.children.len();
+        match control {
+            Control::Nav(Step::Left) => {
+                self.page = Page::PosterWall { focus: focus.saturating_sub(1) };
+            }
+            Control::Nav(Step::Right) => {
+                if focus + 1 < len {
+                    self.page = Page::PosterWall { focus: focus + 1 };
+                }
+            }
+            Control::Nav(Step::Up) => {
+                self.page = Page::PosterWall { focus: focus.saturating_sub(COLS) };
+            }
+            Control::Nav(Step::Down) => {
+                if focus + COLS < len {
+                    self.page = Page::PosterWall { focus: focus + COLS };
+                }
+            }
+            Control::Confirm => {
+                let entry = self.children.get(focus).cloned();
+                let item = entry
+                    .as_ref()
+                    .map(|entry| match &entry.focus {
+                        FocusId::Item { item, .. } => item.clone(),
+                        _ => String::new(),
+                    })
+                    .unwrap_or_default();
+                if !item.is_empty() && self.online {
+                    match entry.as_ref().and_then(|entry| entry.actions.first().cloned()) {
+                        Some(action) => {
+                            timeline::emit(&self.timeline.action_sent(&item));
+                            let client = self.client.clone();
+                            let inbox = self.inbox.clone();
+                            std::thread::spawn(move || match client.request_plan(&item, &action) {
+                                Ok(plan) => push(&inbox, Msg::Plan(plan)),
+                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                            });
+                        }
+                        None => self.open_item_children(&item),
+                    }
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Home,
+            _ => {}
+        }
+    }
+
+    /// Designer `20`: the wall's title then six 2:3 posters per row, the focused one wearing the
+    /// corner dots. Only the rows around the focus are drawn.
+    fn render_wall(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        const COLS: usize = 6;
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .gap(u.px(18.0))
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.6))
+                    .font_weight(FontWeight::BOLD)
+                    .child(match &self.page {
+                        Page::PosterWall { .. } => "All".to_string(),
+                        _ => String::new(),
+                    }),
+            );
+        if self.children.is_empty() {
+            return column
+                .child(div().text_color(rgb(tokens.text_muted)).child("Nothing here yet."));
+        }
+        let first_row = focus / COLS;
+        let start_row = first_row.saturating_sub(2);
+        for row_index in start_row..=first_row + 2 {
+            let start = row_index * COLS;
+            if start >= self.children.len() {
+                break;
+            }
+            let mut strip = div().flex().flex_row().gap(u.px(18.0));
+            for index in start..(start + COLS).min(self.children.len()) {
+                let entry = &self.children[index];
+                strip = strip.child(self.render_card(entry, hes_client::CardShape::Poster, index == focus, u));
+            }
+            column = column.child(strip);
+        }
+        column
     }
 
     /// V0.2-WIRE §2: one column of cards - the channels of a group - with the focus on one row.
@@ -2420,6 +2526,7 @@ impl Render for Shell {
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
+            Page::PosterWall { focus } => self.render_wall(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
@@ -2588,6 +2695,7 @@ impl Shell {
             Page::Candidates { .. } => "candidates",
             Page::Appearance { .. } => "appearance",
             Page::Children { .. } => "children",
+            Page::PosterWall { .. } => "poster-wall",
             Page::PluginView { .. } => "plugin-view",
             Page::LockSettings { .. } => "lock-settings",
             Page::PinEntry { stage } => {
@@ -3704,7 +3812,7 @@ impl Shell {
                     el.child(
                         div()
                             .absolute()
-                            .left(u.px(10.0))
+                            .right(u.px(10.0))
                             .top(u.px(10.0))
                             .px(u.px(10.0))
                             .py(u.px(5.0))
