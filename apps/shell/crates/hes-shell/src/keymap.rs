@@ -92,6 +92,62 @@ pub fn pad_command(key: PadKey, hold_ms: u32) -> Option<PadCommand> {
     }
 }
 
+/// D-pad auto-repeat (V0.2-MERGE, the old launcher's numbers): holding a direction for this
+/// long starts repeating it.
+pub const REPEAT_DELAY_MS: u32 = 320;
+
+/// ...and then it repeats this often until the key is let go.
+pub const REPEAT_INTERVAL_MS: u32 = 200;
+
+/// Whether a key auto-repeats: the four directions do, nothing else does.
+pub fn repeats(key: PadKey) -> bool {
+    matches!(key, PadKey::Up | PadKey::Down | PadKey::Left | PadKey::Right)
+}
+
+/// The held-key state machine: one direction is held at a time, the first press fires at once, and
+/// from `REPEAT_DELAY_MS` on it fires every `REPEAT_INTERVAL_MS` until it is released.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Repeat {
+    held: Option<(PadKey, u32)>,
+    next_at: u32,
+}
+
+impl Repeat {
+    pub fn new() -> Self {
+        Repeat::default()
+    }
+
+    /// A press at `now_ms`: the caller acts on it immediately, and a direction arms the repeat.
+    pub fn press(&mut self, key: PadKey, now_ms: u32) {
+        self.held = repeats(key).then_some((key, now_ms));
+        self.next_at = now_ms.saturating_add(REPEAT_DELAY_MS);
+    }
+
+    /// Let go: nothing repeats any more.
+    pub fn release(&mut self, key: PadKey) {
+        if matches!(self.held, Some((held, _)) if held == key) {
+            self.held = None;
+        }
+    }
+
+    /// While the key is still held: the key to act on again when `now_ms` has reached the next
+    /// repeat, `None` otherwise. A late tick does not queue up repeats - it fires one and moves on
+    /// from `now_ms`, so a stalled frame never floods the focus with moves.
+    pub fn tick(&mut self, now_ms: u32) -> Option<PadKey> {
+        let (key, _) = self.held?;
+        if now_ms < self.next_at {
+            return None;
+        }
+        self.next_at = now_ms.saturating_add(REPEAT_INTERVAL_MS);
+        Some(key)
+    }
+
+    /// The key being repeated, if any.
+    pub fn held(&self) -> Option<PadKey> {
+        self.held.map(|(key, _)| key)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +181,36 @@ mod tests {
         assert_eq!(global_command(Key::RemoteBack, 0), Some(Command::Back));
         assert_eq!(global_command(Key::RemoteSearch, 0), Some(Command::Search));
         assert_eq!(global_command(Key::RemoteMenu, 0), Some(Command::Menu));
+    }
+
+    #[test]
+    fn a_held_direction_repeats_after_320ms_and_then_every_200ms() {
+        let mut repeat = Repeat::new();
+        repeat.press(PadKey::Down, 1_000);
+        assert_eq!(repeat.held(), Some(PadKey::Down));
+        assert_eq!(repeat.tick(1_200), None, "still inside the delay");
+        assert_eq!(repeat.tick(1_320), Some(PadKey::Down), "320 ms in, the first repeat");
+        assert_eq!(repeat.tick(1_400), None);
+        assert_eq!(repeat.tick(1_520), Some(PadKey::Down), "200 ms after the last one");
+        // A stalled frame fires once, not a burst.
+        assert_eq!(repeat.tick(9_999), Some(PadKey::Down));
+        assert_eq!(repeat.tick(9_999), None);
+        repeat.release(PadKey::Down);
+        assert_eq!(repeat.held(), None);
+        assert_eq!(repeat.tick(20_000), None, "nothing held, nothing repeats");
+    }
+
+    #[test]
+    fn only_the_four_directions_repeat() {
+        for key in [PadKey::Up, PadKey::Down, PadKey::Left, PadKey::Right] {
+            assert!(repeats(key), "{key:?} repeats");
+        }
+        for key in [PadKey::Confirm, PadKey::Back, PadKey::Start, PadKey::Guide] {
+            assert!(!repeats(key), "{key:?} does not repeat");
+            let mut repeat = Repeat::new();
+            repeat.press(key, 0);
+            assert_eq!(repeat.tick(10_000), None, "{key:?} never repeats");
+        }
     }
 
     #[test]
