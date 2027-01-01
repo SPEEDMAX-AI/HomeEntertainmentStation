@@ -126,7 +126,7 @@ const BASE: &str = "http://127.0.0.1:8096";
 
 fn items_url(base: &str, user: &str) -> String {
     format!(
-        "{base}/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio,MusicAlbum,Photo&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount&ImageTypeLimit=1"
+        "{base}/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio,MusicAlbum,Photo&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount,MediaSources&ImageTypeLimit=1"
     )
 }
 
@@ -560,4 +560,226 @@ fn the_user_id_is_asked_for_when_the_config_has_none() {
         .calls()
         .iter()
         .any(|call| *call == Call::Get(format!("{BASE}/Users/Me"))));
+}
+
+/// Two versions of the same title: the server answers two `MediaSources`, so the connector has to
+/// hand the hub one offer per version, each carrying the quality the badge and the version list
+/// are built from. Shape taken from Emby 4.10.3 (`MediaSources[].Id`, `Bitrate` in bits per
+/// second, a `MediaStreams` entry of `Type: "Video"` with `Width`/`Height`/`VideoRange`).
+fn multi_version_body() -> String {
+    serde_json::json!({
+        "Items": [
+            {
+                "Id": "movie-1",
+                "Name": "Big Buck Bunny",
+                "Type": "Movie",
+                "MediaSources": [
+                    {
+                        "Id": "mediasource_4k",
+                        "Name": "Big Buck Bunny (2160p)",
+                        "Container": "mkv",
+                        "Bitrate": 24_000_000,
+                        "MediaStreams": [
+                            { "Type": "Audio", "Codec": "aac" },
+                            {
+                                "Type": "Video",
+                                "Codec": "hevc",
+                                "Width": 3840,
+                                "Height": 2160,
+                                "BitRate": 22_000_000,
+                                "VideoRange": "HDR"
+                            }
+                        ]
+                    },
+                    {
+                        "Id": "mediasource_hd",
+                        "Name": "Big Buck Bunny (1080p)",
+                        "Container": "mp4",
+                        "Bitrate": 6_000_000,
+                        "MediaStreams": [
+                            {
+                                "Type": "Video",
+                                "Codec": "h264",
+                                "Width": 1920,
+                                "Height": 1080,
+                                "BitRate": 5_500_000,
+                                "VideoRange": "SDR"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "Id": "movie-2",
+                "Name": "Sintel",
+                "Type": "Movie",
+                "MediaSources": [
+                    {
+                        "Id": "mediasource_60",
+                        "Name": "Sintel",
+                        "Bitrate": 1_646_381,
+                        "MediaStreams": [
+                            {
+                                "Type": "Video",
+                                "Codec": "h264",
+                                "Width": 1280,
+                                "Height": 720,
+                                "BitRate": 1_512_100,
+                                "VideoRange": "SDR"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "Id": "movie-3",
+                "Name": "No Probe Yet",
+                "Type": "Movie"
+            }
+        ]
+    })
+    .to_string()
+}
+
+#[test]
+fn several_media_sources_become_one_offer_per_version_with_its_quality() {
+    let transport = FakeTransport::new().get(&items_url(BASE, "user-1"), &multi_version_body());
+    let connector = RemoteConnector::new(Flavour::Emby, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+
+    let by_title = |title: &str| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.title == title)
+            .unwrap_or_else(|| panic!("no candidate titled {title}"))
+    };
+
+    // Two versions: two offers, each naming its own MediaSourceId after `#`, highest first.
+    let bunny = by_title("Big Buck Bunny");
+    assert_eq!(bunny.offers.len(), 2);
+    assert_eq!(bunny.offers[0].locator, "item:movie-1#mediasource_4k");
+    assert_eq!(bunny.offers[1].locator, "item:movie-1#mediasource_hd");
+    let four_k = bunny.offers[0]
+        .quality
+        .as_ref()
+        .expect("quality from MediaStreams");
+    assert_eq!(four_k.width, Some(3840));
+    assert_eq!(four_k.height, Some(2160));
+    assert_eq!(four_k.hdr, Some(true));
+    assert_eq!(four_k.bitrate_ms, Some(24_000));
+    let hd = bunny.offers[1]
+        .quality
+        .as_ref()
+        .expect("quality from MediaStreams");
+    assert_eq!(hd.height, Some(1080));
+    assert_eq!(hd.hdr, Some(false));
+    assert_eq!(hd.bitrate_ms, Some(6_000));
+    // The hub builds the version list and the `2160p` badge from these two offers.
+    assert_eq!(
+        bunny
+            .offers
+            .iter()
+            .map(|offer| offer.locator.as_str())
+            .collect::<Vec<_>>()
+            .len(),
+        2,
+        "one offer per version, no duplicates"
+    );
+
+    // One version keeps the plain locator the hub already knows, but still carries its quality.
+    let sintel = by_title("Sintel");
+    assert_eq!(sintel.offers.len(), 1);
+    assert_eq!(sintel.offers[0].locator, "item:movie-2");
+    let quality = sintel.offers[0].quality.as_ref().expect("quality");
+    assert_eq!(quality.height, Some(720));
+    assert_eq!(quality.width, Some(1280));
+    assert_eq!(quality.hdr, Some(false));
+    assert_eq!(quality.bitrate_ms, Some(1_646));
+
+    // Nothing to describe: one plain offer and no quality block at all.
+    let unprobed = by_title("No Probe Yet");
+    assert_eq!(unprobed.offers.len(), 1);
+    assert_eq!(unprobed.offers[0].locator, "item:movie-3");
+    assert!(unprobed.offers[0].quality.is_none());
+}
+
+/// The music library after the mp3s were tagged: Emby builds two `MusicAlbum` items, every `Audio`
+/// carries `AlbumId`/`Album`/`IndexNumber`, and the albums count their tracks through `ChildCount`.
+/// Values taken from the live 4.10.3 instance (`MusicAlbum` 72 = 7 tracks, 74 = 8 tracks).
+fn tagged_music_body() -> String {
+    serde_json::json!({
+        "Items": [
+            {
+                "Id": "72",
+                "Name": "Chopin - Nocturnes",
+                "Type": "MusicAlbum",
+                "ChildCount": 7
+            },
+            {
+                "Id": "74",
+                "Name": "Chopin - Ballades and Impromptus",
+                "Type": "MusicAlbum",
+                "ChildCount": 8
+            },
+            {
+                "Id": "29",
+                "Name": "Nocturne Op. 9 no. 2 in E flat major",
+                "Type": "Audio",
+                "AlbumId": "72",
+                "Album": "Chopin - Nocturnes",
+                "IndexNumber": 1,
+                "RunTimeTicks": 2_730_000_000i64
+            },
+            {
+                "Id": "21",
+                "Name": "Ballade no. 1 - Op. 23",
+                "Type": "Audio",
+                "AlbumId": "74",
+                "Album": "Chopin - Ballades and Impromptus",
+                "IndexNumber": 1,
+                "RunTimeTicks": 5_400_000_000i64
+            }
+        ]
+    })
+    .to_string()
+}
+
+#[test]
+fn tagged_songs_point_at_their_album_and_the_album_counts_its_tracks() {
+    let transport = FakeTransport::new().get(&items_url(BASE, "user-1"), &tagged_music_body());
+    let connector = RemoteConnector::new(Flavour::Emby, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+    let by_title = |title: &str| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.title == title)
+            .unwrap_or_else(|| panic!("no candidate titled {title}"))
+    };
+
+    let song = by_title("Nocturne Op. 9 no. 2 in E flat major");
+    assert_eq!(song.kind, ItemKind::Track);
+    assert_eq!(song.parent_native_key.as_deref(), Some("remote:item:72"));
+    assert_eq!(song.data.get("track"), Some(&Value::from(1)));
+    assert_eq!(song.subtitle.as_deref(), Some("Chopin - Nocturnes"));
+    assert_eq!(song.runtime_ms, Some(273_000));
+
+    // The album the song points at is catalogued too, and knows how many tracks it has.
+    let album = by_title("Chopin - Nocturnes");
+    assert_eq!(album.kind, ItemKind::Album);
+    assert_eq!(album.native_key, "remote:item:72");
+    assert_eq!(album.data.get("trackCount"), Some(&Value::from(7)));
+    assert_eq!(album.data.get("episodeCount"), None);
+    // The other album keeps its own count - the numbers do not bleed across items.
+    let other = by_title("Chopin - Ballades and Impromptus");
+    assert_eq!(other.data.get("trackCount"), Some(&Value::from(8)));
+    // Emby has no album art for these (ImageTags is empty), so no artwork key is invented.
+    assert!(album.artwork.poster.is_none());
 }

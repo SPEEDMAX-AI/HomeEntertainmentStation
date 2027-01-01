@@ -25,7 +25,7 @@ use hes_connector_api::{
 };
 use hes_core::{
     ActionKind, Artwork, Availability, ConnectorId, ConnectorKind, Hosting, ItemCandidate,
-    ItemKind, Offer, RemoteErrorKind, RemoteResume,
+    ItemKind, Offer, Quality, RemoteErrorKind, RemoteResume,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -524,6 +524,18 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
                 candidate.data = serde_json::json!({ "episodeCount": count });
             }
         }
+        // The track number is ordering metadata, not an episode number (same rule the local
+        // music library follows in `data.track`). Measured on Emby 4.10 after the mp3s were
+        // tagged: `IndexNumber` 1..7 inside each album.
+        ItemKind::Track => {
+            if let Some(track) = item
+                .get("IndexNumber")
+                .and_then(Value::as_u64)
+                .and_then(|number| u32::try_from(number).ok())
+            {
+                candidate.data = serde_json::json!({ "track": track });
+            }
+        }
         _ => {}
     }
 
@@ -556,16 +568,95 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
         candidate.resume = resume_from(user_data, runtime_ms);
     }
 
-    // One play path: the hub turns `item:<id>` into the direct stream URL with the key appended.
-    candidate.offers.push(Offer {
-        connector_id: ConnectorId::new(connector_id),
-        action: ActionKind::Play,
-        locator: format!("item:{id}"),
-        requires: None,
-        quality: None,
-        availability: Availability::Ready,
-    });
+    // One play path per version: the hub turns `item:<id>` into the direct stream URL with the key
+    // appended.
+    candidate.offers = play_offers(item, &id, connector_id);
     Some(candidate)
+}
+
+/// Play offers, one per `MediaSource`. A server that reports a single source (the normal case)
+/// keeps the plain `item:<id>` locator; a title with several versions gets one offer per version,
+/// each naming its `MediaSourceId` after `#` so the hub can ask for that exact version
+/// (`/Videos/<id>/stream?static=true&MediaSourceId=<id>&api_key=...`). The hub owns which version
+/// is the default and the `2160p` / `1080p` label - it reads them from `Offer.quality`.
+fn play_offers(item: &Value, item_id: &str, connector_id: &str) -> Vec<Offer> {
+    let sources = item
+        .get("MediaSources")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    let multiple = sources.len() > 1;
+    let mut offers: Vec<Offer> = Vec::new();
+    for source in sources {
+        let locator = if multiple {
+            let Some(source_id) = source.get("Id").and_then(Value::as_str) else {
+                continue;
+            };
+            format!("item:{item_id}#{source_id}")
+        } else {
+            format!("item:{item_id}")
+        };
+        offers.push(Offer {
+            connector_id: ConnectorId::new(connector_id),
+            action: ActionKind::Play,
+            locator,
+            requires: None,
+            quality: source_quality(source),
+            availability: Availability::Ready,
+        });
+    }
+    if offers.is_empty() {
+        // No `MediaSources` (or none usable): one offer, exactly as before.
+        offers.push(Offer {
+            connector_id: ConnectorId::new(connector_id),
+            action: ActionKind::Play,
+            locator: format!("item:{item_id}"),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
+    }
+    offers
+}
+
+/// What the server reports this version actually is (Emby 4.10: `MediaSources[].Bitrate` in bits
+/// per second, plus a `MediaStreams` entry with `Type: "Video"` carrying `Width`/`Height`/
+/// `BitRate`/`VideoRange`). Returns `None` rather than a half-filled block when there is no video
+/// stream to describe (audio-only items, unprobed files).
+fn source_quality(source: &Value) -> Option<Quality> {
+    let video = source
+        .get("MediaStreams")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|stream| stream.get("Type").and_then(Value::as_str) == Some("Video"))?;
+    let width = video
+        .get("Width")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok());
+    let height = video
+        .get("Height")
+        .and_then(Value::as_u64)
+        .and_then(|value| u32::try_from(value).ok());
+    let hdr = video
+        .get("VideoRange")
+        .or_else(|| video.get("VideoRangeType"))
+        .and_then(Value::as_str)
+        .map(|range| !range.eq_ignore_ascii_case("sdr"));
+    // `bitrate_ms` is kbit/s: the server reports bits per second in both places.
+    let bitrate_ms = source
+        .get("Bitrate")
+        .and_then(Value::as_u64)
+        .or_else(|| video.get("BitRate").and_then(Value::as_u64))
+        .and_then(|bps| u32::try_from(bps / 1000).ok());
+    if width.is_none() && height.is_none() {
+        return None;
+    }
+    Some(Quality {
+        width,
+        height,
+        hdr,
+        bitrate_ms,
+    })
 }
 
 impl Connector for RemoteConnector {
@@ -584,7 +675,7 @@ impl Connector for RemoteConnector {
             return Err(ConnectorError::Transient("cancelled".to_owned()));
         }
         let url = format!(
-            "{}/Users/{user_id}/Items?Recursive=true&IncludeItemTypes={ITEM_TYPES}&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount&ImageTypeLimit=1",
+            "{}/Users/{user_id}/Items?Recursive=true&IncludeItemTypes={ITEM_TYPES}&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount,MediaSources&ImageTypeLimit=1",
             config.base_url
         );
         let body = self.json(&url, &self.auth_headers(&token))?;
