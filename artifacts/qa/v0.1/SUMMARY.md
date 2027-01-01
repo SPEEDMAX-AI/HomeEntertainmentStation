@@ -1,10 +1,10 @@
 # v0.1 acceptance run
 
-- ran at (UTC): 2027-01-01T12:02:44Z
-- commits: {"HEAD": "8d6e067c113153c937dc23f1fae4479d311aa9aa", "origin/dev": "a3a79ad125738cb1ab13d3a819b39b22f84e9df3", "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf", "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28", "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"}
+- ran at (UTC): 2027-01-01T12:07:00Z
+- commits: {"HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17", "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780", "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf", "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28", "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"}
 - VM: arch@127.0.0.1:2222
 - hub /v1/health: HTTP 200
-- shell:first_frame markers: 36
+- shell:first_frame markers: 40
 - mpv: /usr/bin/mpv
 
 | # | verdict | slug | owner | first blocker |

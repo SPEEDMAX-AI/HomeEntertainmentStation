@@ -1,0 +1,1 @@
+{"pluginId":"qa-tab","title":"QA Tab","root":{"type":"column","children":[{"type":"text","text":"QA fixture tab","style":"body"},{"type":"text","text":"second line","style":"body"}],"gap":null},"unavailable":null}

@@ -1,2 +1,2 @@
-{"source":{"id":"src_d4bf7c3e","kind":"folder","displayName":"movies","config":{"root":"/home/arch/qa/v01/fixtures/movies"},"state":"active","itemCount":0}}
+{"source":{"id":"src_15e3ec9c","kind":"folder","displayName":"movies","config":{"root":"/home/arch/qa/v01/fixtures/movies"},"state":"active","itemCount":0}}
 http=201
