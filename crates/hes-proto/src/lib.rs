@@ -687,7 +687,27 @@ pub enum SourceState {
     Error,
 }
 
-/// `POST /v1/sources` body.
+/// `GET /v1/source-candidates` (WIRE §11): the folders the hub can already see and would scan.
+/// The shell shows only each `name`; `path` is what goes back as `config.root`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCandidatesResponse {
+    #[serde(default)]
+    pub candidates: Vec<SourceCandidate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCandidate {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// Never shown on screen: the remote does not type or read paths (D4/A11).
+    #[serde(default)]
+    pub path: String,
+}
+
+/// `POST /v1/sources` body (`{ kind, config }`, WIRE §7/§11).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NewSource {

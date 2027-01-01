@@ -56,6 +56,9 @@ enum Page {
     Apps { focus: usize },
     /// 12.0·7: content sources. `confirm` holds the row that asked to be removed.
     Sources { focus: usize, confirm: Option<usize> },
+    /// WIRE §11: the folders the hub can already see, one row per candidate, opened from the
+    /// "Add folder" row.
+    Candidates { focus: usize },
     /// 12.0·8: appearance. Rows: Theme, Wallpaper, Icons, Restore defaults.
     Appearance { focus: usize },
 }
@@ -76,6 +79,7 @@ enum Msg {
     Plugins(Vec<hes_client::PluginSummary>),
     Apps(hes_client::AppsResponse),
     Sources(hes_client::SourcesResponse),
+    Candidates(hes_client::SourceCandidatesResponse),
     AppearanceOptions(hes_client::AppearanceOptions),
     Notice(String),
 }
@@ -299,6 +303,9 @@ struct Shell {
     appearance: hes_client::Appearance,
     sources: Vec<hes_client::SourceEntry>,
     sources_loaded: bool,
+    /// WIRE §11 candidate folders. `None` until the hub answers (404 keeps "Add folder" as a
+    /// not-changeable row).
+    candidates: Option<Vec<hes_client::SourceCandidate>>,
     /// `GET /v1/appearance/options` (WIRE §10). `None` until the hub answers; a hub without the
     /// endpoint leaves it `None` and the Wallpaper / Icons rows read as not changeable.
     appearance_options: Option<hes_client::AppearanceOptions>,
@@ -359,6 +366,7 @@ impl Shell {
             },
             sources: Vec::new(),
             sources_loaded: false,
+            candidates: None,
             appearance_options: None,
             logo,
         }
@@ -468,6 +476,7 @@ impl Shell {
                 self.sources = sources.sources;
                 self.sources_loaded = true;
             }
+            Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
             Msg::Input(control) => {
                 self.apply_control(control);
@@ -513,6 +522,10 @@ impl Shell {
         }
         if let Page::Appearance { focus } = self.page {
             self.apply_appearance_control(focus, control);
+            return;
+        }
+        if let Page::Candidates { focus } = self.page {
+            self.apply_candidates_control(focus, control);
             return;
         }
         match control {
@@ -670,8 +683,10 @@ impl Shell {
                 None => {
                     if focus < self.sources.len() {
                         self.page = Page::Sources { focus, confirm: Some(focus) };
-                    } else {
-                        self.notice = Some(settings::SOURCES_PICKER_NOTE.to_string());
+                    } else if settings::add_folder_editable(self.candidates.as_deref()) {
+                        // WIRE §11: the entry opens the candidate list; the remote never types a path.
+                        self.page = Page::Candidates { focus: 0 };
+                        self.load_candidates();
                     }
                 }
             },
@@ -683,6 +698,56 @@ impl Shell {
         }
     }
 
+    /// WIRE §11: pick a folder the hub can already see; OK adds it (`POST /v1/sources`) and goes
+    /// back to the source list. Back leaves without adding.
+    fn apply_candidates_control(&mut self, focus: usize, control: Control) {
+        let len = self.candidates.as_ref().map(|list| list.len()).unwrap_or(0);
+        match control {
+            Control::Nav(Step::Up) => {
+                self.page = Page::Candidates { focus: focus.saturating_sub(1) };
+            }
+            Control::Nav(Step::Down) => {
+                if len > 0 {
+                    self.page = Page::Candidates { focus: (focus + 1).min(len - 1) };
+                }
+            }
+            Control::Confirm => {
+                let root = self
+                    .candidates
+                    .as_ref()
+                    .and_then(|list| list.get(focus))
+                    .map(|candidate| candidate.path.clone());
+                if let Some(root) = root {
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.add_source(&root) {
+                        Ok(_) => {}
+                        Err(error) => push(&inbox, Msg::Notice(format!("ADD SOURCE: {error}"))),
+                    });
+                    self.page = Page::Sources { focus: 0, confirm: None };
+                    self.load_sources();
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => {
+                let back = self.sources.len();
+                self.page = Page::Sources { focus: back, confirm: None };
+            }
+            _ => {}
+        }
+    }
+
+    /// WIRE §11: the folders the hub can see. A hub without the endpoint answers nothing and the
+    /// "Add folder" row stays not changeable.
+    fn load_candidates(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            if let Ok(candidates) = client.source_candidates() {
+                push(&inbox, Msg::Candidates(candidates));
+            }
+        });
+    }
+
     fn load_sources(&mut self) {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
@@ -690,6 +755,9 @@ impl Shell {
             Ok(sources) => push(&inbox, Msg::Sources(sources)),
             Err(error) => push(&inbox, Msg::Notice(format!("SOURCES: {error}"))),
         });
+        // Ask for the candidate list too: it decides whether "Add folder" is an entry or a
+        // not-changeable row (WIRE §11).
+        self.load_candidates();
     }
 
     /// 12.0·8: the theme, wallpaper, icons and restore defaults. The theme and restore always
@@ -1068,6 +1136,7 @@ impl Render for Shell {
             Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
             Page::Apps { focus } => self.render_apps(*focus, u, tokens),
             Page::Sources { focus, confirm } => self.render_sources(*focus, *confirm, u, tokens),
+            Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
             Page::Home => {
                 if !self.screen.backend_ready {
@@ -1271,8 +1340,10 @@ impl Shell {
             }
             column = column.child(row);
         }
-        // The add-folder row: a picker, not path typing (the remote cannot type a path).
+        // The add-folder row: an entry into the candidate list (WIRE §11). Until the hub serves
+        // the candidates it reads as not changeable, the way the Appearance rows do.
         let add_focused = focus == self.sources.len();
+        let add_editable = settings::add_folder_editable(self.candidates.as_deref());
         let mut add = div()
             .flex()
             .items_center()
@@ -1283,16 +1354,11 @@ impl Shell {
             .rounded(u.px(tokens.surface_radius))
             .bg(rgb(tokens.surface))
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .when(!add_editable, |el| el.opacity(0.45))
             .child("Add folder");
         if add_focused {
-            // Confirm only explains how a folder gets added (no POST /v1/sources from the remote): it
-            // changes nothing and opens no screen, so the bracket is the weak one.
-            add = add.relative().children(brackets(
-                u,
-                tokens.focus_ring,
-                true,
-                tokens.focus_weak_alpha,
-            ));
+            let alpha = if add_editable { 1.0 } else { tokens.focus_weak_alpha };
+            add = add.relative().children(brackets(u, tokens.focus_ring, true, alpha));
         }
         column
             .child(add)
@@ -1303,13 +1369,54 @@ impl Shell {
                     .text_color(rgb(tokens.text_muted))
                     .child(settings::SOURCES_NOTE),
             )
+    }
+
+    /// WIRE §11: the folders the hub can see. Names only - the path is never drawn; the empty list
+    /// says so instead of leaving a blank page.
+    fn render_candidates(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::settings;
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
             .child(
                 div()
-                    .mt(u.px(8.0))
-                    .text_size(u.px(metrics::KIND_SIZE))
-                    .text_color(rgb(tokens.text_muted))
-                    .child(settings::SOURCES_PICKER_NOTE),
-            )
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Add folder"),
+            );
+        match &self.candidates {
+            Some(list) if list.is_empty() => {
+                column = column.child(
+                    div()
+                        .mt(u.px(28.0))
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(rgb(tokens.text_muted))
+                        .child(settings::NO_CANDIDATES),
+                );
+            }
+            Some(list) => {
+                for (index, candidate) in list.iter().enumerate() {
+                    let mut row = div()
+                        .flex()
+                        .items_center()
+                        .w_full()
+                        .h(u.px(104.0))
+                        .px(u.px(28.0))
+                        .mt(u.px(14.0))
+                        .rounded(u.px(tokens.surface_radius))
+                        .bg(rgb(tokens.surface))
+                        .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                        .child(settings::candidate_name(candidate));
+                    if index == focus {
+                        row = row.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
+                    }
+                    column = column.child(row);
+                }
+            }
+            None => {}
+        }
+        column
     }
 
     /// 12.0·8: theme, wallpaper, icons and restore defaults. A row whose choices the hub does not

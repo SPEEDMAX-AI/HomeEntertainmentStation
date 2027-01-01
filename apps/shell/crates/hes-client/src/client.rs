@@ -150,6 +150,42 @@ impl HubClient {
         self.get_json(endpoints::SOURCES)
     }
 
+    /// `GET /v1/source-candidates` (WIRE §11). A hub without it answers 404; the caller then
+    /// treats the "Add folder" row as not changeable.
+    pub fn source_candidates(&self) -> Result<SourceCandidatesResponse, ClientError> {
+        self.get_json(endpoints::SOURCE_CANDIDATES)
+    }
+
+    /// `POST /v1/sources` with `{ kind: "folder", config: { root } }` (WIRE §7/§11). The scan runs
+    /// asynchronously and invalidates `home` when it finishes; adding the same root again is not
+    /// an error - the hub reuses the source id.
+    pub fn add_source(&self, root: &str) -> Result<SourceEntry, ClientError> {
+        let body = serde_json::json!({
+            "kind": "folder",
+            "config": { "root": root },
+        })
+        .to_string();
+        let response = self
+            .agent
+            .post(&self.url(endpoints::SOURCES))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        // 201 is `{ source }`; accept a bare SourceEntry too, so a hub that answers with the
+        // source itself does not break the screen.
+        #[derive(serde::Deserialize)]
+        struct Wrapped {
+            source: SourceEntry,
+        }
+        serde_json::from_str::<Wrapped>(&text)
+            .map(|wrapped| wrapped.source)
+            .or_else(|_| serde_json::from_str::<SourceEntry>(&text))
+            .map_err(|error| ClientError::Decode(error.to_string()))
+    }
+
     /// `DELETE /v1/sources/<id>`: stops scanning that folder. The items and their progress stay
     /// in the database (WIRE §7) - nothing is deleted here.
     pub fn remove_source(&self, id: &str) -> Result<(), ClientError> {
