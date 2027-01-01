@@ -49,14 +49,35 @@ pub struct VisibleRow {
 /// The whole home screen for one snapshot.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Screen {
-    /// Top bar: enabled plugin tabs first, then search and settings (D5). Empty means no bar.
+    /// Top bar: enabled plugin tabs first, then Search (D5, WIRE §4.1). Empty means no bar.
     pub top_bar: Vec<Entry>,
+    /// Read-only top-bar status: the clock and the network marker. Never focusable - nothing here
+    /// appears in [`FocusId`] and `step()` cannot reach it (PRD F-10, D2).
+    pub status: TopBarStatus,
     pub rows: Vec<VisibleRow>,
     /// `false` when there is no snapshot at all: show "backend not ready", not a blank page.
     pub backend_ready: bool,
     pub online: bool,
     /// The tab the user is looking at, once one was picked (`None` = the home screen).
     pub open_tab: Option<String>,
+}
+
+/// What the top bar shows that can never take focus (PRD F-10: time and network state, no popups).
+/// The shell fills the clock in; the model fills the network marker from the online flag.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct TopBarStatus {
+    /// Local wall clock, e.g. `09:41`.
+    pub clock: Option<String>,
+    pub network: NetworkMark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NetworkMark {
+    /// The hub is reachable: nothing to announce.
+    #[default]
+    Online,
+    /// The hub is away - the offline marker D2 asks for.
+    Offline,
 }
 
 /// Where the focus is, as an index that the geometry can use.
@@ -102,6 +123,10 @@ impl Screen {
         let Some(snapshot) = snapshot else {
             return Screen {
                 top_bar: Vec::new(),
+                status: TopBarStatus {
+                    clock: None,
+                    network: if online { NetworkMark::Online } else { NetworkMark::Offline },
+                },
                 rows: Vec::new(),
                 backend_ready: false,
                 online,
@@ -127,7 +152,7 @@ impl Screen {
         // (WIRE-V0.1 §4.1: settings are not in the top bar, the Menu key opens them).
         top_bar.push(Entry {
             focus: FocusId::Search,
-            label: "SEARCH".to_string(),
+            label: "Search".to_string(),
             subtitle: None,
             artwork: None,
             badges: Vec::new(),
@@ -251,7 +276,23 @@ impl Screen {
             });
         }
 
-        Screen { top_bar, rows, backend_ready: true, online, open_tab: None }
+        Screen {
+            top_bar,
+            status: TopBarStatus {
+                clock: None,
+                network: if online { NetworkMark::Online } else { NetworkMark::Offline },
+            },
+            rows,
+            backend_ready: true,
+            online,
+            open_tab: None,
+        }
+    }
+
+    /// The shell sets the wall clock on the status line every frame; it never enters the focus
+    /// path.
+    pub fn set_clock(&mut self, clock: impl Into<String>) {
+        self.status.clock = Some(clock.into());
     }
 
     /// D5: the initial focus is always the first card of the first content row - never the top
@@ -558,7 +599,7 @@ mod tests {
         assert_eq!(screen.top_bar.len(), 2);
         assert_eq!(screen.top_bar[0].focus, FocusId::Tab("notes".into()));
         assert_eq!(screen.top_bar[1].focus, FocusId::Search);
-        assert!(screen.top_bar.iter().all(|entry| entry.focus != FocusId::Search || entry.label == "SEARCH"));
+        assert_eq!(screen.top_bar[1].label, "Search", "natural case, as the design system writes it");
 
         let initial = screen.initial_focus().unwrap();
         assert_eq!(initial, Focus::Row { row: 0, col: 0 });
@@ -599,6 +640,41 @@ mod tests {
         assert_eq!(screen.confirm(widget_focus), Confirm::EnterWidget("clock".into()));
         // Widgets never push the content rows away: they are a row of their own.
         assert_eq!(screen.initial_focus(), Some(Focus::Row { row: 0, col: 0 }));
+    }
+
+    #[test]
+    fn the_clock_and_the_network_mark_are_status_not_focus_targets() {
+        let snapshot = snapshot(vec![row(
+            "continue",
+            RowKind::Continue,
+            vec![item("a", "A")],
+            1,
+            None,
+        )]);
+        // Online: the marker is quiet; the shell fills the clock in.
+        let mut screen = Screen::build(Some(&snapshot), true);
+        screen.set_clock("09:41");
+        assert_eq!(screen.status.clock.as_deref(), Some("09:41"));
+        assert_eq!(screen.status.network, NetworkMark::Online);
+
+        // Offline: the marker is what D2 asks for, and it still cannot be focused.
+        let offline = Screen::build(Some(&snapshot), false);
+        assert_eq!(offline.status.network, NetworkMark::Offline);
+        let mut focus = offline.initial_focus().unwrap();
+        for step in [Step::Up, Step::Left, Step::Right, Step::Down, Step::Up, Step::Up] {
+            focus = offline.step(focus, step);
+            let id = offline.focus_id(focus).unwrap();
+            assert!(
+                !matches!(id, FocusId::Plugin { .. }),
+                "status is never focusable"
+            );
+        }
+        // The bar itself holds only tabs and Search - no status entry slipped in.
+        assert!(offline.top_bar.iter().all(|entry| matches!(entry.focus, FocusId::Tab(_) | FocusId::Search)));
+        // No snapshot at all: still a status line, nothing to focus.
+        let cold = Screen::build(None, false);
+        assert_eq!(cold.status.network, NetworkMark::Offline);
+        assert!(cold.top_bar.is_empty());
     }
 
     #[test]

@@ -23,7 +23,7 @@ use gpui_platform::application;
 use hes_client::{ActionPlan, Appearance, HomeSnapshot, HubClient, RevisionPoll};
 use hes_shell::appearance::{self, Theme, metrics};
 use hes_shell::focus::FocusId;
-use hes_shell::home::{Confirm, Entry, Focus, Screen, Step};
+use hes_shell::home::{Confirm, Entry, Focus, NetworkMark, Screen, Step};
 use hes_shell::keymap::{self, Command, Key};
 use hes_shell::timeline::{self, Timeline};
 
@@ -334,6 +334,8 @@ impl Render for Shell {
 
         let viewport = window.viewport_size();
         self.ui_scale = (viewport.height.as_f32() / 1080.0).max(0.4);
+        // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
+        self.screen.set_clock(clock_label());
         let tokens = self.theme.tokens;
         let u = U(self.ui_scale);
 
@@ -388,8 +390,6 @@ impl Shell {
     fn render_top_bar(&self, u: U) -> Div {
         let tokens = self.theme.tokens;
         let scale = self.ui_scale;
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let clock = format!("{:02}:{:02}", (now / 3600 + 8) % 24, (now / 60) % 60);
         let mut bar = div()
             .flex()
             .flex_none()
@@ -414,9 +414,9 @@ impl Shell {
             div()
                 .text_size(u.px(metrics::CLOCK_SIZE))
                 .text_color(rgb(tokens.text_muted))
-                .child(clock),
+                .child(self.screen.status.clock.clone().unwrap_or_default()),
         );
-        if !self.online {
+        if self.screen.status.network == NetworkMark::Offline {
             // Non-focusable: the offline state is a marker, not a target (D2).
             bar = bar.child(
                 div()
@@ -650,6 +650,21 @@ fn artwork_image(
 
 fn windowed() -> bool {
     std::env::var("RELAY_WINDOWED").map(|v| v == "1").unwrap_or(false)
+}
+
+/// Local wall clock as `HH:MM` for the top bar's status line. `RELAY_UTC_OFFSET` (hours, default
+/// 8 like the kiosk build) shifts UTC to local time without pulling in a date crate.
+fn clock_label() -> String {
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let offset = std::env::var("RELAY_UTC_OFFSET")
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(8);
+    let local = (seconds + offset * 3600) % 86_400;
+    format!("{:02}:{:02}", local / 3600, (local / 60) % 60)
 }
 
 fn main() {
