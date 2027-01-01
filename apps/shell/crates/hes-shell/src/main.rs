@@ -1285,7 +1285,14 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child("Add folder");
         if add_focused {
-            add = add.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
+            // Confirm only explains how a folder gets added (no POST /v1/sources from the remote): it
+            // changes nothing and opens no screen, so the bracket is the weak one.
+            add = add.relative().children(brackets(
+                u,
+                tokens.focus_ring,
+                true,
+                tokens.focus_weak_alpha,
+            ));
         }
         column
             .child(add)
