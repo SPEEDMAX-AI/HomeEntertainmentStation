@@ -569,9 +569,11 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
         # probed on the isolated QA hub; here we only record what this hub shows and whether the
         # shell logs focus at all.
         dup = checks.item_in_two_rows(home)
-        out.append({"name": "dev-hub-two-row", "ok": None,
+        out.append({"name": "two-row-fixture", "ok": bool(dup),
                     "detail": f"item id in >1 row on the dev hub: {dup!r}; rows: "
-                              f"{[(r.get('id'), r.get('kind')) for r in home.get('rows', [])]}"})
+                              f"{[(r.get('id'), r.get('kind')) for r in home.get('rows', [])]} "
+                              "(a Continue row needs a partially watched item - seed one with "
+                              "POST /v1/progress or use qa_hub.sh seed-progress)"})
         if env.focus_lines:
             first = env.focus_lines[0]
             out.append({"name": "focus-log-marker", "ok": True,
@@ -781,7 +783,13 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
     if item_id == "06":
         return [hub, shell, home, mpv, pre_restart(env, "hub")]
     if item_id == "07":
-        return [hub, shell, home]
+        # WIRE §6: the shell logs focus for the home screen and the top bar only, so the
+        # criterion is about home movement - which probe_07 presses for real.
+        dup = checks.item_in_two_rows(env.home or {})
+        return [hub, shell, home,
+                need("two-row-fixture", bool(dup),
+                     f"same item id in two rows on the dev hub: {dup!r} (a Continue row needs a "
+                     "partially watched item: POST /v1/progress or qa_hub.sh seed-progress)")]
     if item_id == "08":
         return [hub, shell, home, pre_restart(env, "hub"), pre_restart(env, "shell")]
     if item_id in ("09", "10"):
@@ -801,7 +809,7 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
 
 # Items whose interactive probe is scripted in this runner. Anything else records its
 # API-level checks as observations (ok=None) so a partial look never reads as a pass.
-PROBED_ITEMS = {"01"}
+PROBED_ITEMS = {"01", "07"}
 
 
 def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
@@ -870,6 +878,52 @@ def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     return checks_out, evidence
 
 
+def probe_07(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 7: on the home screen, moving between two rows that hold the same item
+    must keep item=<id> and change row=<rowId> in the shell:focus lines (WIRE §6).
+
+    The shell only logs focus for the home screen and the top bar, so this probe never leaves
+    the home screen: it presses Right / Down / Left / Up and reads the lines those presses add.
+    """
+    evidence: list[str] = []
+    checks_out: list[dict[str, Any]] = []
+    before = ctx.logs_dump(outdir, name="markers-before.jsonl")
+    seen_before = {str(r.get("monotonic_us")) for r in checks.focus_rows(before)}
+    last_us = max((r.get("monotonic_us") or 0 for r in before), default=0)
+
+    # Right moves along a row, Down/Up between rows; a few of each covers a two-row fixture
+    # (Continue above All) plus the top bar at either end.
+    for key in (105, 106, 106, 108, 108, 105, 103, 103, 108):
+        ctx.press(key, settle=0.7)
+
+    after = ctx.logs_dump(outdir, name="markers-after.jsonl")
+    new_lines = [r for r in checks.focus_rows(after)
+                 if str(r.get("monotonic_us")) not in seen_before
+                 and (r.get("monotonic_us") or 0) >= last_us]
+    (outdir / "focus-lines.jsonl").write_text(
+        "\n".join(json.dumps(r, ensure_ascii=False) for r in new_lines) + "\n", encoding="utf-8")
+    evidence += ["markers-before.jsonl", "markers-after.jsonl", "focus-lines.jsonl"]
+
+    rows_by_item: dict[str, set[str]] = {}
+    for row in new_lines:
+        kv = checks.parse_kv(row.get("message", ""))
+        if kv.get("kind") == "item" and kv.get("item") and kv.get("row") and kv.get("row") != "-":
+            rows_by_item.setdefault(kv["item"], set()).add(kv["row"])
+    multi = {item: sorted(rows) for item, rows in rows_by_item.items() if len(rows) >= 2}
+
+    checks_out.append({"name": "home-focus-logs-every-move",
+                       "ok": len(new_lines) >= 3,
+                       "detail": f"{len(new_lines)} new `shell:focus` line(s) after 9 home key presses; "
+                                 f"items seen: {sorted(rows_by_item)}"})
+    checks_out.append({"name": "focus-row-changes-item-stays",
+                       "ok": bool(multi),
+                       "detail": f"same item id focused in >=2 rows: {multi or 'none'}"})
+    shot = ctx.screenshot(outdir / "home-moved.png")
+    if shot:
+        evidence.append(shot)
+    return checks_out, evidence
+
+
 def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     slug = SLUG[item_id]
     title, owner = next((t, o) for i, _, t, o in ITEMS if i == item_id)
@@ -885,6 +939,9 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     if not blocked and item_id in PROBED_ITEMS:
         if item_id == "01":
             probe_checks, evidence = probe_01(ctx, env, outdir)
+            checks_out = checks_out + probe_checks
+        elif item_id == "07":
+            probe_checks, evidence = probe_07(ctx, env, outdir)
             checks_out = checks_out + probe_checks
     elif not blocked:
         if item_id in QA_HUB_ITEMS:

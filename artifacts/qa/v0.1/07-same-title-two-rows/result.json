@@ -3,12 +3,12 @@
   "slug": "same-title-two-rows",
   "title": "同一片在两排，上下移动不跳错",
   "owner": "gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T11:55:06Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T12:02:41Z",
   "commit": {
-    "HEAD": "5d30684bc3176b2be4f816968eec95d0022ab876",
+    "HEAD": "8d6e067c113153c937dc23f1fae4479d311aa9aa",
     "origin/dev": "a3a79ad125738cb1ab13d3a819b39b22f84e9df3",
-    "origin/gpui-shell-v01": "d3a9943c41676cb0fb4b85a67fc3dfe2251b754d",
+    "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -34,24 +34,29 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 35 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 39 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
       "ok": true,
       "detail": "GET /v1/home -> 200; rows=2"
+    },
+    {
+      "name": "two-row-fixture",
+      "ok": true,
+      "detail": "same item id in two rows on the dev hub: 'f8300631-238a-40a1-a49d-2e9304fcaf57' (a Continue row needs a partially watched item: POST /v1/progress or qa_hub.sh seed-progress)"
     }
   ],
   "checks": [
     {
-      "name": "dev-hub-two-row",
-      "ok": null,
-      "detail": "item id in >1 row on the dev hub: 'f8300631-238a-40a1-a49d-2e9304fcaf57'; rows: [('continue', 'CONTINUE'), ('all', 'DISCOVERY')]"
+      "name": "two-row-fixture",
+      "ok": true,
+      "detail": "item id in >1 row on the dev hub: 'f8300631-238a-40a1-a49d-2e9304fcaf57'; rows: [('continue', 'CONTINUE'), ('all', 'DISCOVERY')] (a Continue row needs a partially watched item - seed one with POST /v1/progress or use qa_hub.sh seed-progress)"
     },
     {
       "name": "focus-log-marker",
       "ok": true,
-      "detail": "35 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
+      "detail": "55 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
     },
     {
       "name": "focus-row-changes-item-stays",
@@ -59,34 +64,21 @@
       "detail": "item='f8300631-238a-40a1-a49d-2e9304fcaf57' focus rows seen: ['all', 'continue']"
     },
     {
-      "name": "continue-row-first",
+      "name": "home-focus-logs-every-move",
       "ok": true,
-      "detail": "row order: [('continue', 'CONTINUE'), ('recent-games', 'RECENT'), ('all', 'DISCOVERY')]"
+      "detail": "6 new `shell:focus` line(s) after 9 home key presses; items seen: ['11c1ed90-be5c-479f-95fc-f99b5a08a213', 'f8300631-238a-40a1-a49d-2e9304fcaf57']"
     },
     {
-      "name": "fixture-same-item-two-rows",
+      "name": "focus-row-changes-item-stays",
       "ok": true,
-      "detail": "item id in >1 row: '81ced0a7-048d-4b60-95bb-b5547be57722'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Installed Game', 'QA Uninstalled Game', 'QA Downloading Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
-    },
-    {
-      "name": "interactive-focus-move",
-      "ok": null,
-      "detail": "Down from the Continue card must keep item=<id> and change row=<rowId>; requires a clean screen and key injection"
-    },
-    {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "detail": "same item id focused in >=2 rows: {'11c1ed90-be5c-479f-95fc-f99b5a08a213': ['all', 'continue'], 'f8300631-238a-40a1-a49d-2e9304fcaf57': ['all', 'continue']}"
     }
   ],
   "blockers": [],
   "evidence": [
-    "qa-hub.json",
-    "qa-hub-start.txt",
-    "qa-hub-home.body",
-    "qa-hub-sources.body",
-    "qa-hub-search.body",
-    "qa-hub-add-source.txt",
-    "qa-hub-home-after-add.body"
+    "markers-before.jsonl",
+    "markers-after.jsonl",
+    "focus-lines.jsonl",
+    "home-moved.png"
   ]
 }

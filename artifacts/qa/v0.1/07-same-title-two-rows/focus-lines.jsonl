@@ -1,0 +1,6 @@
+{"monotonic_us": 3006877732, "realtime_us": 1798804953467331, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=item row=continue item=11c1ed90-be5c-479f-95fc-f99b5a08a213 t=10496"}
+{"monotonic_us": 3008391851, "realtime_us": 1798804954981450, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=item row=all item=11c1ed90-be5c-479f-95fc-f99b5a08a213 t=12007"}
+{"monotonic_us": 3009930736, "realtime_us": 1798804956520335, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=13547"}
+{"monotonic_us": 3010683114, "realtime_us": 1798804957272714, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=14301"}
+{"monotonic_us": 3011463934, "realtime_us": 1798804958053533, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=search row=- item=- t=15082"}
+{"monotonic_us": 3012242023, "realtime_us": 1798804958831622, "unit": "hes-shell.service", "pid": "172583", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=15856"}
