@@ -103,6 +103,38 @@ adb -s emulator-5554 forward tcp:8788 tcp:8787   # API + artwork (GPUI's emulato
 
 A malformed or missing `Host` falls back to the listen address.
 
+## Device token, LAN binding and `/d1/execute` (v0.2)
+
+The v0.2 hub drives deeplinks on the TV through the same server (`POST /d1/execute`,
+`04-device-protocol §2.5.8`). That needs two device settings, written from `am start` extras
+into `speedtv_settings` (never hardcoded, never logged):
+
+```bash
+adb -s emulator-5554 shell am start -n com.speedtv.launcher/.MainActivity \
+  --es watching_api_host 0.0.0.0 --es watching_api_token dvt_avd_qa_2027b
+```
+
+- `watching_api_host=0.0.0.0` opens the server to the LAN; without a token the service refuses
+  that host and stays on `127.0.0.1`.
+- With a token: `POST /d1/execute` always needs `Authorization: Bearer <token>`; once bound off
+  loopback, `GET /v1/watching` and `GET /v1/assets/...` need it too. `GET /v1/health` stays
+  anonymous. Full matrix and `/d1/execute` body/error codes: `docs/desktop/launcher-watching-api.md`.
+- Android blocks background activity starts, so a deeplink only really launches when the
+  launcher is on screen **or** holds "Display over other apps":
+  `adb -s emulator-5554 shell appops set com.speedtv.launcher SYSTEM_ALERT_WINDOW allow`.
+  Without it the API answers `status=failed, error.code=BACKGROUND_BLOCKED` instead of lying.
+
+**Which address a client on the VM uses.** The AVD sits behind emulator NAT, so the VM cannot
+reach its `10.0.2.x` address. Reach it through the VM's adb server instead (this is what QA's
+`[[devices]] url` should be, together with the same device token):
+
+```bash
+adb -s emulator-5556 forward tcp:8788 tcp:8787   # then: url = "http://127.0.0.1:8788"
+```
+
+A real TV on the LAN is reached directly at `http://<tv-ip>:8787` (that is the case
+`watching_api_host=0.0.0.0` exists for).
+
 ## Do not attach the physical TV implicitly
 
 A `adb connect <TV-IP>:5555` from the VM works (the VM carries the host's adb key) and the

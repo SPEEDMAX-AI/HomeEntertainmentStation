@@ -25,7 +25,36 @@ http://127.0.0.1:8787
 ```
 
 - 必须支持模拟器和真实 Android TV 设备；不要把 `10.0.2.2` 写死在 Launcher 中。
-- 服务随 Launcher 启动，停止时可自动关闭；不需要登录、账号或 API Key。
+- 服务随 Launcher 启动，停止时可自动关闭；默认仍不需要登录（仅 loopback 读取）。
+- 服务由前台服务 `WatchingApiService` 托管（`specialUse`），其他 app 在前台时也不会被冻住。
+
+### 绑定地址与设备 token（v0.2 起）
+
+默认仍只绑 `127.0.0.1:8787`。要让局域网的 hub 直连、或者允许 hub 下发 `POST /d1/execute`，需要两项设备设置：
+
+| 设置键（`speedtv_settings`） | 含义 | 默认 |
+|---|---|---|
+| `watching_api_host` | 监听地址；`0.0.0.0` 才是局域网可达 | `127.0.0.1` |
+| `watching_api_token` | 设备 token（hub 发 `Authorization: Bearer <token>`） | 空 |
+
+两者都只能用 `am start` extra 写入，**不写在代码里**，启动日志也不打 token：
+
+```bash
+adb shell am start -n com.speedtv.launcher/.MainActivity \
+  --es watching_api_host 0.0.0.0 --es watching_api_token <token>
+```
+
+- 配了 token 之后改设置会热重绑（服务监听设置变化，不需要重启 app）。
+- **没有 token 时拒绝绑非 loopback**：`watching_api_host=0.0.0.0` + 空 token 会记一条警告并回落到 `127.0.0.1`。
+- 鉴权矩阵（`04-device-protocol` S2/S3/S4）：
+
+| 端点 | loopback 绑定 | 非 loopback 绑定 |
+|---|---|---|
+| `GET /v1/health` | 匿名 | 匿名（只有 `ok/service/version/launcherVersion/serverTime`） |
+| `GET /v1/watching`、`GET /v1/assets/...` | 匿名（兼容 v1，已标废弃） | 要 `Authorization: Bearer <token>` |
+| `POST /d1/execute` | **总要** token | 总要 token |
+
+- token 存 SharedPreferences `speedtv_settings`；备份白名单（`backup_rules.xml` / `data_extraction_rules.xml`）只包含 `speed_tv_launcher.db`，所以 prefs 里的 token 不进备份。
 
 ## API
 
@@ -107,6 +136,65 @@ GET /v1/watching?limit=20&cursor=
     }
   ]
 }
+```
+
+### 3. 设备步骤：`POST /d1/execute`（v0.2 deeplink 执行端）
+
+hub 把 `ActionPlan` 的**一个 step** 直接 POST 过来（`04-device-protocol §2.5.8` + `§2.4.3(2)`）。本设备**只接 `open_intent`**：
+
+```http
+POST /d1/execute
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "id": "s1",
+  "target": "tv-living-7f3a",
+  "op": "open_intent",
+  "when": "after:s0",
+  "params": {
+    "uri": "https://www.youtube.com/watch?v=abc123",
+    "package": "com.google.android.youtube.tv",
+    "component": null,
+    "extras": { "start_index": 3, "autoplay": true, "title": "Matrix" }
+  }
+}
+```
+
+响应（HTTP 200 就是“设备处理了这一步”，成败在 `status`）：
+
+```json
+{ "status": "succeeded" }
+{ "status": "failed", "error": { "code": "INTENT_UNRESOLVED", "message": "No activity matched the intent" } }
+```
+
+| 情形 | HTTP | body |
+|---|---|---|
+| 无/错 token | 401 | `{"error":{"code":"UNAUTHORIZED",…}}` |
+| `op` 不是 `open_intent`（`play`/`select_input`/`launch_steam`/`actuate`/`wake`） | 400 | `status=failed, error.code=UNSUPPORTED_OP` |
+| body 不是 JSON / 缺 `params` / `uri` 与 `package` 都空 / `component` 不是 `pkg/cls` / extras 不是标量 | 400 | `status=failed, error.code=INVALID_REQUEST` |
+| 目标应用/Activity 不在（包未安装、无匹配） | 200 | `status=failed, error.code=INTENT_UNRESOLVED` |
+| `intent:#Intent;...` 解析失败 | 200 | `status=failed, error.code=INVALID_INTENT` |
+| Launcher 不在屏幕上且未授“显示在其他应用上层” | 200 | `status=failed, error.code=BACKGROUND_BLOCKED` |
+
+- **`params`**：`uri` 可以是 deep link、`intent:#Intent;...` 形式，或空字符串（`onFailure` 只退到包名）；`package` 用来定包或直接拉起该 app 的启动 Activity；`component` 是 `pkg/.Cls` 或 `pkg/full.Cls`；`extras` 只接字符串/数字/布尔标量（整数位存成 Int）。
+- **`onFailure` 不在这里跑**：step 级的 `onFailure` 归 hub（hub 知道 plan）；设备只老实回报本次结果，不内嵌状态机。同时忽略 `id` / `target` / `when` / `timeoutMs`。
+- 执行逻辑与 Watch Next 行共用同一条路径（`Intent.parseUri` + `resolveActivity` + 钉住组件 + `startActivity`）。
+- **后台启动限制（BAL）**：Android 会默默拦掉后台 `startActivity`。Launcher 自己在前台时直接可以；如果当时屏幕上是别的 app，就要求 Launcher 持 “显示在其他应用上层”（`SYSTEM_ALERT_WINDOW`）：
+
+```bash
+adb shell appops set com.speedtv.launcher SYSTEM_ALERT_WINDOW allow
+# 或电视上的 设置 > 应用 > 特殊访问
+```
+
+  没授的话接口不会调包说成功，而是回 `status=failed, error.code=BACKGROUND_BLOCKED`。
+
+- 例（AVD 经 `adb forward tcp:8788 tcp:8787`）：
+
+```bash
+curl -s -X POST http://127.0.0.1:8788/d1/execute \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"op":"open_intent","params":{"uri":"https://www.youtube.com/watch?v=abc123","package":"com.google.android.youtube.tv"}}'
 ```
 
 ## 字段要求
