@@ -157,3 +157,31 @@ Notes for the Deck:
 | `GET /v1/plugins`, `PUT /v1/plugins/<id>`, `GET /v1/plugins/<id>/view?surface=tab\|widget` | manifest folders under `<data_dir>/plugins/<id>/` |
 | `GET /v1/apps` | read-only, from `hub.toml` `[[apps]]` (never scans the desktop) |
 | `GET /v1/media/<sessionId>/stream` | Range-capable byte source for owned assets |
+
+## 6. Trying suspend on a VM (acceptance 13)
+
+The shell runs `systemctl suspend` itself (a platform action, CONTRACT A12) — there is no
+`/v1/action-plans` step and nothing for the hub to do. What must be true:
+
+- `hes-shell.service` is a **user** unit inside the graphical session; nothing needs `After=`
+  ordering beyond `After=graphical-session.target` in the shipped unit. The process is not
+  restarted across a suspend (systemd only restarts it if it exits), so the shell keeps its
+  focus and the hub keeps its in-memory session list.
+- The user may call suspend: `pkcheck --action-id org.freedesktop.login1.suspend --process
+  $(pgrep -x hes-shell)` returns 0 on the Arch VM (default polkit policy allows the active
+  local session). If a machine prints a denial, add a polkit rule for the active session.
+
+Before sleeping, capture the evidence the criterion needs:
+
+```sh
+journalctl --user -u hes-shell --no-pager | grep 'shell:' | tail -1   # last focus line
+journalctl -b -u systemd-suspend --no-pager | tail -5                  # "Entering sleep state"
+```
+
+**On a QEMU guest** (the Arch test VM) S3 has no wake source of its own: the guest will not
+come back by itself, so either wake it from the host (QEMU monitor `system_wakeup`, which the
+current `run-vm.ps1` does not open) or treat that run as "suspend was accepted" and power
+cycle the VM. After a cold boot the shell starts fresh, so the focus-preservation half of the
+criterion cannot be observed on a VM that had to be restarted — do that half on real hardware
+(Steam Deck) or a laptop. What the VM can prove is: `systemctl suspend` from the shell's unit
+is accepted (logind logs the sleep request), and no `shell:action_sent` line appears for it.
