@@ -182,6 +182,13 @@ impl Hub {
                         _ => hes_proto::SessionState::Playing,
                     },
                     started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+                    // v0.2 (V0.2-WIRE §2) fields: the v0.1 hub leaves them empty; the v0.2 work
+                    // on this crate fills position/duration/paused/tracks/queue.
+                    position_ms: None,
+                    duration_ms: None,
+                    paused: false,
+                    queue: None,
+                    tracks: None,
                 })
                 .collect(),
         };
