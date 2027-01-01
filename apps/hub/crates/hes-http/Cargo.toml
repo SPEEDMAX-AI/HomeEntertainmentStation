@@ -1,0 +1,21 @@
+[package]
+name = "hes-http"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hes-core = { path = "../hes-core" }
+hes-actions = { path = "../hes-actions" }
+hes-proto = { path = "../../../../crates/hes-proto" }
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "sync", "time", "net", "signal"] }
+tokio-util = { version = "0.7", features = ["io"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+futures = "0.3"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

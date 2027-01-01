@@ -1,0 +1,551 @@
+//! hub 的本体：状态与规则都在这里，`hes-http` 只把它转成 HTTP。
+//!
+//! 状态分四类，各有自己的锁与发布时机（HUB-RUNTIME §2 / WIRE §5）：
+//!
+//! - **内容快照**（`HomeSnapshot`）：只从 store 重建，重建后 bump home revision（A10）；
+//! - **会话**（`SessionManager`）：只改 sessions revision，**不动** home revision（WIRE §5）；
+//! - **外观 / 插件目录**：各发自己的 `invalidate` topic；
+//! - **store 写**：全走 `Writer` 的单 writer 队列（由 `hes-store` 保证串行）。
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, RwLock, Weak};
+
+use chrono::{DateTime, SecondsFormat, Utc};
+use hes_actions::plan::{ActionRequest, SolveContext, SolveRequest};
+use hes_actions::playability::ExtensionProbe;
+use hes_actions::session::{PlanOpen, PlaybackSignal, ProgressUpdate, SessionManager};
+use hes_actions::{ActionError, PlanEffect};
+use hes_connector_api::ConnectorRegistry;
+use hes_core::{DeviceId, ItemId, PlanId, ProfileId, SessionId};
+use hes_http::{HubApi, MediaSource, WallpaperImage};
+use hes_media::PlayerConfig;
+use hes_proto::{
+    ActionPlan, Appearance, ErrorCode, HomeSnapshot, PluginSurface, PluginSummary, PluginView,
+    ProgressReport, SearchResponse, SessionSummary, SessionsResponse, Topic,
+};
+use hes_store::{Reader, Store, Writer};
+
+use crate::bus::SharedBus;
+use crate::config::HubConfig;
+use crate::executor;
+use crate::plugins::PluginHost;
+
+pub struct Hub {
+    pub config: HubConfig,
+    reader: Reader,
+    writer: Writer,
+    registry: ConnectorRegistry,
+    bus: SharedBus,
+    snapshot: RwLock<Arc<HomeSnapshot>>,
+    sessions_view: RwLock<Arc<SessionsResponse>>,
+    appearance: RwLock<Appearance>,
+    plugins: RwLock<PluginHost>,
+    sessions: Mutex<SessionManager>,
+    profile: ProfileId,
+    player: PlayerConfig,
+    probe: ExtensionProbe,
+    /// 自己的弱引用：起播放器观察线程时需要拿到 `Arc<Hub>` 回调状态。
+    self_ref: Weak<Hub>,
+}
+
+impl Hub {
+    /// 装配（HUB-RUNTIME §4 第 3–4 步）：开 store、读外观、扫插件、调 profiles、发第一份快照。
+    pub fn open(
+        config: HubConfig,
+        store: Store,
+        registry: ConnectorRegistry,
+        bus: SharedBus,
+    ) -> Result<Arc<Hub>, String> {
+        let reader = store.reader();
+        let writer = store.writer();
+        let profile = reader
+            .default_profile()
+            .map_err(|e| format!("default profile: {e}"))?
+            .id;
+
+        let appearance = load_appearance(&config.data_dir);
+        let plugins = PluginHost::scan(&config.plugins_dir(), &config.data_dir);
+
+        let player = PlayerConfig {
+            bin: config.mpv.clone(),
+            runtime_dir: runtime_dir(&config),
+            fullscreen: true,
+        };
+
+        let hub = Arc::new_cyclic(|self_ref| Hub {
+            config,
+            reader,
+            writer,
+            registry,
+            bus,
+            snapshot: RwLock::new(Arc::new(empty_snapshot())),
+            sessions_view: RwLock::new(Arc::new(SessionsResponse {
+                revision: 0,
+                sessions: Vec::new(),
+            })),
+            appearance: RwLock::new(appearance),
+            plugins: RwLock::new(plugins),
+            sessions: Mutex::new(SessionManager::new()),
+            profile,
+            player,
+            probe: ExtensionProbe,
+            self_ref: self_ref.clone(),
+        });
+        hub.rebuild_home();
+        hub.refresh_session_view(1);
+        Ok(hub)
+    }
+
+    pub fn reader(&self) -> &Reader {
+        &self.reader
+    }
+
+    pub fn writer(&self) -> &Writer {
+        &self.writer
+    }
+
+    pub fn registry(&self) -> &ConnectorRegistry {
+        &self.registry
+    }
+
+    pub fn profile(&self) -> &ProfileId {
+        &self.profile
+    }
+
+    pub fn bus(&self) -> &SharedBus {
+        &self.bus
+    }
+
+    pub fn player_config(&self) -> &PlayerConfig {
+        &self.player
+    }
+
+    /// 从 store 重建首页快照并发布（内容行变了才调）。
+    pub fn rebuild_home(&self) -> u64 {
+        let items = self.reader.items_for_home(&self.profile).unwrap_or_else(|error| {
+            tracing::error!(%error, "items_for_home failed; keeping rows empty");
+            Vec::new()
+        });
+        let has_sources = self
+            .reader
+            .sources()
+            .map(|sources| sources.iter().any(|source| source.enabled))
+            .unwrap_or(false);
+        let (widgets, tabs) = self.plugins.read().unwrap().home_entries();
+
+        let revision = self.bus.home_revision() + 1;
+        let snapshot = crate::home::build_home(crate::home::HomeInput {
+            revision,
+            items: &items,
+            has_sources,
+            widgets,
+            tabs,
+        });
+        *self.snapshot.write().unwrap() = Arc::new(snapshot);
+        self.bus.publish_home()
+    }
+
+    /// 落一次进度（store）；`bump_home` 只在需要重算首页时置真。
+    fn persist_progress(
+        &self,
+        update: &ProgressUpdate,
+        bump_home: bool,
+    ) -> Result<(), hes_store::StoreError> {
+        self.writer.set_progress(
+            update.profile_id.clone(),
+            update.item_id.clone(),
+            update.position_ms,
+            update.duration_ms,
+        )?;
+        if bump_home {
+            self.rebuild_home();
+        }
+        Ok(())
+    }
+
+    /// 把会话列表重算一份并发布（只 bump sessions revision，WIRE §5）。
+    pub fn refresh_session_view(&self, revision: u64) {
+        let sessions = { self.sessions.lock().unwrap().live_sessions() };
+        let response = SessionsResponse {
+            revision,
+            sessions: sessions
+                .into_iter()
+                .map(|session| SessionSummary {
+                    session_id: session.id.as_str().to_owned(),
+                    item_id: session.item_id.as_str().to_owned(),
+                    op: Some(hes_proto::ActionKind::Play),
+                    state: match session.state {
+                        hes_actions::session::SessionState::Starting => hes_proto::SessionState::Starting,
+                        _ => hes_proto::SessionState::Playing,
+                    },
+                    started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+                })
+                .collect(),
+        };
+        *self.sessions_view.write().unwrap() = Arc::new(response);
+    }
+
+    /// 播放器观察线程报上来的信号（`executor` 调）。
+    pub fn on_playback_signal(
+        &self,
+        session_id: &SessionId,
+        signal: PlaybackSignal,
+        now: DateTime<Utc>,
+    ) {
+        let update = {
+            let mut manager = self.sessions.lock().unwrap();
+            manager.playback_signal(session_id, signal, now)
+        };
+
+        // 会话列表变化才会 bump sessions revision。位置/时长每秒钟变几次，不是状态变化，
+        // 不能拿它去发 SSE（壳会被进度刷屏），只把进度落盘。
+        let publish = matches!(
+            signal,
+            PlaybackSignal::Started
+                | PlaybackSignal::Paused(_)
+                | PlaybackSignal::Ended
+                | PlaybackSignal::Failed
+        );
+        if publish {
+            let revision = self.bus.sessions_revision() + 1;
+            self.refresh_session_view(revision);
+            self.bus.publish_sessions();
+        }
+
+        if let Some(update) = &update {
+            let ended = matches!(signal, PlaybackSignal::Ended | PlaybackSignal::Failed);
+            if let Err(error) = self.persist_progress(update, ended) {
+                tracing::error!(%error, "could not persist progress");
+            }
+        }
+    }
+
+    /// 把一个被接受的 plan 拆成会话要的东西（调用方已经校验过）。
+    fn plan_open(plan: &ActionPlan) -> Option<PlanOpen> {
+        let session = plan.session.as_ref()?;
+        let expires_at = DateTime::parse_from_rfc3339(&plan.expires_at)
+            .ok()
+            .map(|time| time.with_timezone(&Utc))
+            .unwrap_or_else(Utc::now);
+        let duration_ms = plan
+            .steps
+            .first()
+            .and_then(|step| step.params.get("durationMs"))
+            .and_then(|value| value.as_u64())
+            .unwrap_or(0);
+        Some(PlanOpen {
+            plan_id: PlanId::new(plan.plan_id.clone()),
+            expires_at,
+            session_id: SessionId::new(session.session_id.clone()),
+            item_id: ItemId::new(plan.item_id.clone()),
+            device_id: DeviceId::new(
+                session
+                    .focus_device
+                    .clone()
+                    .unwrap_or_else(|| "hub".to_owned()),
+            ),
+            return_to: session.return_to.clone(),
+            duration_ms,
+        })
+    }
+}
+
+fn empty_snapshot() -> HomeSnapshot {
+    HomeSnapshot {
+        revision: 0,
+        role: hes_proto::Role::Hub,
+        slots: Vec::new(),
+        rows: Vec::new(),
+        widgets: Vec::new(),
+        tabs: Vec::new(),
+    }
+}
+
+/// 运行时目录：socket 与播放器日志。systemd 单元给 `$XDG_RUNTIME_DIR`。
+fn runtime_dir(config: &HubConfig) -> PathBuf {
+    match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir).join("hes"),
+        _ => config.data_dir.join("run"),
+    }
+}
+
+fn appearance_path(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("appearance.json")
+}
+
+fn load_appearance(data_dir: &std::path::Path) -> Appearance {
+    std::fs::read_to_string(appearance_path(data_dir))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn save_appearance(data_dir: &std::path::Path, appearance: &Appearance) -> Result<(), String> {
+    let path = appearance_path(data_dir);
+    let text = serde_json::to_string_pretty(appearance).map_err(|e| e.to_string())?;
+    // 写临时文件再 rename：写到一半掉电不会把配置写成半截。
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+/// `executor` 需要拿到 `Arc<Hub>` 才能从观察线程回调；升级失败（hub 已在关停）就不管了。
+pub(crate) fn arc_of(hub: &Hub) -> Option<Arc<Hub>> {
+    hub.self_ref.upgrade()
+}
+
+fn api_error(error: ActionError) -> hes_http::ApiError {
+    hes_http::ApiError::new(error.code().to_wire(), error.to_string())
+}
+
+impl HubApi for Hub {
+    fn revision(&self) -> u64 {
+        self.bus.home_revision()
+    }
+
+    fn home(&self) -> HomeSnapshot {
+        self.snapshot.read().unwrap().as_ref().clone()
+    }
+
+    fn sessions(&self) -> SessionsResponse {
+        self.sessions_view.read().unwrap().as_ref().clone()
+    }
+
+    fn appearance(&self) -> Appearance {
+        self.appearance.read().unwrap().clone()
+    }
+
+    fn put_appearance(&self, mut next: Appearance) -> Appearance {
+        let mut current = self.appearance.write().unwrap();
+        next.revision = current.revision + 1;
+        if let Err(error) = save_appearance(&self.config.data_dir, &next) {
+            tracing::error!(%error, "could not persist appearance");
+        }
+        *current = next.clone();
+        // 外观不动 home revision，只发自己的 topic（1.5：改壁纸不该让内容行重绘）。
+        self.bus.publish_topic(Topic::Appearance);
+        next
+    }
+
+    fn wallpaper_image(&self) -> Option<WallpaperImage> {
+        let appearance = self.appearance.read().unwrap().clone();
+        if appearance.wallpaper.source != hes_proto::WallpaperSource::File {
+            return None;
+        }
+        let path = appearance.wallpaper.path?;
+        let bytes = std::fs::read(&path).ok()?;
+        let content_type = match path.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+            Some("png") => "image/png",
+            Some("jpg") | Some("jpeg") => "image/jpeg",
+            Some("webp") => "image/webp",
+            _ => "application/octet-stream",
+        };
+        Some(WallpaperImage {
+            content_type: content_type.to_owned(),
+            bytes,
+        })
+    }
+
+    fn plugins(&self) -> Vec<PluginSummary> {
+        self.plugins.read().unwrap().summaries()
+    }
+
+    fn set_plugin_enabled(
+        &self,
+        id: &str,
+        enabled: bool,
+    ) -> Result<PluginSummary, hes_http::ApiError> {
+        let summary = {
+            let mut host = self.plugins.write().unwrap();
+            let known = host.has(id);
+            match host.set_enabled(id, enabled) {
+                Ok(summary) => summary,
+                Err(message) => {
+                    let code = if known {
+                        ErrorCode::Internal
+                    } else {
+                        ErrorCode::NotFound
+                    };
+                    return Err(hes_http::ApiError::new(code, message));
+                }
+            }
+        };
+        // 插件开关会改变首页的 widget 与顶栏 tab（验收 12）→ 重算快照并发 invalidate。
+        self.rebuild_home();
+        self.bus.publish_topic(Topic::Plugins);
+        Ok(summary)
+    }
+
+    fn plugin_view(
+        &self,
+        id: &str,
+        surface: PluginSurface,
+    ) -> Result<PluginView, hes_http::ApiError> {
+        self.plugins
+            .read()
+            .unwrap()
+            .view(id, surface)
+            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("没有插件 {id}")))
+    }
+
+    fn action_plan(&self, request: ActionRequest) -> Result<ActionPlan, hes_http::ApiError> {
+        let now = Utc::now();
+        let item = self
+            .reader
+            .item(&request.item_id)
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?
+            .ok_or_else(|| {
+                hes_http::ApiError::new(
+                    ErrorCode::NotFound,
+                    format!("条目不存在：{}", request.item_id),
+                )
+            })?;
+
+        // 用户状态（进度）只在拼 plan 时看一次：继续观看的起点就是它。
+        let user_state = self
+            .reader
+            .items_for_home(&self.profile)
+            .ok()
+            .and_then(|entries| {
+                entries
+                    .into_iter()
+                    .find(|entry| entry.item_id == request.item_id)
+            })
+            .map(|entry| entry.user_state)
+            .unwrap_or_else(|| hes_core::UserState::empty(self.profile.clone()));
+
+        let active_session = self
+            .sessions
+            .lock()
+            .unwrap()
+            .active()
+            .map(|session| session.id.clone());
+        let hub_device = DeviceId::new(self.config.device_id.clone());
+        let media_base = self.config.media_base();
+        let ctx = SolveContext {
+            hub_device: &hub_device,
+            media_base: &media_base,
+            now,
+            plan_ttl_seconds: self.config.plan_ttl_seconds,
+            active_session: active_session.as_ref(),
+            probe: &self.probe,
+        };
+        let solved = hes_actions::solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &user_state,
+                action: request.action,
+            },
+        )
+        .map_err(api_error)?;
+
+        // 接管时前一个会话的进度要先落盘，不能因为换了片就把位置丢了。
+        if let Some(open) = Self::plan_open(&solved.plan) {
+            let previous = {
+                let mut manager = self.sessions.lock().unwrap();
+                manager.plan_accepted(&open, &self.profile, now)
+            };
+            if let Some(update) = previous {
+                if let Err(error) = self.persist_progress(&update, false) {
+                    tracing::error!(%error, "could not persist the replaced session's progress");
+                }
+            }
+        }
+
+        match &solved.effect {
+            PlanEffect::StartPlayback {
+                session_id,
+                item_id,
+                media_url,
+                start_at_ms,
+                title,
+            } => executor::start_playback(
+                self,
+                session_id,
+                item_id,
+                media_url,
+                *start_at_ms,
+                title,
+            ),
+            PlanEffect::LaunchSteam { app_id, uri } => executor::launch_steam(app_id, uri),
+        }
+
+        // 新会话落账后会话列表变了（WIRE §5：只 bump sessions revision）。
+        if solved.plan.session.is_some() {
+            let revision = self.bus.sessions_revision() + 1;
+            self.refresh_session_view(revision);
+            self.bus.publish_sessions();
+        }
+
+        Ok(solved.plan)
+    }
+
+    fn report_progress(&self, report: ProgressReport) -> Result<(), hes_http::ApiError> {
+        let now = Utc::now();
+        let item_id = ItemId::new(report.item_id.clone());
+        let update = self.sessions.lock().unwrap().progress_reported(
+            &self.profile,
+            &item_id,
+            report.position_ms,
+            report.duration_ms,
+            now,
+        );
+        self.persist_progress(&update, false)
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?;
+        // 进度变了，继续观看那一行得重算（验收 3 / 6）。
+        self.rebuild_home();
+        Ok(())
+    }
+
+    fn search(&self, query: &str) -> SearchResponse {
+        let items = self.reader.search(&self.profile, query).unwrap_or_else(|error| {
+            tracing::error!(%error, "search failed");
+            Vec::new()
+        });
+        SearchResponse {
+            query: query.to_owned(),
+            items: items
+                .iter()
+                .map(|entry| hes_core::item_ref(&entry.item, &entry.user_state))
+                .collect(),
+        }
+    }
+
+    fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic> {
+        self.bus.subscribe()
+    }
+
+    fn media_stream(&self, session_id: &str) -> Option<MediaSource> {
+        let session = {
+            let manager = self.sessions.lock().unwrap();
+            manager.session(&SessionId::new(session_id)).cloned()
+        }?;
+        if session.state == hes_actions::session::SessionState::Ended {
+            return None;
+        }
+        let item = self.reader.item(&session.item_id).ok()??;
+        let locator = item
+            .offers
+            .iter()
+            .find(|offer| offer.action == hes_core::ActionKind::Play)
+            .map(|offer| offer.locator.clone())?;
+        if locator.starts_with("http://") || locator.starts_with("https://") {
+            // 外部源直接读外部地址，不经 hub。
+            return None;
+        }
+        let content_type = match locator.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+            Some("mp4") | Some("m4v") => "video/mp4",
+            Some("webm") => "video/webm",
+            Some("mkv") => "video/x-matroska",
+            Some("avi") => "video/x-msvideo",
+            Some("mov") => "video/quicktime",
+            Some("ts") | Some("m2ts") => "video/mp2t",
+            _ => "application/octet-stream",
+        };
+        Some(MediaSource {
+            path: PathBuf::from(locator),
+            content_type: content_type.to_owned(),
+        })
+    }
+}
