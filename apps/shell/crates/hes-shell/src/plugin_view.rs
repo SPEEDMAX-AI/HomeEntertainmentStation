@@ -73,6 +73,42 @@ mod tests {
     use super::*;
     use hes_client::{ContainerNode, TextNode};
 
+    /// The hub's own example plugins (`apps/hub/plugins/examples`) must parse into `PluginNode` -
+    /// they are what a real hub serves for `/v1/plugins/<id>/view`.
+    #[test]
+    fn the_hubs_example_views_parse_into_the_node_tree() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../apps/hub/plugins/examples");
+        for (file, expected_title) in [
+            ("reminders/view.widget.json", "提醒"),
+            ("library-tab/view.tab.json", "全部影片"),
+        ] {
+            let Ok(text) = std::fs::read_to_string(root.join(file)) else {
+                continue; // the examples are optional for a standalone checkout
+            };
+            // The example files are the view body (`title` + `root`); the hub adds `pluginId`.
+            let body: serde_json::Value =
+                serde_json::from_str(&text).unwrap_or_else(|error| panic!("{file}: {error}"));
+            let wrapped = serde_json::json!({
+                "pluginId": "example",
+                "title": body["title"],
+                "root": body["root"],
+            });
+            let view: PluginView = serde_json::from_value(wrapped)
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
+            assert_eq!(view.title, expected_title, "{file}");
+            let node = view.root.unwrap_or_else(|| panic!("{file}: no root"));
+            let children = match node {
+                PluginNode::Column(container) | PluginNode::Row(container) => container.children,
+                other => panic!("{file}: unexpected root {other:?}"),
+            };
+            assert!(!children.is_empty(), "{file}: the root row/column has children");
+            assert!(
+                children.iter().all(|child| matches!(child, PluginNode::Text(_))),
+                "{file}: both examples are text nodes"
+            );
+        }
+    }
+
     fn view(root: Option<PluginNode>, unavailable: Option<&str>) -> PluginView {
         PluginView {
             plugin_id: "clock".into(),
