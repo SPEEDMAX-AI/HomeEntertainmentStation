@@ -3,10 +3,10 @@
   "slug": "plugins",
   "title": "插件 tab/widget 加载、关掉消失、崩溃不中断播放",
   "owner": "linux dev + gpui dev",
-  "verdict": "fail",
-  "ran_at_utc": "2027-01-01T12:56:19Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T13:23:28Z",
   "commit": {
-    "HEAD": "6856fcc4f746152f728dadb2f434e6b1db8f45db",
+    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -27,14 +27,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": "156801c",
-    "shell": "156801c"
+    "hub": "2440847",
+    "shell": "2440847"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -44,7 +44,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 107 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -101,32 +101,32 @@
     {
       "name": "plugin-screen-without-shell-restart",
       "ok": true,
-      "detail": "hes-shell pid before=213957 after=213957"
+      "detail": "hes-shell pid before=229685 after=229685"
     },
     {
       "name": "plugin-toggle-does-not-interrupt-playback",
       "ok": true,
-      "detail": "action-plans HTTP 200; plugin toggled off+on at monotonic 6189594399 us: 63 time-pos sample(s) before / 99 after, strictly increasing=True ([0.083333, 0.125, 0.166667]...[6.75, 6.791667]); sessions after the toggle=[{'sessionId': 'ses_aba76f89b8ae', 'itemId': '1f981e8b-12f5-4cbe-925d-0b567db92c13', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:55:33Z'}]"
+      "detail": "action-plans HTTP 200; plugin toggled off+on at monotonic 7834327944 us: 63 time-pos sample(s) before / 98 after, strictly increasing=True ([0.083333, 0.125, 0.166667]...[6.708333, 6.75]); sessions after the toggle=[{'sessionId': 'ses_ec7cd1e992bd', 'itemId': '6e21a822-0ef5-459c-b05c-cd7f1a6523e4', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T13:22:57Z'}]"
     },
     {
       "name": "tab-confirm-opens-plugin-view",
       "ok": true,
-      "detail": "'shell:focus kind=tab row=- item=library-tab t=36938' + ENTER on the top-bar tab: 51.76% of the screen changed by >5/255 (>= 0.80% means a rendered view, not the `TAB <id>` notice line; ui-tab-focus.png -> ui-tab-open.png)"
+      "detail": "'shell:focus kind=tab row=- item=library-tab t=116708' + ENTER on the top-bar tab: 6.24% of the screen changed by >5/255 (>= 0.80% means a rendered view, not the `TAB <id>` notice line; ui-tab-focus.png -> ui-tab-open.png)"
     },
     {
       "name": "tab-back-returns-home-and-focus",
-      "ok": false,
-      "detail": "BACK from the tab view: screen 0.57% from the home baseline, focus kind=tab (item = back on the card it left from)"
+      "ok": true,
+      "detail": "BACK from the tab view: screen 0.00% from the tab-focused home screen (ui-tab-focus.png), focus kind=tab (tab = back on the tab it was opened from)"
     },
     {
       "name": "widget-confirm-opens-plugin-view",
-      "ok": false,
-      "detail": "'shell:focus kind=widget row=widget:reminders item=- t=48999' + ENTER on the widget row: 0.05% of the screen changed by >5/255 (>= 0.80% means the view's data text is on screen, not the `WIDGET <id>` notice; ui-widget-focus.png -> ui-widget-open.png)"
+      "ok": true,
+      "detail": "'shell:focus kind=widget row=widget:reminders item=- t=121269' + ENTER on the widget row: 6.19% of the screen changed by >5/255 (>= 0.80% means the view's data text is on screen, not the `WIDGET <id>` notice; ui-widget-focus.png -> ui-widget-open.png)"
     },
     {
       "name": "widget-back-returns-home-and-focus",
       "ok": true,
-      "detail": "BACK from the widget view: screen 0.08% from the widget-row baseline, focus kind=widget (widget = back on the widget row it left from)"
+      "detail": "BACK from the widget view: screen 0.00% from the widget-row baseline, focus kind=widget (widget = back on the widget row it left from)"
     }
   ],
   "blockers": [],

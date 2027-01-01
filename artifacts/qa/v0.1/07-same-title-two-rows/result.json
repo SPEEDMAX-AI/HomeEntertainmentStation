@@ -4,9 +4,9 @@
   "title": "同一片在两排，上下移动不跳错",
   "owner": "gpui dev",
   "verdict": "pass",
-  "ran_at_utc": "2027-01-01T12:48:59Z",
+  "ran_at_utc": "2027-01-01T13:22:31Z",
   "commit": {
-    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -26,14 +26,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": "156801c",
-    "shell": "156801c"
+    "hub": "2440847",
+    "shell": "2440847"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 107 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -65,7 +65,7 @@
     {
       "name": "focus-log-marker",
       "ok": true,
-      "detail": "145 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
+      "detail": "265 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
     },
     {
       "name": "focus-row-changes-item-stays",
@@ -80,7 +80,7 @@
     {
       "name": "fixture-same-item-two-rows",
       "ok": true,
-      "detail": "item id in >1 row: 'cb2ce4b0-44a9-4f6e-befe-2af3d84deaed'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
+      "detail": "item id in >1 row: 'bf443a22-a29f-451c-9fa2-55583658dc0e'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Downloading Game', 'QA Uninstalled Game', 'QA Installed Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
     },
     {
       "name": "home-focus-logs-every-move",

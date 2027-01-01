@@ -3,10 +3,10 @@
   "slug": "kill-hub-keeps-playing",
   "title": "播中杀 hub 继续播；重启后进度补上",
   "owner": "linux dev",
-  "verdict": "fail",
-  "ran_at_utc": "2027-01-01T12:48:47Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T13:22:19Z",
   "commit": {
-    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -26,14 +26,14 @@
   "criteria_status": "ready",
   "criteria_gaps": [],
   "build_commits": {
-    "hub": "156801c",
-    "shell": "156801c"
+    "hub": "2440847",
+    "shell": "2440847"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -43,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 67 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 107 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -65,22 +65,27 @@
     {
       "name": "time-pos-keeps-growing-over-dead-hub",
       "ok": true,
-      "detail": "86 sample(s) before / 367 after the hub stop at monotonic 5744316514 us; time-pos sequence=[0.083333, 0.125, 0.166667, 0.208333, 0.25, 0.291667]...[18.833333, 18.875, 18.916667]"
+      "detail": "86 sample(s) before / 368 after the hub stop at monotonic 7755965171 us; time-pos sequence=[0.083333, 0.125, 0.166667, 0.208333, 0.25, 0.291667]...[18.875, 18.916667, 18.958333]"
     },
     {
       "name": "mpv-alive-while-hub-down",
       "ok": true,
-      "detail": "pgrep -a mpv with the hub stopped: '211195 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all'"
+      "detail": "pgrep -a mpv with the hub stopped: '229980 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resum'"
     },
     {
       "name": "session-survives-hub-restart",
-      "ok": false,
-      "detail": "GET /v1/sessions after the hub came back: []"
+      "ok": true,
+      "detail": "GET /v1/sessions after the hub came back: [{'sessionId': 'ses_053d4581713e', 'itemId': '2204979b-367b-46b2-aec1-cb3677590390', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T13:21:38Z'}]"
     },
     {
-      "name": "progress-matches-time-pos-after-restart",
-      "ok": false,
-      "detail": "item 168222f4-bb43-4857-ab98-85410b52389b: progress=5000 ms vs last time-pos 18.916667 s (<=2000 ms)"
+      "name": "progress-at-adopt-matches-time-pos",
+      "ok": true,
+      "detail": "item 2204979b-367b-46b2-aec1-cb3677590390: /v1/home progress right after the hub came back = 13375 ms vs mpv's time-pos around the restart = 13.416667 s (<=2000 ms; WIRE §5 bumps home at the adopt boundary, not continuously while playing)"
+    },
+    {
+      "name": "progress-at-end-matches-time-pos",
+      "ok": true,
+      "detail": "item 2204979b-367b-46b2-aec1-cb3677590390: /v1/home progress after the session ended = 18958 ms vs mpv's last time-pos = 18.958333 s (<=2000 ms)"
     }
   ],
   "blockers": [],
@@ -91,6 +96,7 @@
     "markers.jsonl",
     "action-plan.json",
     "sessions-after-restart.json",
-    "home-after-restart.json"
+    "home-after-restart.json",
+    "home-after-end.json"
   ]
 }

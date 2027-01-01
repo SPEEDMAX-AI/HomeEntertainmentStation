@@ -1,14 +1,14 @@
 {
-  "ran_at_utc": "2027-01-01T12:56:19Z",
+  "ran_at_utc": "2027-01-01T13:23:28Z",
   "commit": {
-    "HEAD": "6856fcc4f746152f728dadb2f434e6b1db8f45db",
+    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
   "env": {
-    "ran_at_utc": "2027-01-01T12:55:14Z",
+    "ran_at_utc": "2027-01-01T13:19:57Z",
     "screen": "screen.png",
     "summary": {
       "hub_url": "http://127.0.0.1:8787",
@@ -19,10 +19,10 @@
         "version": "0.1.0"
       },
       "hub_ok": true,
-      "shell_first_frame_markers": 67,
-      "hub_start_markers": 232,
-      "hub_ready_markers": 186,
-      "shell_focus_markers": 161,
+      "shell_first_frame_markers": 101,
+      "hub_start_markers": 330,
+      "hub_ready_markers": 284,
+      "shell_focus_markers": 258,
       "mpv_path": "/usr/bin/mpv",
       "unit_hes_hub": true,
       "unit_hes_shell": true,
@@ -36,11 +36,100 @@
   },
   "results": [
     {
+      "item": "01",
+      "slug": "cold-start-home",
+      "verdict": "pass",
+      "owner": "gpui dev + linux dev",
+      "blockers": []
+    },
+    {
+      "item": "02",
+      "slug": "empty-rows-no-sources",
+      "verdict": "criteria-tbd",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "03",
+      "slug": "play-under-2s-continue",
+      "verdict": "pass",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "04",
+      "slug": "steam-not-installed",
+      "verdict": "criteria-tbd",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "05",
+      "slug": "steam-downloading",
+      "verdict": "criteria-tbd",
+      "owner": "linux dev + ip tv dev + gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "06",
+      "slug": "kill-hub-keeps-playing",
+      "verdict": "pass",
+      "owner": "linux dev",
+      "blockers": []
+    },
+    {
+      "item": "07",
+      "slug": "same-title-two-rows",
+      "verdict": "pass",
+      "owner": "gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "08",
+      "slug": "restart-rename-identity",
+      "verdict": "criteria-tbd",
+      "owner": "ip tv dev + linux dev",
+      "blockers": []
+    },
+    {
+      "item": "09",
+      "slug": "search-cross-source",
+      "verdict": "criteria-tbd",
+      "owner": "ip tv dev + linux dev + gpui dev",
+      "blockers": []
+    },
+    {
+      "item": "10",
+      "slug": "no-app-icons-no-password",
+      "verdict": "criteria-tbd",
+      "owner": "全体",
+      "blockers": []
+    },
+    {
+      "item": "11",
+      "slug": "appearance",
+      "verdict": "pass",
+      "owner": "gpui dev + linux dev",
+      "blockers": []
+    },
+    {
       "item": "12",
       "slug": "plugins",
-      "verdict": "fail",
+      "verdict": "pass",
       "owner": "linux dev + gpui dev",
       "blockers": []
+    },
+    {
+      "item": "13",
+      "slug": "sleep-quick-menu",
+      "verdict": "blocked",
+      "owner": "linux dev + gpui dev",
+      "blockers": [
+        {
+          "name": "logind-suspend",
+          "detail": "journal this boot has 0 suspend/resume event(s) (the sleep half is the platform's, not the player's); last: "
+        }
+      ]
     }
   ]
 }

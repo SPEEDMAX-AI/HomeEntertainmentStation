@@ -3,10 +3,10 @@
   "slug": "play-under-2s-continue",
   "title": "按确定 2 秒内开始播；退出再进在继续看第一排且进度正确",
   "owner": "linux dev + ip tv dev + gpui dev",
-  "verdict": "fail",
-  "ran_at_utc": "2027-01-01T12:47:55Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T13:21:26Z",
   "commit": {
-    "HEAD": "a98f92b43b19b36d5eea64c940adef82ead2ecf8",
+    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
     "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -31,14 +31,14 @@
     }
   ],
   "build_commits": {
-    "hub": "156801c",
-    "shell": "156801c"
+    "hub": "2440847",
+    "shell": "2440847"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='156801c' shell='156801c' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -48,7 +48,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 66 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 106 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -85,7 +85,7 @@
     {
       "name": "play-starts-under-2s",
       "ok": true,
-      "detail": "action_sent -> mpv first frame: [273, 277, 289] ms (median 277 ms, limit 2000); runs=[{\"run\": 1, \"focused_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"seeded_position_ms\": 1000, \"seeded_duration_ms\": 12000, \"action_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"action_monotonic_us\": 5688091269, \"first_frame_us\": 5688364588, \"delta_ms\": 273, \"last_time_pos_s\": 5.8, \"sessions_http\": 200, \"playing_item_ids\": [\"f8300631-238a-40a1-a49d-2e9304fcaf57\"], \"playing_states\": [\"playing\"],"
+      "detail": "action_sent -> mpv first frame: [312, 300, 279] ms (median 300 ms, limit 2000); runs=[{\"run\": 1, \"focused_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"seeded_position_ms\": 1000, \"seeded_duration_ms\": 12000, \"action_item\": \"f8300631-238a-40a1-a49d-2e9304fcaf57\", \"action_monotonic_us\": 7694970558, \"first_frame_us\": 7695282473, \"delta_ms\": 312, \"last_time_pos_s\": 3.666667, \"sessions_http\": 200, \"playing_item_ids\": [\"f8300631-238a-40a1-a49d-2e9304fcaf57\"], \"playing_states\": [\"playi"
     },
     {
       "name": "action-matches-focused-card",
@@ -99,13 +99,13 @@
     },
     {
       "name": "session-cleared-after-back",
-      "ok": false,
-      "detail": "sessions after BACK: [[{'sessionId': 'ses_f25b6d3edaaf', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:14Z'}], [{'sessionId': 'ses_de0ebf53beda', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:27Z'}], [{'sessionId': 'ses_6398d8265e42', 'itemId': 'f8300631-238a-40a1-a49d-2e9304fcaf57', 'op': 'play', 'state': 'playing', 'startedAt': '2027-01-01T12:47:40Z'}]]"
+      "ok": true,
+      "detail": "sessions after BACK: [[], [], []]"
     },
     {
       "name": "mpv-runs-with-ipc-socket",
       "ok": true,
-      "detail": "pgrep -a mpv during playback: ['210525 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/', '210661 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/', '210799 mpv --no-config --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/']"
+      "detail": "pgrep -a mpv during playback (truncated): ['229236 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-', '229370 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-', '229504 mpv --no-config --input-conf=/run/user/1000/hes/input.conf --no-terminal --idle=no --audio-fallback-to-']"
     },
     {
       "name": "continue-row-first-after-return",
@@ -115,12 +115,17 @@
     {
       "name": "progress-matches-exit-position",
       "ok": true,
-      "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): [(5800, 5.8), (5267, 5.266667), (5267, 5.266667)]"
+      "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): [(3667, 3.666667), (3200, 3.2), (3267, 3.266667)]"
+    },
+    {
+      "name": "shell-returns-home-after-mpv-killed",
+      "ok": true,
+      "detail": "OK put the PLAYING page up (51.9% of the screen away from home); `pkill -x mpv` then brought the home screen back within 10 s (0.00% away from the home baseline) without restarting the shell; screenshots f23-*.png"
     },
     {
       "name": "continue-row-survives-restart",
       "ok": true,
-      "detail": "after restarting hub+shell: rows[0]=CONTINUE first=f8300631-238a-40a1-a49d-2e9304fcaf57 (played f8300631-238a-40a1-a49d-2e9304fcaf57) progress=5267 (before restart 5267)"
+      "detail": "after restarting hub+shell: rows[0]=CONTINUE first=f8300631-238a-40a1-a49d-2e9304fcaf57 (played f8300631-238a-40a1-a49d-2e9304fcaf57) progress=3733 (before restart 3267)"
     }
   ],
   "blockers": [],
@@ -136,6 +141,9 @@
     "home-after-run1.json",
     "home-after-run2.json",
     "home-after-run3.json",
+    "f23-home-before.png",
+    "f23-playing.png",
+    "f23-home-after.png",
     "home-after-restart.json"
   ]
 }
