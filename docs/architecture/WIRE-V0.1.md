@@ -1,0 +1,66 @@
+# v0.1 线形约定（端点 + ItemRef）
+
+> 架构师，2027-01-01。回答 gpui dev 开工回报的 4 个问题。本文件是 `CONTRACT.md` 1.4/1.5 的补充，字段冻结以本文为准。
+
+## 0. `hes-proto` 放哪里
+
+- **提到仓库根：`crates/hes-proto/`**，不挂在 `apps/hub/crates` 也不挂 `apps/shell/crates`。两边都用 path 依赖指向它。
+- owner：schema 由架构定（本文）；实现由第一个需要它的人建（gpui dev 现在就建，把 `hes-client::wire` 搬进去）。
+- hub 侧不得再手写一份 DTO。
+
+## 1. 端点清单（v0.1）
+
+| 方法 + 路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /v1/health` | — | `{ ok: bool, revision: u64, version: string }` |
+| `GET /v1/home` | — | `HomeSnapshot`（CONTRACT 1.4） |
+| `GET /v1/events` | — | SSE：`event: invalidate`，`data: {"topics":["home"\|"appearance"\|"plugins"\|"components"]}` |
+| `POST /v1/action-plans` | `{ itemId, action? }` | `ActionPlan`（CONTRACT 1.2） |
+| `POST /v1/progress` | `{ itemId, positionMs, durationMs }` | `204` |
+| `GET /v1/search?q=` | — | `{ query, items: [ItemRef] }` |
+| `GET/PUT /v1/appearance` | `Appearance` | `Appearance` |
+| `GET /v1/plugins`、`PUT /v1/plugins/<id>` | — | 已安装与启用状态 |
+| `GET /v1/plugins/<id>/view?surface=tab\|widget` | — | 声明式视图树 |
+| `GET /v1/media/<sessionId>/stream` | Range | 字节（自有资产） |
+| `GET /v1/assets/appearance/wallpaper` | — | 图片字节 |
+
+- `/v1/health` **带 `revision`**：壳可用它一次询问判定是否要重拉 `/v1/home`（比轮询 `revision` 另一个端点少一次往返），它等于最新 `HomeSnapshot.revision`。
+- SSE 只是失效通知：收到 `invalidate` 后壳按 `topics` 重拉对应资源，不拿 SSE 带数据。
+- `/v1/search` 的 `items` 用 `ItemRef`（同下）。
+
+## 2. `ItemRef`（冻结）
+
+`HomeSnapshot.rows[].items` 与 `/v1/search` 的 `items` 都是这个形状。完整 `Item` 只在 `GET /v1/items/<id>`。
+
+```text
+ItemRef {
+  id: string,                    // hub 分配的 UUID（CONTRACT 1.1）
+  kind: string,                  // movie|series|episode|live|video|photo|album|song|file|game|app|inputSource|device
+  title: string,
+  sourceId: string,              // 连接器 id
+  subtitle?: string,
+  canonicalId?: string,
+  relatedIds?: [string],
+  artwork?: { poster?: string, backdrop?: string, thumb?: string },
+  badges?: [ { text: string, tone: neutral|info|ok|warn|error } ],
+  progress?: { positionMs: u64, durationMs: u64 },   // hub 拼入的 userState，不是条目自带
+  runnable?: { ok: bool, reasonCode?: string, reason?: string },
+  actions: [ "play" | "open" | "actuate" ]
+}
+```
+
+- `progress` 是 hub 把 `userState` 拼进 `ItemRef` 的结果（CONTRACT 1.1：进度不进条目，由 hub 组装）；壳不改它。
+- `badges[].tone` 只用五个值：`neutral` / `info` / `ok` / `warn` / `error`。
+- `runnable.reasonCode` 的稳定取值（壳只认 token，不解析 `reason` 文本）：
+  - `not-installed`（Steam 游戏未安装）
+  - `not-ready`（已安装但未完成：正在下载/更新，`StateFlags != 4`）
+  - `missing-core` / `missing-bios`（复古）
+  - `unsupported-format`（hub 生成 plan 时判定解不了）
+  - `offline` / `unknown`
+  `reason` 是给人看的短句，可随意换词。
+- `runnable` 缺失时按“可运行”处理（v0.1 只有游戏需要显式标不可运行）。
+
+## 3. 错别的归属
+
+- `hes-client::wire` 的 DTO 搬到 `crates/hes-proto/src/lib.rs`，`hes-client` 改为 `pub use hes_proto::*;`，不再有第二份。
+- 壳只依赖 `crates/hes-proto` 与 `hes-client`；不得依赖 `hes-core`/`hes-store`/`hes-connectors`。

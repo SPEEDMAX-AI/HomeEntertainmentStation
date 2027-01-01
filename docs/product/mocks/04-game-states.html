@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>12.0 · 4 Game states</title>
+<link rel="stylesheet" href="mock.css">
+</head>
+<body>
+<div class="frame">
+  <div class="caption">
+    <b>SPEC</b>
+    <span class="num">12.0 · 4</span>
+    <span class="screen-name">Game states</span>
+    <em>Only the installed card starts; OK does nothing on the other two. Non-runnable cards dim and carry a short reason badge.</em>
+  </div>
+  <div class="screen games">
+    <header class="top">
+      <div class="brand">STATION</div>
+      <div class="grow"></div>
+      <div class="nav-search"><svg class="ico" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 L20.5 20.5"/></svg>SEARCH</div>
+      <div class="clock">9:41</div>
+    </header>
+    <section class="row">
+      <h2>RECENTLY PLAYED</h2>
+      <div class="scroller">
+        <article class="card focus">
+          <span class="flag">Focus</span>
+          <div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/hdmi-gaming.jpg" alt=""><span class="play"></span></div>
+          <div class="title">Harbor Run</div>
+        </article>
+        <article class="card inert weak">
+          <span class="inert-tag">Reachable · OK does nothing</span>
+          <div class="art"><img src="../../../apps/web-launcher-mock/public/wallpapers/lake.jpg" alt=""><span class="state">Not installed</span></div>
+          <div class="title">Dust Circuit</div>
+        </article>
+        <article class="card loading">
+          <div class="art"><img src="../../../apps/web-launcher-mock/public/wallpapers/city.jpg" alt=""><span class="state">Downloading 42%</span><span class="dl"><i></i></span></div>
+          <div class="title">Pale Circuit</div>
+        </article>
+      </div>
+    </section>
+  </div>
+</div>
+</body>
+</html>
