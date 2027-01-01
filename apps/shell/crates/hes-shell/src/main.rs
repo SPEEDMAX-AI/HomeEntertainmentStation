@@ -72,6 +72,8 @@ enum Page {
         row: String,
         focus: usize,
     },
+    /// Designer `110`: the lock screen's settings - the switch and `Change PIN`, plus two hints.
+    LockSettings { focus: usize },
     /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
     /// declarative node tree. Back goes home with the focus untouched.
     PluginView {
@@ -106,6 +108,8 @@ enum Msg {
     Lock(Option<hes_client::LockState>),
     /// `POST /v1/lock/unlock` answered.
     Unlocked(hes_client::UnlockOutcome),
+    /// `PUT /v1/lock { enabled }` answered; carries what was asked for so the subtitle flips at once.
+    LockEnabled { wanted: bool, outcome: hes_client::SetLockOutcome },
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -370,6 +374,8 @@ struct Shell {
     /// owns every key - nothing reaches the home screen (`shell:focus` / `shell:action_sent` stay
     /// silent); `None` = straight to home, which is the default and what a 404 leaves behind.
     lock: Option<hes_shell::lock::LockScreen>,
+    /// What `GET /v1/lock` said the switch is, and what it became on `PUT /v1/lock`.
+    lock_on: bool,
     /// The session list as last fetched: where the control bar reads position, pause and queue.
     playing_state: Option<hes_client::SessionSummary>,
     /// V0.2-WIRE §1 / designer 53: when the session that runs is a live channel, the overlay shows
@@ -446,6 +452,7 @@ impl Shell {
             control_bar: None,
             edge_muted: false,
             lock: None,
+            lock_on: false,
             playing_state: None,
             plugins: Vec::new(),
             plugin_view: None,
@@ -785,6 +792,7 @@ impl Shell {
                 // V0.2-WIRE §6: only `enabled && pinSet` brings the screen up, and only then is
                 // `shell:lock state=locked` printed - a default-off hub prints nothing.
                 if let Some(state) = state {
+                    self.lock_on = state.enabled;
                     // The one rule lives with the model: `enabled && pinSet`.
                     let hub = hes_shell::lock::HubLock {
                         enabled: state.enabled,
@@ -797,6 +805,19 @@ impl Shell {
                     }
                 }
             }
+            Msg::LockEnabled { wanted, outcome } => match outcome {
+                hes_client::SetLockOutcome::Saved => {
+                    // Designer `12a`: the subtitle in Settings flips straight away.
+                    self.lock_on = wanted;
+                }
+                hes_client::SetLockOutcome::NeedsPin => {
+                    // `409`: the switch cannot go on before a PIN exists, so the page sends the
+                    // user to `Change PIN` instead of leaving a row that does nothing.
+                    self.notice =
+                        Some("Set a PIN first under Change PIN, then turn the lock screen on.".to_string());
+                    self.page = Page::LockSettings { focus: 1 };
+                }
+            },
             Msg::Unlocked(outcome) => match outcome {
                 hes_client::UnlockOutcome::Unlocked => {
                     self.lock = None;
@@ -916,6 +937,10 @@ impl Shell {
         }
         if let Page::Children { focus, .. } = self.page {
             self.apply_children_control(focus, control);
+            return;
+        }
+        if let Page::LockSettings { focus } = self.page {
+            self.apply_lock_settings_control(focus, control);
             return;
         }
         if matches!(self.page, Page::PluginView { .. }) {
@@ -1062,6 +1087,7 @@ impl Shell {
                     self.page = Page::Appearance { focus: 0 };
                     self.load_appearance_options();
                 }
+                SettingsRow::Lock => self.page = Page::LockSettings { focus: 0 },
             },
             Control::Back | Control::Home => self.page = Page::Home,
             Control::Menu => self.page = Page::Home,
@@ -1687,6 +1713,86 @@ impl Shell {
         }
     }
 
+    /// Designer `110`: rows are the switch and `Change PIN`. The switch asks `PUT /v1/lock`; a
+    /// `409` (no PIN yet) comes back as `Msg::LockEnabled` and sends the focus to `Change PIN`.
+    fn apply_lock_settings_control(&mut self, focus: usize, control: Control) {
+        match control {
+            Control::Nav(Step::Up) => {
+                self.page = Page::LockSettings { focus: focus.saturating_sub(1) };
+            }
+            Control::Nav(Step::Down) => {
+                self.page = Page::LockSettings { focus: (focus + 1).min(1) };
+            }
+            Control::Confirm => {
+                if focus == 0 {
+                    let wanted = !self.lock_on;
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.put_lock(wanted) {
+                        Ok(outcome) => push(&inbox, Msg::LockEnabled { wanted, outcome }),
+                        Err(error) => push(&inbox, Msg::Notice(format!("LOCK: {error}"))),
+                    });
+                } else {
+                    // `112` / `113` (two matching entries) is the next step; say so instead of
+                    // pretending the PIN changed.
+                    self.notice = Some("Change PIN comes next.".to_string());
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 4 },
+            _ => {}
+        }
+    }
+
+    /// Designer `110`: `Lock screen` title, the switch row, `Change PIN`, and the two hints.
+    fn render_lock_settings(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let rows = [
+            ("Lock screen".to_string(), hes_shell::menu::lock_subtitle(self.lock_on).to_string()),
+            ("Change PIN".to_string(), String::new()),
+        ];
+        let mut column = div()
+            .flex_1()
+            .w_full()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Lock screen"),
+            );
+        for (index, (label, value)) in rows.iter().enumerate() {
+            let focused = index == focus;
+            let mut item = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(118.0))
+                .px(u.px(28.0))
+                .mt(u.px(if index == 0 { 34.0 } else { 12.0 }))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(div().text_size(u.px(metrics::CARD_TITLE_SIZE)).child(label.clone()))
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(rgb(tokens.text_muted))
+                        .child(value.clone()),
+                );
+            if focused {
+                item = item.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
+            }
+            column = column.child(item);
+        }
+        column.child(
+            div()
+                .mt(u.px(20.0))
+                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                .text_color(rgb(tokens.text_muted))
+                .child("The lock screen asks for a 4-digit PIN when the shell starts."),
+        )
+    }
+
     fn apply_playback_control(&mut self, control: Control) {
         use std::time::Duration;
         let hide_at = Instant::now() + Duration::from_secs(5);
@@ -2006,6 +2112,7 @@ impl Render for Shell {
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
+            Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
                 Page::Home => {
@@ -2792,7 +2899,12 @@ impl Shell {
                             div()
                                 .text_size(u.px(metrics::CARD_SUB_SIZE))
                                 .text_color(rgb(tokens.text_muted))
-                                .child(row.subtitle()),
+                                .child(if matches!(row, SettingsRow::Lock) {
+                                    // Designer `12a`: `Off` / `On`, live from the switch.
+                                    hes_shell::menu::lock_subtitle(self.lock_on)
+                                } else {
+                                    row.subtitle()
+                                }),
                         ),
                 )
                 .child(div().text_size(u.px(26.0)).child("\u{203a}"));
