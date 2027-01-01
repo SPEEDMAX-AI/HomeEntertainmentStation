@@ -57,6 +57,9 @@ const IPTV_COL_GAP: f32 = 22.0;
 const IPTV_GROUP_H: f32 = 58.0;
 const IPTV_CHANNEL_H: f32 = 84.0;
 const IPTV_LIST_HEAD: f32 = 46.0;
+/// Sidebar header rows above the scrolling list: the source bar and the search box.
+const IPTV_SIDE_BAR: f32 = 52.0;
+const IPTV_SEARCH_H: f32 = 46.0;
 /// Video fullscreen (IPTV): the channel name / EPG overlay stays up this long after the last
 /// button, and the channel drawer closes itself after the same idle time — the same numbers
 /// the Electron shell's in-app fullscreen uses.
@@ -148,8 +151,7 @@ struct Layout {
     game_installed_top: f32,
 
     // IPTV page.
-    iptv_groups_w: f32,
-    iptv_channel_w: f32,
+    iptv_side_w: f32,
     iptv_stage_w: f32,
     iptv_workspace_h: f32,
 }
@@ -271,16 +273,11 @@ impl Layout {
         let game_installed_top = PAGE_HEAD;
 
         let iptv_workspace_h = viewport_h - PAGE_HEAD;
-        // Column share of the content width: the 16:9 reference is 300/620/1444 of 2408.
-        let (groups_share, channel_share) = if compact {
-            (0.17, 0.32)
-        } else {
-            (300.0 / 2408.0, 620.0 / 2408.0)
-        };
-        let iptv_groups_w = content_w * groups_share;
-        let iptv_channel_w = content_w * channel_share;
-        let iptv_stage_w =
-            content_w - iptv_groups_w - iptv_channel_w - 2.0 * IPTV_COL_GAP;
+        // One sidebar column and the player stage next to it (the web sidebar is
+        // clamp(360px, 30%, 560px) of the page, the player takes the rest).
+        let side_share = if compact { 0.34 } else { 0.30 };
+        let iptv_side_w = (content_w * side_share).clamp(380.0, 620.0);
+        let iptv_stage_w = content_w - iptv_side_w - IPTV_COL_GAP;
 
         Self {
             scale,
@@ -325,8 +322,7 @@ impl Layout {
             watch_recommend_top,
             watch_total,
             game_installed_top,
-            iptv_groups_w,
-            iptv_channel_w,
+            iptv_side_w,
             iptv_stage_w,
             iptv_workspace_h,
         }
@@ -481,6 +477,24 @@ enum Input {
     Menu,
 }
 
+/// The buttons of the IPTV player controls row, left to right.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum IptvControl {
+    Fullscreen,
+    Favorite,
+    Sidebar,
+    Retry,
+    Sources,
+}
+
+const IPTV_CONTROLS: [IptvControl; 5] = [
+    IptvControl::Fullscreen,
+    IptvControl::Favorite,
+    IptvControl::Sidebar,
+    IptvControl::Retry,
+    IptvControl::Sources,
+];
+
 /// What a button does while the IPTV video is fullscreen. A pure mapping, so the fullscreen
 /// button model can be unit tested without a window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -624,6 +638,8 @@ enum Row {
     IptvChannels,
     /// The player stage next to the channel column; `Ok` there enters video fullscreen.
     IptvStage,
+    /// The player controls row: fullscreen / favourite / sidebar / retry / sources.
+    IptvControls,
 }
 
 struct RelayApp {
@@ -667,6 +683,16 @@ struct RelayApp {
     /// IPTV library snapshot (channels, groups, guide) read from the Electron database.
     iptv: Option<iptv::Iptv>,
     iptv_group: usize,
+    /// Subscription the user picked; `None` loads the biggest one.
+    iptv_source: Option<String>,
+    /// Sidebar search: the typed query and whether keys belong to the search box.
+    iptv_search: String,
+    iptv_search_active: bool,
+    /// Subscription picker overlay (the web shell's SOURCES button).
+    iptv_sources_open: bool,
+    iptv_source_col: usize,
+    /// Sidebar folded away so the player takes the whole width.
+    iptv_side_collapsed: bool,
     logos_requested: HashSet<usize>,
     player: player::Player,
     /// Latest decoded frame, painted onto the stage.
@@ -827,7 +853,7 @@ impl RelayApp {
         {
             let inbox = inbox.clone();
             std::thread::spawn(move || {
-                let data = iptv::load();
+                let data = iptv::load(None);
                 if let Ok(mut guard) = inbox.lock() {
                     guard.push(Part::Iptv(data));
                 }
@@ -961,6 +987,12 @@ impl RelayApp {
             inbox,
             iptv: None,
             iptv_group: 0,
+            iptv_source: None,
+            iptv_search: String::new(),
+            iptv_search_active: false,
+            iptv_sources_open: false,
+            iptv_source_col: 0,
+            iptv_side_collapsed: false,
             logos_requested: HashSet::new(),
             player: player::Player::new(),
             player_image: None,
@@ -1013,6 +1045,7 @@ impl RelayApp {
                 let loaded = data.is_some();
                 self.iptv = data;
                 self.iptv_group = 0;
+                self.col = 0;
                 if loaded {
                     self.message = SharedString::from("IPTV LIBRARY READY");
                     self.ensure_group_logos();
@@ -1146,7 +1179,7 @@ impl RelayApp {
             0 => &[Row::Continue, Row::Recommended, Row::Steam, Row::Inputs],
             1 => &[Row::WatchContinue, Row::WatchRecommended],
             2 => &[Row::GameInstalled, Row::GameLibrary],
-            _ => &[Row::IptvGroups, Row::IptvChannels, Row::IptvStage],
+            _ => &[Row::IptvGroups, Row::IptvChannels, Row::IptvStage, Row::IptvControls],
         }
     }
 
@@ -1173,6 +1206,7 @@ impl RelayApp {
             Row::IptvGroups => self.iptv.as_ref().map(|iptv| iptv.groups.len()).unwrap_or(0).max(1),
             Row::IptvChannels => self.iptv_group_len().max(1),
             Row::IptvStage => 1,
+            Row::IptvControls => IPTV_CONTROLS.len(),
         }
     }
 
@@ -1209,7 +1243,9 @@ impl RelayApp {
                 (l.game_library_top(), total, total)
             }
             // The IPTV workspace fills the viewport and scrolls inside its own columns.
-            Row::IptvGroups | Row::IptvChannels | Row::IptvStage => (0.0, l.viewport_h, l.viewport_h),
+            Row::IptvGroups | Row::IptvChannels | Row::IptvStage | Row::IptvControls => {
+                (0.0, l.viewport_h, l.viewport_h)
+            }
         })
     }
 
@@ -1474,7 +1510,16 @@ impl RelayApp {
             self.iptv_fs_input(input);
             return;
         }
-        if self.page == 3 && matches!(self.row, Row::IptvGroups | Row::IptvChannels | Row::IptvStage) {
+        if self.iptv_sources_open {
+            self.iptv_sources_input(input);
+            return;
+        }
+        if self.page == 3
+            && matches!(
+                self.row,
+                Row::IptvGroups | Row::IptvChannels | Row::IptvStage | Row::IptvControls
+            )
+        {
             self.iptv_input(input);
             return;
         }
@@ -1571,17 +1616,57 @@ impl RelayApp {
             }
         }
     }
-    /// Channel indices of the group selected in the IPTV sidebar.
-    fn iptv_channels_of_group(&self) -> &[usize] {
-        self.iptv
-            .as_ref()
-            .and_then(|iptv| iptv.groups.get(self.iptv_group))
-            .map(|group| group.channels.as_slice())
-            .unwrap_or(&[])
+    /// Channel indices of the group selected in the IPTV sidebar, narrowed by the sidebar
+    /// search box when it has a query.
+    fn iptv_channels_of_group(&self) -> Vec<usize> {
+        let Some(iptv) = &self.iptv else {
+            return Vec::new();
+        };
+        let Some(group) = iptv.groups.get(self.iptv_group) else {
+            return Vec::new();
+        };
+        if self.iptv_search.trim().is_empty() {
+            return group.channels.clone();
+        }
+        group
+            .channels
+            .iter()
+            .copied()
+            .filter(|index| iptv.matches(*index, &self.iptv_search))
+            .collect()
     }
 
     fn iptv_group_len(&self) -> usize {
         self.iptv_channels_of_group().len()
+    }
+
+    /// Loads the library again, optionally from another subscription.
+    fn reload_iptv(&mut self) {
+        let source = self.iptv_source.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            let data = iptv::load(source.as_deref());
+            if let Ok(mut guard) = inbox.lock() {
+                guard.push(Part::Iptv(data));
+            }
+        });
+    }
+
+    /// Switches the sidebar to another subscription and reloads its channels.
+    fn select_iptv_source(&mut self, id: &str) {
+        let name = self
+            .iptv
+            .as_ref()
+            .and_then(|iptv| iptv.sources.iter().find(|source| source.id == id))
+            .map(|source| source.name.clone())
+            .unwrap_or_else(|| id.to_string());
+        self.iptv_source = Some(id.to_string());
+        self.iptv_group = 0;
+        self.col = 0;
+        self.iptv_search.clear();
+        self.stop_playback();
+        self.message = SharedString::from(format!("IPTV SOURCE — {name}"));
+        self.reload_iptv();
     }
 
     /// Fetches the logos of the selected group in the background.
@@ -1676,6 +1761,53 @@ impl RelayApp {
         let before = (self.row as u8, self.col, self.iptv_group, self.page, self.nav_col);
         let groups_len = self.iptv.as_ref().map(|iptv| iptv.groups.len()).unwrap_or(0);
         let channels_len = self.iptv_group_len();
+        // The player controls row is a horizontal button strip, not a list column.
+        if self.row == Row::IptvControls {
+            let before = self.col;
+            match input {
+                Input::Left => {
+                    if self.col == 0 {
+                        sound::play(sound::Sound::Edge);
+                        return;
+                    }
+                    self.col -= 1;
+                }
+                Input::Right => {
+                    if self.col + 1 >= IPTV_CONTROLS.len() {
+                        sound::play(sound::Sound::Edge);
+                        return;
+                    }
+                    self.col += 1;
+                }
+                Input::Up | Input::Back => {
+                    self.row = Row::IptvStage;
+                    self.col = 0;
+                }
+                Input::Ok => {
+                    let control = IPTV_CONTROLS[self.col.min(IPTV_CONTROLS.len() - 1)];
+                    self.iptv_control(control);
+                    return;
+                }
+                Input::PrevTab => {
+                    self.set_page((self.page + 3) % 4, -1.0);
+                    return;
+                }
+                Input::NextTab => {
+                    self.set_page((self.page + 1) % 4, 1.0);
+                    return;
+                }
+                _ => {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+            }
+            if before == self.col {
+                sound::play(sound::Sound::Edge);
+            } else {
+                sound::play(sound::Sound::Move);
+            }
+            return;
+        }
         match input {
             // Handled before the page gets the button.
             Input::Menu => {}
@@ -1716,8 +1848,8 @@ impl RelayApp {
                     self.ensure_group_logos();
                 }
                 Row::IptvStage => {
-                    sound::play(sound::Sound::Edge);
-                    return;
+                    self.row = Row::IptvControls;
+                    self.col = 0;
                 }
                 _ => {
                     if self.col + 1 >= channels_len {
@@ -1908,6 +2040,284 @@ impl RelayApp {
                     sound::play(sound::Sound::Move);
                 }
             }
+        }
+    }
+
+    /// Width the player stage gets: the workspace minus the sidebar, unless it is folded.
+    fn iptv_stage_width(&self) -> f32 {
+        if self.iptv_side_collapsed {
+            self.layout.content_w
+        } else {
+            self.layout.iptv_stage_w
+        }
+    }
+
+    /// The focused channel is starred (drives the FAVOURITE button label).
+    fn iptv_favourite(&self) -> bool {
+        self.favourite_target()
+            .and_then(|index| {
+                self.iptv
+                    .as_ref()
+                    .and_then(|iptv| iptv.channels.get(index))
+            })
+            .is_some_and(|channel| channel.favorite)
+    }
+
+    /// Channel id the FAVOURITE button acts on: whatever is on screen, otherwise the focused row.
+    fn favourite_target(&self) -> Option<usize> {
+        self.playing.or_else(|| {
+            self.iptv_channels_of_group()
+                .get(self.col)
+                .copied()
+        })
+    }
+
+    /// Stars or unstars the focused channel: the Electron database is updated in the background
+    /// and the FAVOURITES group is rebuilt in memory so the sidebar does not reload.
+    fn toggle_favourite(&mut self) {
+        let Some(index) = self.favourite_target() else {
+            sound::play(sound::Sound::Edge);
+            return;
+        };
+        let group_index = self.iptv_group;
+        let mut new_group = group_index;
+        let mut result: Option<(i64, bool, String)> = None;
+        if let Some(iptv) = self.iptv.as_mut() {
+            if let Some(channel) = iptv.channels.get_mut(index) {
+                channel.favorite = !channel.favorite;
+                result = Some((channel.id, channel.favorite, channel.name.clone()));
+            }
+            let favourites: Vec<usize> = iptv
+                .channels
+                .iter()
+                .enumerate()
+                .filter(|(_, channel)| channel.favorite)
+                .map(|(index, _)| index)
+                .collect();
+            let position = iptv
+                .groups
+                .iter()
+                .position(|group| group.name == iptv::FAVOURITES_GROUP);
+            match (position, favourites.is_empty()) {
+                (Some(pos), false) => iptv.groups[pos].channels = favourites,
+                (Some(pos), true) => {
+                    iptv.groups.remove(pos);
+                    if new_group == pos {
+                        new_group = 0;
+                    } else if new_group > pos {
+                        new_group -= 1;
+                    }
+                }
+                (None, false) => {
+                    let at = 1.min(iptv.groups.len());
+                    iptv.groups.insert(
+                        at,
+                        iptv::Group {
+                            name: iptv::FAVOURITES_GROUP.to_string(),
+                            channels: favourites,
+                        },
+                    );
+                    if new_group >= at {
+                        new_group += 1;
+                    }
+                }
+                (None, true) => {}
+            }
+        }
+        self.iptv_group = new_group;
+        let Some((id, favorite, name)) = result else {
+            return;
+        };
+        std::thread::spawn(move || {
+            iptv::set_favorite(id, favorite);
+        });
+        self.message = SharedString::from(format!(
+            "{} — {}",
+            if favorite {
+                "ADDED TO FAVOURITES"
+            } else {
+                "REMOVED FROM FAVOURITES"
+            },
+            name
+        ));
+    }
+
+    fn open_sources(&mut self) {
+        let Some(iptv) = &self.iptv else {
+            return;
+        };
+        self.iptv_sources_open = true;
+        self.iptv_source_col = iptv
+            .sources
+            .iter()
+            .position(|source| source.id == iptv.playlist_id)
+            .unwrap_or(0);
+    }
+
+    /// Subscription picker: D-pad walks the list, `Ok` switches the library to that source.
+    fn iptv_sources_input(&mut self, input: Input) {
+        let count = self
+            .iptv
+            .as_ref()
+            .map(|iptv| iptv.sources.len())
+            .unwrap_or(0);
+        match input {
+            Input::Up => {
+                if self.iptv_source_col == 0 {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.iptv_source_col -= 1;
+                sound::play(sound::Sound::Move);
+            }
+            Input::Down => {
+                if self.iptv_source_col + 1 >= count {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.iptv_source_col += 1;
+                sound::play(sound::Sound::Move);
+            }
+            Input::Ok => {
+                let id = self
+                    .iptv
+                    .as_ref()
+                    .and_then(|iptv| iptv.sources.get(self.iptv_source_col))
+                    .map(|source| source.id.clone());
+                self.iptv_sources_open = false;
+                if let Some(id) = id {
+                    self.select_iptv_source(&id);
+                    sound::play(sound::Sound::Ok);
+                }
+            }
+            Input::Back => {
+                self.iptv_sources_open = false;
+                sound::play(sound::Sound::Back);
+            }
+            _ => {}
+        }
+    }
+
+    fn iptv_control_label(&self, control: IptvControl) -> &'static str {
+        match control {
+            IptvControl::Fullscreen => {
+                if self.iptv_fs {
+                    "EXIT FULLSCREEN"
+                } else {
+                    "FULLSCREEN"
+                }
+            }
+            IptvControl::Favorite => {
+                if self.iptv_favourite() {
+                    "UNFAVOURITE"
+                } else {
+                    "FAVOURITE"
+                }
+            }
+            IptvControl::Sidebar => {
+                if self.iptv_side_collapsed {
+                    "SHOW SIDEBAR"
+                } else {
+                    "HIDE SIDEBAR"
+                }
+            }
+            IptvControl::Retry => "RETRY",
+            IptvControl::Sources => "SOURCES",
+        }
+    }
+
+    fn iptv_control(&mut self, control: IptvControl) {
+        match control {
+            IptvControl::Fullscreen => {
+                if self.iptv_fs {
+                    self.exit_iptv_fullscreen();
+                } else {
+                    self.enter_iptv_fullscreen();
+                }
+            }
+            IptvControl::Favorite => self.toggle_favourite(),
+            IptvControl::Sidebar => {
+                self.iptv_side_collapsed = !self.iptv_side_collapsed;
+                if self.iptv_side_collapsed {
+                    // The sidebar is gone; keep the focus on something that is still drawn.
+                    self.row = Row::IptvStage;
+                    self.col = 0;
+                }
+                self.message = if self.iptv_side_collapsed {
+                    SharedString::from("IPTV · SIDEBAR HIDDEN")
+                } else {
+                    SharedString::from("IPTV · SIDEBAR SHOWN")
+                };
+            }
+            IptvControl::Retry => self.tune_selected(),
+            IptvControl::Sources => self.open_sources(),
+        }
+        sound::play(sound::Sound::Ok);
+    }
+
+    /// IPTV-only keys: sidebar search, sources, sidebar fold, favourite and retry. Returns true
+    /// when the key was consumed so page navigation does not also act on it.
+    fn iptv_keys(&mut self, event: &KeyDownEvent) -> bool {
+        if self.iptv_sources_open || self.iptv_fs {
+            return false;
+        }
+        let key = event.keystroke.key.as_str();
+        if self.iptv_search_active {
+            if event.keystroke.modifiers.control {
+                return true;
+            }
+            match key {
+                "escape" => {
+                    self.iptv_search.clear();
+                    self.iptv_search_active = false;
+                }
+                "enter" | "return" => self.iptv_search_active = false,
+                "backspace" => {
+                    self.iptv_search.pop();
+                }
+                _ => {
+                    if let Some(text) = &event.keystroke.key_char {
+                        if !text.chars().any(|c| c.is_control())
+                            && self.iptv_search.chars().count() < 48
+                        {
+                            self.iptv_search.push_str(text);
+                        }
+                    }
+                }
+            }
+            self.row = Row::IptvChannels;
+            self.col = 0;
+            return true;
+        }
+        match key {
+            "/" => {
+                self.iptv_search_active = true;
+                self.row = Row::IptvChannels;
+                self.col = 0;
+                true
+            }
+            "s" => {
+                self.open_sources();
+                true
+            }
+            "h" => {
+                self.iptv_control(IptvControl::Sidebar);
+                true
+            }
+            "m" => {
+                self.toggle_favourite();
+                true
+            }
+            "r" => {
+                self.tune_selected();
+                true
+            }
+            "escape" if !self.iptv_search.is_empty() => {
+                self.iptv_search.clear();
+                self.row = Row::IptvChannels;
+                true
+            }
+            _ => false,
         }
     }
 
@@ -2250,6 +2660,10 @@ impl RelayApp {
         self.note_activity();
         if event.keystroke.modifiers.control && key == "l" {
             self.lock_now(None);
+            cx.notify();
+            return;
+        }
+        if self.page == 3 && self.iptv_keys(event) {
             cx.notify();
             return;
         }
@@ -2652,6 +3066,7 @@ impl Render for RelayApp {
             .when(self.power_status.is_some() || self.power_menu.is_some(), |el| {
                 el.child(self.power_overlay(cx))
             })
+            .when(self.iptv_sources_open, |el| el.child(self.iptv_sources_modal(cx)))
     }
 }
 
@@ -3005,6 +3420,14 @@ impl RelayApp {
             .flex()
             .flex_col()
             .gap(u(10.))
+            // The overlay is a plate, not bare text: the picture underneath keeps moving, so
+            // the channel name / guide get their own translucent layer instead of fighting it.
+            .px(u(24.))
+            .py(u(18.))
+            .rounded(u(22.))
+            .bg(rgba(0x0b0c0dcc))
+            .border_1()
+            .border_color(rgba(0xffffff1f))
             .child(
                 div()
                     .flex()
@@ -3099,38 +3522,76 @@ impl RelayApp {
         div()
             .absolute()
             .inset_0()
-            .flex()
-            .flex_col()
-            .justify_between()
-            .p(u(46.))
-            .child(top)
+            // Scrims top and bottom: they lift the plate and the hints off the live picture
+            // without hiding it.
             .child(
                 div()
+                    .absolute()
+                    .top(u(0.))
+                    .left(u(0.))
+                    .right(u(0.))
+                    .h(u(self.layout.height * 0.38))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x000000d0), 0.0),
+                        linear_color_stop(rgba(0x00000000), 1.0),
+                    )),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(u(0.))
+                    .left(u(0.))
+                    .right(u(0.))
+                    .h(u(self.layout.height * 0.26))
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(rgba(0x00000000), 0.0),
+                        linear_color_stop(rgba(0x000000d8), 1.0),
+                    )),
+            )
+            .child(
+                div()
+                    .relative()
                     .flex()
-                    .items_center()
+                    .flex_col()
                     .justify_between()
+                    .size_full()
+                    .p(u(46.))
                     .child(
                         div()
-                            .text_size(u(12.))
-                            .text_color(rgba(0xffffffb0))
-                            .child("A CHANNEL LIST · B EXIT FULLSCREEN · F FULLSCREEN"),
+                            .flex()
+                            .max_w(u(self.layout.width * 0.72))
+                            .child(top),
                     )
                     .child(
                         div()
-                            .id("iptv-fs-exit")
-                            .cursor_pointer()
-                            .rounded(u(10.))
-                            .border_1()
-                            .border_color(rgba(0xffffff40))
-                            .bg(rgba(0x000000a0))
-                            .px(u(14.))
-                            .py(u(8.))
-                            .text_size(u(12.))
-                            .child("EXIT FULLSCREEN")
-                            .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
-                                this.exit_iptv_fullscreen();
-                                cx.notify();
-                            })),
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(u(12.))
+                                    .text_color(rgba(0xffffffe0))
+                                    .child("A CHANNEL LIST · B EXIT FULLSCREEN · F FULLSCREEN"),
+                            )
+                            .child(
+                                div()
+                                    .id("iptv-fs-exit")
+                                    .cursor_pointer()
+                                    .rounded(u(10.))
+                                    .border_1()
+                                    .border_color(rgba(0xffffff40))
+                                    .bg(rgba(0x000000a0))
+                                    .px(u(14.))
+                                    .py(u(8.))
+                                    .text_size(u(12.))
+                                    .child("EXIT FULLSCREEN")
+                                    .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                                        this.exit_iptv_fullscreen();
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
     }
@@ -3221,8 +3682,7 @@ impl RelayApp {
                     .flex()
                     .gap(u(IPTV_COL_GAP))
                     .h(u(self.layout.iptv_workspace_h))
-                    .child(self.iptv_groups_column(cx))
-                    .child(self.iptv_channels_column(cx))
+                    .when(!self.iptv_side_collapsed, |el| el.child(self.iptv_sidebar(cx)))
                     .child(self.iptv_stage(cx)),
             )
     }
@@ -3262,17 +3722,101 @@ impl RelayApp {
         )
     }
 
-    fn iptv_groups_column(&self, cx: &Context<Self>) -> Div {
-        let panel = self.iptv_panel(self.layout.iptv_groups_w);
+    /// The sidebar: one column with two levels. Level 1 lists the groups (all channels,
+    /// favourites, then the playlist's own groups); picking one expands its channels in the
+    /// same column, and `Left` / `Back` folds back up to the group list.
+    fn iptv_sidebar(&self, cx: &Context<Self>) -> Div {
+        let panel = self.iptv_panel(self.layout.iptv_side_w);
         let Some(iptv) = &self.iptv else {
             return panel.child(self.iptv_notice("IPTV LIBRARY NOT FOUND"));
         };
-        let list_h = self.layout.iptv_workspace_h - IPTV_LIST_HEAD;
+        let panel = panel
+            .child(self.iptv_source_bar(iptv))
+            .child(self.iptv_search_bar());
+        if self.row == Row::IptvGroups {
+            panel.child(self.iptv_group_list(cx, iptv))
+        } else {
+            panel.child(self.iptv_channel_list(cx, iptv))
+        }
+    }
+
+    /// Height of the scrolling list inside the sidebar: the panel minus its two header rows
+    /// (source + search) and the list head.
+    fn iptv_list_height(&self) -> f32 {
+        (self.layout.iptv_workspace_h - IPTV_SIDE_BAR - IPTV_SEARCH_H - IPTV_LIST_HEAD).max(120.0)
+    }
+
+    /// Top row of the sidebar: which subscription is loaded and how big it is.
+    fn iptv_source_bar(&self, iptv: &iptv::Iptv) -> Div {
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(u(IPTV_SIDE_BAR))
+            .px(u(20.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(10.))
+                    .min_w(u(0.))
+                    .child(div().flex_none().size(u(8.)).rounded_full().bg(red()))
+                    .child(
+                        div()
+                            .text_size(u(14.))
+                            .font_weight(WEIGHT_BOLD)
+                            .whitespace_nowrap()
+                            .truncate()
+                            .child(iptv.playlist.clone()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(u(11.))
+                    .text_color(muted())
+                    .child(format!("{} CH", iptv.channels.len())),
+            )
+    }
+
+    /// Second row: the search box. `/` starts typing, `Esc` clears it.
+    fn iptv_search_bar(&self) -> Div {
+        let (label, color) = if self.iptv_search_active {
+            (format!("{}|", self.iptv_search), white())
+        } else if self.iptv_search.is_empty() {
+            (String::from("/ SEARCH CHANNELS"), muted())
+        } else {
+            (format!("{}  ·  ESC CLEARS", self.iptv_search), white())
+        };
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .h(u(IPTV_SEARCH_H))
+            .px(u(20.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(u(0.))
+                    .truncate()
+                    .text_size(u(13.))
+                    .text_color(color)
+                    .child(label),
+            )
+    }
+
+    fn iptv_group_list(&self, cx: &Context<Self>, iptv: &iptv::Iptv) -> Div {
+        let list_h = self.iptv_list_height();
         let visible = (list_h / IPTV_GROUP_H).floor().max(1.0);
         let max_scroll = ((iptv.groups.len() as f32) * IPTV_GROUP_H - list_h).max(0.0);
         let target = ((self.iptv_group as f32 - (visible - 1.0)).max(0.0) * IPTV_GROUP_H)
             .min(max_scroll);
-        panel
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(u(0.))
             .child(self.iptv_list_head(
                 "GROUPS",
                 format!("{:02}/{:02}", self.iptv_group + 1, iptv.groups.len()),
@@ -3364,25 +3908,40 @@ impl RelayApp {
             .child(message.to_string())
     }
 
-    fn iptv_channels_column(&self, cx: &Context<Self>) -> Div {
-        let panel = self.iptv_panel(self.layout.iptv_channel_w);
-        let Some(iptv) = &self.iptv else {
-            return panel.child(self.iptv_notice("IPTV LIBRARY NOT FOUND"));
-        };
+    fn iptv_channel_list(&self, cx: &Context<Self>, iptv: &iptv::Iptv) -> Div {
         let indices = self.iptv_channels_of_group();
         let group_name = iptv
             .groups
             .get(self.iptv_group)
             .map(|group| group.name.clone())
             .unwrap_or_default();
-        let list_h = self.layout.iptv_workspace_h - IPTV_LIST_HEAD;
+        let list_h = self.iptv_list_height();
         let visible = (list_h / IPTV_CHANNEL_H).floor().max(1.0);
         let max_scroll = ((indices.len() as f32) * IPTV_CHANNEL_H - list_h).max(0.0);
         let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * IPTV_CHANNEL_H)
             .min(max_scroll);
         let now = now_ms();
-        panel
-            .child(self.iptv_list_head(group_name, format!("{} CHANNELS", indices.len())))
+        let meta = if self.iptv_search.trim().is_empty() {
+            format!("{} CHANNELS", indices.len())
+        } else {
+            format!("{} MATCH · / CLEARS", indices.len())
+        };
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h(u(0.))
+            .child(
+                // The group name doubles as the way back up to the group list.
+                div()
+                    .id("iptv-group-back")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                        this.row = Row::IptvGroups;
+                        cx.notify();
+                    }))
+                    .child(self.iptv_list_head(group_name, meta)),
+            )
             .child(
                 div().relative().h(u(list_h)).overflow_hidden().child(
                     div()
@@ -3506,12 +4065,32 @@ impl RelayApp {
                     .min_w(u(0.))
                     .child(
                         div()
-                            .font_family(TEXT_FONT)
-                            .font_weight(WEIGHT_BOLD)
-                            .text_size(u(22.))
-                            .whitespace_nowrap()
-                            .truncate()
-                            .child(channel.name.clone()),
+                            .flex()
+                            .items_center()
+                            .gap(u(8.))
+                            .min_w(u(0.))
+                            .child(
+                                div()
+                                    .font_family(TEXT_FONT)
+                                    .font_weight(WEIGHT_BOLD)
+                                    .text_size(u(22.))
+                                    .whitespace_nowrap()
+                                    .truncate()
+                                    .child(channel.name.clone()),
+                            )
+                            .when(channel.favorite, |el| {
+                                el.child(
+                                    div()
+                                        .flex_none()
+                                        .px(u(7.))
+                                        .py(u(3.))
+                                        .rounded(u(7.))
+                                        .bg(rgba(0xffd166))
+                                        .text_color(rgb(0x1a1206))
+                                        .text_size(u(9.))
+                                        .child("★"),
+                                )
+                            }),
                     )
                     .child(guide),
             )
@@ -3569,8 +4148,9 @@ impl RelayApp {
     }
 
     fn iptv_stage(&self, cx: &Context<Self>) -> Div {
-        let width = self.layout.iptv_stage_w;
-        let height = width * 9.0 / 16.0;
+        // The stage fills the rest of the workspace and the picture takes whatever height the
+        // info card leaves, like the web player's `flex: 1` video area.
+        let width = self.iptv_stage_width();
         let now = now_ms();
         let (title, group, current, next) = self.iptv_now_playing(now);
         let tuning = self.playing.is_some();
@@ -3580,9 +4160,9 @@ impl RelayApp {
             .id("iptv-stage")
             .cursor_pointer()
             .relative()
-            .flex_none()
-            .w(u(width))
-            .h(u(height))
+            .flex_1()
+            .min_h(u(0.))
+            .w_full()
             .overflow_hidden()
             .rounded(u(CARD_RADIUS))
             .bg(rgb(0x070808))
@@ -3604,7 +4184,7 @@ impl RelayApp {
                         .inset_0()
                         .size_full()
                         .rounded(u(CARD_RADIUS))
-                        .object_fit(ObjectFit::Fill),
+                        .object_fit(ObjectFit::Contain),
                 );
             }
             None => {
@@ -3621,6 +4201,14 @@ impl RelayApp {
                     .flex()
                     .items_center()
                     .gap(u(12.))
+                    // Translucent plate so the channel name does not sit on top of the
+                    // stream's own logo and subtitles.
+                    .px(u(14.))
+                    .py(u(10.))
+                    .rounded(u(16.))
+                    .bg(rgba(0x0b0c0db8))
+                    .border_1()
+                    .border_color(rgba(0xffffff1f))
                     .child(
                         div()
                             .px(u(10.))
@@ -3746,12 +4334,7 @@ impl RelayApp {
             )
             .child(now_line)
             .child(next_line)
-            .child(
-                div()
-                    .text_size(u(11.))
-                    .text_color(muted())
-                    .child("A WATCH · F / CLICK THE VIDEO FOR FULLSCREEN · B BACK"),
-            );
+            .child(self.iptv_controls_row(cx));
 
         if let Some(error) = &self.player_error {
             info = info.child(
@@ -3768,10 +4351,171 @@ impl RelayApp {
             .relative()
             .flex_1()
             .min_w(u(0.))
+            .h(u(self.layout.iptv_workspace_h))
             .flex()
             .flex_col()
+            .gap(u(16.))
             .child(screen)
             .child(info)
+    }
+
+    /// The player controls row: the web shell's FULLSCREEN / FAVOURITE / HIDE SIDEBAR /
+    /// RETRY / SOURCES buttons, reachable with the D-pad (Down from the stage) or the mouse.
+    /// Subscription picker (the web shell's SOURCES button): a centred list over the dimmed
+    /// page; `Ok` / a click switches the library to that source.
+    fn iptv_sources_modal(&self, cx: &Context<Self>) -> Div {
+        let sources = self
+            .iptv
+            .as_ref()
+            .map(|iptv| iptv.sources.clone())
+            .unwrap_or_default();
+        let current = self
+            .iptv
+            .as_ref()
+            .map(|iptv| iptv.playlist_id.clone())
+            .unwrap_or_default();
+        div()
+            .absolute()
+            .inset_0()
+            .bg(rgba(0x000000c0))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(u(760.))
+                    .flex()
+                    .flex_col()
+                    .gap(u(14.))
+                    .rounded(u(24.))
+                    .bg(rgba(0x0b0c0df8))
+                    .border_1()
+                    .border_color(line())
+                    .p(u(30.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_end()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .font_family(DISPLAY_FONT)
+                                    .font_weight(WEIGHT_BLACK)
+                                    .text_size(u(34.))
+                                    .child("SOURCES"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(u(11.))
+                                    .text_color(muted())
+                                    .child("A SWITCH · B CLOSE"),
+                            ),
+                    )
+                    .children(sources.iter().enumerate().map(|(index, source)| {
+                        let focused = self.iptv_source_col == index;
+                        let active = source.id == current;
+                        div()
+                            .id(("source", index))
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .h(u(72.))
+                            .px(u(20.))
+                            .rounded(u(16.))
+                            .border_2()
+                            .border_dashed()
+                            .border_color(if focused {
+                                white()
+                            } else {
+                                white().opacity(0.0)
+                            })
+                            .bg(if focused {
+                                rgba(0x202124f0)
+                            } else {
+                                rgba(0x14151a90)
+                            })
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(u(12.))
+                                    .min_w(u(0.))
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(u(20.))
+                                            .font_weight(WEIGHT_BOLD)
+                                            .child(source.name.clone()),
+                                    )
+                                    .when(active, |el| {
+                                        el.child(
+                                            div()
+                                                .flex_none()
+                                                .px(u(8.))
+                                                .py(u(4.))
+                                                .rounded(u(7.))
+                                                .bg(red())
+                                                .text_size(u(9.))
+                                                .child("ACTIVE"),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(u(12.))
+                                    .text_color(muted())
+                                    .child(format!("{} CHANNELS", source.channels)),
+                            )
+                            .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                                this.iptv_source_col = index;
+                                this.iptv_sources_input(Input::Ok);
+                                cx.notify();
+                            }))
+                    })),
+            )
+    }
+
+    fn iptv_controls_row(&self, cx: &Context<Self>) -> Div {
+        let focused_row = self.row == Row::IptvControls;
+        div()
+            .flex()
+            .items_center()
+            .gap(u(10.))
+            .children(IPTV_CONTROLS.iter().enumerate().map(|(index, control)| {
+                let control = *control;
+                let focused = focused_row && self.col == index;
+                div()
+                    .id(("iptv-ctl", index))
+                    .cursor_pointer()
+                    .flex_none()
+                    .px(u(14.))
+                    .py(u(9.))
+                    .rounded(u(12.))
+                    .border_1()
+                    .border_color(if focused {
+                        white()
+                    } else {
+                        gpui::Hsla::from(rgba(0xffffff2e))
+                    })
+                    .bg(if focused {
+                        rgba(0xf5f3ed26)
+                    } else {
+                        rgba(0x14151a00)
+                    })
+                    .text_size(u(11.))
+                    .text_color(if focused {
+                        white()
+                    } else {
+                        gpui::Hsla::from(rgba(0xffffffcc))
+                    })
+                    .child(self.iptv_control_label(control))
+                    .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                        this.iptv_control(control);
+                        cx.notify();
+                    }))
+            }))
     }
 
     fn iptv_placeholder(&self, tuning: bool, title: &str) -> Div {
@@ -4872,9 +5616,9 @@ mod tests {
         assert!(near(l.game_w, 383.0) && near(l.game_h, 574.0));
         assert!(near(l.library_w, 383.0) && near(l.library_h, 574.0));
         assert!(near(l.input_w, 780.0));
-        assert!(near(l.iptv_groups_w, 300.0));
-        assert!(near(l.iptv_channel_w, 620.0));
-        assert!(near(l.iptv_stage_w, 1444.0));
+        // One sidebar (30% of the content width, capped at 620 design px) and the stage next to it.
+        assert!(near(l.iptv_side_w, 620.0));
+        assert!(near(l.iptv_stage_w, 2408.0 - 620.0 - IPTV_COL_GAP));
         assert!(near(l.content_total, 1588.0));
     }
 
@@ -4989,8 +5733,7 @@ mod tests {
             let input_used = 3.0 * l.input_w + 2.0 * INPUT_GAP;
             assert!(near(input_used, l.content_w), "{label}: inputs {input_used}");
 
-            let iptv_used =
-                l.iptv_groups_w + l.iptv_channel_w + l.iptv_stage_w + 2.0 * IPTV_COL_GAP;
+            let iptv_used = l.iptv_side_w + l.iptv_stage_w + IPTV_COL_GAP;
             assert!(near(iptv_used, l.content_w), "{label}: iptv columns {iptv_used}");
             assert!(l.iptv_stage_w > 250.0, "{label}: stage {}", l.iptv_stage_w);
             assert!(near(l.content_w + 2.0 * l.margin_x, l.width), "{label}: gutters");
@@ -5099,6 +5842,20 @@ mod tests {
         for set in [Some("1"), Some(" 1 "), Some("true"), Some("TRUE")] {
             assert!(lock_on_start_from(set), "{set:?} must lock on start");
         }
+    }
+
+    #[test]
+    fn the_player_controls_match_the_web_controls_bar() {
+        assert_eq!(
+            IPTV_CONTROLS.to_vec(),
+            vec![
+                IptvControl::Fullscreen,
+                IptvControl::Favorite,
+                IptvControl::Sidebar,
+                IptvControl::Retry,
+                IptvControl::Sources,
+            ]
+        );
     }
 
     #[test]

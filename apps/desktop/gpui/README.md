@@ -126,8 +126,17 @@ clears the field and shows the result.
 - **Home**: Continue watching, Recommended, Steam library (one row: up to 5 installed + Big Picture; 3 in the compact tier), Inputs.
 - **Watching**: page heading with totals, Continue watching and Recommended rows.
 - **Gaming**: Installed posters (5 columns) and Library (6 columns, uninstalled games).
-- **IPTV**: group column, channel list with logos and `now / next` guide rows, and a player
-  stage that tunes the focused channel with `A` / Enter.
+- **IPTV**: one sidebar column with two levels — the group list (all channels, favourites, then
+  the playlist's own groups) and, once a group is picked, its channel list with logos and
+  `now / next` guide rows; next to it a player stage that fills the workspace, with the
+  controls row (fullscreen / favourite / hide sidebar / retry / sources) under the picture.
+
+Sidebar keys: `Left` / `B` folds the channel list back to the group list, `/` opens the search
+box (typing filters the list, `Esc` clears), `S` opens the subscription picker, `H` folds the
+sidebar away, `M` stars or unstars the focused channel (written to `channels.favorite`, so the
+Electron UI shows the same stars), `R` re-tunes the channel. `A` / Enter on a group opens it;
+on a channel it tunes; on the stage row it enters video fullscreen; on the controls row it
+presses that button.
 
 `A` / Enter launches the focused item: Android items go through `adb shell am start`
 with the Launcher's Deep Link / Intent (same normalisation the Node server used), Steam
