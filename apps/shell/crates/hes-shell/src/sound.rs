@@ -27,6 +27,46 @@ impl Sound {
     }
 }
 
+/// Whether sound is on, from the `HES_SOUND` value: `0`, `off` and `false` mute it
+/// (`MOTION-SOUND.md`); anything else, including unset, leaves it on. While muted the shell
+/// opens no output stream and prints no `shell:sound` line at all.
+pub fn enabled(value: Option<&str>) -> bool {
+    match value.map(|value| value.trim().to_ascii_lowercase()) {
+        Some(value) if value == "0" || value == "off" || value == "false" => false,
+        _ => true,
+    }
+}
+
+/// `enabled` against the real environment.
+pub fn enabled_now() -> bool {
+    enabled(std::env::var("HES_SOUND").ok().as_deref())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hes_sound_zero_off_and_false_mute_and_anything_else_does_not() {
+        for muted in ["0", "off", "false", " OFF ", "False"] {
+            assert!(!enabled(Some(muted)), "{muted:?} mutes");
+        }
+        for on in ["1", "on", "true", "", "yes"] {
+            assert!(enabled(Some(on)), "{on:?} stays on");
+        }
+        assert!(enabled(None), "unset means sound is on");
+    }
+
+    #[test]
+    fn every_sound_has_its_own_log_name() {
+        assert_eq!(Sound::Move.name(), "move");
+        assert_eq!(Sound::Edge.name(), "edge");
+        assert_eq!(Sound::Ok.name(), "ok");
+        assert_eq!(Sound::Back.name(), "back");
+        assert_eq!(Sound::Tab.name(), "tab");
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Wave {
     Sine,
