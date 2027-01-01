@@ -1,0 +1,6 @@
+{
+  "id": "reminders",
+  "title": "提醒",
+  "provides": ["widget"],
+  "permissions": ["display", "data"]
+}

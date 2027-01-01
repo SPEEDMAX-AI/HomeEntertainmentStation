@@ -4,9 +4,11 @@
 //! 视图是一棵声明式 JSON 树（`hes_proto::PluginNode`），由壳画。关掉插件只改启用位，
 //! 目录不动（PRD §5.8）。
 //!
-//! v0.1 先做最关键的那几件事：扫目录、校验清单、启用位、读视图。视图文件约定：
-//! `view.tab.json` / `view.widget.json`，内容就是 `hes_proto::PluginView`。
-//! 完整的 `hes-plugins` crate（数据权限、schema 校验、示例插件）接手时，API 就这几条。
+//! 视图文件约定：`view.tab.json` / `view.widget.json`，内容是 `{ title?, root }`，`root` 就是
+//! `hes_proto::PluginNode` 树（写作者看 `apps/hub/plugins/README.md`）。
+//!
+//! 清单里声明 `data` 权限时，宿主把插件自己目录下的 `data.json` 交给它：视图里
+//! `{{key}}` 占位符会换成 `data.json` 顶层字段的值（只读、不发网络、不开进程，D6）。
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +33,8 @@ struct InstalledPlugin {
     dir: PathBuf,
     manifest: PluginManifestFile,
     enabled: bool,
+    /// `data` 权限的文件内容（`data.json`）；没权限或没文件就是 `None`。
+    data: Option<serde_json::Value>,
     /// 清单不合法或视图读不了时的原因（壳把这块画成不可用，D6）。
     unavailable: Option<String>,
 }
@@ -76,10 +80,19 @@ impl PluginHost {
                 }
                 // 新装插件默认启用；关过的沿用保存的启用位。
                 let enabled = saved.get(&manifest.id).copied().unwrap_or(true);
+                // `data` 权限：只读插件自己目录里的 data.json；写坏了就是「不可用」，不是崩。
+                let data = if manifest.permissions.iter().any(|permission| permission == "data") {
+                    std::fs::read_to_string(dir.join("data.json"))
+                        .ok()
+                        .and_then(|text| serde_json::from_str(&text).ok())
+                } else {
+                    None
+                };
                 plugins.push(InstalledPlugin {
                     dir,
                     manifest,
                     enabled,
+                    data,
                     unavailable: None,
                 });
             }
@@ -176,8 +189,11 @@ impl PluginHost {
         match serde_json::from_str::<ViewFile>(&text) {
             Ok(view) => Some(PluginView {
                 plugin_id: plugin.manifest.id.clone(),
-                title: view.title.unwrap_or_else(|| plugin.manifest.title.clone()),
-                root: Some(view.root),
+                title: substitute_text(
+                    &view.title.unwrap_or_else(|| plugin.manifest.title.clone()),
+                    plugin.data.as_ref(),
+                ),
+                root: Some(substitute(view.root, plugin.data.as_ref())),
                 unavailable: None,
             }),
             Err(error) => Some(PluginView {
@@ -197,6 +213,78 @@ impl PluginHost {
             .collect();
         let text = serde_json::to_string_pretty(&map).unwrap_or_else(|_| "{}".to_owned());
         std::fs::write(&self.state_path, text)
+    }
+}
+
+/// `{{key}}` → `data.json` 顶层字段的字符串值。没权限/没数据/没这个 key 就原样留着——
+/// 占位符留在屏幕上比一片空白好排查。
+fn substitute_text(text: &str, data: Option<&serde_json::Value>) -> String {
+    let Some(serde_json::Value::Object(map)) = data else {
+        return text.to_owned();
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("{{") {
+        let Some(end_rel) = rest[start + 2..].find("}}") else {
+            break;
+        };
+        let end = start + 2 + end_rel;
+        out.push_str(&rest[..start]);
+        let key = rest[start + 2..end].trim();
+        match map.get(key) {
+            Some(serde_json::Value::String(value)) => out.push_str(value),
+            Some(value) if value.is_number() || value.is_boolean() => out.push_str(&value.to_string()),
+            _ => {
+                out.push_str(&rest[start..end + 2]);
+            }
+        }
+        rest = &rest[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 把树的每个文本节点过一遍占位符替换（结构不变，只有字符串变）。
+fn substitute(node: PluginNode, data: Option<&serde_json::Value>) -> PluginNode {
+    match node {
+        PluginNode::Text(mut text) => {
+            text.text = substitute_text(&text.text, data);
+            PluginNode::Text(text)
+        }
+        PluginNode::Badge(mut badge) => {
+            badge.text = substitute_text(&badge.text, data);
+            PluginNode::Badge(badge)
+        }
+        PluginNode::Action(mut action) => {
+            action.label = substitute_text(&action.label, data);
+            PluginNode::Action(action)
+        }
+        PluginNode::Row(mut container) => {
+            container.children = container
+                .children
+                .into_iter()
+                .map(|child| substitute(child, data))
+                .collect();
+            PluginNode::Row(container)
+        }
+        PluginNode::Column(mut container) => {
+            container.children = container
+                .children
+                .into_iter()
+                .map(|child| substitute(child, data))
+                .collect();
+            PluginNode::Column(container)
+        }
+        PluginNode::List(mut list) => {
+            list.children = list
+                .children
+                .into_iter()
+                .map(|child| substitute(child, data))
+                .collect();
+            PluginNode::List(list)
+        }
+        // 图片地址不参与占位符替换：那是 URL，不是文案。
+        other => other,
     }
 }
 
@@ -259,6 +347,91 @@ mod tests {
         // 重启后还是关着的。
         let host = PluginHost::scan(&data.join("plugins"), &data);
         assert!(!host.summaries()[0].enabled);
+    }
+
+    #[test]
+    fn the_shipped_examples_are_valid_plugins() {
+        // The examples in apps/hub/plugins/examples/ are the v0.1 deliverable for acceptance 12:
+        // they have to parse as manifests and as view trees, or the docs are lying.
+        let manifest: PluginManifestFile =
+            serde_json::from_str(include_str!("../../../plugins/examples/reminders/manifest.json"))
+                .expect("reminders manifest");
+        assert_eq!(manifest.id, "reminders");
+        assert_eq!(manifest.provides, vec![PluginSurface::Widget]);
+        serde_json::from_str::<ViewFile>(include_str!(
+            "../../../plugins/examples/reminders/view.widget.json"
+        ))
+        .expect("reminders view");
+
+        let manifest: PluginManifestFile =
+            serde_json::from_str(include_str!("../../../plugins/examples/library-tab/manifest.json"))
+                .expect("library-tab manifest");
+        assert_eq!(manifest.id, "library-tab");
+        assert_eq!(manifest.provides, vec![PluginSurface::Tab]);
+        serde_json::from_str::<ViewFile>(include_str!(
+            "../../../plugins/examples/library-tab/view.tab.json"
+        ))
+        .expect("library-tab view");
+    }
+
+    #[test]
+    fn a_data_permission_fills_in_placeholders_from_data_json() {
+        let data = std::env::temp_dir().join("hes-plugins-data");
+        let _ = std::fs::remove_dir_all(&data);
+        let dir = data.join("plugins/reminders");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            r#"{"id":"reminders","title":"提醒","provides":["widget"],"permissions":["display","data"]}"#,
+        )
+        .unwrap();
+        std::fs::write(dir.join("data.json"), r#"{"next":"倒垃圾","count":3}"#).unwrap();
+        std::fs::write(
+            dir.join("view.widget.json"),
+            r#"{"root":{"type":"row","children":[{"type":"text","text":"下一件：{{next}}"},{"type":"badge","text":"还有 {{count}} 件"}]}}"#,
+        )
+        .unwrap();
+
+        let host = PluginHost::scan(&data.join("plugins"), &data);
+        let view = host.view("reminders", PluginSurface::Widget).unwrap();
+        let root = view.root.expect("root");
+        let PluginNode::Row(container) = root else {
+            panic!("expected a row");
+        };
+        match (&container.children[0], &container.children[1]) {
+            (PluginNode::Text(text), PluginNode::Badge(badge)) => {
+                assert_eq!(text.text, "下一件：倒垃圾");
+                assert_eq!(badge.text, "还有 3 件");
+            }
+            other => panic!("unexpected children: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn without_the_data_permission_placeholders_are_left_alone() {
+        let data = std::env::temp_dir().join("hes-plugins-nodata");
+        let _ = std::fs::remove_dir_all(&data);
+        let dir = data.join("plugins/static");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("manifest.json"),
+            r#"{"id":"static","title":"静态","provides":["widget"],"permissions":["display"]}"#,
+        )
+        .unwrap();
+        // Even if data.json sits in the directory, without the permission it is not read.
+        std::fs::write(dir.join("data.json"), r#"{"next":"不应出现"}"#).unwrap();
+        std::fs::write(
+            dir.join("view.widget.json"),
+            r#"{"root":{"type":"text","text":"{{next}}"}}"#,
+        )
+        .unwrap();
+
+        let host = PluginHost::scan(&data.join("plugins"), &data);
+        let root = host.view("static", PluginSurface::Widget).unwrap().root.unwrap();
+        match root {
+            PluginNode::Text(text) => assert_eq!(text.text, "{{next}}"),
+            other => panic!("unexpected node: {other:?}"),
+        }
     }
 
     #[test]

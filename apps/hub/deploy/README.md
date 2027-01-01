@@ -10,6 +10,25 @@ deploy/
   systemd/hes-shell.service
   deck/hes-run.sh         # no-systemd path (Steam Deck: no sudo, nothing outside $HOME)
   deck/mpv-flatpak.sh     # mpv wrapper for read-only rootfs (SteamOS)
+../plugins/
+  README.md               # how to write a tab/widget plugin (the acceptance-12 spec)
+  examples/reminders/     # example widget (data permission)
+  examples/library-tab/   # example tab
+```
+
+### Plugins (acceptance 12)
+
+Plugins are folders under `<data_dir>/plugins/<id>/`; installing them is copying a folder and
+restarting the hub. The authoring guide is `apps/hub/plugins/README.md`; the two shipped
+examples are the ones acceptance 12 asks for:
+
+```sh
+mkdir -p ~/.local/share/hes/plugins
+cp -r apps/hub/plugins/examples/reminders   ~/.local/share/hes/plugins/
+cp -r apps/hub/plugins/examples/library-tab ~/.local/share/hes/plugins/
+systemctl --user restart hes-hub
+curl -s http://127.0.0.1:8787/v1/plugins          # both listed, enabled
+curl -s http://127.0.0.1:8787/v1/home | python3 -c   'import json,sys; d=json.load(sys.stdin); print(d["widgets"], d["tabs"])'
 ```
 
 ## 1. Install (any Linux with systemd, e.g. the Arch VM)
