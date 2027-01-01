@@ -1,0 +1,44 @@
+/* v0.2 frames that are not live TV: retro games (60–61), Android TV (70–71),
+   input sources (80). Layout only - colour, radius, fonts and the four-corner brackets
+   come from speed.css via mock.css. No literal colours in this file. */
+
+/* a review tag sits in the flow of the row heading, as on the smart-home frame */
+.row-head .spec-tag { position: static; }
+
+/* ---------- 60: retro row ---------- */
+/* a game the hub cannot start keeps its place and its name; it dims, carries the reason
+   the hub sent (missing-core / missing-bios) and takes the smaller half-strength bracket */
+.card.retro.no-core .art img,
+.card.retro.no-bios .art img { filter: saturate(0.45) brightness(0.7); }
+.card.retro.no-core .title,
+.card.retro.no-bios .title { color: var(--ink-2); }
+/* the review tag sits inside the tile, under the hub's reason badge, so the two never meet */
+.card.retro .flag { left: 10px; right: auto; top: 52px; }
+
+/* ---------- 80–81: input sources (HDMI devices, F-08 moved to v0.2) ---------- */
+/* an input source is a device, not an app: the art box holds a port icon and the card says
+   the device's own label (input.label). No app icon, no poster. */
+.in-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+}
+.in-art .ico { width: 62px; height: 62px; color: var(--ink); }
+/* a source the box cannot switch to: dimmer icon and label, the hub's reason on the badge */
+.card.inert .in-art .ico { color: var(--ink-3); }
+.card.inert .title { color: var(--ink-2); }
+.in-hint { margin-top: 28px; }
+
+/* ---------- 61: the blocked-game dialog ---------- */
+/* reuses .dialog / .dialog-row / .cover / .hit from mock.css, exactly as 12.0·6 does */
+.dialog .hit .flag { left: 100%; }
+.retro-body { max-width: 1040px; }
+
+/* ---------- 70–72: Android TV, the shell's side ---------- */
+/* the device row says what OK does at its right end, so the focus tag sits further left */
+.dev-row .go { font-size: 22px; }
+.dev-row .flag { right: 210px; }
+.dev-hint { margin-top: 30px; }
+/* 71: the row the TV adds to Home */
+.screen .row + .row { margin-top: 14px; }

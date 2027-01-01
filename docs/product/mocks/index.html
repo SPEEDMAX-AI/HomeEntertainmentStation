@@ -95,7 +95,7 @@
   </section>
   <section>
     <h2><span>12.0 · 8</span>外观</h2>
-    <p class="note">主题换整套视觉（token），不换布局；壁纸内置三张（Red / Cobalt / Pale）或自己的一张图，永远在标题和焦点环下面；图标是来源、内容行、设置入口的图标，不是应用图标；恢复默认一键回深色。图里那层 veil 只是示意——壳会按壁纸亮度自己算 scrim（D10）。</p>
+    <p class="note">主题换整套视觉（token），不换布局；壁纸内置<b>四张</b>：<b>Mosaic 是 v0.2 新增的出厂默认</b>（字节取自旧壳的 <code>apps/desktop/gpui/assets/mosaic.png</code>，已在 <code>design-system/assets/wallpapers/wallpaper-mosaic.png</code>），再加 Red / Cobalt / Pale，或自己的一张图，永远在标题和焦点环下面；图标是来源、内容行、设置入口的图标，不是应用图标；恢复默认一键回深色。图里那层 veil 只是示意——壳会按壁纸亮度自己算 scrim（D10）；各帧的底图仍然是 crop 那张作为示意背景。</p>
     <figure><img src="08-appearance.png" alt="12.0 8 Appearance"><div class="links"><a href="08-appearance.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
@@ -183,6 +183,25 @@
     <figure style="margin-top:22px"><img src="51-live-channels.png" alt="Live group"><div class="links"><a href="51-live-channels.html" target="_blank">实时 HTML</a></div></figure>
     <figure style="margin-top:22px"><img src="52-live-error.png" alt="Live source failed"><div class="links"><a href="52-live-error.html" target="_blank">实时 HTML</a></div></figure>
     <figure style="margin-top:22px"><img src="53-live-playing.png" alt="Live playing"><div class="links"><a href="53-live-playing.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 60–61</span>复古游戏（行 / 不能启动）</h2>
+    <p class="note">v0.2：<code>RETRO</code> 行里是游戏不是模拟器。缺核心/缺 BIOS 在编目阶段就标出来：卡片变暗、角标写 <code>Missing core</code> / <code>Missing BIOS</code>、焦点是小号半强度四角点阵；按确定不黑屏，开一句原因（沿用 12.0·6 那张对话框）。</p>
+    <figure><img src="60-retro-row.png" alt="Retro row"><div class="links"><a href="60-retro-row.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="61-retro-blocked.png" alt="Retro blocked"><div class="links"><a href="61-retro-blocked.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 70–72</span>Android TV 连后端（发现 / 连上 / 连不上）</h2>
+    <p class="note">v0.2：画的是 <b>Linux 壳里那一面</b>（安卓端 v0.2 不改代码）。网络里的安卓盒子自己出现，没有地址可输、没有确认码；确定就开始连。连上后首页多一排内容行（它的 watch-next，带自己的进度），不是应用格子。连不上走 12.0·6 同一种对话框。</p>
+    <figure><img src="70-android-tv-found.png" alt="Android TV found"><div class="links"><a href="70-android-tv-found.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="71-android-tv-row.png" alt="Android TV row on home"><div class="links"><a href="71-android-tv-row.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="72-android-tv-failed.png" alt="Android TV unreachable"><div class="links"><a href="72-android-tv-failed.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 80–81</span>输入源（HDMI 设备 / 切不过去）</h2>
+    <p class="note">v0.2：F-08 挪过来的输入源行。条目是设备不是应用：用设备自己的 label + 描边插口图标，不画应用图标；确定走 <code>select_input</code>（策略 native / system_picker / none）。切不过时不能黑屏，要有一句原因。</p>
+    <figure><img src="80-input-row.png" alt="Input sources row"><div class="links"><a href="80-input-row.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="81-input-failed.png" alt="Input cannot switch"><div class="links"><a href="81-input-failed.html" target="_blank">实时 HTML</a></div></figure>
   </section>
 </main>
 </body>
