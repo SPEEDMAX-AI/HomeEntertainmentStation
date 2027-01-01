@@ -140,14 +140,27 @@ pub enum SettingsRow {
     Appearance,
     Plugins,
     Apps,
+    /// Designer `12a`: the lock screen's row, whose subtitle is `Off` / `On` (`lock_subtitle`).
+    Lock,
 }
 
-pub const SETTINGS_ROWS: [SettingsRow; 4] = [
+pub const SETTINGS_ROWS: [SettingsRow; 5] = [
     SettingsRow::ContentSources,
     SettingsRow::Appearance,
     SettingsRow::Plugins,
     SettingsRow::Apps,
+    SettingsRow::Lock,
 ];
+
+/// `12a`: the lock row's subtitle is the hub's switch, and it flips the moment the switch in `110`
+/// changes - the shell does not wait for a fresh `GET /v1/lock`.
+pub fn lock_subtitle(enabled: bool) -> &'static str {
+    if enabled {
+        "On"
+    } else {
+        "Off"
+    }
+}
 
 impl SettingsRow {
     pub fn label(self) -> &'static str {
@@ -156,6 +169,7 @@ impl SettingsRow {
             SettingsRow::Appearance => "Appearance",
             SettingsRow::Plugins => "Plugins",
             SettingsRow::Apps => "Apps",
+            SettingsRow::Lock => "Lock screen",
         }
     }
 
@@ -166,6 +180,9 @@ impl SettingsRow {
             SettingsRow::Appearance => "Theme, wallpaper and icons",
             SettingsRow::Plugins => "Turn the plugins on or off",
             SettingsRow::Apps => "Names only. Nothing starts from here yet.",
+            // The lock row's subtitle is its state, not a sentence: `lock_subtitle`, drawn from
+            // the switch the shell holds.
+            SettingsRow::Lock => "",
         }
     }
 }
@@ -234,10 +251,19 @@ mod tests {
     }
 
     #[test]
-    fn the_settings_home_has_the_four_rows_in_order() {
+    fn the_settings_home_has_the_five_rows_in_order() {
         let labels: Vec<&str> = SETTINGS_ROWS.iter().map(|row| row.label()).collect();
-        assert_eq!(labels, vec!["Content sources", "Appearance", "Plugins", "Apps"]);
+        assert_eq!(
+            labels,
+            vec!["Content sources", "Appearance", "Plugins", "Apps", "Lock screen"]
+        );
         for row in SETTINGS_ROWS {
+            if row == SettingsRow::Lock {
+                // The lock row's subtitle is its state (`Off` / `On`), drawn from the switch.
+                assert_eq!(lock_subtitle(false), "Off");
+                assert_eq!(lock_subtitle(true), "On");
+                continue;
+            }
             assert!(!row.subtitle().is_empty(), "{} has no subtitle", row.label());
         }
         assert_eq!(SettingsRow::at(0), SettingsRow::ContentSources);
