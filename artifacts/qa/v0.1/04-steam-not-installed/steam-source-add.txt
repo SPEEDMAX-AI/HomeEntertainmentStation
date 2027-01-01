@@ -1,2 +1,2 @@
-{"source":{"id":"src_8a9f0731","kind":"steam","displayName":"Steam","config":{"root":"/home/arch/media/steam-fixture"},"state":"active","lastScanAt":"2027-01-01T13:37:15Z","itemCount":3}}
+{"source":{"id":"src_8a9f0731","kind":"steam","displayName":"Steam","config":{"root":"/home/arch/media/steam-fixture"},"state":"active","lastScanAt":"2027-01-01T13:40:14Z","itemCount":3}}
 http=201

@@ -1,6 +1,6 @@
-{"monotonic_us": 8761862609, "realtime_us": 1798810708452209, "unit": "hes-hub.service", "pid": "237851", "message": "hub:start t=0 commit=2440847"}
-{"monotonic_us": 8761863089, "realtime_us": 1798810708452688, "unit": "hes-hub.service", "pid": "237851", "message": "2027-01-01T13:38:28.452294Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
-{"monotonic_us": 8761867172, "realtime_us": 1798810708456772, "unit": "hes-hub.service", "pid": "237851", "message": "2027-01-01T13:38:28.456719Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
-{"monotonic_us": 8761867172, "realtime_us": 1798810708456772, "unit": "hes-hub.service", "pid": "237851", "message": "hub:ready t=4"}
-{"monotonic_us": 8762075498, "realtime_us": 1798810708665097, "unit": "hes-shell.service", "pid": "237852", "message": "shell:first_frame t=211 commit=91be294"}
-{"monotonic_us": 8762075498, "realtime_us": 1798810708665097, "unit": "hes-shell.service", "pid": "237852", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=211"}
+{"monotonic_us": 9292142392, "realtime_us": 1798811238731992, "unit": "hes-hub.service", "pid": "242791", "message": "hub:start t=0 commit=2440847"}
+{"monotonic_us": 9292142753, "realtime_us": 1798811238732352, "unit": "hes-hub.service", "pid": "242791", "message": "2027-01-01T13:47:18.732083Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/share/hes"}
+{"monotonic_us": 9292144479, "realtime_us": 1798811238734079, "unit": "hes-hub.service", "pid": "242791", "message": "2027-01-01T13:47:18.734034Z  INFO hes-hub listening local_addr=127.0.0.1:8787 version=\"0.1.0\""}
+{"monotonic_us": 9292144479, "realtime_us": 1798811238734079, "unit": "hes-hub.service", "pid": "242791", "message": "hub:ready t=2"}
+{"monotonic_us": 9292359719, "realtime_us": 1798811238949318, "unit": "hes-shell.service", "pid": "242792", "message": "shell:first_frame t=217 commit=91be294"}
+{"monotonic_us": 9292359719, "realtime_us": 1798811238949318, "unit": "hes-shell.service", "pid": "242792", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=217"}

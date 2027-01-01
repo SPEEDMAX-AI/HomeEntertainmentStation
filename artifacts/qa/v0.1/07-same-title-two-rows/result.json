@@ -4,9 +4,11 @@
   "title": "同一片在两排，上下移动不跳错",
   "owner": "gpui dev",
   "verdict": "pass",
-  "ran_at_utc": "2027-01-01T13:41:34Z",
+  "evidence_kind": "machine",
+  "human_reviewed_checks": [],
+  "ran_at_utc": "2027-01-01T13:50:23Z",
   "commit": {
-    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "HEAD": "3fe1b03161395db8b8701d126277db10ab660c28",
     "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
     "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -43,7 +45,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 126 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 136 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -65,7 +67,7 @@
     {
       "name": "focus-log-marker",
       "ok": true,
-      "detail": "333 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
+      "detail": "369 `shell:focus` line(s) in the journal, first: shell:focus kind=item row=all item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=1001"
     },
     {
       "name": "focus-row-changes-item-stays",
@@ -80,7 +82,7 @@
     {
       "name": "fixture-same-item-two-rows",
       "ok": true,
-      "detail": "item id in >1 row: 'c2b44435-d07e-47ea-a68c-15e9d5e81eb9'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
+      "detail": "item id in >1 row: '1b5d51e2-9f01-41b3-b9dc-9a58df856d14'; rows: [('continue', 'CONTINUE', ['QARename Movie']), ('recent-games', 'RECENT', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game']), ('all', 'DISCOVERY', ['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie'])]"
     },
     {
       "name": "home-focus-logs-every-move",

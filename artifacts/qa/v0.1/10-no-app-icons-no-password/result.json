@@ -3,10 +3,14 @@
   "slug": "no-app-icons-no-password",
   "title": "无应用图标；从不需要遥控器输密码",
   "owner": "全体",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T13:42:32Z",
+  "verdict": "pass",
+  "evidence_kind": "human-reviewed-screenshot",
+  "human_reviewed_checks": [
+    "human-reviewed-screen-wording"
+  ],
+  "ran_at_utc": "2027-01-01T13:51:20Z",
   "commit": {
-    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "HEAD": "3fe1b03161395db8b8701d126277db10ab660c28",
     "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
     "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -44,7 +48,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 129 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 139 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -64,11 +68,14 @@
       "detail": "apps entries carrying an icon field: []"
     },
     {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "name": "human-reviewed-screen-wording",
+      "ok": true,
+      "judged_by": "human",
+      "detail": "Apps 页：标题 `Apps` + `Home stays the content rows.` + 空态 `No apps listed yet.`；没有应用图标网格、没有密码/登录输入框"
     }
   ],
   "blockers": [],
-  "evidence": []
+  "evidence": [
+    "ui-human-apps-page.png"
+  ]
 }
