@@ -54,8 +54,10 @@ enum Page {
     Plugins { focus: usize },
     /// 12.0·14: names only, read-only in v0.1.
     Apps { focus: usize },
-    /// 12.0·7: content sources. `confirm` holds the row that asked to be removed.
-    Sources { focus: usize, confirm: Option<usize> },
+    /// 12.0·7: content sources. OK on a source removes it straight away - no second question (PM
+    /// call) - which only stops the scan, it deletes no files. OK on the last row opens the
+    /// folder entry (WIRE §11). Focus starts on the first row.
+    Sources { focus: usize },
     /// WIRE §11: the folders the hub can already see, one row per candidate, opened from the
     /// "Add folder" row.
     Candidates { focus: usize },
@@ -516,8 +518,8 @@ impl Shell {
             self.apply_apps_control(focus, control);
             return;
         }
-        if let Page::Sources { focus, confirm } = self.page {
-            self.apply_sources_control(focus, confirm, control);
+        if let Page::Sources { focus } = self.page {
+            self.apply_sources_control(focus, control);
             return;
         }
         if let Page::Appearance { focus } = self.page {
@@ -641,7 +643,7 @@ impl Shell {
                     self.load_apps();
                 }
                 SettingsRow::ContentSources => {
-                    self.page = Page::Sources { focus: 0, confirm: None };
+                    self.page = Page::Sources { focus: 0 };
                     self.load_sources();
                 }
                 SettingsRow::Appearance => {
@@ -655,43 +657,35 @@ impl Shell {
         }
     }
 
-    /// 12.0·7: the sources the hub scans. OK on a source asks first (`Remove?`), then DELETEs it;
-    /// OK on the last row explains where a folder is picked. Removing never deletes files.
-    fn apply_sources_control(&mut self, focus: usize, confirm: Option<usize>, control: Control) {
+    /// 12.0·7: the sources the hub scans. OK on a source DELETEs it right away (no confirm step)
+    /// and reloads the list; OK on the last row opens the candidate list when the hub serves it.
+    fn apply_sources_control(&mut self, focus: usize, control: Control) {
         use hes_shell::settings;
         let rows = self.sources.len() + 1;
         match control {
-            Control::Nav(Step::Up) if confirm.is_none() => {
-                self.page = Page::Sources { focus: focus.saturating_sub(1), confirm: None };
+            Control::Nav(Step::Up) => {
+                self.page = Page::Sources { focus: focus.saturating_sub(1) };
             }
-            Control::Nav(Step::Down) if confirm.is_none() => {
-                self.page = Page::Sources { focus: (focus + 1).min(rows - 1), confirm: None };
+            Control::Nav(Step::Down) => {
+                self.page = Page::Sources { focus: (focus + 1).min(rows - 1) };
             }
-            Control::Confirm => match confirm {
-                Some(index) => {
-                    if let Some(source) = self.sources.get(index).map(|s| s.id.clone()) {
-                        let client = self.client.clone();
-                        let inbox = self.inbox.clone();
-                        std::thread::spawn(move || match client.remove_source(&source) {
-                            Ok(()) => {}
-                            Err(error) => push(&inbox, Msg::Notice(format!("SOURCE: {error}"))),
-                        });
-                        self.load_sources();
-                    }
-                    self.page = Page::Sources { focus, confirm: None };
+            Control::Confirm => {
+                if let Some(source) = self.sources.get(focus).map(|s| s.id.clone()) {
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.remove_source(&source) {
+                        Ok(()) => {}
+                        Err(error) => push(&inbox, Msg::Notice(format!("SOURCE: {error}"))),
+                    });
+                    // The row is about to leave the list; keep the focus where it was, clamped.
+                    self.page =
+                        Page::Sources { focus: focus.min(self.sources.len().saturating_sub(1)) };
+                    self.load_sources();
+                } else if settings::add_folder_editable(self.candidates.as_deref()) {
+                    // WIRE §11: the entry opens the candidate list; the remote never types a path.
+                    self.page = Page::Candidates { focus: 0 };
+                    self.load_candidates();
                 }
-                None => {
-                    if focus < self.sources.len() {
-                        self.page = Page::Sources { focus, confirm: Some(focus) };
-                    } else if settings::add_folder_editable(self.candidates.as_deref()) {
-                        // WIRE §11: the entry opens the candidate list; the remote never types a path.
-                        self.page = Page::Candidates { focus: 0 };
-                        self.load_candidates();
-                    }
-                }
-            },
-            Control::Back if confirm.is_some() => {
-                self.page = Page::Sources { focus, confirm: None };
             }
             Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 0 },
             _ => {}
@@ -724,13 +718,13 @@ impl Shell {
                         Ok(_) => {}
                         Err(error) => push(&inbox, Msg::Notice(format!("ADD SOURCE: {error}"))),
                     });
-                    self.page = Page::Sources { focus: 0, confirm: None };
+                    self.page = Page::Sources { focus: 0 };
                     self.load_sources();
                 }
             }
             Control::Back | Control::Home | Control::Menu => {
                 let back = self.sources.len();
-                self.page = Page::Sources { focus: back, confirm: None };
+                self.page = Page::Sources { focus: back };
             }
             _ => {}
         }
@@ -1135,7 +1129,7 @@ impl Render for Shell {
             Page::Settings { focus } => self.render_settings(*focus, u, tokens),
             Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
             Page::Apps { focus } => self.render_apps(*focus, u, tokens),
-            Page::Sources { focus, confirm } => self.render_sources(*focus, *confirm, u, tokens),
+            Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
             Page::Home => {
@@ -1269,15 +1263,9 @@ impl Shell {
             )
     }
 
-    /// 12.0·7: the sources the hub scans, then the add-folder row, then the two notes product
-    /// confirmed (removing stops scanning and never deletes files; paths are entered on a phone).
-    fn render_sources(
-        &self,
-        focus: usize,
-        confirm: Option<usize>,
-        u: U,
-        tokens: appearance::Tokens,
-    ) -> Div {
+    /// 12.0·7: the sources the hub scans, then the add-folder row, then the note product confirmed
+    /// (removing stops scanning and never deletes files).
+    fn render_sources(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
         use hes_shell::settings;
         let mut column = div()
             .flex_1()
@@ -1299,8 +1287,7 @@ impl Shell {
             );
         }
         for (index, source) in self.sources.iter().enumerate() {
-            let focused = focus == index && confirm.is_none();
-            let asking = confirm == Some(index);
+            let focused = focus == index;
             let mut row = div()
                 .flex()
                 .items_center()
@@ -1327,16 +1314,10 @@ impl Shell {
                                 .text_color(rgb(tokens.text_muted))
                                 .child(settings::source_subtitle(source)),
                         ),
-                )
-                .child(
-                    div()
-                        .text_size(u.px(metrics::CARD_SUB_SIZE))
-                        .text_color(if asking { rgb(tokens.danger_ink) } else { rgb(tokens.text_muted) })
-                        .child(if asking { "Remove?" } else { "" }),
                 );
-            if focused || asking {
-                let ink = if asking { tokens.danger_ink } else { tokens.focus_ring };
-                row = row.relative().children(brackets(u, ink, true, 1.0));
+            if focused {
+                // OK really does remove the source, so the full-strength bracket.
+                row = row.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
             }
             column = column.child(row);
         }
