@@ -34,7 +34,10 @@
 apps/hub/            Cargo workspace（或并进根 workspace）
   crates/hes-core … hes-hub/
 apps/shell/          GPUI 壳
+crates/hes-proto/    两端共享的线形 DTO（不在 apps/hub 下，壳也靠它）
 ```
+
+> 2027-01-01 修订：`hes-proto` 提到仓库根 `crates/hes-proto/`（见 `WIRE-V0.1.md` §0）。
 
 **依赖方向写死**：`core ← store / connector-api / actions ← connectors ← http ← hub`。壳不得依赖 `store` / `connectors` / `actions`——壳只能说 HTTP。
 
