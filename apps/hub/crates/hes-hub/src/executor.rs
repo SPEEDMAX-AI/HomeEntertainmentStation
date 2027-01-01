@@ -223,8 +223,9 @@ mod unix {
         let (tx, rx) = std::sync::mpsc::channel::<MediaEvent>();
         let cancel = Arc::new(AtomicBool::new(false));
         let cancel_for_watch = cancel.clone();
+        let watcher_socket = socket.clone();
         let watcher = std::thread::spawn(move || {
-            if let Err(error) = hes_media::watch(&socket, &log, &tx, &cancel_for_watch) {
+            if let Err(error) = hes_media::watch(&watcher_socket, &log, &tx, &cancel_for_watch) {
                 tracing::debug!(%error, "player watcher ended without an event stream");
             }
         });
