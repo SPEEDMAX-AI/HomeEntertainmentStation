@@ -35,6 +35,7 @@
 | `OVERLAY_IN` | `180 ms` · `ease_out_quint` | `Animation::new(Duration::from_millis(180)).with_easing(ease_out_quint())` | 快捷菜单、对话框、播放控制条、字幕/音轨列表这些浮层：面板 `opacity 0→1` + `translateY 24→0`；背景遮罩 `opacity 0→1` |
 | `OVERLAY_OUT` | `120 ms` · `ease_in_out`（没这个 easing 就用 linear） | `Animation::new(Duration::from_millis(120)).with_easing(ease_in_out())` | 同上收起 |
 | `CONTROL_BAR_IDLE` | `5000 ms` | 计时器 | 播放控制条无操作自隐（D5.1 已冻，这里只登记） |
+| `OK_LONG_PRESS` | `600 ms` | 计时器 | 按住 OK 到 600 ms 算长按：首页卡片上长按 = **进详情页**（21）；松在 600 ms 之前算短按 = 播放/开页。与 `keymap::LONG_PRESS_MS`（500 ms，只给手柄 Guide / Start）无关，两个值分开；与方向键重复（320 / 200）也无关 |
 | `DPAD_REPEAT_DELAY` | `320 ms` | 计时器 | 按住方向键多久开始自动重复（旧壳同值） |
 | `DPAD_REPEAT_INTERVAL` | `200 ms` | 计时器 | 自动重复间隔（旧壳同值） |
 
@@ -93,6 +94,10 @@
 | 长按重复 | 重复过程中撞到边界 | **只响一次** `edge`，之后到松手前都静音（不要 200 ms 一次的蜂鸣） | 一行 |
 | 锁屏数字键盘：按数字 / 删除 | 真的变了一位 | `move`（**不是 `ok`**——输四位不应响四声 chime） | `shell:sound name=move` |
 | 锁屏数字键盘：按 `OK` 提交 | 发出了 `POST /v1/lock/unlock` | `ok` | `shell:sound name=ok` |
+| 长按 OK（达到 `OK_LONG_PRESS` 600 ms） | 在首页卡片上进详情页（21） | `ok`（开了一页）—— **`tab` 仍然只给顶栏 tab 切换**，不为长按改口径 | `shell:sound name=ok` |
+| 按住 OK 未到 600 ms 就松 | 短按：播放 / 开页 | `ok` | `shell:sound name=ok` |
+| 长按 OK 已触发后再继续按着 | 不重复触发，也不再响 | — | — |
+| 不可运行的卡（14-apps、12.0·4 那两卡、离线态）上长按 OK | 没东西可开 | `edge` | `shell:sound name=edge` |
 | 锁屏错 PIN / 冷却 | hub 回 401 / 429、红字出现或倒计时变化 | 不再额外响（不属于按键引起的变化） | — |
 | 冷却中按任何键 | 键盘变暗、按了不动 | `edge` | `shell:sound name=edge` |
 | 解锁成功 | 进了首页 | `back`（一层退完，和“关掉一个全屏页”同一个音） | `shell:sound name=back` |
