@@ -139,6 +139,11 @@ impl HubClient {
         self.get_json(&path)
     }
 
+    /// `GET /v1/apps` (WIRE §9): the names the hub is configured with. Read-only in v0.1.
+    pub fn apps(&self) -> Result<AppsResponse, ClientError> {
+        self.get_json(endpoints::APPS)
+    }
+
     /// `GET /v1/sessions` -> the sessions running now (WIRE §5). A tracked session that left the
     /// list has ended; its revision is separate from `HomeSnapshot.revision`.
     pub fn sessions(&self) -> Result<SessionsResponse, ClientError> {

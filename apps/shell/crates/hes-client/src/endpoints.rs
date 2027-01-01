@@ -19,6 +19,9 @@ pub const ACTION_PLANS: &str = "/v1/action-plans";
 pub const PROGRESS: &str = "/v1/progress";
 /// `GET /v1/search?q=` -> `{ query, items }`.
 pub const SEARCH: &str = "/v1/search";
+
+/// WIRE §9: the hub's configured app list (names only, read-only in v0.1).
+pub const APPS: &str = "/v1/apps";
 /// `GET /v1/sessions` -> `{ revision, sessions }` (WIRE §5).
 pub const SESSIONS: &str = "/v1/sessions";
 

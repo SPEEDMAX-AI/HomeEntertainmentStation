@@ -615,6 +615,23 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
+/// `GET /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
+/// v0.1 reads it and starts nothing - no icon grid, no launching.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppsResponse {
+    #[serde(default)]
+    pub apps: Vec<AppEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppEntry {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
 /// `POST /v1/progress` body (acceptance 3/6: the hub owns the one copy of progress).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

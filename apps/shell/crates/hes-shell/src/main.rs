@@ -25,6 +25,7 @@ use hes_shell::appearance::{self, Theme, metrics};
 use hes_shell::focus::FocusId;
 use hes_shell::home::{Confirm, Entry, Focus, NetworkMark, Screen, Step};
 use hes_shell::keymap::{self, Command, Key, PadCommand, PadKey};
+use hes_shell::search;
 use hes_shell::timeline::{self, Timeline};
 
 const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
@@ -37,6 +38,22 @@ enum Control {
     Menu,
     Home,
     Search,
+    /// A character typed on a keyboard (or the Deck's keyboard mapping) for the search box.
+    Type(String),
+}
+
+/// Which of the v0.1 screens is up (12.0·1, ·6, ·11, ·12, ·13, ·14 so far).
+enum Page {
+    Home,
+    Search,
+    /// 12.0·6: one generic sentence, no format names, only Back out.
+    Error { title: String, body: String },
+    /// 12.0·12: the Settings home, four rows.
+    Settings { focus: usize },
+    /// 12.0·13: one row per plugin with its switch.
+    Plugins { focus: usize },
+    /// 12.0·14: names only, read-only in v0.1.
+    Apps { focus: usize },
 }
 
 /// What the worker threads send back to the UI thread.
@@ -51,6 +68,9 @@ enum Msg {
         path: PathBuf,
     },
     Input(Control),
+    Search(hes_client::SearchResponse),
+    Plugins(Vec<hes_client::PluginSummary>),
+    Apps(hes_client::AppsResponse),
     Notice(String),
 }
 
@@ -257,6 +277,19 @@ struct Shell {
     /// yet, so "nothing is focusable" is reported once too.
     logged_focus: Option<FocusId>,
     focus_logged: bool,
+    page: Page,
+    /// 12.0·11 search: the query being typed, the keyboard cell the D-pad is on, and what the
+    /// hub answered for the last submit (`None` until the first one).
+    search_query: String,
+    search_cell: (usize, usize),
+    search_results: Option<Vec<hes_client::ItemRef>>,
+    search_pending: bool,
+    /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
+    /// is open, so closing it returns the user where they were.
+    menu: Option<hes_shell::menu::QuickMenu>,
+    plugins: Vec<hes_client::PluginSummary>,
+    apps: Vec<hes_client::AppEntry>,
+    apps_loaded: bool,
 }
 
 impl Shell {
@@ -290,6 +323,15 @@ impl Shell {
             art_requested: std::collections::HashSet::new(),
             logged_focus: None,
             focus_logged: false,
+            page: Page::Home,
+            search_query: String::new(),
+            search_cell: (0, 0),
+            search_results: None,
+            search_pending: false,
+            menu: None,
+            plugins: Vec::new(),
+            apps: Vec::new(),
+            apps_loaded: false,
         }
     }
 
@@ -370,10 +412,27 @@ impl Shell {
                 }
             }
             Msg::Notice(text) => {
-                self.notice = Some(text);
+                if text == ERROR_TITLE {
+                    // 12.0·6: a failed start is a screen of its own, not a toast over the home.
+                    self.page = Page::Error {
+                        title: ERROR_TITLE.to_string(),
+                        body: ERROR_BODY.to_string(),
+                    };
+                } else {
+                    self.notice = Some(text);
+                }
             }
             Msg::Art { url, path } => {
                 self.art.insert(url, path);
+            }
+            Msg::Search(response) => {
+                self.search_pending = false;
+                self.search_results = Some(response.items);
+            }
+            Msg::Plugins(plugins) => self.plugins = plugins,
+            Msg::Apps(apps) => {
+                self.apps = apps.apps;
+                self.apps_loaded = true;
             }
             Msg::Input(control) => {
                 self.apply_control(control);
@@ -383,6 +442,36 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // 12.0·15: the quick menu is an overlay - it takes everything while it is open and leaves
+        // the home's focus alone.
+        if self.menu.is_some() {
+            self.apply_menu_control(control);
+            return;
+        }
+        // The search page owns the controls while it is up.
+        if matches!(self.page, Page::Search) {
+            self.apply_search_control(control);
+            return;
+        }
+        // The error page has exactly one way out (12.0·6): Back, on the remote or on screen.
+        if matches!(self.page, Page::Error { .. }) {
+            if matches!(control, Control::Back | Control::Confirm | Control::Home) {
+                self.page = Page::Home;
+            }
+            return;
+        }
+        if let Page::Settings { focus } = self.page {
+            self.apply_settings_control(focus, control);
+            return;
+        }
+        if let Page::Plugins { focus } = self.page {
+            self.apply_plugins_control(focus, control);
+            return;
+        }
+        if let Page::Apps { focus } = self.page {
+            self.apply_apps_control(focus, control);
+            return;
+        }
         match control {
             Control::Nav(step) => {
                 if self.playing.is_none() {
@@ -397,10 +486,236 @@ impl Shell {
                 }
             }
             Control::Back => self.run_command(Command::Back),
-            Control::Menu => self.run_command(Command::Menu),
+            Control::Menu => self.open_quick_menu(),
             Control::Home => self.run_command(Command::Home),
-            Control::Search => self.run_command(Command::Search),
+            Control::Search => self.open_search(),
+            Control::Type(_) => {}
         }
+    }
+
+    /// 12.0·15: settings, sleep, restart, power off. Restart and power off ask once more; the
+    /// platform actions go to logind, never through `POST /v1/action-plans` (CONTRACT A12).
+    fn apply_menu_control(&mut self, control: Control) {
+        use hes_shell::menu::QuickOutcome;
+        let Some(menu) = self.menu.as_mut() else { return };
+        match control {
+            Control::Nav(Step::Up) => menu.step(false),
+            Control::Nav(Step::Down) => menu.step(true),
+            Control::Nav(_) => {}
+            Control::Confirm => {
+                let outcome = menu.activate();
+                match outcome {
+                    QuickOutcome::Asking(_) => {}
+                    QuickOutcome::OpenSettings => {
+                        self.menu = None;
+                        self.page = Page::Settings { focus: 0 };
+                    }
+                    QuickOutcome::Sleep => {
+                        self.menu = None;
+                        self.platform_action("suspend");
+                    }
+                    QuickOutcome::Restart => {
+                        self.menu = None;
+                        self.platform_action("reboot");
+                    }
+                    QuickOutcome::PowerOff => {
+                        self.menu = None;
+                        self.platform_action("poweroff");
+                    }
+                }
+            }
+            Control::Back => {
+                if !menu.back() {
+                    self.menu = None;
+                }
+            }
+            Control::Home => self.menu = None,
+            Control::Menu => self.menu = None,
+            Control::Search => {}
+            Control::Type(_) => {}
+        }
+    }
+
+    fn open_quick_menu(&mut self) {
+        if self.playing.is_none() && self.menu.is_none() {
+            self.menu = Some(hes_shell::menu::QuickMenu::open());
+            self.notice = None;
+        }
+    }
+
+    /// Asks logind through `systemctl` (no `ActionPlan`, no hub). Reports the failure rather than
+    /// pretending the machine went down.
+    fn platform_action(&mut self, verb: &str) {
+        let result = std::process::Command::new("systemctl")
+            .arg(verb)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .output();
+        match result {
+            Ok(output) if output.status.success() => {
+                self.notice = Some(format!("{}", verb.to_uppercase()));
+            }
+            Ok(output) => {
+                let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                self.notice = Some(format!("COULD NOT {}: {detail}", verb.to_uppercase()));
+            }
+            Err(error) => {
+                self.notice = Some(format!("COULD NOT {}: {error}", verb.to_uppercase()));
+            }
+        }
+    }
+
+    /// 12.0·12: four rows; Back goes home.
+    fn apply_settings_control(&mut self, focus: usize, control: Control) {
+        use hes_shell::menu::{SettingsRow, SETTINGS_ROWS};
+        let len = SETTINGS_ROWS.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Settings { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                self.page = Page::Settings { focus: (focus + 1).min(len - 1) }
+            }
+            Control::Confirm => match SettingsRow::at(focus) {
+                SettingsRow::Plugins => {
+                    self.page = Page::Plugins { focus: 0 };
+                    self.load_plugins();
+                }
+                SettingsRow::Apps => {
+                    self.page = Page::Apps { focus: 0 };
+                    self.load_apps();
+                }
+                SettingsRow::ContentSources => self.notice = Some("CONTENT SOURCES".to_string()),
+                SettingsRow::Appearance => self.notice = Some("APPEARANCE".to_string()),
+            },
+            Control::Back | Control::Home => self.page = Page::Home,
+            Control::Menu => self.page = Page::Home,
+            _ => {}
+        }
+    }
+
+    fn load_plugins(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.plugins() {
+            Ok(plugins) => push(&inbox, Msg::Plugins(plugins)),
+            Err(error) => push(&inbox, Msg::Notice(format!("PLUGINS: {error}"))),
+        });
+    }
+
+    fn load_apps(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.apps() {
+            Ok(apps) => push(&inbox, Msg::Apps(apps)),
+            Err(error) => push(&inbox, Msg::Notice(format!("APPS: {error}"))),
+        });
+    }
+
+    /// 12.0·13: one row per plugin, OK flips its switch (`PUT /v1/plugins/<id>`).
+    fn apply_plugins_control(&mut self, focus: usize, control: Control) {
+        let len = self.plugins.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Plugins { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                if len > 0 {
+                    self.page = Page::Plugins { focus: (focus + 1).min(len - 1) };
+                }
+            }
+            Control::Confirm => {
+                if let Some(plugin) = self.plugins.get(focus) {
+                    let id = plugin.id.clone();
+                    let enabled = !plugin.enabled;
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.set_plugin_enabled(&id, enabled) {
+                        Ok(_) => {}
+                        Err(error) => push(&inbox, Msg::Notice(format!("PLUGIN: {error}"))),
+                    });
+                    // The hub answers with the plugin's new state; reload the list for it.
+                    self.load_plugins();
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 2 },
+            _ => {}
+        }
+    }
+
+    /// 12.0·14: names only. Rows take the focus, but v0.1 starts nothing from here.
+    fn apply_apps_control(&mut self, focus: usize, control: Control) {
+        let len = self.apps.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Apps { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                if len > 0 {
+                    self.page = Page::Apps { focus: (focus + 1).min(len - 1) };
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 3 },
+            _ => {}
+        }
+    }
+
+    /// 12.0·11: the search page. D-pad walks the on-screen keyboard, OK presses the cell, and a
+    /// typed character (keyboard or Deck keyboard mapping) goes in directly.
+    fn apply_search_control(&mut self, control: Control) {
+        match control {
+            Control::Nav(step) => self.search_cell = search::step(self.search_cell, step),
+            Control::Confirm => {
+                if let Some(key) = search::key_at(self.search_cell.0, self.search_cell.1) {
+                    self.press_search_key(key);
+                }
+            }
+            Control::Back => {
+                self.page = Page::Home;
+                self.search_query.clear();
+                self.search_results = None;
+            }
+            Control::Type(text) => {
+                for ch in text.chars() {
+                    if let Some(key) = search::typed(&ch.to_string()) {
+                        self.press_search_key(key);
+                    }
+                }
+            }
+            Control::Home => {
+                self.page = Page::Home;
+                self.search_query.clear();
+                self.search_results = None;
+            }
+            Control::Menu => {}
+            Control::Search => self.submit_search(),
+        }
+    }
+
+    fn press_search_key(&mut self, key: search::Key) {
+        if key == search::Key::Submit {
+            self.submit_search();
+            return;
+        }
+        self.search_query = search::press(&self.search_query, key);
+    }
+
+    fn open_search(&mut self) {
+        self.page = Page::Search;
+        self.search_query.clear();
+        self.search_cell = (0, 0);
+        self.search_results = None;
+        self.notice = None;
+    }
+
+    /// `GET /v1/search?q=` on a worker thread; the answer lands as `Msg::Search`.
+    fn submit_search(&mut self) {
+        let query = self.search_query.trim().to_string();
+        if query.is_empty() || self.search_pending {
+            return;
+        }
+        self.search_pending = true;
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.search(&query) {
+            Ok(response) => push(&inbox, Msg::Search(response)),
+            Err(error) => push(&inbox, Msg::Notice(format!("SEARCH FAILED: {error}"))),
+        });
     }
 
     /// Starts a download for every artwork URL the screen mentions that is not on disk yet.
@@ -449,7 +764,7 @@ impl Shell {
                     self.playing = None;
                 }
             }
-            Command::Search => self.notice = Some("SEARCH".to_string()),
+            Command::Search => self.open_search(),
             Command::Menu => self.notice = Some("SETTINGS".to_string()),
         }
     }
@@ -470,10 +785,11 @@ impl Shell {
                 let inbox = self.inbox.clone();
                 std::thread::spawn(move || match client.request_plan(&item, &action) {
                     Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                    Err(error) => push(&inbox, Msg::Notice(format!("COULD NOT START: {error}"))),
+                    // 12.0·6: one generic sentence, no format names, only Back out.
+                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
                 });
             }
-            Confirm::OpenSearch => self.notice = Some("SEARCH".to_string()),
+            Confirm::OpenSearch => self.open_search(),
             Confirm::OpenSources => self.notice = Some("SETTINGS · SOURCES".to_string()),
             Confirm::OpenTab(plugin) => self.notice = Some(format!("TAB {plugin}")),
             Confirm::EnterWidget(plugin) => self.notice = Some(format!("WIDGET {plugin}")),
@@ -483,20 +799,29 @@ impl Shell {
     }
 
     /// The keyboard (and the Deck's Steam Input "keyboard" fallback) goes through the same
-    /// controls the gamepad thread sends.
+    /// controls the gamepad thread sends. On the search page a printable key types.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        let searchable = matches!(self.page, Page::Search);
         let control = match key {
             "home" => keymap::global_command(Key::RemoteHome, 0).map(control_for),
-            "escape" | "backspace" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            "escape" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            "backspace" if searchable => {
+                self.search_query = search::press(&self.search_query, search::Key::Backspace);
+                cx.notify();
+                return;
+            }
+            "backspace" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
             "left" => Some(Control::Nav(Step::Left)),
             "right" => Some(Control::Nav(Step::Right)),
             "up" => Some(Control::Nav(Step::Up)),
             "down" => Some(Control::Nav(Step::Down)),
-            "enter" | "space" => Some(Control::Confirm),
-            "m" => Some(Control::Menu),
-            "/" => Some(Control::Search),
-            _ => None,
+            "enter" => Some(if searchable { Control::Search } else { Control::Confirm }),
+            "space" if searchable => Some(Control::Type(" ".to_string())),
+            "space" => Some(Control::Confirm),
+            "m" if !searchable => Some(Control::Menu),
+            "/" if !searchable => Some(Control::Search),
+            other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
         if let Some(control) = control {
             self.apply_control(control);
@@ -565,10 +890,19 @@ impl Render for Shell {
         }
 
         let top_bar = self.render_top_bar(u);
-        let body = if !self.screen.backend_ready {
-            self.render_backend_not_ready(u, tokens)
-        } else {
-            self.render_rows(u)
+        let body = match &self.page {
+            Page::Error { title, body } => self.render_error(title.clone(), body.clone(), u, tokens),
+            Page::Search => self.render_search(u, tokens),
+            Page::Settings { focus } => self.render_settings(*focus, u, tokens),
+            Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
+            Page::Apps { focus } => self.render_apps(*focus, u, tokens),
+            Page::Home => {
+                if !self.screen.backend_ready {
+                    self.render_backend_not_ready(u, tokens)
+                } else {
+                    self.render_rows(u)
+                }
+            }
         };
         let notice = self.notice.clone().map(|text| {
             div()
@@ -580,7 +914,10 @@ impl Render for Shell {
                 .child(text)
         });
 
-        root.child(top_bar).child(body).children(notice)
+        root.child(top_bar)
+            .child(body)
+            .children(notice)
+            .children(self.menu.map(|menu| self.render_quick_menu(menu, u, tokens)))
     }
 }
 
@@ -682,6 +1019,436 @@ impl Shell {
                             .child("Start the hub on this machine and it will appear here."),
                     ),
             )
+    }
+
+    /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,
+    /// `Cancel` and the confirming choice. `Cancel` keeps the focus, so an accidental OK never
+    /// restarts the machine.
+    fn render_quick_menu(
+        &self,
+        menu: hes_shell::menu::QuickMenu,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        use hes_shell::menu::{QuickItem, QUICK_ITEMS};
+        let mut panel = div()
+            .absolute()
+            .top(u.px(0.0))
+            .bottom(u.px(0.0))
+            .right(u.px(0.0))
+            .w(u.px(620.0))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(u.px(14.0))
+            .px(u.px(28.0))
+            .bg(rgb(tokens.background))
+            .border_1()
+            .border_color(rgb(tokens.panel_border));
+        match menu.confirm {
+            Some(pending) => {
+                panel = panel
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                            .child(pending.question().unwrap_or("")),
+                    )
+                    .child(self.menu_row("Cancel", true, false, u, tokens))
+                    .child(self.menu_row(pending.confirm_label(), false, true, u, tokens));
+                let _ = QuickItem::Restart;
+            }
+            None => {
+                for (index, item) in QUICK_ITEMS.iter().enumerate() {
+                    panel = panel.child(self.menu_row(
+                        item.label(),
+                        index == menu.focus,
+                        false,
+                        u,
+                        tokens,
+                    ));
+                }
+            }
+        }
+        // The dim over the home behind the panel.
+        div()
+            .absolute()
+            .top(u.px(0.0))
+            .left(u.px(0.0))
+            .right(u.px(0.0))
+            .bottom(u.px(0.0))
+            .bg(rgba(0x000000a8))
+            .child(panel)
+    }
+
+    /// One menu row: `Cancel` and the confirming choice are the small bracket, the rest the large
+    /// one.
+    fn menu_row(
+        &self,
+        label: &str,
+        focused: bool,
+        small: bool,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        let base = div()
+            .flex()
+            .items_center()
+            .w_full()
+            .h(u.px(76.0))
+            .px(u.px(24.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.surface))
+            .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .child(label.to_string());
+        if focused {
+            base.border_2()
+                .border_color(rgb(tokens.focus_ring))
+                .m(u.px(if small { metrics::BRACKET_INSET } else { metrics::BRACKET_INSET_LG }))
+        } else {
+            base
+        }
+    }
+
+    /// 12.0·12: the Settings home. Focus is on the first row when it opens.
+    fn render_settings(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::menu::{SettingsRow, SETTINGS_ROWS};
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Settings"),
+            );
+        for (index, row) in SETTINGS_ROWS.iter().enumerate() {
+            let focused = index == focus;
+            let mut item = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(118.0))
+                .px(u.px(28.0))
+                .mt(u.px(if index == 0 { 34.0 } else { 12.0 }))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(u.px(6.0))
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                .child(row.label()),
+                        )
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                                .text_color(rgb(tokens.text_muted))
+                                .child(row.subtitle()),
+                        ),
+                )
+                .child(div().text_size(u.px(26.0)).child("\u{203a}"));
+            if focused {
+                item = item
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .m(u.px(metrics::BRACKET_INSET_LG));
+            }
+            column = column.child(item);
+        }
+        let _ = SettingsRow::ContentSources;
+        column
+    }
+
+    /// 12.0·13: the plugins, each with its switch. The hint line is the one confirmed by product.
+    fn render_plugins(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Plugins"),
+            )
+            .child(
+                div()
+                    .mt(u.px(16.0))
+                    .text_size(u.px(metrics::HINT_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Turning a plugin off removes its tab and its home widget."),
+            );
+        if self.plugins.is_empty() {
+            column = column.child(
+                div()
+                    .mt(u.px(30.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("No plugins."),
+            );
+        }
+        for (index, plugin) in self.plugins.iter().enumerate() {
+            let focused = index == focus;
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(112.0))
+                .px(u.px(28.0))
+                .mt(u.px(14.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                        .child(plugin.title.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .w(u.px(110.0))
+                        .h(u.px(48.0))
+                        .when(plugin.enabled, |el| el.justify_end())
+                        .px(u.px(8.0))
+                        .rounded(u.px(24.0))
+                        .bg(if plugin.enabled {
+                            rgb(tokens.accent)
+                        } else {
+                            rgb(tokens.surface_raised)
+                        })
+                        .child(
+                            div()
+                                .size(u.px(32.0))
+                                .rounded_full()
+                                .bg(rgb(tokens.text_primary)),
+                        ),
+                );
+            if focused {
+                // The switch gets the smaller bracket (12.0·13).
+                row = row
+                    .border_2()
+                    .border_color(rgba(0xf2f1ec73))
+                    .m(u.px(metrics::BRACKET_INSET));
+            }
+            column = column.child(row);
+        }
+        column
+    }
+
+    /// 12.0·14: names only. A row takes the focus but starts nothing.
+    fn render_apps(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Apps"),
+            )
+            .child(
+                div()
+                    .mt(u.px(16.0))
+                    .text_size(u.px(metrics::HINT_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Home stays the content rows."),
+            );
+        if self.apps_loaded && self.apps.is_empty() {
+            column = column.child(
+                div()
+                    .mt(u.px(30.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("No apps listed yet."),
+            );
+        }
+        for (index, app) in self.apps.iter().enumerate() {
+            let focused = index == focus;
+            let mut row = div()
+                .flex()
+                .items_center()
+                .w_full()
+                .h(u.px(96.0))
+                .px(u.px(28.0))
+                .mt(u.px(12.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                .child(app.name.clone());
+            if focused {
+                row = row
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .m(u.px(metrics::BRACKET_INSET));
+            }
+            column = column.child(row);
+        }
+        column
+    }
+
+    /// 12.0·6: an error always carries an icon **and** text, and the only way out is Back.
+    fn render_error(
+        &self,
+        title: String,
+        body: String,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u.px(18.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(u.px(44.0))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(rgb(tokens.danger_ink))
+                            .text_size(u.px(26.0))
+                            .text_color(rgb(tokens.danger_ink))
+                            .child("!"),
+                    )
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                            .child(title),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(u.px(18.0))
+                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                    .text_color(rgb(tokens.text_secondary))
+                    .child(body),
+            )
+            .child(
+                div()
+                    .mt(u.px(34.0))
+                    .flex()
+                    .items_center()
+                    .h(u.px(64.0))
+                    .px(u.px(28.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .text_size(u.px(24.0))
+                    .child("Back"),
+            )
+    }
+
+    /// 12.0·11: the query line, the results of the last submit, and the on-screen keyboard.
+    fn render_search(&self, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::ROW_TITLE_SIZE))
+                    .font_weight(FontWeight::BOLD)
+                    .child("RESULTS"),
+            )
+            .child(
+                div()
+                    .mt(u.px(14.0))
+                    .flex()
+                    .items_center()
+                    .gap(u.px(10.0))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(format!("\u{203a} {}", self.search_query))
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::KIND_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child(if self.search_pending { "SEARCHING\u{2026}" } else { "" }),
+                    ),
+            );
+        let mut result_row = div().mt(u.px(24.0)).flex().gap(u.px(metrics::CARD_GAP));
+        let mut empty_line: Option<String> = None;
+        match &self.search_results {
+            Some(items) if items.is_empty() => empty_line = Some("No results.".to_string()),
+            Some(items) => {
+                for item in items.iter().take(6) {
+                    result_row = result_row.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w(u.px(metrics::CARD_W))
+                            .gap(u.px(8.0))
+                            .child(
+                                div()
+                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                    .child(item.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(u.px(metrics::KIND_SIZE))
+                                    .text_color(rgb(tokens.text_muted))
+                                    .child(kind_label(&item.kind)),
+                            ),
+                    );
+                }
+            }
+            None => {}
+        }
+        column = column.child(result_row);
+        if let Some(line) = empty_line {
+            column = column.child(
+                div()
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child(line),
+            );
+        }
+        let mut grid = div().mt(u.px(40.0)).flex().flex_col().gap(u.px(10.0));
+        for row in 0..search::ROWS {
+            let mut line = div().flex().gap(u.px(10.0));
+            for col in 0..search::COLS {
+                let Some(key) = search::key_at(row, col) else { continue };
+                let focused = self.search_cell == (row, col);
+                let mut cell = div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .w(u.px(96.0))
+                    .h(u.px(64.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(tokens.surface))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(key.label());
+                if focused {
+                    cell = cell
+                        .border_2()
+                        .border_color(rgb(tokens.focus_ring))
+                        .text_color(rgb(tokens.text_primary));
+                }
+                line = line.child(cell);
+            }
+            grid = grid.child(line);
+        }
+        column.child(grid)
     }
 
     fn render_rows(&self, u: U) -> Div {
@@ -840,6 +1607,15 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
     )
 }
 
+/// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).
+fn kind_label(kind: &str) -> String {
+    match kind {
+        "movie" => "Movie".to_string(),
+        "game" => "Game".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// FNV-1a of a URL, for naming its cached file. Stable across runs, no crate needed.
 fn fnv1a(text: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -853,6 +1629,10 @@ fn fnv1a(text: &str) -> u64 {
 fn windowed() -> bool {
     std::env::var("RELAY_WINDOWED").map(|v| v == "1").unwrap_or(false)
 }
+
+/// 12.0·6, the confirmed copy: one generic sentence, no format names, no missing-core wording.
+const ERROR_TITLE: &str = "Can\u{2019}t play this file";
+const ERROR_BODY: &str = "This box cannot play this file\u{2019}s format.";
 
 /// Local wall clock as `HH:MM` for the top bar's status line. `RELAY_UTC_OFFSET` (hours, default
 /// 8 like the kiosk build) shifts UTC to local time without pulling in a date crate.
