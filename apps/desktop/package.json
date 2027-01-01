@@ -1,0 +1,70 @@
+{
+  "name": "home-entertainment-lab",
+  "productName": "Relay TV",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "description": "Relay TV — fullscreen home entertainment shell for Android TV, Steam and local media.",
+  "author": "Relay TV",
+  "scripts": {
+    "start": "node server.js",
+    "electron": "electron .",
+    "dist": "electron-builder --win portable --x64",
+    "pack": "electron-builder --win dir --x64",
+    "check": "node --check server.js && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/iptv.cjs && node --check electron/iptv-db.cjs && node --check electron/iptv-epg.cjs && node --check public/app.js && node --check public/iptv.js",
+    "test": "node --test tests/iptv.test.cjs",
+    "vendor": "node scripts/copy-vendor.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "build": {
+    "appId": "com.relaytv.lab",
+    "productName": "Relay TV",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "electron/**/*",
+      "public/**/*",
+      "server.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/xinput-bridge.ps1",
+        "to": "scripts/xinput-bridge.ps1"
+      },
+      {
+        "from": ".cache/steam-library.json",
+        "to": ".cache/steam-library.json"
+      },
+      {
+        "from": ".cache/steam-artwork.json",
+        "to": ".cache/steam-artwork.json"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Relay-TV-${version}-portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "hls.js": "^1.7.5",
+    "iptv-playlist-parser": "^0.15.2",
+    "koffi": "^3.6.0",
+    "saxes": "^6.0.0"
+  }
+}
