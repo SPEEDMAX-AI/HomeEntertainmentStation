@@ -30,14 +30,27 @@ emulator_serial() {
   /usr/bin/adb devices 2>/dev/null | awk '/^emulator-/{print $1; exit}'
 }
 
+# The emulator's Qt window is titled "Android Emulator - <avd>:<console port>".
+# Match it by the port from the adb serial when adb knows one - that is the
+# instance we are talking to, whatever AVD it happens to be - and only fall back
+# to our AVD name before adb has registered it. Matching by AVD name together
+# with a foreign port would look for a window that cannot exist.
+emulator_window() {
+  local serial port pattern
+  serial=$(emulator_serial)
+  if [ -n "$serial" ]; then
+    port=${serial#emulator-}
+    pattern="Android Emulator - .*:$port\$"
+  else
+    pattern="Android Emulator - $AVD:"
+  fi
+  xdotool search --name "$pattern" 2>/dev/null | head -1
+}
+
 SERIAL=$(emulator_serial)
-# The Qt window title is "Android Emulator - <avd>:<console port>"; the port is
-# the serial's number (5554 for the first emulator).
-WINDOW_NAME="Android Emulator - $AVD:${SERIAL#emulator-}"
-[ "$WINDOW_NAME" = "Android Emulator - $AVD:" ] && WINDOW_NAME="Android Emulator - $AVD:5554"
 
 if [ -n "$SERIAL" ]; then
-  if xdotool search --name "$WINDOW_NAME" >/dev/null 2>&1; then
+  if [ -n "$(emulator_window)" ]; then
     echo "$(date '+%F %T') emulator already running (windowed)" >> "$LOG"
     exit 0
   fi
@@ -71,7 +84,7 @@ echo "$(date '+%F %T') started $AVD (pid $emu_pid, gpu $GPU)" >> "$LOG"
 # to get rid of the title bar while it is on screen, and `return` re-types it
 # back and minimises it again.
 for i in $(seq 1 240); do
-  wid=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | head -1)
+  wid=$(emulator_window)
   if [ -n "$wid" ]; then
     read -r sw sh < <(xdotool getdisplaygeometry)
     xdotool windowsize "$wid" "$sw" "$sh" 2>/dev/null
@@ -79,7 +92,7 @@ for i in $(seq 1 240); do
     # The emulator draws its control strip (power / volume / rotate / back ...) in a
     # second, separate X11 window beside the picture. There is no mouse on a TV to
     # reach it with, so hide it - the same helper present() uses.
-    python3 "$HOME/relay-tv-focus.py" hide-helper "$WINDOW_NAME" >/dev/null 2>&1
+    python3 "$HOME/relay-tv-focus.py" hide-helper "Android Emulator - " >/dev/null 2>&1
     if [ "$i" -ge 8 ]; then
       # The emulator keeps 16:9, so on a screen that is not exactly 16:9 its window
       # ends up smaller than the screen; centre it instead of leaving the bars on
@@ -105,9 +118,9 @@ for i in $(seq 1 240); do
         sleep 2
       done
       sleep 3
-      wid2=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | head -1)
+      wid2=$(emulator_window)
       if [ -n "${wid2:-}" ]; then
-        python3 "$HOME/relay-tv-focus.py" hide-helper "$WINDOW_NAME" >/dev/null 2>&1
+        python3 "$HOME/relay-tv-focus.py" hide-helper "Android Emulator - " >/dev/null 2>&1
         xdotool windowminimize "$wid2" 2>/dev/null
         echo "$(date '+%F %T') booted; window $wid2 hidden again" >> "$LOG"
       fi
