@@ -57,8 +57,20 @@ files and `extras` folders, and fingerprints every video. Online scraping is not
 
 `steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf`. `StateFlags == 4` is fully installed;
 any other value with a manifest is `not-ready` (downloading / updating) and **gets no play offer**,
-so `steam://rungameid/<appid>` can never be handed out for it. Tools, servers, soundtracks and
-appid `228980` are filtered out. `LastPlayed` is carried on `GameInfo::last_played_at`.
+so `steam://rungameid/<appid>` can never be handed out for it. A manifest carrying `StateFlags & 1`
+is `not-installed` (also no offer). Tools, servers, soundtracks and appid `228980` are filtered
+out. `LastPlayed` is carried on `GameInfo::last_played_at`.
+
+**v0.1 limitation (F-08): a game that was never installed on this machine does not appear at
+all.** Steam only writes an `appmanifest_*.acf` for games it has installed or is installing, so the
+connector has nothing to enumerate for "owned but never installed". The only authoritative
+source is the Steam Web API (`IPlayerService/GetOwnedGames`), which needs the user's own key and
+a network call - out of scope for v0.1 (PRD §12.3 forbids accounts and cloud services). Local
+fallbacks were checked and rejected: `libraryfolders.vdf`'s `apps` map holds installed games only,
+`appcache/librarycache/*.json` is a stale store-page cache, `userdata/*/config/localconfig.vdf`
+lists only games that have been launched, and `appinfo.vdf` is a binary with no ownership data.
+So acceptance 4/5 are verified with fixtures (`StateFlags=6` for a downloading game,
+`StateFlags=1` for an uninstalled one), and the `not-installed` list is a v0.2 topic.
 
 ## Tests
 
