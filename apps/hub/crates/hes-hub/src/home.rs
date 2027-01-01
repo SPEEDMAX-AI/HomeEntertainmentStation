@@ -35,12 +35,14 @@ pub struct HomeInput<'a> {
     pub tabs: Vec<HomeTab>,
 }
 
-/// 把条目 + 平台状态拼成一张卡。
-fn card(entry: &ItemWithUserState) -> ItemRef {
-    hes_core::item_ref(&entry.item, &entry.user_state)
+/// 把条目 + 平台状态拼成一张卡。`now` 由调用方给一次，整份快照里所有直播频道的
+/// `now/next/progressMs` 用同一个钟（壳不解析 EPG，也不拿自己的钟去对 `startsAt`）。
+fn card(entry: &ItemWithUserState, now: DateTime<Utc>) -> ItemRef {
+    hes_core::item_ref_at(&entry.item, &entry.user_state, now)
 }
 
 pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
+    let now = Utc::now();
     let mut rows: Vec<HomeRow> = Vec::new();
 
     // 继续看：看过没看完，按最后观看时间倒序。
@@ -61,6 +63,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         "继续看",
         CardShape::Landscape,
         &continue_items,
+        now,
     ) {
         rows.push(row);
     }
@@ -85,12 +88,36 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         "最近玩过",
         CardShape::Landscape,
         &recent_games,
+        now,
     ) {
         rows.push(row);
     }
 
-    // 全部：所有条目按标题排，次序跳重启稳定（验收 8）。
-    let mut all: Vec<&ItemWithUserState> = input.items.iter().collect();
+    // 直播：一组一行（V0.2-WIRE §1）。收藏/最近两个伪分组由 hub 自己算，频道按 `live.group`
+    // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，壳点「查看全部」拿整组。
+    for group in crate::live_rows::groups(input.items) {
+        if let Some(mut row) = make_row(
+            &group.id,
+            RowKind::Live,
+            &group.name,
+            CardShape::Landscape,
+            &group.entries,
+            now,
+        ) {
+            row.view_all = Some(hes_proto::ViewTarget {
+                label: "查看全部".to_owned(),
+                route: Some(group.id.clone()),
+            });
+            rows.push(row);
+        }
+    }
+
+    // 全部：所有非直播条目按标题排，次序跳重启稳定（验收 8）。直播频道在外面的 LIVE 行里。
+    let mut all: Vec<&ItemWithUserState> = input
+        .items
+        .iter()
+        .filter(|entry| !crate::live_rows::is_channel(entry))
+        .collect();
     all.sort_by(|a, b| {
         a.item
             .title
@@ -98,7 +125,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
             .cmp(&b.item.title.to_lowercase())
             .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
     });
-    if let Some(row) = make_row(ROW_ALL, RowKind::Discovery, "全部", CardShape::Poster, &all) {
+    if let Some(row) = make_row(ROW_ALL, RowKind::Discovery, "全部", CardShape::Poster, &all, now) {
         rows.push(row);
     }
 
@@ -140,12 +167,17 @@ fn make_row(
     title: &str,
     card_shape: CardShape,
     entries: &[&ItemWithUserState],
+    now: DateTime<Utc>,
 ) -> Option<HomeRow> {
     if entries.is_empty() {
         return None;
     }
     let total = entries.len() as u64;
-    let items: Vec<ItemRef> = entries.iter().take(MAX_ROW_ITEMS).map(|entry| card(entry)).collect();
+    let items: Vec<ItemRef> = entries
+        .iter()
+        .take(MAX_ROW_ITEMS)
+        .map(|entry| card(entry, now))
+        .collect();
     Some(HomeRow {
         id: id.to_owned(),
         kind,

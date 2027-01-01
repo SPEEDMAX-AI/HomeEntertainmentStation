@@ -99,6 +99,14 @@ impl Hub {
         Ok(hub)
     }
 
+    /// 当前 profile 的首页条目（`/v1/home`、直播分组与 children 共用一份）。
+    pub fn items_for_home(&self) -> Vec<hes_core::ItemWithUserState> {
+        self.reader.items_for_home(&self.profile).unwrap_or_else(|error| {
+            tracing::error!(%error, "items_for_home failed; keeping rows empty");
+            Vec::new()
+        })
+    }
+
     pub fn reader(&self) -> &Reader {
         &self.reader
     }
@@ -453,6 +461,54 @@ impl HubApi for Hub {
         }
         tracing::info!(session = %session_id, op = %control.op, "session control");
         executor::control(self, &id, &control)
+    }
+
+    fn live_groups(&self) -> hes_proto::LiveGroupsResponse {
+        let items = self.items_for_home();
+        hes_proto::LiveGroupsResponse {
+            groups: crate::live_rows::groups(&items)
+                .into_iter()
+                .map(|group| hes_proto::LiveGroupEntry {
+                    id: group.id,
+                    name: group.name,
+                    kind: group.kind.to_owned(),
+                })
+                .collect(),
+        }
+    }
+
+    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): a LIVE row's channels (the row id is the
+    /// group id, or a real channel id for a single-item request). Folders/albums arrive with
+    /// their connectors; until then an item with no children answers an empty list.
+    fn children(&self, id: &str) -> Result<hes_proto::ItemsResponse, hes_http::ApiError> {
+        let items = self.items_for_home();
+        let now = Utc::now();
+        if id.starts_with(crate::live_rows::GROUP_PREFIX) {
+            let Some(group) = crate::live_rows::groups(&items)
+                .into_iter()
+                .find(|group| group.id == id)
+            else {
+                return Err(hes_http::ApiError::new(
+                    ErrorCode::NotFound,
+                    format!("没有这个直播分组：{id}"),
+                ));
+            };
+            return Ok(hes_proto::ItemsResponse {
+                items: group
+                    .entries
+                    .iter()
+                    .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
+                    .collect(),
+            });
+        }
+        // A real item id: it exists (404 otherwise) but has no children in v0.1 data.
+        if items.iter().any(|entry| entry.item_id.as_str() == id) {
+            return Ok(hes_proto::ItemsResponse::default());
+        }
+        Err(hes_http::ApiError::new(
+            ErrorCode::NotFound,
+            format!("条目不存在：{id}"),
+        ))
     }
 
     fn appearance(&self) -> Appearance {

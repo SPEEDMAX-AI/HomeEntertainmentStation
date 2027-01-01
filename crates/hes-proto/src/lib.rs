@@ -892,6 +892,49 @@ pub struct SessionTracks {
     pub subtitle_id: Option<String>,
     #[serde(default)]
     pub audio_id: Option<String>,
+    /// The tracks this file actually has, read from the player's `track-list` (V0.2-WIRE §2).
+    /// The control bar opens these as lists; an empty array means no list (and no pill).
+    #[serde(default)]
+    pub subtitles: Vec<TrackOption>,
+    #[serde(default)]
+    pub audio: Vec<TrackOption>,
+}
+
+/// One selectable track. `id` is the player's track id, which is what `select_track` takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackOption {
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+}
+
+/// `GET /v1/items/<id>/children` (V0.2-WIRE §2): a folder's contents, an album's tracks, a
+/// photo album's pictures - or the channels behind a LIVE row. One endpoint for all of them.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemsResponse {
+    #[serde(default)]
+    pub items: Vec<ItemRef>,
+}
+
+/// `GET /v1/live/groups` (V0.2-WIRE §2): the live groups as rows, plus the two pseudo groups
+/// the hub computes itself (favourites / recent). No favourites flag on a group any more.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveGroupsResponse {
+    #[serde(default)]
+    pub groups: Vec<LiveGroupEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveGroupEntry {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// `channel` (a playlist group) | `favorites` | `recent`.
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

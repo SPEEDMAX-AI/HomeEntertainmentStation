@@ -60,6 +60,10 @@ pub trait HubApi: Send + Sync + 'static {
     fn remove_source(&self, id: &str) -> Result<(), ApiError>;
     /// `GET /v1/items/<id>`：完整条目（内部形状）。
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
+    /// `GET /v1/items/<id>/children`（V0.2-WIRE §2）：文件夹/相册/专辑的下级，或一条 LIVE 行的频道。
+    fn children(&self, id: &str) -> Result<hes_proto::ItemsResponse, ApiError>;
+    /// `GET /v1/live/groups`（V0.2-WIRE §2）：直播分组（含 hub 自己算的 favorites/recent）。
+    fn live_groups(&self) -> hes_proto::LiveGroupsResponse;
     /// `GET /v1/source-candidates`（WIRE §11）：媒体根下一层的子目录，给「内容来源」页选。
     fn source_candidates(&self) -> hes_proto::SourceCandidatesResponse;
     /// `GET /v1/apps`（WIRE §8）：只读，来自 `hub.toml` 的 `[[apps]]`。
@@ -158,6 +162,8 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/sources", get(sources).post(add_source))
         .route("/v1/sources/{id}", axum::routing::delete(remove_source))
         .route("/v1/items/{id}", get(item_detail))
+        .route("/v1/items/{id}/children", get(item_children))
+        .route("/v1/live/groups", get(live_groups))
         .route("/v1/apps", get(apps))
         .route("/v1/source-candidates", get(source_candidates))
         .route("/v1/appearance", get(appearance).put(put_appearance))
@@ -181,6 +187,19 @@ async fn health(State(state): State<AppState>) -> Json<Health> {
 
 async fn home(State(state): State<AppState>) -> Json<HomeSnapshot> {
     Json(state.hub.home())
+}
+
+async fn item_children(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<hes_proto::ItemsResponse>, ApiError> {
+    state.hub.children(&id).map(Json)
+}
+
+async fn live_groups(
+    State(state): State<AppState>,
+) -> Json<hes_proto::LiveGroupsResponse> {
+    Json(state.hub.live_groups())
 }
 
 async fn sessions(State(state): State<AppState>) -> Json<SessionsResponse> {

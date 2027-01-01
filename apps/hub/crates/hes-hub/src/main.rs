@@ -11,6 +11,7 @@ mod config;
 mod executor;
 mod home;
 mod hub;
+mod live_rows;
 mod lock;
 mod plugins;
 mod wallpapers;

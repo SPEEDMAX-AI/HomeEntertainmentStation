@@ -337,8 +337,10 @@ mod unix {
         })
     }
 
-    /// 当前字幕/音轨（mpv 的 `sid` / `aid`）：轨道是播放器的事实，不在库里也不在会话账本里。
-    /// 读不到（播放器不在、没应答）就是 `None`，不往会话上编一个假值。
+    /// 这个文件有哪些字幕/音轨（mpv 的 `track-list`）以及当前选的是哪条（`sid`/`aid`）。
+    ///
+    /// 轨道列表在**会话**上而不是条目上（V0.2-WIRE §2）：能用什么轨是两个正在播的文件的事，
+    /// 只能问播放器。读不到（播放器不在、没应答）就是 `None`，不往会话上编一个假列表。
     pub fn player_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
         let socket = hub.player_config().socket_path(session_id);
         let mut conn = MpvConnection::connect(&socket, Duration::from_millis(300)).ok()?;
@@ -351,9 +353,44 @@ mod unix {
         };
         let subtitle_id = read(&mut conn, "sid");
         let audio_id = read(&mut conn, "aid");
+
+        let mut subtitles = Vec::new();
+        let mut audio = Vec::new();
+        if let Ok(serde_json::Value::Array(list)) = conn.get_property("track-list") {
+            for track in list {
+                let Some(id) = track.get("id").and_then(|value| value.as_i64()) else {
+                    continue;
+                };
+                let text = |key: &str| {
+                    track
+                        .get(key)
+                        .and_then(|value| value.as_str())
+                        .map(str::trim)
+                        .filter(|value| !value.is_empty())
+                        .map(str::to_owned)
+                };
+                // 可读的名字：片子里写的标题 > 语言 > 编码；都没有就报轨道号。
+                let label = text("title")
+                    .or_else(|| text("lang"))
+                    .or_else(|| text("codec"))
+                    .unwrap_or_else(|| format!("Track {id}"));
+                let option = hes_proto::TrackOption {
+                    id: id.to_string(),
+                    label,
+                };
+                match track.get("type").and_then(|value| value.as_str()) {
+                    Some("sub") => subtitles.push(option),
+                    Some("audio") => audio.push(option),
+                    _ => {}
+                }
+            }
+        }
+
         Some(hes_proto::SessionTracks {
             subtitle_id,
             audio_id,
+            subtitles,
+            audio,
         })
     }
 
