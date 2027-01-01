@@ -1,0 +1,12 @@
+[package]
+name = "hes-connector-api"
+description = "Connector trait, manifest, capability layers and the built-in registry."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+hes-core = { path = "../hes-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

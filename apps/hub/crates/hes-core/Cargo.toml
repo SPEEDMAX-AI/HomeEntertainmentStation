@@ -1,0 +1,13 @@
+[package]
+name = "hes-core"
+description = "Types and rules of the Home Entertainment Station hub. No IO, no network."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+uuid.workspace = true

@@ -1,0 +1,18 @@
+//! Built-in connectors. v0.1 ships `folder` (local movies) and `steam`.
+//!
+//! Registration is static: no dynamic loading, no third-party connector API (D-HUB/ARCHITECT A7).
+
+pub mod folder;
+pub mod steam;
+pub mod vdf;
+
+use hes_connector_api::Connector;
+
+/// Every connector compiled into the hub. The supervisor instantiates configured sources from this
+/// list.
+pub fn builtin_connectors() -> Vec<Box<dyn Connector>> {
+    vec![
+        Box::new(folder::FolderConnector::new()),
+        Box::new(steam::SteamConnector::new()),
+    ]
+}

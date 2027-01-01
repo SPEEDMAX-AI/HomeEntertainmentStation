@@ -1,0 +1,709 @@
+//! SQL for items, offers, sources and user state. Every function takes a `&Connection`, so the
+//! same code runs on the writer connection and on read-only connections.
+
+use crate::StoreError;
+use chrono::{DateTime, Utc};
+use hes_core::{
+    ActionKind, Artwork, Availability, CanonicalId, ConnectorId, FileFingerprint, GameInfo, Item,
+    ItemCandidate, ItemId, ItemKind, ItemWithUserState, Offer, ParentRef, Profile, ProfileId,
+    Progress, Quality, Requirements, RunnableState, SourceId, UserState,
+};
+use rusqlite::{params, Connection, OptionalExtension, Row};
+use std::collections::BTreeMap;
+
+/// One configured source as the store knows it (config + health).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceRecord {
+    pub id: SourceId,
+    pub connector_id: ConnectorId,
+    pub kind: String,
+    pub location: String,
+    pub library_kind: Option<String>,
+    pub options: serde_json::Value,
+    pub enabled: bool,
+    pub state: hes_core::SourceState,
+    pub last_error: Option<String>,
+    pub last_attempt_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<DateTime<Utc>>,
+}
+
+pub fn default_profile(conn: &Connection) -> Result<Profile, StoreError> {
+    let profile = conn
+        .query_row(
+            "SELECT id, name, is_default, created_at FROM profiles WHERE is_default = 1 LIMIT 1",
+            [],
+            |row| {
+                Ok(Profile {
+                    id: ProfileId::new(row.get::<_, String>(0)?),
+                    name: row.get(1)?,
+                    is_default: row.get::<_, i64>(2)? != 0,
+                    created_at: parse_time(row.get::<_, String>(3)?),
+                })
+            },
+        )
+        .optional()?;
+
+    match profile {
+        Some(profile) => Ok(profile),
+        None => {
+            let profile = Profile {
+                id: ProfileId::default_profile(),
+                name: "Default".to_owned(),
+                is_default: true,
+                created_at: Utc::now(),
+            };
+            conn.execute(
+                "INSERT INTO profiles (id, name, is_default, created_at) VALUES (?1, ?2, 1, ?3)",
+                params![
+                    profile.id.as_str(),
+                    profile.name,
+                    profile.created_at.to_rfc3339()
+                ],
+            )?;
+            Ok(profile)
+        }
+    }
+}
+
+pub fn sources(conn: &Connection) -> Result<Vec<SourceRecord>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT id, connector_id, kind, location, library_kind, options, enabled, state,
+                last_error, last_attempt_at, last_success_at
+           FROM sources ORDER BY created_at, id",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(SourceRecord {
+            id: SourceId::new(row.get::<_, String>(0)?),
+            connector_id: ConnectorId::new(row.get::<_, String>(1)?),
+            kind: row.get(2)?,
+            location: row.get(3)?,
+            library_kind: row.get(4)?,
+            options: serde_json::from_str(&row.get::<_, String>(5)?)
+                .unwrap_or(serde_json::Value::Null),
+            enabled: row.get::<_, i64>(6)? != 0,
+            state: serde_json::from_str(&format!("\"{}\"", row.get::<_, String>(7)?))
+                .unwrap_or(hes_core::SourceState::Configured),
+            last_error: row.get(8)?,
+            last_attempt_at: row.get::<_, Option<String>>(9)?.map(parse_time),
+            last_success_at: row.get::<_, Option<String>>(10)?.map(parse_time),
+        })
+    })?;
+    Ok(rows.filter_map(|row| row.ok()).collect())
+}
+
+pub fn item_by_id(conn: &Connection, id: &ItemId) -> Result<Option<Item>, StoreError> {
+    let mut stmt = conn.prepare(&format!("{ITEM_SELECT} WHERE i.id = ?1"))?;
+    let mut rows = stmt.query_map(params![id.as_str()], map_item_row)?;
+    let Some(item_row) = rows.next() else {
+        return Ok(None);
+    };
+    let mut item = item_row?;
+    item.offers = offers_for(conn, &item.id)?;
+    Ok(Some(item))
+}
+
+/// Everything a home screen needs: all items joined with the caller's platform state.
+pub fn items_for_home(
+    conn: &Connection,
+    profile_id: &ProfileId,
+) -> Result<Vec<ItemWithUserState>, StoreError> {
+    let sql = format!(
+        "{ITEM_SELECT} LEFT JOIN user_state u ON u.item_id = i.id AND u.profile_id = ?1
+         ORDER BY i.title COLLATE NOCASE"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query_map(params![profile_id.as_str()], |row| {
+        let item = map_item_row(row)?;
+        let user_state = map_user_state(row_after_user_state(row), profile_id);
+        Ok((item, user_state))
+    })?;
+
+    let mut out = Vec::new();
+    while let Some(row) = rows.next() {
+        let (mut item, user_state) = row?;
+        item.offers = offers_for(conn, &item.id)?;
+        out.push(ItemWithUserState {
+            item_id: item.id.clone(),
+            item,
+            user_state,
+        });
+    }
+    Ok(out)
+}
+
+pub fn search(
+    conn: &Connection,
+    profile_id: &ProfileId,
+    query: &str,
+) -> Result<Vec<ItemWithUserState>, StoreError> {
+    let pattern = format!("%{}%", query.replace('%', ""));
+    let sql = format!(
+        "{ITEM_SELECT} LEFT JOIN user_state u ON u.item_id = i.id AND u.profile_id = ?1
+         WHERE i.title LIKE ?2 COLLATE NOCASE
+         ORDER BY i.title COLLATE NOCASE LIMIT 100"
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let mut rows = stmt.query_map(params![profile_id.as_str(), pattern], |row| {
+        let item = map_item_row(row)?;
+        let user_state = map_user_state(row_after_user_state(row), profile_id);
+        Ok((item, user_state))
+    })?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next() {
+        let (mut item, user_state) = row?;
+        item.offers = offers_for(conn, &item.id)?;
+        out.push(ItemWithUserState {
+            item_id: item.id.clone(),
+            item,
+            user_state,
+        });
+    }
+    Ok(out)
+}
+
+const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subtitle, i.overview,
+        i.connector_id, i.source_id, i.artwork_poster, i.artwork_backdrop, i.artwork_thumb,
+        i.external_ids, i.release_year, i.runtime_ms, i.genres, i.original_language, i.parent_id,
+        i.season_number, i.episode_number, i.game_platform, i.game_runnable, i.game_related_ids,
+        i.game_last_played, i.data,
+        u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id
+   FROM items i";
+
+/// Columns 0..24 are the item, 24..30 are the joined user_state.
+fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
+    let kind: ItemKind = from_json_col(row, 2)?;
+    let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
+    let genres: Vec<String> = from_json_col(row, 14)?;
+    let related_ids: Vec<ItemId> = from_json_col(row, 21)?;
+    let game_runnable: Option<String> = row.get(20)?;
+    let game = match (row.get::<_, Option<String>>(19)?, game_runnable) {
+        (Some(platform), Some(runnable)) => Some(GameInfo {
+            platform,
+            runnable: serde_json::from_str(&format!("\"{runnable}\""))
+                .unwrap_or(RunnableState::Unknown),
+            related_ids,
+            last_played_at: row.get::<_, Option<String>>(22)?.map(parse_time),
+        }),
+        _ => None,
+    };
+
+    Ok(Item {
+        id: ItemId::new(row.get::<_, String>(0)?),
+        canonical_id: row.get::<_, Option<String>>(1)?.map(CanonicalId::new),
+        kind,
+        title: row.get(3)?,
+        subtitle: row.get(4)?,
+        overview: row.get(5)?,
+        source_id: ConnectorId::new(row.get::<_, String>(6)?),
+        instance_id: row.get::<_, Option<String>>(7)?.map(SourceId::new),
+        actions: Default::default(),
+        offers: Vec::new(),
+        artwork: Artwork {
+            poster: row.get(8)?,
+            backdrop: row.get(9)?,
+            thumb: row.get(10)?,
+        },
+        external_ids,
+        release_year: row.get::<_, Option<i64>>(12)?.map(|y| y as u16),
+        runtime_ms: row.get::<_, Option<i64>>(13)?.map(|v| v as u64),
+        genres,
+        original_language: row.get(15)?,
+        parent_ref: row.get::<_, Option<String>>(16)?.map(|id| ParentRef {
+            item_id: ItemId::new(id),
+            kind: ItemKind::Series,
+        }),
+        season_number: row.get::<_, Option<i64>>(17)?.map(|v| v as u16),
+        episode_number: row.get::<_, Option<i64>>(18)?.map(|v| v as u16),
+        game,
+        data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
+    })
+}
+
+fn row_after_user_state(row: &Row<'_>) -> Option<UserState> {
+    let profile_id = row.get::<_, Option<String>>(30).ok().flatten()?;
+    let progress = match (row.get::<_, i64>(24).ok(), row.get::<_, i64>(25).ok()) {
+        (Some(position), Some(duration)) if duration > 0 => {
+            Some(Progress::new(position as u64, duration as u64))
+        }
+        _ => None,
+    };
+    Some(UserState {
+        profile_id: ProfileId::new(profile_id),
+        progress,
+        last_watched_at: row
+            .get::<_, Option<String>>(27)
+            .ok()
+            .flatten()
+            .map(parse_time),
+        favorite: row.get::<_, Option<i64>>(28).ok().flatten().unwrap_or(0) != 0,
+        owner_id: row.get::<_, Option<String>>(29).ok().flatten(),
+    })
+}
+
+fn map_user_state(state: Option<UserState>, profile_id: &ProfileId) -> UserState {
+    state.unwrap_or_else(|| UserState::empty(profile_id.clone()))
+}
+
+pub fn offers_for(conn: &Connection, item_id: &ItemId) -> Result<Vec<Offer>, StoreError> {
+    let mut stmt = conn.prepare(
+        "SELECT connector_id, action, locator, requires, quality, availability
+           FROM offers WHERE item_id = ?1 ORDER BY id",
+    )?;
+    let rows = stmt.query_map(params![item_id.as_str()], |row| {
+        let action: ActionKind = from_json_col(row, 1)?;
+        let requires: Option<Requirements> = match row.get::<_, Option<String>>(3)? {
+            Some(text) => serde_json::from_str(&text).ok(),
+            None => None,
+        };
+        let quality: Option<Quality> = match row.get::<_, Option<String>>(4)? {
+            Some(text) => serde_json::from_str(&text).ok(),
+            None => None,
+        };
+        let availability: Availability = from_json_col(row, 5)?;
+        Ok(Offer {
+            connector_id: ConnectorId::new(row.get::<_, String>(0)?),
+            action,
+            locator: row.get(2)?,
+            requires,
+            quality,
+            availability,
+        })
+    })?;
+    Ok(rows.filter_map(|row| row.ok()).collect())
+}
+
+fn from_json_col<T: serde::de::DeserializeOwned>(
+    row: &Row<'_>,
+    index: usize,
+) -> rusqlite::Result<T> {
+    let text: String = row.get(index)?;
+    serde_json::from_str(&text).map_err(|err| {
+        rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, Box::new(err))
+    })
+}
+
+pub(crate) fn parse_time(value: String) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(&value)
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(|_| Utc::now())
+}
+
+/// Serialise a value to the JSON text we store, quoting it like a JSON string so that enum values
+/// round-trip through the same path as everything else.
+pub(crate) fn to_json<T: serde::Serialize>(value: &T) -> Result<String, StoreError> {
+    Ok(serde_json::to_string(value)?)
+}
+
+/// Fingerprint text stored on `item_identity`. `None` for items without a local file.
+pub(crate) fn fingerprint_key(fingerprint: &FileFingerprint) -> String {
+    fingerprint.key()
+}
+
+/// What one scan changed. Returned to the caller so it can bump its revision.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScanSummary {
+    pub inserted: usize,
+    pub updated: usize,
+    /// Items recognised again by fingerprint after a rename (D1).
+    pub rebound: usize,
+    pub removed: usize,
+    /// The scan came back empty for a source that already had items, so nothing was deleted -
+    /// a disconnected mount must not wipe the library.
+    pub kept_existing: usize,
+}
+
+/// Store one scan result atomically: identity resolution (D1), item upsert, offer replace, and
+/// removal of what disappeared from this source.
+pub fn apply_scan(
+    conn: &mut Connection,
+    connector_id: &ConnectorId,
+    source_id: &SourceId,
+    candidates: &[ItemCandidate],
+) -> Result<ScanSummary, StoreError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let mut summary = ScanSummary::default();
+
+    let existing: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM items WHERE source_id = ?1",
+        params![source_id.as_str()],
+        |row| row.get(0),
+    )?;
+
+    if candidates.is_empty() && existing > 0 {
+        // Unreachable mount / everything failed: keep what we had (domain 03 §5.1).
+        summary.kept_existing = existing as usize;
+        return Ok(summary);
+    }
+
+    // Pass 1: resolve identities so episodes can point at a parent that appears later.
+    let mut identities: BTreeMap<String, ItemId> = BTreeMap::new();
+    for candidate in candidates {
+        let (item_id, rebound) = resolve_identity(&tx, connector_id, candidate)?;
+        if rebound {
+            summary.rebound += 1;
+        }
+        identities.insert(candidate.native_key.clone(), item_id);
+    }
+
+    let mut seen: Vec<String> = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        let item_id = identities[&candidate.native_key].clone();
+        let parent_id = candidate
+            .parent_native_key
+            .as_ref()
+            .and_then(|key| identities.get(key).cloned());
+
+        let inserted = upsert_item(
+            &tx,
+            &item_id,
+            connector_id,
+            source_id,
+            candidate,
+            parent_id.as_ref(),
+        )?;
+        if inserted {
+            summary.inserted += 1;
+        } else {
+            summary.updated += 1;
+        }
+        upsert_identity(&tx, connector_id, source_id, candidate, &item_id)?;
+        seen.push(item_id.as_str().to_owned());
+    }
+
+    // Anything this source used to have and no longer does is gone for real.
+    let current: Vec<String> = {
+        let mut stmt = tx.prepare("SELECT id FROM items WHERE source_id = ?1")?;
+        let rows = stmt.query_map(params![source_id.as_str()], |row| row.get::<_, String>(0))?;
+        rows.filter_map(|row| row.ok()).collect()
+    };
+    for id in current {
+        if !seen.iter().any(|s| s == &id) {
+            tx.execute("DELETE FROM items WHERE id = ?1", params![id])?;
+            summary.removed += 1;
+        }
+    }
+
+    tx.commit()?;
+    Ok(summary)
+}
+
+/// Which item is this candidate? Existing native key -> fingerprint (rename) -> alias -> new UUID.
+fn resolve_identity(
+    conn: &Connection,
+    connector_id: &ConnectorId,
+    candidate: &ItemCandidate,
+) -> Result<(ItemId, bool), StoreError> {
+    let by_key: Option<String> = conn
+        .query_row(
+            "SELECT item_id FROM item_identity WHERE connector_id = ?1 AND native_key = ?2",
+            params![connector_id.as_str(), candidate.native_key],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(id) = by_key {
+        return Ok((ItemId::new(id), false));
+    }
+
+    if let Some(fingerprint) = &candidate.fingerprint {
+        let by_print: Option<String> = conn
+            .query_row(
+                "SELECT item_id FROM item_identity
+                  WHERE connector_id = ?1 AND fingerprint = ?2 LIMIT 1",
+                params![connector_id.as_str(), fingerprint_key(fingerprint)],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = by_print {
+            return Ok((ItemId::new(id), true));
+        }
+    }
+
+    for alias in &candidate.aliases {
+        let by_alias: Option<String> = conn
+            .query_row(
+                "SELECT item_id FROM item_identity WHERE connector_id = ?1 AND native_key = ?2",
+                params![connector_id.as_str(), alias],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = by_alias {
+            return Ok((ItemId::new(id), true));
+        }
+    }
+
+    Ok((ItemId::new_uuid(), false))
+}
+
+fn upsert_identity(
+    conn: &Connection,
+    connector_id: &ConnectorId,
+    source_id: &SourceId,
+    candidate: &ItemCandidate,
+    item_id: &ItemId,
+) -> Result<(), StoreError> {
+    let fingerprint = candidate.fingerprint.as_ref().map(fingerprint_key);
+    conn.execute(
+        "INSERT INTO item_identity (connector_id, native_key, item_id, source_id, fingerprint)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(connector_id, native_key) DO UPDATE SET
+            item_id = excluded.item_id,
+            source_id = excluded.source_id,
+            fingerprint = excluded.fingerprint",
+        params![
+            connector_id.as_str(),
+            candidate.native_key,
+            item_id.as_str(),
+            source_id.as_str(),
+            fingerprint
+        ],
+    )?;
+    for alias in &candidate.aliases {
+        conn.execute(
+            "INSERT INTO item_identity (connector_id, native_key, item_id, source_id, fingerprint)
+             VALUES (?1, ?2, ?3, ?4, NULL)
+             ON CONFLICT(connector_id, native_key) DO UPDATE SET item_id = excluded.item_id",
+            params![
+                connector_id.as_str(),
+                alias,
+                item_id.as_str(),
+                source_id.as_str()
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+fn upsert_item(
+    conn: &Connection,
+    item_id: &ItemId,
+    connector_id: &ConnectorId,
+    source_id: &SourceId,
+    candidate: &ItemCandidate,
+    parent_id: Option<&ItemId>,
+) -> Result<bool, StoreError> {
+    let exists: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM items WHERE id = ?1",
+        params![item_id.as_str()],
+        |row| row.get(0),
+    )?;
+    let inserted = exists == 0;
+
+    let canonical_id = if candidate.kind.merges_across_sources() {
+        Some(hes_core::canonical_id(
+            candidate.kind,
+            &candidate.external_ids,
+            &candidate.title,
+            candidate.release_year,
+        ))
+    } else {
+        None
+    };
+
+    let now = Utc::now().to_rfc3339();
+    let (platform, runnable, related, last_played) = match &candidate.game {
+        Some(game) => (
+            Some(game.platform.clone()),
+            Some(to_json(&game.runnable)?),
+            to_json(&game.related_ids)?,
+            game.last_played_at.map(|t| t.to_rfc3339()),
+        ),
+        None => (None, None, "[]".to_owned(), None),
+    };
+
+    conn.execute(
+        "INSERT INTO items (
+            id, canonical_id, kind, title, subtitle, overview, connector_id, source_id,
+            artwork_poster, artwork_backdrop, artwork_thumb, external_ids, release_year, runtime_ms,
+            genres, original_language, parent_id, season_number, episode_number, game_platform,
+            game_runnable, game_related_ids, game_last_played, data, updated_at
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
+         ON CONFLICT(id) DO UPDATE SET
+            canonical_id = excluded.canonical_id,
+            kind = excluded.kind,
+            title = excluded.title,
+            subtitle = excluded.subtitle,
+            overview = excluded.overview,
+            connector_id = excluded.connector_id,
+            source_id = excluded.source_id,
+            artwork_poster = excluded.artwork_poster,
+            artwork_backdrop = excluded.artwork_backdrop,
+            artwork_thumb = excluded.artwork_thumb,
+            external_ids = excluded.external_ids,
+            release_year = excluded.release_year,
+            runtime_ms = excluded.runtime_ms,
+            genres = excluded.genres,
+            original_language = excluded.original_language,
+            parent_id = excluded.parent_id,
+            season_number = excluded.season_number,
+            episode_number = excluded.episode_number,
+            game_platform = excluded.game_platform,
+            game_runnable = excluded.game_runnable,
+            game_related_ids = excluded.game_related_ids,
+            game_last_played = excluded.game_last_played,
+            data = excluded.data,
+            updated_at = excluded.updated_at",
+        params![
+            item_id.as_str(),
+            canonical_id.as_ref().map(|c| c.as_str()),
+            to_json(&candidate.kind)?,
+            candidate.title,
+            candidate.subtitle,
+            candidate.overview,
+            connector_id.as_str(),
+            source_id.as_str(),
+            candidate.artwork.poster,
+            candidate.artwork.backdrop,
+            candidate.artwork.thumb,
+            to_json(&candidate.external_ids)?,
+            candidate.release_year,
+            candidate.runtime_ms.map(|v| v as i64),
+            to_json(&candidate.genres)?,
+            candidate.original_language,
+            parent_id.map(|id| id.as_str().to_owned()),
+            candidate.season_number,
+            candidate.episode_number,
+            platform,
+            runnable,
+            related,
+            last_played,
+            serde_json::to_string(&candidate.data)?,
+            now,
+        ],
+    )?;
+
+    // Offers are replaced wholesale: the connector is the only source of truth for its paths.
+    conn.execute(
+        "DELETE FROM offers WHERE item_id = ?1",
+        params![item_id.as_str()],
+    )?;
+    for offer in &candidate.offers {
+        conn.execute(
+            "INSERT INTO offers (item_id, connector_id, action, locator, requires, quality, availability)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                item_id.as_str(),
+                offer.connector_id.as_str(),
+                to_json(&offer.action)?,
+                offer.locator,
+                offer.requires.as_ref().map(to_json).transpose()?,
+                offer.quality.as_ref().map(to_json).transpose()?,
+                to_json(&offer.availability)?,
+            ],
+        )?;
+    }
+
+    Ok(inserted)
+}
+
+/// Insert or update a configured source (settings screen writes through this).
+pub fn upsert_source(conn: &Connection, source: &SourceRecord) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO sources (id, connector_id, kind, location, library_kind, options, enabled,
+                              state, last_error, last_attempt_at, last_success_at, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+         ON CONFLICT(id) DO UPDATE SET
+            connector_id = excluded.connector_id,
+            kind = excluded.kind,
+            location = excluded.location,
+            library_kind = excluded.library_kind,
+            options = excluded.options,
+            enabled = excluded.enabled,
+            state = excluded.state,
+            last_error = excluded.last_error,
+            last_attempt_at = excluded.last_attempt_at,
+            last_success_at = excluded.last_success_at",
+        params![
+            source.id.as_str(),
+            source.connector_id.as_str(),
+            source.kind,
+            source.location,
+            source.library_kind,
+            serde_json::to_string(&source.options)?,
+            source.enabled as i64,
+            to_json(&source.state)?,
+            source.last_error,
+            source.last_attempt_at.map(|t| t.to_rfc3339()),
+            source.last_success_at.map(|t| t.to_rfc3339()),
+            Utc::now().to_rfc3339(),
+        ],
+    )?;
+    Ok(())
+}
+
+/// Record the outcome of one refresh attempt. `ok` marks it as a successful pull.
+pub fn set_source_state(
+    conn: &Connection,
+    id: &SourceId,
+    state: hes_core::SourceState,
+    error: Option<&str>,
+    ok: bool,
+) -> Result<(), StoreError> {
+    let now = Utc::now().to_rfc3339();
+    if ok {
+        conn.execute(
+            "UPDATE sources SET state = ?2, last_error = NULL, last_attempt_at = ?3,
+                    last_success_at = ?3 WHERE id = ?1",
+            params![id.as_str(), to_json(&state)?, now],
+        )?;
+    } else {
+        conn.execute(
+            "UPDATE sources SET state = ?2, last_error = ?3, last_attempt_at = ?4 WHERE id = ?1",
+            params![id.as_str(), to_json(&state)?, error, now],
+        )?;
+    }
+    Ok(())
+}
+
+/// Removing a source removes its items; user state for those items goes with them (cascade).
+pub fn remove_source(conn: &Connection, id: &SourceId) -> Result<usize, StoreError> {
+    let removed = conn.execute(
+        "DELETE FROM items WHERE source_id = ?1",
+        params![id.as_str()],
+    )?;
+    conn.execute("DELETE FROM sources WHERE id = ?1", params![id.as_str()])?;
+    Ok(removed)
+}
+
+/// Progress is the single truth (PRD §12.2 rule 6): written only here, per profile.
+pub fn set_progress(
+    conn: &Connection,
+    profile_id: &ProfileId,
+    item_id: &ItemId,
+    position_ms: u64,
+    duration_ms: u64,
+) -> Result<(), StoreError> {
+    let progress = Progress::new(position_ms, duration_ms);
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO user_state (item_id, profile_id, position_ms, duration_ms, percent, last_watched_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(item_id, profile_id) DO UPDATE SET
+            position_ms = excluded.position_ms,
+            duration_ms = excluded.duration_ms,
+            percent = excluded.percent,
+            last_watched_at = excluded.last_watched_at",
+        params![
+            item_id.as_str(),
+            profile_id.as_str(),
+            progress.position_ms as i64,
+            progress.duration_ms as i64,
+            progress.percent as f64,
+            now
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn set_favorite(
+    conn: &Connection,
+    profile_id: &ProfileId,
+    item_id: &ItemId,
+    favorite: bool,
+) -> Result<(), StoreError> {
+    conn.execute(
+        "INSERT INTO user_state (item_id, profile_id, favorite) VALUES (?1, ?2, ?3)
+         ON CONFLICT(item_id, profile_id) DO UPDATE SET favorite = excluded.favorite",
+        params![item_id.as_str(), profile_id.as_str(), favorite as i64],
+    )?;
+    Ok(())
+}
