@@ -256,6 +256,12 @@ impl Screen {
         // like a content row's `rowId`; the widget's own title is the heading, no meta, no STALE.
         // Empty widgets produce no rows at all, so content rows are never pushed out.
         for widget in &snapshot.widgets {
+            // PRD §5.8: a widget without content is not shown and never leaves an empty heading.
+            // The snapshot only carries the widget's title, so that heading is what the shell can
+            // check.
+            if widget.title.trim().is_empty() {
+                continue;
+            }
             rows.push(VisibleRow {
                 key: format!("widget:{}", widget.plugin_id),
                 title: widget.title.clone(),
@@ -654,10 +660,13 @@ mod tests {
         assert_eq!(screen.confirm(widget_focus), Confirm::EnterWidget("reminders".into()));
         // Widgets never push the content rows away: the initial focus is still the first card.
         assert_eq!(screen.initial_focus(), Some(Focus::Row { row: 0, col: 0 }));
-        // No widgets at all means no widget rows.
+        // No widgets at all means no widget rows; a widget with no title leaves no empty heading.
         let mut bare = snapshot.clone();
         bare.widgets = Vec::new();
         assert_eq!(Screen::build(Some(&bare), true).rows.len(), 1);
+        let mut untitled = snapshot.clone();
+        untitled.widgets = vec![HomeWidget { plugin_id: "clock".into(), title: "  ".into() }];
+        assert_eq!(Screen::build(Some(&untitled), true).rows.len(), 1);
     }
 
     #[test]
