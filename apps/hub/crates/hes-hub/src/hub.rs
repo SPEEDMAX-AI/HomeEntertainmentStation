@@ -296,11 +296,21 @@ fn save_appearance(data_dir: &std::path::Path, appearance: &Appearance) -> Resul
 impl Hub {
     /// 库里的 source 记录 → `GET /v1/sources` 的形状（WIRE §7）。
     fn summarize_source(&self, record: &SourceRecord) -> hes_proto::SourceEntry {
-        let display_name = self
-            .registry
-            .get(&record.connector_id)
-            .map(|connector| connector.manifest().display_name.clone())
-            .unwrap_or_else(|| record.connector_id.as_str().to_owned());
+        // WIRE §11: the settings page and the candidate list must call a folder by the same name,
+        // so a folder source is named after its directory - never the connector name and never
+        // the full path. Steam keeps the connector name.
+        let display_name = match record.connector_id.as_str() {
+            "folder" => PathBuf::from(&record.location)
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| record.location.clone()),
+            "steam" => "Steam".to_owned(),
+            _ => self
+                .registry
+                .get(&record.connector_id)
+                .map(|connector| connector.manifest().display_name.clone())
+                .unwrap_or_else(|| record.connector_id.as_str().to_owned()),
+        };
         // WIRE 只给三个值：active | disabled | error。
         let state = if !record.enabled {
             hes_proto::SourceState::Disabled
