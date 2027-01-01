@@ -81,3 +81,15 @@ ItemRef {
 - 依赖**最多一跳、不得成环**；`onFailure` 也最多一跳（CONTRACT 03 领域）。
 - v0.1 的 plan 大多是单步（`play`）；多步是以后（如转码失败退直出）才用。
 - 离线、不可运行（`runnable.ok == false`）时按确认不发请求，也不打 `shell:action_sent` 日志（验收 4/5 要靠这一点判断）。
+
+## 5. 会话可见性（2027-01-01，gpui dev 提的问题）
+
+背景：v0.1 的 `play` plan 是 hub 自己起 mpv（没有 `target == "self"` 的 step），那壳怎么知道何时“正在播”、何时“播完该回首页”？
+
+**决定：把会话状态当成一条可查询的只读数据，不另开“播放结束通知”的推送。**
+
+- `GET /v1/sessions` → `{ revision: u64, sessions: [ { sessionId, itemId, op: play|open|actuate, state: starting|playing, startedAt } ] }`。**已结束的会话不在列表里**（消失即结束），不记历史。
+- `GET /v1/events` 的 `topics` 增加 **`session`**（取值变为 `home | appearance | plugins | components | session`）。SSE 挂了时用 `GET /v1/sessions` 的 `revision` 轮询兜底。
+- `ActionPlan.session.sessionId` 就是会话的 id；壳拿到 plan 后开始盯这个 sessionId，它从 `/v1/sessions` 消失 = 播放结束，壳恢复并把焦点放回原卡（`FocusId` 已带 row）。
+- 壳进“播放中”不需要改 `HomeSnapshot.revision`；会话变化只 bump `/v1/sessions` 的 `revision`（否则每次开播都把首页重拉一遍，还会跟 D2 快照抖）。
+- 具体的窗口切换（mpv 全屏占屏时壳是隐藏还是留在后面）由 gpui dev 和 linux dev 定，但**焦点回位靠壳自己的 FocusId，不靠 hub 告诉它落在哪张卡上**。
