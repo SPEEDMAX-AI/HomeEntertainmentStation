@@ -191,7 +191,7 @@ pub mod metrics {
     pub const TOP_BAR_TOP: f32 = 44.0;
     pub const TOP_BAR_H: f32 = 76.0;
     pub const TOP_BAR_INSET_X: f32 = 88.0;
-    pub const BRAND_SIZE: f32 = 30.0;
+    pub const BRAND_SIZE: f32 = 34.0;
     pub const CLOCK_SIZE: f32 = 26.0;
     /// Tab 是纯文字 + 活动项下方的 accent 圆点，没有 chip、没有圆角。
     pub const TAB_SIZE: f32 = 22.0;
@@ -201,9 +201,12 @@ pub mod metrics {
     pub const ROW_META_SIZE: f32 = 20.0;
 
     // 内容行与卡片
-    pub const ROW_TITLE_SIZE: f32 = 32.0;
+    // 内容行标题（`CONTINUE WATCHING` / `RECENTLY PLAYED` / `ALL` / `RESULTS`）是 Doto 大写点阵
+    // （design system 的 `.dot-txt` / `--font-dot`）；卡片标题、页面标题、分组标题仍是
+    // Instrument Sans 500 自然大小写（mocks README “Titles keep two voices”）。
+    pub const ROW_TITLE_SIZE: f32 = 26.0;
     /// Dense 行（行数多、卡片矮）。
-    pub const ROW_TITLE_SIZE_DENSE: f32 = 26.0;
+    pub const ROW_TITLE_SIZE_DENSE: f32 = 23.0;
     pub const CARD_W: f32 = 300.0;
     pub const CARD_ART_H: f32 = 156.0;
     pub const CARD_GAP: f32 = 40.0;
