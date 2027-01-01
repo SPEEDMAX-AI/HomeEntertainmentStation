@@ -4,34 +4,34 @@
       "run": 1,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 380,
-      "hub_ready_delta_ms": 7,
-      "shell_t_ms": "355",
-      "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803673564060
+      "delta_ms": 407,
+      "hub_ready_delta_ms": 43,
+      "shell_t_ms": "389",
+      "start_marker": "2027-01-01T11:44:46.370222Z  INFO starting hes-hub config=/home/arch/.config/hes/hub.toml data_dir=/home/arch/.local/sha",
+      "first_frame_utc": 1798803886782509
     },
     {
       "run": 2,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 225,
-      "hub_ready_delta_ms": 3,
-      "shell_t_ms": "224",
+      "delta_ms": 277,
+      "hub_ready_delta_ms": 25,
+      "shell_t_ms": "275",
       "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803675921883
+      "first_frame_utc": 1798803889290413
     },
     {
       "run": 3,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 322,
-      "hub_ready_delta_ms": 7,
-      "shell_t_ms": "325",
+      "delta_ms": 365,
+      "hub_ready_delta_ms": 3,
+      "shell_t_ms": "342",
       "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803677959007
+      "first_frame_utc": 1798803890938375
     }
   ],
-  "median_ms": 322,
-  "max_ms": 380,
+  "median_ms": 365,
+  "max_ms": 407,
   "passing_limit_ms": 3000
 }

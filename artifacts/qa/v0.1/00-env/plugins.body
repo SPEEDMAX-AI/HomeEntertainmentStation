@@ -1,1 +1,1 @@
-[]
+[{"id":"demo-widget","title":"示例小组件","enabled":false,"provides":["widget"],"permissions":["display"]}]

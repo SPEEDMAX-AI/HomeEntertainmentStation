@@ -16,6 +16,7 @@ ENDPOINTS=(
   "home|/v1/home"
   "appearance|/v1/appearance"
   "plugins|/v1/plugins"
+  "apps|/v1/apps"
   "search|/v1/search?q=${Q}"
   "sessions|/v1/sessions"
   "events|/v1/events"
