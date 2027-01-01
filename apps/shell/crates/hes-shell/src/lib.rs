@@ -11,4 +11,5 @@ pub mod home;
 pub mod keymap;
 pub mod plugin_view;
 pub mod plan;
+pub mod search;
 pub mod timeline;

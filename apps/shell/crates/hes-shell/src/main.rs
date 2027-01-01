@@ -25,6 +25,7 @@ use hes_shell::appearance::{self, Theme, metrics};
 use hes_shell::focus::FocusId;
 use hes_shell::home::{Confirm, Entry, Focus, NetworkMark, Screen, Step};
 use hes_shell::keymap::{self, Command, Key, PadCommand, PadKey};
+use hes_shell::search;
 use hes_shell::timeline::{self, Timeline};
 
 const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
@@ -37,6 +38,16 @@ enum Control {
     Menu,
     Home,
     Search,
+    /// A character typed on a keyboard (or the Deck's keyboard mapping) for the search box.
+    Type(String),
+}
+
+/// Which of the v0.1 screens is up (12.0·1, ·6, ·11 so far).
+enum Page {
+    Home,
+    Search,
+    /// 12.0·6: one generic sentence, no format names, only Back out.
+    Error { title: String, body: String },
 }
 
 /// What the worker threads send back to the UI thread.
@@ -51,6 +62,7 @@ enum Msg {
         path: PathBuf,
     },
     Input(Control),
+    Search(hes_client::SearchResponse),
     Notice(String),
 }
 
@@ -257,6 +269,13 @@ struct Shell {
     /// yet, so "nothing is focusable" is reported once too.
     logged_focus: Option<FocusId>,
     focus_logged: bool,
+    page: Page,
+    /// 12.0·11 search: the query being typed, the keyboard cell the D-pad is on, and what the
+    /// hub answered for the last submit (`None` until the first one).
+    search_query: String,
+    search_cell: (usize, usize),
+    search_results: Option<Vec<hes_client::ItemRef>>,
+    search_pending: bool,
 }
 
 impl Shell {
@@ -290,6 +309,11 @@ impl Shell {
             art_requested: std::collections::HashSet::new(),
             logged_focus: None,
             focus_logged: false,
+            page: Page::Home,
+            search_query: String::new(),
+            search_cell: (0, 0),
+            search_results: None,
+            search_pending: false,
         }
     }
 
@@ -370,10 +394,22 @@ impl Shell {
                 }
             }
             Msg::Notice(text) => {
-                self.notice = Some(text);
+                if text == ERROR_TITLE {
+                    // 12.0·6: a failed start is a screen of its own, not a toast over the home.
+                    self.page = Page::Error {
+                        title: ERROR_TITLE.to_string(),
+                        body: ERROR_BODY.to_string(),
+                    };
+                } else {
+                    self.notice = Some(text);
+                }
             }
             Msg::Art { url, path } => {
                 self.art.insert(url, path);
+            }
+            Msg::Search(response) => {
+                self.search_pending = false;
+                self.search_results = Some(response.items);
             }
             Msg::Input(control) => {
                 self.apply_control(control);
@@ -383,6 +419,18 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // The search page owns the controls while it is up.
+        if matches!(self.page, Page::Search) {
+            self.apply_search_control(control);
+            return;
+        }
+        // The error page has exactly one way out (12.0·6): Back, on the remote or on screen.
+        if matches!(self.page, Page::Error { .. }) {
+            if matches!(control, Control::Back | Control::Confirm | Control::Home) {
+                self.page = Page::Home;
+            }
+            return;
+        }
         match control {
             Control::Nav(step) => {
                 if self.playing.is_none() {
@@ -399,8 +447,72 @@ impl Shell {
             Control::Back => self.run_command(Command::Back),
             Control::Menu => self.run_command(Command::Menu),
             Control::Home => self.run_command(Command::Home),
-            Control::Search => self.run_command(Command::Search),
+            Control::Search => self.open_search(),
+            Control::Type(_) => {}
         }
+    }
+
+    /// 12.0·11: the search page. D-pad walks the on-screen keyboard, OK presses the cell, and a
+    /// typed character (keyboard or Deck keyboard mapping) goes in directly.
+    fn apply_search_control(&mut self, control: Control) {
+        match control {
+            Control::Nav(step) => self.search_cell = search::step(self.search_cell, step),
+            Control::Confirm => {
+                if let Some(key) = search::key_at(self.search_cell.0, self.search_cell.1) {
+                    self.press_search_key(key);
+                }
+            }
+            Control::Back => {
+                self.page = Page::Home;
+                self.search_query.clear();
+                self.search_results = None;
+            }
+            Control::Type(text) => {
+                for ch in text.chars() {
+                    if let Some(key) = search::typed(&ch.to_string()) {
+                        self.press_search_key(key);
+                    }
+                }
+            }
+            Control::Home => {
+                self.page = Page::Home;
+                self.search_query.clear();
+                self.search_results = None;
+            }
+            Control::Menu => {}
+            Control::Search => self.submit_search(),
+        }
+    }
+
+    fn press_search_key(&mut self, key: search::Key) {
+        if key == search::Key::Submit {
+            self.submit_search();
+            return;
+        }
+        self.search_query = search::press(&self.search_query, key);
+    }
+
+    fn open_search(&mut self) {
+        self.page = Page::Search;
+        self.search_query.clear();
+        self.search_cell = (0, 0);
+        self.search_results = None;
+        self.notice = None;
+    }
+
+    /// `GET /v1/search?q=` on a worker thread; the answer lands as `Msg::Search`.
+    fn submit_search(&mut self) {
+        let query = self.search_query.trim().to_string();
+        if query.is_empty() || self.search_pending {
+            return;
+        }
+        self.search_pending = true;
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.search(&query) {
+            Ok(response) => push(&inbox, Msg::Search(response)),
+            Err(error) => push(&inbox, Msg::Notice(format!("SEARCH FAILED: {error}"))),
+        });
     }
 
     /// Starts a download for every artwork URL the screen mentions that is not on disk yet.
@@ -449,7 +561,7 @@ impl Shell {
                     self.playing = None;
                 }
             }
-            Command::Search => self.notice = Some("SEARCH".to_string()),
+            Command::Search => self.open_search(),
             Command::Menu => self.notice = Some("SETTINGS".to_string()),
         }
     }
@@ -470,10 +582,11 @@ impl Shell {
                 let inbox = self.inbox.clone();
                 std::thread::spawn(move || match client.request_plan(&item, &action) {
                     Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                    Err(error) => push(&inbox, Msg::Notice(format!("COULD NOT START: {error}"))),
+                    // 12.0·6: one generic sentence, no format names, only Back out.
+                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
                 });
             }
-            Confirm::OpenSearch => self.notice = Some("SEARCH".to_string()),
+            Confirm::OpenSearch => self.open_search(),
             Confirm::OpenSources => self.notice = Some("SETTINGS · SOURCES".to_string()),
             Confirm::OpenTab(plugin) => self.notice = Some(format!("TAB {plugin}")),
             Confirm::EnterWidget(plugin) => self.notice = Some(format!("WIDGET {plugin}")),
@@ -483,20 +596,29 @@ impl Shell {
     }
 
     /// The keyboard (and the Deck's Steam Input "keyboard" fallback) goes through the same
-    /// controls the gamepad thread sends.
+    /// controls the gamepad thread sends. On the search page a printable key types.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        let searchable = matches!(self.page, Page::Search);
         let control = match key {
             "home" => keymap::global_command(Key::RemoteHome, 0).map(control_for),
-            "escape" | "backspace" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            "escape" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
+            "backspace" if searchable => {
+                self.search_query = search::press(&self.search_query, search::Key::Backspace);
+                cx.notify();
+                return;
+            }
+            "backspace" => keymap::global_command(Key::RemoteBack, 0).map(control_for),
             "left" => Some(Control::Nav(Step::Left)),
             "right" => Some(Control::Nav(Step::Right)),
             "up" => Some(Control::Nav(Step::Up)),
             "down" => Some(Control::Nav(Step::Down)),
-            "enter" | "space" => Some(Control::Confirm),
-            "m" => Some(Control::Menu),
-            "/" => Some(Control::Search),
-            _ => None,
+            "enter" => Some(if searchable { Control::Search } else { Control::Confirm }),
+            "space" if searchable => Some(Control::Type(" ".to_string())),
+            "space" => Some(Control::Confirm),
+            "m" if !searchable => Some(Control::Menu),
+            "/" if !searchable => Some(Control::Search),
+            other => search::typed(other).map(|_| Control::Type(other.to_string())),
         };
         if let Some(control) = control {
             self.apply_control(control);
@@ -565,10 +687,16 @@ impl Render for Shell {
         }
 
         let top_bar = self.render_top_bar(u);
-        let body = if !self.screen.backend_ready {
-            self.render_backend_not_ready(u, tokens)
-        } else {
-            self.render_rows(u)
+        let body = match &self.page {
+            Page::Error { title, body } => self.render_error(title.clone(), body.clone(), u, tokens),
+            Page::Search => self.render_search(u, tokens),
+            Page::Home => {
+                if !self.screen.backend_ready {
+                    self.render_backend_not_ready(u, tokens)
+                } else {
+                    self.render_rows(u)
+                }
+            }
         };
         let notice = self.notice.clone().map(|text| {
             div()
@@ -682,6 +810,163 @@ impl Shell {
                             .child("Start the hub on this machine and it will appear here."),
                     ),
             )
+    }
+
+    /// 12.0·6: an error always carries an icon **and** text, and the only way out is Back.
+    fn render_error(
+        &self,
+        title: String,
+        body: String,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .justify_center()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u.px(18.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(u.px(44.0))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(rgb(tokens.danger_ink))
+                            .text_size(u.px(26.0))
+                            .text_color(rgb(tokens.danger_ink))
+                            .child("!"),
+                    )
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                            .child(title),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(u.px(18.0))
+                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                    .text_color(rgb(tokens.text_secondary))
+                    .child(body),
+            )
+            .child(
+                div()
+                    .mt(u.px(34.0))
+                    .flex()
+                    .items_center()
+                    .h(u.px(64.0))
+                    .px(u.px(28.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .text_size(u.px(24.0))
+                    .child("Back"),
+            )
+    }
+
+    /// 12.0·11: the query line, the results of the last submit, and the on-screen keyboard.
+    fn render_search(&self, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::ROW_TITLE_SIZE))
+                    .font_weight(FontWeight::BOLD)
+                    .child("RESULTS"),
+            )
+            .child(
+                div()
+                    .mt(u.px(14.0))
+                    .flex()
+                    .items_center()
+                    .gap(u.px(10.0))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(format!("\u{203a} {}", self.search_query))
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::KIND_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child(if self.search_pending { "SEARCHING\u{2026}" } else { "" }),
+                    ),
+            );
+        let mut result_row = div().mt(u.px(24.0)).flex().gap(u.px(metrics::CARD_GAP));
+        let mut empty_line: Option<String> = None;
+        match &self.search_results {
+            Some(items) if items.is_empty() => empty_line = Some("No results.".to_string()),
+            Some(items) => {
+                for item in items.iter().take(6) {
+                    result_row = result_row.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .w(u.px(metrics::CARD_W))
+                            .gap(u.px(8.0))
+                            .child(
+                                div()
+                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                    .child(item.title.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(u.px(metrics::KIND_SIZE))
+                                    .text_color(rgb(tokens.text_muted))
+                                    .child(kind_label(&item.kind)),
+                            ),
+                    );
+                }
+            }
+            None => {}
+        }
+        column = column.child(result_row);
+        if let Some(line) = empty_line {
+            column = column.child(
+                div()
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child(line),
+            );
+        }
+        let mut grid = div().mt(u.px(40.0)).flex().flex_col().gap(u.px(10.0));
+        for row in 0..search::ROWS {
+            let mut line = div().flex().gap(u.px(10.0));
+            for col in 0..search::COLS {
+                let Some(key) = search::key_at(row, col) else { continue };
+                let focused = self.search_cell == (row, col);
+                let mut cell = div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .w(u.px(96.0))
+                    .h(u.px(64.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(tokens.surface))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(key.label());
+                if focused {
+                    cell = cell
+                        .border_2()
+                        .border_color(rgb(tokens.focus_ring))
+                        .text_color(rgb(tokens.text_primary));
+                }
+                line = line.child(cell);
+            }
+            grid = grid.child(line);
+        }
+        column.child(grid)
     }
 
     fn render_rows(&self, u: U) -> Div {
@@ -840,6 +1125,15 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
     )
 }
 
+/// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).
+fn kind_label(kind: &str) -> String {
+    match kind {
+        "movie" => "Movie".to_string(),
+        "game" => "Game".to_string(),
+        other => other.to_string(),
+    }
+}
+
 /// FNV-1a of a URL, for naming its cached file. Stable across runs, no crate needed.
 fn fnv1a(text: &str) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
@@ -853,6 +1147,10 @@ fn fnv1a(text: &str) -> u64 {
 fn windowed() -> bool {
     std::env::var("RELAY_WINDOWED").map(|v| v == "1").unwrap_or(false)
 }
+
+/// 12.0·6, the confirmed copy: one generic sentence, no format names, no missing-core wording.
+const ERROR_TITLE: &str = "Can\u{2019}t play this file";
+const ERROR_BODY: &str = "This box cannot play this file\u{2019}s format.";
 
 /// Local wall clock as `HH:MM` for the top bar's status line. `RELAY_UTC_OFFSET` (hours, default
 /// 8 like the kiosk build) shifts UTC to local time without pulling in a date crate.
