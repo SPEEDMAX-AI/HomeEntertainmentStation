@@ -64,3 +64,20 @@ ItemRef {
 
 - `hes-client::wire` 的 DTO 搬到 `crates/hes-proto/src/lib.rs`，`hes-client` 改为 `pub use hes_proto::*;`，不再有第二份。
 - 壳只依赖 `crates/hes-proto` 与 `hes-client`；不得依赖 `hes-core`/`hes-store`/`hes-connectors`。
+
+## 4. 两项澄清（2027-01-01）
+
+### 4.1 顶栏里没有 Settings
+
+- 顶栏的**唯一焦点项是 Search**。**Settings 不进顶栏，也不在首页焦点路径上**（PRD §5.3、CONTRACT A23）。视觉上按 mock：`STATION | SEARCH | clock`。
+- 设置入口 = **Menu 键**（遥控器 Menu / 手柄 Start 短按，见 D5）；空态那张「去接入内容」卡片是唯一例外（按 OK 进去的是设置里的「内容来源」一页）。
+- 壳的焦点模型里不要出现可聚焦的 `TopBar::Settings`：要么删除，要么保留但不进 step 图，别让方向键能停在上面。
+- （领域 01 里「顶栏两个焦点项：搜索、设置」那句已被 A23 覆盖，以本文为准。）
+
+### 4.2 `ActionPlan` 的 `when` / `onFailure`（v0.1 执行器）
+
+- `when` 取 `immediate` 或 `after:sN`；`sN` 是**按 step id 引用**，不是「上一步」。只有一条链时两者等价，但实现必须认 id。
+- `after:sN` 的 step 等 `sN` **成功** 后才跑；`sN` 失败时看 `onStepFailure`：`abort` 则停止，`continue` 则跳过依赖它的 step。
+- 依赖**最多一跳、不得成环**；`onFailure` 也最多一跳（CONTRACT 03 领域）。
+- v0.1 的 plan 大多是单步（`play`）；多步是以后（如转码失败退直出）才用。
+- 离线、不可运行（`runnable.ok == false`）时按确认不发请求，也不打 `shell:action_sent` 日志（验收 4/5 要靠这一点判断）。
