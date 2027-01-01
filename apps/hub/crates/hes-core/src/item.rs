@@ -43,7 +43,7 @@ pub struct Quality {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub hdr: Option<bool>,
-    pub bitrate_ms: Option<u32>,
+    pub bitrate_kbps: Option<u32>,
 }
 
 /// One executable path to an item. `locator` is opaque to everyone but its connector and must

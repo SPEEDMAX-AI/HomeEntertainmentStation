@@ -670,14 +670,14 @@ fn several_media_sources_become_one_offer_per_version_with_its_quality() {
     assert_eq!(four_k.width, Some(3840));
     assert_eq!(four_k.height, Some(2160));
     assert_eq!(four_k.hdr, Some(true));
-    assert_eq!(four_k.bitrate_ms, Some(24_000));
+    assert_eq!(four_k.bitrate_kbps, Some(24_000));
     let hd = bunny.offers[1]
         .quality
         .as_ref()
         .expect("quality from MediaStreams");
     assert_eq!(hd.height, Some(1080));
     assert_eq!(hd.hdr, Some(false));
-    assert_eq!(hd.bitrate_ms, Some(6_000));
+    assert_eq!(hd.bitrate_kbps, Some(6_000));
     // The hub builds the version list and the `2160p` badge from these two offers.
     assert_eq!(
         bunny
@@ -698,7 +698,7 @@ fn several_media_sources_become_one_offer_per_version_with_its_quality() {
     assert_eq!(quality.height, Some(720));
     assert_eq!(quality.width, Some(1280));
     assert_eq!(quality.hdr, Some(false));
-    assert_eq!(quality.bitrate_ms, Some(1_646));
+    assert_eq!(quality.bitrate_kbps, Some(1_646));
 
     // Nothing to describe: one plain offer and no quality block at all.
     let unprobed = by_title("No Probe Yet");

@@ -642,8 +642,8 @@ fn source_quality(source: &Value) -> Option<Quality> {
         .or_else(|| video.get("VideoRangeType"))
         .and_then(Value::as_str)
         .map(|range| !range.eq_ignore_ascii_case("sdr"));
-    // `bitrate_ms` is kbit/s: the server reports bits per second in both places.
-    let bitrate_ms = source
+    // `bitrate_kbps` is kbit/s: the server reports bits per second in both places.
+    let bitrate_kbps = source
         .get("Bitrate")
         .and_then(Value::as_u64)
         .or_else(|| video.get("BitRate").and_then(Value::as_u64))
@@ -655,7 +655,7 @@ fn source_quality(source: &Value) -> Option<Quality> {
         width,
         height,
         hdr,
-        bitrate_ms,
+        bitrate_kbps,
     })
 }
 
