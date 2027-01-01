@@ -924,7 +924,7 @@ def _item_preconditions(env: Env, item_id: str) -> list[dict[str, Any]]:
 
 # Items whose interactive probe is scripted in this runner. Anything else records its
 # API-level checks as observations (ok=None) so a partial look never reads as a pass.
-PROBED_ITEMS = {"01", "03", "06", "07", "11", "12"}
+PROBED_ITEMS = {"01", "03", "06", "07", "09", "11", "12"}
 
 
 def probe_01(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
@@ -1641,6 +1641,99 @@ def probe_07(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
     return checks_out, evidence
 
 
+
+def probe_09(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """Acceptance 9, interactive half: the search screen on the shell.
+
+    The mock (11-search) draws an on-screen keyboard as the ONLY input path a remote has, so the
+    criteria are: `/` opens the page, the keyboard's confirm key types a letter, `Done` runs the
+    search and a hit can be focused and confirmed. Two of those are broken on `2440847`
+    (F-29: ENTER on a key types nothing; F-30: the focus never leaves the keyboard grid), so the
+    checks below are written to fail on exactly that and go green when gpui dev fixes them.
+
+    No `shell:focus` line exists for the search page (WIRE §6), so the screen itself is the
+    evidence: a page switch / a typed letter / a result list all move pixels.
+    """
+    checks_out: list[dict[str, Any]] = []
+    evidence: list[str] = []
+
+    def _shot(name: str) -> bytes:
+        ctx.screenshot(outdir / name)
+        path = outdir / name
+        return _image_stats(path)[1] if path.exists() else b""
+
+    ctx.press(1, settle=0.8)   # leave any sub-page (Esc)
+    ctx.press(1, settle=0.8)
+    _ensure_item_focus(ctx)
+    home = _shot("search-home.png")
+    ctx.press(53, settle=1.5)  # KEY_SLASH -> search page
+    opened = _shot("search-open.png")
+    open_diff = _image_diff_fraction(home, opened)
+    checks_out.append({"name": "slash-opens-search-page",
+                       "ok": open_diff >= 0.05,
+                       "detail": f"`/` (ydo.sh 53) from the home screen moved {open_diff * 100:.1f}% of "
+                                 f"the pixels (search-home.png -> search-open.png; the mock's "
+                                 f"11-search page: RESULTS + 4x10 on-screen keyboard, focus on Q)"})
+    evidence += ["search-home.png", "search-open.png"]
+
+    # The keyboard's confirm key must type the letter it is on (focus starts on Q).
+    ctx.press(28, settle=1.0)  # ENTER on Q
+    typed_q = _shot("search-enter-on-Q.png")
+    ctx.press(28, settle=1.0)  # ENTER on the same key again
+    typed_qq = _shot("search-enter-on-Q-twice.png")
+    typed_diff = max(_image_diff_fraction(opened, typed_q), _image_diff_fraction(opened, typed_qq))
+    checks_out.append({"name": "keyboard-confirm-types-a-letter",
+                       "ok": typed_diff >= 0.002,
+                       "detail": f"ENTER on the on-screen keyboard's focused key changed "
+                                 f"{typed_diff * 100:.2f}% of the pixels of the search page (a typed "
+                                 f"letter changes the query line only, so the floor is 0.20%); "
+                                 f"0.00% = the keyboard cannot type at all (F-29, 2440847); "
+                                 f"screenshots search-open.png -> search-enter-on-Q*.png"})
+    evidence += ["search-enter-on-Q.png", "search-enter-on-Q-twice.png"]
+
+    # Whatever the keyboard did, drive the word in with the letter keys (they work) and press Done
+    # so the search really runs: results must appear on the screen.
+    ctx.press(1, settle=0.6)    # Clear the query: back out and reopen the search page
+    ctx.press(53, settle=1.2)
+    ctx.press(31, settle=0.4)   # s
+    ctx.press(30, settle=0.4)   # a
+    before_done = _shot("search-before-done.png")
+    for key in (108, 108, 108, 106, 106, 106, 106, 106):  # down x3 right x5 -> Done
+        ctx.press(key, settle=0.3)
+    ctx.press(28, settle=2.0)   # ENTER on Done -> GET /v1/search
+    results = _shot("search-results.png")
+    result_diff = _image_diff_fraction(before_done, results)
+    checks_out.append({"name": "typed-query-plus-done-shows-results",
+                       "ok": result_diff >= 0.002,
+                       "detail": f"typed `sa` with the letter keys (ydo.sh 31/30), moved to `Done` and "
+                                 f"confirmed: the screen changed {result_diff * 100:.2f}% "
+                                 f"(search-before-done.png -> search-results.png). The results only "
+                                 f"refresh on `Done`, not on every keystroke"})
+    evidence += ["search-before-done.png", "search-results.png"]
+
+    # Confirming a hit: walk the focus out of the keyboard and ENTER, then look for an action.
+    since = ctx.guest_ok("date -u +'%Y-%m-%d %H:%M:%S UTC'").strip()
+    for key in (103, 103, 103, 103):  # up x4 out of the keyboard towards the results
+        ctx.press(key, settle=0.4)
+    ctx.press(15, settle=0.6)  # Tab: any second focusable group would take this too
+    ctx.press(28, settle=2.0)  # ENTER on whatever is focused
+    time.sleep(2.0)
+    rows = ctx.logs_dump(outdir, since=since, name="markers-search-confirm.jsonl")
+    sent = checks.parse_markers(rows, "shell:action_sent")
+    _, sessions_out, _ = ctx.guest(f"curl -s -m 3 {ctx.args.hub_url}/v1/sessions")
+    checks_out.append({"name": "search-hit-can-be-confirmed",
+                       "ok": bool(sent) or "playing" in sessions_out,
+                       "detail": f"after Up x4 + Tab + ENTER on the result list: shell:action_sent "
+                                 f"lines={len(sent)}, /v1/sessions={sessions_out.strip()[:120]}. "
+                                 f"0 = the focus never leaves the on-screen keyboard, so a hit can "
+                                 f"never be confirmed (F-30, 2440847)"})
+    evidence += ["markers-search-confirm.jsonl"]
+
+    ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    ctx.press(1, settle=0.8)  # back to the home screen
+    ctx.press(1, settle=0.8)
+    return checks_out, evidence
+
 def probe_11(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """Acceptance 11 data half: PUT /v1/appearance round-trips, survives a hub restart,
     restoring defaults returns the starting appearance, and a file wallpaper is served.
@@ -2016,6 +2109,8 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
                 probe_checks, evidence = probe_06(ctx, env, outdir)
             elif item_id == "07":
                 probe_checks, evidence = probe_07(ctx, env, outdir)
+            elif item_id == "09":
+                probe_checks, evidence = probe_09(ctx, env, outdir)
             elif item_id == "11":
                 probe_checks, evidence = probe_11(ctx, env, outdir)
             elif item_id == "12":
