@@ -11,6 +11,7 @@ python qa/v01/run.py --all         # 跑全部，证据写 artifacts/qa/v0.1/
 python qa/v01/run.py --item 03     # 只跑一条
 python qa/v01/run.py --env-only    # 只做环境基线 + 六个端点探测
 python qa/v01/run.py --all --fixtures   # 先重建 guest fixture
+python qa/v01/run.py --env-only --slices   # 顺带在 guest 上跑交付分支的 cargo test（慢）
 python qa/v01/test_checks.py       # 判定逻辑的单元测试（不用碰 VM）
 ```
 
@@ -36,10 +37,11 @@ python qa/v01/test_checks.py       # 判定逻辑的单元测试（不用碰 VM�
 | `checks.py` | 判定规则的纯函数（空行、零源、计时差值、搜索结果、外观对比、插件 tab/widget） |
 | `test_checks.py` | `checks.py` 的 15 个单元测试 |
 | `guest/env_baseline.sh` | guest 基线：内核/进程/8787/mpv/Steam manifest（key=value） |
-| `guest/api_probe.sh` | 对 WIRE §1 的 6 个端点发 GET，存 http code + body |
+| `guest/api_probe.sh` | 对 WIRE §1/§5 的 7 个端点发 GET（health/home/appearance/plugins/search/sessions/events），存 http code + body |
 | `guest/logs_dump.py` | 从 journal 取 `hub:` / `shell:` 标记行，带 `__MONOTONIC_TIMESTAMP`，输出 jsonl |
 | `guest/mpv_probe.py` | 连 mpv IPC，记首个 `time-pos > 0` 的 CLOCK_MONOTONIC 微秒；`--sample N` 连续采样（验收 6） |
 | `guest/fixtures.sh` | 造 fixture：两个 mp4 + poster、三个 Steam manifest（已装/下载中/未装）、三个插件目录 |
+| `guest/slice-selftest.sh` | 在 guest 上 clone 交付分支并跑它们的 `cargo test`（就绪度证据，不是验收） |
 
 ## 约定
 

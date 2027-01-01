@@ -89,7 +89,8 @@ class Ctx:
         self.evidence_root.mkdir(parents=True, exist_ok=True)
         self.client = vmssh.connect()
         self.guest_dir = args.guest_dir
-        self.guest_scripts = ["env_baseline.sh", "api_probe.sh", "logs_dump.py", "mpv_probe.py", "fixtures.sh"]
+        self.guest_scripts = ["env_baseline.sh", "api_probe.sh", "logs_dump.py", "mpv_probe.py",
+                             "fixtures.sh", "slice-selftest.sh"]
         self.push_guest_scripts()
 
     def resolve_guest_path(self, path: str) -> str:
@@ -524,6 +525,17 @@ def env_only(ctx: Ctx, env: Env) -> dict[str, Any]:
         fixtures = {"exit_code": code, "stdout": out, "stderr": err}
         (outdir / "fixtures.txt").write_text(
             f"exit_code={code}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
+    slices = None
+    if ctx.args.slices:
+        code, out, err = ctx.guest(
+            f"bash {ctx.guest_dir}/slice-selftest.sh", timeout=1800)
+        slices = {"exit_code": code, "stdout": out, "stderr": err}
+        (outdir / "slice-selftest.txt").write_text(
+            f"exit_code={code}\n--- stdout ---\n{out}\n--- stderr ---\n{err}\n", encoding="utf-8")
+        for name in out.splitlines():
+            if " log=" in name:
+                log_path = name.split(" log=", 1)[1].strip()
+                ctx.pull(log_path, outdir / Path(log_path).name)
     payload = {
         "ran_at_utc": utc_now(),
         "commit": git_refs(REPO_ROOT),
@@ -534,6 +546,7 @@ def env_only(ctx: Ctx, env: Env) -> dict[str, Any]:
         "summary": env.summary(),
         "screen": shot,
         "fixtures": fixtures,
+        "slices": slices,
     }
     (outdir / "env.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
                                        encoding="utf-8")
@@ -580,6 +593,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                     help="systemd time bound for the marker dump (default: this boot)")
     ap.add_argument("--fixtures", action="store_true",
                     help="(re)build the QA movie/steam/plugin fixtures on the guest first")
+    ap.add_argument("--slices", action="store_true",
+                    help="clone the delivered branches on the guest and run their cargo tests")
     ap.add_argument("--restart-all-cmd", default=os.environ.get("HES_QA_RESTART_ALL",
                                                                "systemctl restart hes-hub hes-shell"))
     ap.add_argument("--key-enter", type=int, default=int(os.environ.get("HES_QA_KEY_ENTER", "28")))
