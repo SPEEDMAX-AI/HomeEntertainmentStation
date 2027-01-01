@@ -110,6 +110,7 @@ ItemRef {
 - 验收 3 的终点不用日志：在 guest 用同一钟的 `time.monotonic_ns()` 读 mpv IPC 的首个 `time-pos > 0`，与 journald 的 `__MONOTONIC_TIMESTAMP` 相减。
 - 离线或 `runnable.ok == false` 时按确认不打 `shell:action_sent`；但 `shell:focus` 照打。
 - **验收 13（休眠）的机判**：不要求壳在醒来后重打一行 `shell:focus`。判据是：睡前最后一行 `shell:focus` 与**醒后没有新的 `shell:focus` 行**（焦点没变）、醒后截屏在首页且焦点同一张卡、无 `shell:action_sent`、journal 里有一对 suspend/wake 事件。壳发的是平台动作（`systemctl suspend`，logind），不进 `POST /v1/action-plans`。
+- **VM 上的验收 13 只能算半条**（linux dev 查实，写进了 `apps/hub/deploy/README.md` §6）：Arch VM 的 guest S3 **没有唤醒源**，真 suspend 后回不来，只能主机侧冷启动。所以 VM 上最多只能证「logind 接受睡眠请求 + 没打 `shell:action_sent`」——**这也记 `criteria-tbd`，不要记 pass**；「醒后回到启动器 + 焦点还是那张卡」必须在有唤醒源的真硬件（Steam Deck 或笔记本）上跑。宿主 `run-vm.ps1` 加 `-monitor` / `-qmp` 让 QA 发 `system_wakeup` 是一条可行路，但那是用户正在用的 VM 的启动参数，**需要用户点头**。
 - systemd 单元名：`hes-hub.service`、`hes-shell.service`（用户级 unit）；QA 默认按这两个名做 restart-hook。
 
 ## 7. 源配置端点与 `GET /v1/items/<id>`（v0.1 F-07 需要）
