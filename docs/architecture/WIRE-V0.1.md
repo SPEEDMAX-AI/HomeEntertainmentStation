@@ -150,3 +150,17 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - **不接 SSE、不进 `revision`**：壳打开这一页时拉一次；改了配置重启 hub 生效。
 - 首页永远不出现应用图标（验收 10）；这一页只在「快捷菜单 → 设置 → 应用」里。
 - 如果产品要把启动应用提到 v0.1，那就得另加动作（不是 `play`）和一条验收，告诉我再改这份。
+
+## 10. 外观的可选项（验收 11 要的东西，2027-01-01）
+
+`/v1/appearance` 只给**当前值**，没有可选列表——壳因此改不了壁纸和图标（验收 11 要求能换）。补一个只读端点：
+
+| 方法 + 路径 | 请求 | 响应 |
+|---|---|---|
+| `GET /v1/appearance/options` | — | `{ themes: [ { id, name } ], wallpapers: [ { id, name, kind: builtin\|own } ], iconPacks: [ { id, name, kind: builtin\|own } ] }` |
+
+- 壳按选项 id 填 `Wallpaper { source, id }` / `Icons { packId }`，再用 `PUT /v1/appearance` 写回（字段不变、不改 `Appearance` 形状）。
+- **主题只有 `dark` / `light` 两个**（设置页可以直接切，不用等这个端点）。
+- **自己的壁纸 / 自己的图标包**：字节由手机/网页端上传，TV 上只在选项里选（D4/A11：遥控器不输路径）。自带上传端点 `POST /v1/appearance/wallpaper`（字节），v0.1 不做图片选择器 UI。
+- **端点还没交付时**（返回 404）：壳把 Wallpaper / Icons 两行标成不可改（不是静默失败），`Theme` 和 `Restore defaults` 照常用。
+- **`POST /v1/sources` 壳不调**：遥控器不输路径，新增目录走手机/`hub.toml`（WIRE §7）；壳的 07 页只有移除和提示。端点本身依然要有，给手机和 QA 用。
