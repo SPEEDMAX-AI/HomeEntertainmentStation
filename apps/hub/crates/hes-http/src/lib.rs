@@ -35,6 +35,8 @@ pub trait HubApi: Send + Sync + 'static {
     fn home(&self) -> HomeSnapshot;
     /// `GET /v1/sessions`：还活着的会话（WIRE §5）。结束的会话从列表里消失。
     fn sessions(&self) -> SessionsResponse;
+    /// `POST /v1/sessions/<id>/control`（V0.2-WIRE §2）：壳拿键、hub 把 op 交给播放器。
+    fn control_session(&self, session_id: &str, control: hes_proto::SessionControl) -> Result<(), ApiError>;
 
     fn appearance(&self) -> hes_proto::Appearance;
     /// 写外观（含「一键恢复默认」——壳直接把默认对象 PUT 回来）。返回带新 revision 的对象。
@@ -148,6 +150,7 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/health", get(health))
         .route("/v1/home", get(home))
         .route("/v1/sessions", get(sessions))
+        .route("/v1/sessions/{session_id}/control", post(session_control))
         .route("/v1/events", get(events))
         .route("/v1/action-plans", post(action_plans))
         .route("/v1/progress", post(progress))
@@ -182,6 +185,17 @@ async fn home(State(state): State<AppState>) -> Json<HomeSnapshot> {
 
 async fn sessions(State(state): State<AppState>) -> Json<SessionsResponse> {
     Json(state.hub.sessions())
+}
+
+/// `POST /v1/sessions/<sessionId>/control` (V0.2-WIRE §2): pause / resume / seek / select_track /
+/// stop. 204 when the player took it; 404 when there is no such session (it ended).
+async fn session_control(
+    State(state): State<AppState>,
+    AxumPath(session_id): AxumPath<String>,
+    Json(control): Json<hes_proto::SessionControl>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.control_session(&session_id, control)?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn events(
