@@ -137,6 +137,12 @@ impl HubClient {
         self.get_json(&path)
     }
 
+    /// `GET /v1/sessions` -> the sessions running now (WIRE §5). A tracked session that left the
+    /// list has ended; its revision is separate from `HomeSnapshot.revision`.
+    pub fn sessions(&self) -> Result<SessionsResponse, ClientError> {
+        self.get_json(endpoints::SESSIONS)
+    }
+
     /// Opens the SSE invalidation stream. The caller owns the returned reader and reads events
     /// until it hits `None`, then reconnects (or falls back to the revision poll).
     pub fn events(&self) -> Result<SseReader<Box<dyn std::io::BufRead + Send + Sync>>, ClientError> {
