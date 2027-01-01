@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -14,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.speedtv.launcher.runtime.data.RuntimeGraph
+import com.speedtv.launcher.runtime.data.androidtv.IntentStepExecutor
 import com.speedtv.launcher.runtime.data.watchingapi.WatchingApi
 import com.speedtv.launcher.runtime.data.watchingapi.WatchingApiServer
 import com.speedtv.launcher.runtime.data.watchingapi.WatchingApiSnapshot
@@ -29,8 +31,8 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
- * Hosts the loopback-only Relay TV Watching API (127.0.0.1:8787) that the desktop shell reads
- * through `adb forward`.
+ * Hosts the Relay TV HTTP server (`127.0.0.1:8787` by default) that the desktop shell reads through
+ * `adb forward` and that a hub on the LAN drives through `POST /d1/execute`.
  *
  * The server used to live in [MainActivity], which failed in two ways: the API died with the
  * activity, and while another app (a streaming app, the stock home) held the foreground Android
@@ -38,34 +40,74 @@ import kotlinx.coroutines.launch
  * connections, but the handler threads never ran, so clients timed out. Running the server from a
  * foreground service keeps the process out of the cached bucket and decouples the API lifetime
  * from whatever is on screen.
+ *
+ * Bind host and device token come from the launcher settings (written by `am start` extras, see
+ * `MainActivity.applyIntegrationExtras`), never from code. A non-loopback host without a token is
+ * refused and the server stays on loopback.
  */
 class WatchingApiService : Service() {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private lateinit var assetStore: WatchingAssetStore
+  private lateinit var settings: SharedPreferences
   private var server: WatchingApiServer? = null
+  private var runningHost: String? = null
+  private var runningToken: String? = null
   @Volatile private var snapshot = WatchingApiSnapshot()
+
+  private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+    if (key == WatchingApi.SETTING_TOKEN || key == WatchingApi.SETTING_HOST) startServer()
+  }
 
   override fun onCreate() {
     super.onCreate()
     assetStore = WatchingAssetStore(applicationContext)
-    val api = WatchingApiServer(
-      snapshotProvider = { snapshot },
-      assetResolver = assetStore,
-      launcherVersion = launcherVersionName(),
-      providerLabel = ::resolveProviderLabel,
-      onError = { error -> Log.e(TAG, "Watching API error", error) },
-    )
-    server = api
-    if (api.start()) {
-      Log.i(TAG, "Watching API listening on ${WatchingApi.baseUrl(api.boundPort ?: WatchingApi.PORT)}/v1")
-    } else {
-      Log.w(TAG, "Watching API failed to bind ${WatchingApi.HOST}:${WatchingApi.PORT}")
-    }
+    settings = getSharedPreferences(SETTINGS_PREFS, MODE_PRIVATE)
+    settings.registerOnSharedPreferenceChangeListener(settingsListener)
+    startServer()
     scope.launch {
       RuntimeGraph.getInstance(applicationContext).repository.observeSnapshot()
         // Provider failures are already AsyncValue values; keep serving the last usable payload.
         .catch { error -> Log.w(TAG, "Watching API snapshot stream failed", error) }
         .collect(::applySnapshot)
+    }
+  }
+
+  private fun startServer() {
+    val token = settings.getString(WatchingApi.SETTING_TOKEN, null)?.trim().orEmpty()
+    val configuredHost = settings.getString(WatchingApi.SETTING_HOST, null)?.trim().orEmpty()
+      .ifEmpty { WatchingApi.HOST }
+    val host = if (!WatchingApi.isLoopbackHost(configuredHost) && token.isEmpty()) {
+      Log.w(TAG, "Watching API: ignoring host $configuredHost without a device token; staying on loopback")
+      WatchingApi.HOST
+    } else {
+      configuredHost
+    }
+    // One `am start` writes the token and the host in two preference changes; rebind only when
+    // the effective configuration actually differs from the running server.
+    if (server?.isRunning == true && host == runningHost && token == runningToken) return
+    server?.stop()
+    server = null
+    val api = WatchingApiServer(
+      snapshotProvider = { snapshot },
+      assetResolver = assetStore,
+      launcherVersion = launcherVersionName(),
+      host = host,
+      token = token.takeIf { it.isNotEmpty() },
+      stepExecutor = IntentStepExecutor(applicationContext),
+      providerLabel = ::resolveProviderLabel,
+      onError = { error -> Log.e(TAG, "Watching API error", error) },
+    )
+    server = api
+    runningHost = host
+    runningToken = token
+    if (api.start()) {
+      Log.i(
+        TAG,
+        "Watching API listening on http://$host:${api.boundPort ?: WatchingApi.PORT}/v1 " +
+          "d1=${WatchingApi.D1_EXECUTE_PATH} token=${if (token.isEmpty()) "off" else "on"}",
+      )
+    } else {
+      Log.w(TAG, "Watching API failed to bind $host:${WatchingApi.PORT}")
     }
   }
 
@@ -80,6 +122,7 @@ class WatchingApiService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onDestroy() {
+    settings.unregisterOnSharedPreferenceChangeListener(settingsListener)
     scope.cancel()
     server?.stop()
     server = null
@@ -151,6 +194,7 @@ class WatchingApiService : Service() {
     private const val TAG = "SpeedTV"
     private const val CHANNEL_ID = "watching_api"
     private const val NOTIFICATION_ID = 1701
+    private const val SETTINGS_PREFS = "speedtv_settings"
 
     /** Starts (or keeps) the service in the foreground; call while the launcher is on screen. */
     fun start(context: Context) {

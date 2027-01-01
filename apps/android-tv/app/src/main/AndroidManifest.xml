@@ -22,6 +22,12 @@
          Android's cached-app freezer stops the launcher's threads and the API times out. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- "Display over other apps": the only BAL exemption a sideloaded launcher can hold, so the
+         hub can drive a deeplink (`POST /d1/execute`) while another app is on screen. Granted on
+         the device (Settings > Apps > Special access, or
+         `adb shell appops set com.speedtv.launcher SYSTEM_ALERT_WINDOW allow`); without it the
+         API still answers and reports `BACKGROUND_BLOCKED` instead of pretending it launched. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Optional, user-granted Usage Access for Recently used app ordering. -->
     <uses-permission
         android:name="android.permission.PACKAGE_USAGE_STATS"

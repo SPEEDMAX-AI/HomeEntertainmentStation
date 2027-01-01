@@ -29,6 +29,18 @@ object WatchingApi {
   const val TITLE_RECOMMENDED = "Recommended"
   const val ASSET_PATH_PREFIX = "/v1/assets/"
   const val ASSET_URL_PREFIX = "/v1/assets/"
+  const val D1_EXECUTE_PATH = "/d1/execute"
+  const val TOKEN_HEADER = "authorization"
+
+  /** Preferred device settings keys; both are written from `am start` extras, never hardcoded. */
+  const val SETTING_TOKEN = "watching_api_token"
+  const val SETTING_HOST = "watching_api_host"
+
+  /** True for listen hosts that are only reachable on the device itself. */
+  fun isLoopbackHost(host: String): Boolean {
+    val value = host.trim().lowercase(Locale.US)
+    return value == "localhost" || value == "::1" || value == "[::1]" || value.startsWith("127.")
+  }
 
   /** Asset paths are restricted to a content hash + safe image extension (no slashes or dots). */
   val ASSET_KEY_REGEX = Regex("^[a-f0-9]{16,64}\\.(jpg|jpeg|png|webp)$")
@@ -457,7 +469,7 @@ private fun badgesJson(item: MediaItem): String {
   return badges.joinToString(prefix = "[", postfix = "]", separator = ",") { jsonString(it) }
 }
 
-private fun jsonString(value: String?): String {
+internal fun jsonString(value: String?): String {
   if (value == null) return "null"
   val sb = StringBuilder(value.length + 2).append('"')
   for (ch in value) {

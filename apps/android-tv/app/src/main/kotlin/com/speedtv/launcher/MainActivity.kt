@@ -33,7 +33,13 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    AppVisibility.onActivityResumed()
     applyDeviceOwnerHomePolicy()
+  }
+
+  override fun onPause() {
+    AppVisibility.onActivityPaused()
+    super.onPause()
   }
 
   /**
@@ -112,6 +118,9 @@ class MainActivity : ComponentActivity() {
       "tmdb_api_key", "iptv_playlist_url", "iptv_xtream_server", "iptv_xtream_user",
       "iptv_xtream_pass", "iptv_epg_url", "steam_mac", "steam_ip", "steam_hdmi_input",
       "weather_city", "weather_lat", "weather_lon", "weather_place",
+      // Watching API / `/d1/execute`: bind host (`127.0.0.1` or `0.0.0.0`) and the device token
+      // the hub sends as `Authorization: Bearer`. Values are never logged.
+      "watching_api_token", "watching_api_host",
     )
     val prefs = getSharedPreferences("speedtv_settings", MODE_PRIVATE)
     var changed = false

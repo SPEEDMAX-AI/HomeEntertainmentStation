@@ -279,14 +279,34 @@ class WatchingApiTest {
     port: Int,
     path: String,
     headers: Map<String, String> = emptyMap(),
+  ): Triple<Int, Map<String, String>, ByteArray> = httpRequest("GET", port, path, null, headers)
+
+  private fun httpPost(
+    port: Int,
+    path: String,
+    body: String,
+    headers: Map<String, String> = emptyMap(),
+  ): Triple<Int, Map<String, String>, ByteArray> = httpRequest("POST", port, path, body, headers)
+
+  private fun httpRequest(
+    method: String,
+    port: Int,
+    path: String,
+    body: String?,
+    headers: Map<String, String>,
   ): Triple<Int, Map<String, String>, ByteArray> {
     val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
     try {
-      connection.requestMethod = "GET"
+      connection.requestMethod = method
       connection.connectTimeout = 3000
       connection.readTimeout = 3000
       connection.instanceFollowRedirects = false
       headers.forEach { (k, v) -> connection.setRequestProperty(k, v) }
+      if (body != null) {
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+      }
       val status = connection.responseCode
       val stream = if (status in 200..299) connection.inputStream else connection.errorStream
       val body = stream?.use { input ->
@@ -416,6 +436,141 @@ class WatchingApiTest {
     assertEquals("http://127.0.0.1:8787", assetBaseUrlFor("user@host"))
     assertEquals("http://127.0.0.1:8787", assetBaseUrlFor("bad host"))
     assertEquals("http://127.0.0.1:9000", assetBaseUrlFor(null, 9000))
+  }
+
+  @Test
+  fun `d1 execute needs the device token and runs open_intent steps only`() {
+    val seen = java.util.concurrent.atomic.AtomicReference<D1OpenIntent?>(null)
+    val executor = D1StepExecutor { request ->
+      seen.set(request)
+      if (request.packageName == "com.missing.app") {
+        D1ExecuteResult.failed(D1ErrorCode.INTENT_UNRESOLVED, "No activity matched the intent")
+      } else {
+        D1ExecuteResult.succeeded()
+      }
+    }
+    val server = WatchingApiServer(
+      snapshotProvider = { snapshot(cw = 1, rec = 1, ready = true) },
+      launcherVersion = "1.0",
+      port = 0,
+      token = "dvt_test_token",
+      stepExecutor = executor,
+      nowMs = { 1_798_700_000_000L },
+    )
+    assertTrue(server.start())
+    val port = server.boundPort!!
+    val step = """{"id":"s1","target":"tv-living","op":"open_intent","params":{"uri":"https://www.youtube.com/watch?v=abc123","package":"com.google.android.youtube.tv"}}""".trimIndent()
+    val bearer = mapOf("Authorization" to "Bearer dvt_test_token")
+    try {
+      // Loopback reads stay anonymous (S4 keeps them), so the desktop shell is unaffected.
+      assertEquals(200, httpGet(port, "/v1/watching?limit=1").first)
+
+      // S3: /d1/* always needs the token — even on loopback.
+      val (anonymous, anonymousHeaders, anonymousBody) = httpPost(port, "/d1/execute", step)
+      assertEquals(401, anonymous)
+      assertTrue(String(anonymousBody).contains("\"code\":\"UNAUTHORIZED\""))
+      assertTrue(anonymousHeaders["www-authenticate"]!!.startsWith("Bearer"))
+      assertEquals(401, httpPost(port, "/d1/execute", step, mapOf("Authorization" to "Bearer wrong")).first)
+      assertEquals(401, httpPost(port, "/d1/execute", step, mapOf("Authorization" to "dvt_test_token")).first)
+      assertNull(seen.get())
+
+      // A valid step runs through the executor and reports succeeded.
+      val (okStatus, _, okBody) = httpPost(port, "/d1/execute", step, bearer)
+      assertEquals(200, okStatus)
+      assertEquals("{\"status\":\"succeeded\"}", String(okBody, Charsets.UTF_8))
+      assertEquals("https://www.youtube.com/watch?v=abc123", seen.get()?.uri)
+      assertEquals("com.google.android.youtube.tv", seen.get()?.packageName)
+
+      // Unresolvable target app → failed with the code §2.5.8 asks for.
+      val missing = "{\"op\":\"open_intent\",\"params\":{\"package\":\"com.missing.app\"}}"
+      val (missingStatus, _, missingBody) = httpPost(port, "/d1/execute", missing, bearer)
+      assertEquals(200, missingStatus)
+      assertTrue(String(missingBody).contains("\"status\":\"failed\""))
+      assertTrue(String(missingBody).contains("\"code\":\"INTENT_UNRESOLVED\""))
+
+      // Other ops and broken bodies are request errors, not executor calls.
+      val (otherOp, _, otherOpBody) = httpPost(port, "/d1/execute", "{\"op\":\"select_input\",\"params\":{}}", bearer)
+      assertEquals(400, otherOp)
+      assertTrue(String(otherOpBody).contains("UNSUPPORTED_OP"))
+      val (badJson, _, badJsonBody) = httpPost(port, "/d1/execute", "not json", bearer)
+      assertEquals(400, badJson)
+      assertTrue(String(badJsonBody).contains("INVALID_REQUEST"))
+
+      // Method routing: GET /d1/execute → 405, POST on a read endpoint → 405.
+      val (getExecute, getExecuteHeaders, _) = httpGet(port, "/d1/execute", bearer)
+      assertEquals(405, getExecute)
+      assertEquals("POST", getExecuteHeaders["allow"])
+      val (postWatching, postWatchingHeaders, _) = httpPost(port, "/v1/watching", "{}", bearer)
+      assertEquals(405, postWatching)
+      assertEquals("GET", postWatchingHeaders["allow"])
+    } finally {
+      server.stop()
+    }
+  }
+
+  @Test
+  fun `a stopped server frees its port for an immediate rebind`() {
+    // Settings changes rebind the listening socket right away; the old accept loop must leave
+    // accept() before the next start(), otherwise the port stays busy and the API goes dark.
+    val first = WatchingApiServer(
+      snapshotProvider = { snapshot(cw = 1, rec = 1, ready = true) },
+      launcherVersion = "1.0",
+      port = 0,
+      nowMs = { 1_798_700_000_000L },
+    )
+    assertTrue(first.start())
+    val port = first.boundPort!!
+    assertEquals(200, httpGet(port, "/v1/health").first)
+
+    first.stop()
+    val second = WatchingApiServer(
+      snapshotProvider = { snapshot(cw = 1, rec = 1, ready = true) },
+      launcherVersion = "1.0",
+      port = port,
+      token = "dvt_rebind",
+      nowMs = { 1_798_700_000_000L },
+    )
+    assertTrue("the released port must be bindable right after stop()", second.start())
+    try {
+      assertEquals(200, httpGet(port, "/v1/health").first)
+      assertEquals(200, httpGet(port, "/v1/watching?limit=1", mapOf("Authorization" to "Bearer dvt_rebind")).first)
+    } finally {
+      second.stop()
+    }
+  }
+
+  @Test
+  fun `non loopback bind requires a token for reads and refuses to start without one`() {
+    val anonymousServer = WatchingApiServer(
+      snapshotProvider = { snapshot(cw = 1, rec = 1, ready = true) },
+      launcherVersion = "1.0",
+      host = "0.0.0.0",
+      port = 0,
+    )
+    assertFalse(anonymousServer.start())
+    assertNull(anonymousServer.boundPort)
+
+    val lanServer = WatchingApiServer(
+      snapshotProvider = { snapshot(cw = 1, rec = 1, ready = true) },
+      launcherVersion = "1.0",
+      host = "0.0.0.0",
+      port = 0,
+      token = "dvt_lan_token",
+      nowMs = { 1_798_700_000_000L },
+    )
+    assertTrue(lanServer.start())
+    val port = lanServer.boundPort!!
+    val bearer = mapOf("Authorization" to "Bearer dvt_lan_token")
+    try {
+      // S2: health stays anonymous on the LAN.
+      assertEquals(200, httpGet(port, "/v1/health").first)
+      // S4: reads off-device need the token.
+      assertEquals(401, httpGet(port, "/v1/watching?limit=1").first)
+      assertEquals(401, httpGet(port, "/v1/assets/0123456789abcdef01234567.png").first)
+      assertEquals(200, httpGet(port, "/v1/watching?limit=1", bearer).first)
+    } finally {
+      lanServer.stop()
+    }
   }
 
   // ---------------------------------------------------------------------------------------------

@@ -11,6 +11,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.URLDecoder
+import java.security.MessageDigest
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadFactory
@@ -25,13 +26,19 @@ fun interface WatchingAssetResolver {
 }
 
 /**
- * Lightweight loopback-only HTTP server exposing the Relay TV Watching API:
+ * Lightweight HTTP server exposing the Relay TV Watching API and the device side of the v0.2
+ * Google TV connector:
  *
- *  - GET /v1/health
- *  - GET /v1/watching?limit=20&cursor=
- *  - GET /v1/assets/<hash>.<ext>
+ *  - GET  /v1/health
+ *  - GET  /v1/watching?limit=20&cursor=
+ *  - GET  /v1/assets/<hash>.<ext>
+ *  - POST /d1/execute   (04-device-protocol §2.5.8, `open_intent` steps only)
  *
- * Binds ONLY to 127.0.0.1:8787 so the desktop UI reaches it through `adb forward`.
+ * It binds 127.0.0.1:8787 by default so the desktop shell reaches it through `adb forward`.
+ * Binding a non-loopback address exposes it to the LAN, so reads then require the device token
+ * (security rule S4) and `/d1/execute` always does (S3). A non-loopback host without a token is
+ * refused rather than served anonymously.
+ *
  * Pure JVM (no Android APIs) so the server can be exercised in unit tests on an ephemeral port.
  */
 class WatchingApiServer(
@@ -40,6 +47,8 @@ class WatchingApiServer(
   private val launcherVersion: String = "0.1.0",
   private val host: String = WatchingApi.HOST,
   private val port: Int = WatchingApi.PORT,
+  private val token: String? = null,
+  private val stepExecutor: D1StepExecutor? = null,
   private val nowMs: () -> Long = { System.currentTimeMillis() },
   private val providerLabel: (MediaItem) -> String = { item -> WatchingApi.defaultProviderLabel(item) },
   private val onError: (Throwable) -> Unit = {},
@@ -60,9 +69,18 @@ class WatchingApiServer(
   /** Starts the server. Idempotent; returns false when the port cannot be bound. */
   fun start(): Boolean = synchronized(lock) {
     if (isRunning) return true
+    if (!WatchingApi.isLoopbackHost(host) && token.isNullOrBlank()) {
+      // Exposing the API off-device without a credential is never an acceptable default.
+      runCatching { onError(IllegalStateException("Refusing to bind $host without a device token")) }
+      return false
+    }
     val socket = try {
       ServerSocket().apply {
         reuseAddress = true
+        // Bounded accept: stop() closes this socket, and a thread blocked in accept() does not
+        // wake up on Linux when another thread closes it, so without a timeout the listening
+        // port could stay busy and an immediate re-bind (settings change) would fail.
+        soTimeout = ACCEPT_TIMEOUT_MS
         bind(InetSocketAddress(InetAddress.getByName(host), port), BACKLOG)
       }
     } catch (_: Exception) {
@@ -83,16 +101,19 @@ class WatchingApiServer(
   /** Stops accepting connections and closes active client sockets. Idempotent. */
   fun stop() {
     val socket: ServerSocket?
+    val thread: Thread?
     synchronized(lock) {
       socket = serverSocket
       serverSocket = null
-      acceptThread?.interrupt()
+      thread = acceptThread
       acceptThread = null
       executor?.shutdownNow()
       executor = null
       actualPort = -1
     }
     runCatching { socket?.close() }
+    // Wait for the accept loop to leave accept() so the port is free for the next start().
+    runCatching { thread?.join(STOP_JOIN_MS) }
   }
 
   private fun acceptLoop(socket: ServerSocket, pool: ExecutorService) {
@@ -149,11 +170,37 @@ class WatchingApiServer(
     val path = target.substringBefore('?').ifEmpty { "/" }
     val query = parseQuery(target.substringAfter('?', ""))
 
+    // Authenticate before routing: `/d1/*` always needs the device token (S3); reads need it too
+    // once the server is reachable off-device (S4). `/v1/health` stays anonymous and minimal.
+    if (requiresToken(path) && !isAuthorized(headers)) {
+      respondJson(
+        output, 401, "Unauthorized",
+        watchingErrorJson("UNAUTHORIZED", "Device token required"),
+        extraHeaders = listOf("WWW-Authenticate: Bearer"),
+      )
+      return
+    }
+
+    if (method == "POST") {
+      if (path == WatchingApi.D1_EXECUTE_PATH) {
+        handleD1Execute(output, input, headers)
+      } else if (path == "/v1/health" || path == "/v1/watching" || path.startsWith(WatchingApi.ASSET_PATH_PREFIX)) {
+        respondJson(
+          output, 405, "Method Not Allowed",
+          watchingErrorJson("METHOD_NOT_ALLOWED", "Only GET is supported here"),
+          extraHeaders = listOf("Allow: GET"),
+        )
+      } else {
+        respondJson(output, 404, "Not Found", watchingErrorJson("NOT_FOUND", "Not found"))
+      }
+      return
+    }
+
     if (method != "GET") {
       respondJson(
         output, 405, "Method Not Allowed",
-        watchingErrorJson("METHOD_NOT_ALLOWED", "Only GET is supported"),
-        extraHeaders = listOf("Allow: GET"),
+        watchingErrorJson("METHOD_NOT_ALLOWED", "Only GET and POST are supported"),
+        extraHeaders = listOf("Allow: GET, POST"),
       )
       return
     }
@@ -167,6 +214,13 @@ class WatchingApiServer(
         path.startsWith(WatchingApi.ASSET_PATH_PREFIX) -> {
           handleAsset(output, path.removePrefix(WatchingApi.ASSET_PATH_PREFIX))
         }
+        path == WatchingApi.D1_EXECUTE_PATH -> {
+          respondJson(
+            output, 405, "Method Not Allowed",
+            watchingErrorJson("METHOD_NOT_ALLOWED", "Only POST is supported here"),
+            extraHeaders = listOf("Allow: POST"),
+          )
+        }
         else -> respondJson(output, 404, "Not Found", watchingErrorJson("NOT_FOUND", "Not found"))
       }
     } catch (error: Throwable) {
@@ -175,6 +229,65 @@ class WatchingApiServer(
         respondJson(output, 500, "Internal Server Error", watchingErrorJson("INTERNAL_ERROR", "Unexpected server error"))
       }
     }
+  }
+
+  /**
+   * Runs one ActionPlan step. The body is the step object (§2.4.3(2)); only `open_intent` is
+   * accepted, and `onFailure` is the hub's job: the device reports what happened and nothing more.
+   */
+  private fun handleD1Execute(
+    output: BufferedOutputStream,
+    input: BufferedInputStream,
+    headers: Map<String, String>,
+  ) {
+    val body = readBody(input, headers["content-length"])
+    val request = try {
+      parseD1OpenIntent(body)
+    } catch (error: D1RequestException) {
+      respondJson(
+        output, 400, "Bad Request",
+        d1ExecuteJson(D1ExecuteResult.failed(error.code, error.message ?: "Invalid step")),
+      )
+      return
+    }
+    val executor = stepExecutor
+    val result = if (executor == null) {
+      D1ExecuteResult.failed(D1ErrorCode.EXECUTION_UNAVAILABLE, "This device cannot start intents")
+    } else {
+      try {
+        executor.executeOpenIntent(request)
+      } catch (error: Throwable) {
+        runCatching { onError(error) }
+        D1ExecuteResult.failed(D1ErrorCode.EXECUTION_FAILED, "Device failed to run the step")
+      }
+    }
+    respondJson(output, 200, "OK", d1ExecuteJson(result))
+  }
+
+  private fun requiresToken(path: String): Boolean {
+    if (path == "/v1/health") return false
+    if (path.startsWith("/d1/")) return true
+    return !WatchingApi.isLoopbackHost(host)
+  }
+
+  private fun isAuthorized(headers: Map<String, String>): Boolean {
+    val expected = token?.trim().orEmpty()
+    if (expected.isEmpty()) return false
+    val provided = bearerToken(headers[WatchingApi.TOKEN_HEADER]) ?: return false
+    return constantTimeEquals(expected, provided)
+  }
+
+  private fun readBody(input: BufferedInputStream, contentLength: String?): String {
+    val length = contentLength?.trim()?.toLongOrNull() ?: return ""
+    if (length <= 0L || length > MAX_BODY_BYTES) return ""
+    val bytes = ByteArray(length.toInt())
+    var read = 0
+    while (read < bytes.size) {
+      val chunk = input.read(bytes, read, bytes.size - read)
+      if (chunk < 0) break
+      read += chunk
+    }
+    return String(bytes, 0, read, Charsets.UTF_8)
   }
 
   private fun handleWatching(
@@ -317,6 +430,18 @@ class WatchingApiServer(
     private const val CLIENT_TIMEOUT_MS = 8_000
     private const val MAX_HEADER_BYTES = 16 * 1024
     private const val MAX_HEADER_LINES = 64
+    private const val MAX_BODY_BYTES = 64L * 1024L
+    private const val ACCEPT_TIMEOUT_MS = 250
+    private const val STOP_JOIN_MS = 1_500L
+
+    private fun bearerToken(header: String?): String? {
+      val value = header?.trim().orEmpty()
+      if (!value.startsWith("Bearer", ignoreCase = true)) return null
+      return value.substring(6).trim().takeIf { it.isNotEmpty() }
+    }
+
+    private fun constantTimeEquals(expected: String, provided: String): Boolean =
+      MessageDigest.isEqual(expected.toByteArray(Charsets.UTF_8), provided.toByteArray(Charsets.UTF_8))
 
     private fun daemonThreadFactory(prefix: String): ThreadFactory {
       val counter = AtomicInteger(1)
