@@ -1576,8 +1576,8 @@ impl Shell {
                         ),
                 );
             if focused {
-                // The switch gets the smaller bracket, at 45%: nothing starts from this row yet.
-                row = row.relative().children(brackets(u, tokens.focus_ring, false, 0.45));
+                // Turning the plugin on or off is a real action: the full-strength bracket.
+                row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
             }
             column = column.child(row);
         }
@@ -1626,13 +1626,20 @@ impl Shell {
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .child(app.name.clone());
             if focused {
-                row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
+                // Read-only in v0.1 (WIRE §9): the confirm key starts nothing, so weak.
+                row = row.relative().children(brackets(
+                    u,
+                    tokens.focus_ring,
+                    false,
+                    tokens.focus_weak_alpha,
+                ));
             }
             column = column.child(row);
         }
         column
     }
 
+    /// 12.0·7: the sources the hub scans
     /// 12.0·6: an error always carries an icon **and** text, and the only way out is Back.
     fn render_error(
         &self,
@@ -1952,11 +1959,15 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
 }
 
 /// The focus mark: four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`). `large` is the card /
-/// row / dialog size (32px arms, 8px grid), the small one (15px arms, 5px grid) is for buttons
-/// and choices. `alpha` is 1.0 for a focusable target and `focus_weak_alpha` for a card that can
-/// be reached but not run.
+/// row / dialog size (32px arms on an 8px grid), the small one (15px arms, 5px grid) is for
+/// buttons and choices. The corner boxes sit *outside* the element by `inset` (12 / 8 px), the
+/// way the CSS writes `tl { left:-8px; top:-8px }`.
+///
+/// `alpha` is 1.0 for anything the confirm key acts on and `focus_weak_alpha` for a target whose
+/// confirm does nothing: a card that cannot run, an appearance row with nothing to choose, an
+/// apps row (read-only in v0.1), and every card while the hub is away (D2).
 fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
-    let (arm, grid, dot, inset) = if large {
+    let (arm, grid, radius, inset) = if large {
         (
             metrics::BRACKET_ARM_LG,
             metrics::BRACKET_GRID_LG,
@@ -1978,21 +1989,20 @@ fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
             .absolute()
             .w(u.px(arm))
             .h(u.px(arm))
-            .when(top, |el| el.top(u.px(inset)))
-            .when(!top, |el| el.bottom(u.px(inset)))
-            .when(right, |el| el.right(u.px(inset)))
-            .when(!right, |el| el.left(u.px(inset)));
+            .when(top, |el| el.top(u.px(-inset)))
+            .when(!top, |el| el.bottom(u.px(-inset)))
+            .when(right, |el| el.right(u.px(-inset)))
+            .when(!right, |el| el.left(u.px(-inset)));
         for (x, y) in &dots {
-            // The right and bottom corners mirror the same L; the dot box is `dot` wide, so the
-            // mirror has to back off by it too or it would hang past the corner box.
-            let dot_x = if right { arm - *x - dot } else { *x };
-            let dot_y = if top { *y } else { arm - *y - dot };
+            // The right and bottom corners mirror the same L about the box centre.
+            let centre_x = if right { arm - *x } else { *x };
+            let centre_y = if top { *y } else { arm - *y };
             corner = corner.child(
                 div()
                     .absolute()
-                    .left(u.px(dot_x))
-                    .top(u.px(dot_y))
-                    .size(u.px(dot))
+                    .left(u.px(centre_x - radius))
+                    .top(u.px(centre_y - radius))
+                    .size(u.px(radius * 2.0))
                     .rounded_full()
                     .bg(rgba((ink << 8) | ((alpha * 255.0) as u32))),
             );
