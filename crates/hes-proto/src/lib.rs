@@ -715,25 +715,6 @@ pub struct NewSource {
     pub config: serde_json::Value,
 }
 
-/// `GET /v1/source-candidates` (WIRE §11): one level of subdirectories under each media root
-/// the hub was configured with. Never recursive, never a disk scan, never the network.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceCandidates {
-    #[serde(default)]
-    pub candidates: Vec<SourceCandidate>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceCandidate {
-    pub id: String,
-    /// The directory name - the only thing the remote shows.
-    pub name: String,
-    /// The value to send back as `config.root` in `POST /v1/sources`.
-    pub path: String,
-}
-
 /// `POST /v1/sources` answer (WIRE §7): `201 { source }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

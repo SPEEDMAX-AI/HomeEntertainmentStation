@@ -789,7 +789,7 @@ impl HubApi for Hub {
         })
     }
 
-    fn source_candidates(&self) -> hes_proto::SourceCandidates {
+    fn source_candidates(&self) -> hes_proto::SourceCandidatesResponse {
         let mut candidates = Vec::new();
         for root in &self.config.media_roots {
             let Ok(entries) = std::fs::read_dir(root) else {
@@ -816,7 +816,7 @@ impl HubApi for Hub {
             here.sort_by(|a, b| a.name.cmp(&b.name));
             candidates.extend(here);
         }
-        hes_proto::SourceCandidates { candidates }
+        hes_proto::SourceCandidatesResponse { candidates }
     }
 
     fn apps(&self) -> hes_proto::AppsResponse {

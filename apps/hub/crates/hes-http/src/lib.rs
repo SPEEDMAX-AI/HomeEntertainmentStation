@@ -59,7 +59,7 @@ pub trait HubApi: Send + Sync + 'static {
     /// `GET /v1/items/<id>`：完整条目（内部形状）。
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
     /// `GET /v1/source-candidates`（WIRE §11）：媒体根下一层的子目录，给「内容来源」页选。
-    fn source_candidates(&self) -> hes_proto::SourceCandidates;
+    fn source_candidates(&self) -> hes_proto::SourceCandidatesResponse;
     /// `GET /v1/apps`（WIRE §8）：只读，来自 `hub.toml` 的 `[[apps]]`。
     fn apps(&self) -> hes_proto::AppsResponse;
     /// `GET /v1/appearance/options`（WIRE §10）：内置 + 自己传的主题/壁纸/图标包。
@@ -259,7 +259,7 @@ async fn remove_source(
 
 async fn source_candidates(
     State(state): State<AppState>,
-) -> Json<hes_proto::SourceCandidates> {
+) -> Json<hes_proto::SourceCandidatesResponse> {
     Json(state.hub.source_candidates())
 }
 
