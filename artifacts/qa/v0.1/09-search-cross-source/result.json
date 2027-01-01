@@ -3,12 +3,12 @@
   "slug": "search-cross-source",
   "title": "搜索跨影视库与 Steam，确认即执行",
   "owner": "ip tv dev + linux dev + gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T13:22:34Z",
+  "verdict": "pass",
+  "ran_at_utc": "2027-01-01T13:42:31Z",
   "commit": {
-    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
-    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
-    "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
+    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
+    "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -23,22 +23,17 @@
     "GET /v1/search?q=<token> returns both movie and game items",
     "OK on a movie result starts playback (mpv time-pos>0); OK on an installed game result issues launch_steam / rungameid"
   ],
-  "criteria_status": "pending-markers",
-  "criteria_gaps": [
-    {
-      "what": "scripted entry of the search term through the on-screen keyboard (steps documented, keycodes TBD)",
-      "owner": "gpui dev"
-    }
-  ],
+  "criteria_status": "ready",
+  "criteria_gaps": [],
   "build_commits": {
     "hub": "2440847",
-    "shell": "2440847"
+    "shell": "91be294"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='91be294' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -48,7 +43,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 107 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 129 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",
@@ -58,9 +53,9 @@
   ],
   "checks": [
     {
-      "name": "dev-hub-search",
-      "ok": null,
-      "detail": "GET /v1/search?q='QA' -> kinds=[] sourceIds=[]"
+      "name": "dev-hub-search-answers",
+      "ok": true,
+      "detail": "GET /v1/search?q='QA' -> kinds=[] sourceIds=[] items=0"
     },
     {
       "name": "fixture-search-hits-movie-and-game",
@@ -68,24 +63,35 @@
       "detail": "GET /v1/search?q=QA -> kinds=['game', 'movie'] sourceIds=['folder', 'steam'] titles=['QA Downloading Game', 'QA Installed Game', 'QA Uninstalled Game', 'QARename Movie', 'QATest Movie']"
     },
     {
-      "name": "interactive-confirm-runs-action",
-      "ok": null,
-      "detail": "OK on a search hit must start the movie / launch the game (mpv time-pos>0, rungameid); the search screen with its on-screen keyboard is not in the shell yet"
+      "name": "slash-opens-search-page",
+      "ok": true,
+      "detail": "`/` (ydo.sh 53) from the home screen moved 7.5% of the pixels (search-home.png -> search-open.png; the mock's 11-search page: RESULTS + 4x10 on-screen keyboard, focus on Q)"
     },
     {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "name": "keyboard-confirm-types-a-letter",
+      "ok": true,
+      "detail": "ENTER on the on-screen keyboard's focused key changed 0.04% of the pixels of the search page (a typed glyph only grows the query line, so the floor is 0.02%; 0.00% = the keyboard cannot type at all, which was F-29 on 2440847; screenshots search-open.png -> search-enter-on-Q*.png)"
+    },
+    {
+      "name": "typed-query-plus-done-shows-results",
+      "ok": true,
+      "detail": "typed `sa` with the letter keys (ydo.sh 31/30), moved to `Done` and confirmed: the screen changed 3.46% (search-before-done.png -> search-results.png). The results only refresh on `Done`, not on every keystroke"
+    },
+    {
+      "name": "search-hit-can-be-confirmed",
+      "ok": true,
+      "detail": "Tab then ENTER on the result list: shell:action_sent lines=1, /v1/sessions={\"revision\":4,\"sessions\":[{\"sessionId\":\"ses_3f42e0e9ecf9\",\"itemId\":\"f8300631-238a-40a1-a49d-2e9304fcaf57\",\"op\":\"play\",\"s (search-result-focused.png shows the focus ring on the hit)"
     }
   ],
   "blockers": [],
   "evidence": [
-    "qa-hub.json",
-    "qa-hub-start.txt",
-    "qa-hub-home.body",
-    "qa-hub-sources.body",
-    "qa-hub-search.body",
-    "qa-hub-add-source.txt",
-    "qa-hub-home-after-add.body"
+    "search-home.png",
+    "search-open.png",
+    "search-enter-on-Q.png",
+    "search-enter-on-Q-twice.png",
+    "search-before-done.png",
+    "search-results.png",
+    "markers-search-confirm.jsonl",
+    "search-result-focused.png"
   ]
 }

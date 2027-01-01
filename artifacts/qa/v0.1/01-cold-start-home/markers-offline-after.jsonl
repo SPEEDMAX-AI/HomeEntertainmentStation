@@ -1,2 +1,2 @@
-{"monotonic_us": 7667728416, "realtime_us": 1798809614318015, "unit": "hes-shell.service", "pid": "228917", "message": "shell:first_frame t=180 commit=2440847"}
-{"monotonic_us": 7667728416, "realtime_us": 1798809614318015, "unit": "hes-shell.service", "pid": "228917", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=180"}
+{"monotonic_us": 8774225467, "realtime_us": 1798810720815067, "unit": "hes-shell.service", "pid": "237953", "message": "shell:first_frame t=246 commit=91be294"}
+{"monotonic_us": 8774225467, "realtime_us": 1798810720815067, "unit": "hes-shell.service", "pid": "237953", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=246"}

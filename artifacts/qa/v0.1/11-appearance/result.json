@@ -4,11 +4,11 @@
   "title": "换主题/壁纸/图标立即生效、重启还在、一键回默认",
   "owner": "gpui dev + linux dev",
   "verdict": "pass",
-  "ran_at_utc": "2027-01-01T13:22:40Z",
+  "ran_at_utc": "2027-01-01T13:42:38Z",
   "commit": {
-    "HEAD": "ed759a5b46727f2a08e6543587920947fdcb8a82",
-    "origin/dev": "07949a5481ef04a1d103557163912dacd28aa857",
-    "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
+    "HEAD": "3c0a3501b553eb015d5ef22f5a1fdb9b2c105532",
+    "origin/dev": "4e6250afa45b83c4af4c7ea4a4c863005e3e6d5b",
+    "origin/gpui-shell-v01": "d6a94f7fd81a5eaee2d3696baa4bf6da12409cc0",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -28,13 +28,13 @@
   "criteria_gaps": [],
   "build_commits": {
     "hub": "2440847",
-    "shell": "2440847"
+    "shell": "91be294"
   },
   "preconditions": [
     {
       "name": "build-commits",
       "ok": true,
-      "detail": "hub='2440847' shell='2440847' (expected hub='' shell='')"
+      "detail": "hub='2440847' shell='91be294' (expected hub='' shell='')"
     },
     {
       "name": "hub-api",
@@ -44,7 +44,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 107 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 129 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "restart-hook-hub",
@@ -81,7 +81,7 @@
     {
       "name": "wallpaper-upload-and-list",
       "ok": true,
-      "detail": "POST /v1/appearance/wallpaper -> HTTP 201; options wallpapers now: ['default', 'own-1798809755']"
+      "detail": "POST /v1/appearance/wallpaper -> HTTP 201; options wallpapers now: ['default', 'own-1798810952']"
     },
     {
       "name": "wallpaper-asset-served",
@@ -96,12 +96,12 @@
     {
       "name": "screen-repaints-on-theme-change",
       "ok": true,
-      "detail": "theme dark -> light through PUT /v1/appearance on the dev hub: mean luminance 7.2 -> 123.5 (diff 116.3; >= 20 means the screen changed) screenshots ui-theme-before.png / ui-theme-after.png"
+      "detail": "theme dark -> light through PUT /v1/appearance on the dev hub: mean luminance 7.2 -> 123.4 (diff 116.2; >= 20 means the screen changed) screenshots ui-theme-before.png / ui-theme-after.png"
     },
     {
       "name": "repaint-without-shell-restart",
       "ok": true,
-      "detail": "hes-shell pid before=229685 after=229685 (same process -> the repaint did not come from a restart)"
+      "detail": "hes-shell pid before=240287 after=240287 (same process -> the repaint did not come from a restart)"
     },
     {
       "name": "theme-restored-on-screen",
