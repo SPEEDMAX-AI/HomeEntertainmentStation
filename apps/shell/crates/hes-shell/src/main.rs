@@ -298,6 +298,8 @@ struct Shell {
     appearance: hes_client::Appearance,
     sources: Vec<hes_client::SourceEntry>,
     sources_loaded: bool,
+    /// Where the embedded logo sample was written for `img()` to read.
+    logo: PathBuf,
 }
 
 impl Shell {
@@ -311,6 +313,7 @@ impl Shell {
         // The window has to focus the handle the root element tracks, or no key ever arrives.
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let logo = write_logo(&art_dir);
         Self {
             focus,
             timeline,
@@ -352,6 +355,7 @@ impl Shell {
             },
             sources: Vec::new(),
             sources_loaded: false,
+            logo,
         }
     }
 
@@ -824,7 +828,8 @@ impl Shell {
     fn open_search(&mut self) {
         self.page = Page::Search;
         self.search_query.clear();
-        self.search_cell = (0, 0);
+        // The keyboard opens on Q (12.0·11).
+        self.search_cell = (1, 6);
         self.search_results = None;
         self.notice = None;
     }
@@ -1060,6 +1065,14 @@ impl Shell {
             .gap(px(24.0 * scale))
             .h(u.px(metrics::TOP_BAR_H))
             .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                // The one logo sample the design system ships, embedded so the shell keeps no
+                // second copy of it (apps/web-launcher-mock/design-system/assets/logo_avatar.png).
+                gpui::img(self.logo.clone())
+                    .flex_none()
+                    .size(u.px(metrics::BRAND_SIZE + 14.0))
+                    .object_fit(gpui::ObjectFit::Contain),
+            )
             .child(
                 div()
                     .text_size(u.px(metrics::BRAND_SIZE))
@@ -1667,6 +1680,13 @@ impl Shell {
                     .gap(u.px(10.0))
                     .text_size(u.px(metrics::CARD_TITLE_SIZE))
                     .child(format!("\u{203a} {}", self.search_query))
+                    // The accent cursor after the query (12.0·11: the box is `last` + a cursor).
+                    .child(
+                        div()
+                            .w(u.px(3.0))
+                            .h(u.px(metrics::CARD_TITLE_SIZE))
+                            .bg(rgb(tokens.accent)),
+                    )
                     .child(
                         div()
                             .text_size(u.px(metrics::KIND_SIZE))
@@ -1904,6 +1924,24 @@ fn kind_label(kind: &str) -> String {
         "game" => "Game".to_string(),
         other => other.to_string(),
     }
+}
+
+/// The design system's one logo sample, embedded (`include_bytes!`) so no second copy of the
+/// asset lives in the shell. GPUI draws images from a path, so the bytes are written next to the
+/// artwork cache once.
+const LOGO_PNG: &[u8] =
+    include_bytes!("../../../../web-launcher-mock/design-system/assets/logo_avatar.png");
+
+fn write_logo(dir: &std::path::Path) -> PathBuf {
+    let path = dir.join("logo_avatar.png");
+    let already = std::fs::read(&path)
+        .map(|existing| existing == LOGO_PNG)
+        .unwrap_or(false);
+    if !already {
+        let _ = std::fs::create_dir_all(dir);
+        let _ = std::fs::write(&path, LOGO_PNG);
+    }
+    path
 }
 
 /// FNV-1a of a URL, for naming its cached file. Stable across runs, no crate needed.
