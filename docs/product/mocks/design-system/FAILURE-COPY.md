@@ -23,7 +23,7 @@
 | 不可运行且无对话框（v0.1 那类卡、离线态被拒的确认） | 不弹窗；无声地“按了没用”（`shell:sound name=edge`） | — | — | `04` / `01-home-offline` |
 | **`INTENT_UNRESOLVED`**（GTV deeplink 拉起失败，`04 §2.4.3` / `V0.2-WIRE §5.2`） | `Can’t open this on the TV` · `<条目名> needs an app that is no longer on <设备名>.`（中文口径：**目标应用不在了**） | `Back` | A（不新开屏，沿用 12.0·6 的对话框） | 无新帧（壳照 06 画） |
 | 锁屏 PIN 错（`POST /v1/lock/unlock` 401） | 锁屏上的那一行红字：`That PIN was not right. Try again.`（四个点清空，键盘仍可用） | — | 行内提示 | `102-lock-wrong` |
-| 锁屏冷却（429 + `retryAfterMs`） | `Too many tries. Try again in 0:25.`（`m:ss` 倒计时，从 `retryAfterMs` 算，每秒减一；数到 0 后回到上一条） | — | 行内提示 + 键盘变暗 | `103-lock-cooldown` |
+| 锁屏冷却（429 + `retryAfterMs`） | `Too many tries. Try again in 0:25.`（`m:ss` 倒计时，从 `retryAfterMs` 算，每秒减一；数到 0 后回到上一条。**`0:25` 只是示例，壳按 hub 实际给的 `retryAfterMs` 倒数，不要写死 25**） | — | 行内提示 + 键盘变暗 | `103-lock-cooldown` |
 | 设 PIN：两次不一致 | `The two PINs did not match. Start again.`（两次输入都清掉，回到 `Set a PIN`） | — | 行内提示 | `112` / `113` |
 | 锁屏开着但还没 PIN（`PUT /v1/lock` 409） | 不报错：壳直接开 `Set a PIN`（`112`），设完才回到开关页 | — | 引导 | `110` / `112` |
 | 没有设备能播这条（`NO_CAPABLE_DEVICE`） | 条目上直接标记不可选，**不弹窗** | — | — | v0.1 规则 |
@@ -42,3 +42,5 @@
 3. **不写日志/不暴露网络细节**：不出现 IP、端口、token、状态码；`HTTP 503` 这类只在源管理页（`07`）的可诊断字段里，不进失败提示。
 4. **一个错误只用一种形式**：能标记在卡片上就不弹窗；必须解释时才开对话框（12.0·6 规则：图标 + 文字，不只有颜色）。
 5. 新 code 进来时先往这张表加一行，再加代码：没有表的 code 壳不自己编文案。
+6. **锁屏没有“忘了 PIN”入口**（架构 2027-01-01 裁定）：不加找回/重置/跳过，屏上也不写那句；表里没有、屏上就不应该有。
+7. 表里的**数字都是示例**（倒计时 `0:25`、频道数 `1,026`、项目数 `42 items`）：壳一律用 hub 返回的值。
