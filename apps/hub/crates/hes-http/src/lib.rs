@@ -54,12 +54,20 @@ pub trait HubApi: Send + Sync + 'static {
 
     /// `GET /v1/sources` / `POST /v1/sources` / `DELETE /v1/sources/<id>`（WIRE §7）。
     fn sources(&self) -> hes_proto::SourcesResponse;
-    fn add_source(&self, request: hes_proto::CreateSourceRequest) -> Result<hes_proto::SourceSummary, ApiError>;
+    fn add_source(&self, request: hes_proto::NewSource) -> Result<hes_proto::SourceEntry, ApiError>;
     fn remove_source(&self, id: &str) -> Result<(), ApiError>;
     /// `GET /v1/items/<id>`：完整条目（内部形状）。
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
     /// `GET /v1/apps`（WIRE §8）：只读，来自 `hub.toml` 的 `[[apps]]`。
     fn apps(&self) -> hes_proto::AppsResponse;
+    /// `GET /v1/appearance/options`（WIRE §10）：内置 + 自己传的主题/壁纸/图标包。
+    fn appearance_options(&self) -> hes_proto::AppearanceOptions;
+    /// `POST /v1/appearance/wallpaper`：收一张自己壁纸的字节（手机/网页端上传，电视上只选）。
+    fn upload_wallpaper(
+        &self,
+        content_type: Option<&str>,
+        bytes: Vec<u8>,
+    ) -> Result<hes_proto::WallpaperOption, ApiError>;
 
     /// 订阅失效通知（SSE）。每个订阅者一条 `broadcast`，慢了就丢——本来也只是通知。
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic>;
@@ -147,6 +155,8 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/items/{id}", get(item_detail))
         .route("/v1/apps", get(apps))
         .route("/v1/appearance", get(appearance).put(put_appearance))
+        .route("/v1/appearance/options", get(appearance_options))
+        .route("/v1/appearance/wallpaper", post(upload_wallpaper))
         .route("/v1/plugins", get(plugins))
         .route("/v1/plugins/{id}", axum::routing::put(put_plugin))
         .route("/v1/plugins/{id}/view", get(plugin_view))
@@ -230,10 +240,10 @@ async fn sources(State(state): State<AppState>) -> Json<hes_proto::SourcesRespon
 
 async fn add_source(
     State(state): State<AppState>,
-    Json(body): Json<hes_proto::CreateSourceRequest>,
-) -> Result<(StatusCode, Json<hes_proto::CreateSourceResponse>), ApiError> {
+    Json(body): Json<hes_proto::NewSource>,
+) -> Result<(StatusCode, Json<hes_proto::SourceCreated>), ApiError> {
     let source = state.hub.add_source(body)?;
-    Ok((StatusCode::CREATED, Json(hes_proto::CreateSourceResponse { source })))
+    Ok((StatusCode::CREATED, Json(hes_proto::SourceCreated { source })))
 }
 
 async fn remove_source(
@@ -253,6 +263,25 @@ async fn item_detail(
     AxumPath(id): AxumPath<String>,
 ) -> Result<Json<hes_proto::ItemDetail>, ApiError> {
     state.hub.item_detail(&id).map(Json)
+}
+
+async fn appearance_options(State(state): State<AppState>) -> Json<hes_proto::AppearanceOptions> {
+    Json(state.hub.appearance_options())
+}
+
+async fn upload_wallpaper(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> Result<(StatusCode, Json<hes_proto::WallpaperOption>), ApiError> {
+    let content_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    let option = state
+        .hub
+        .upload_wallpaper(content_type.as_deref(), body.to_vec())?;
+    Ok((StatusCode::CREATED, Json(option)))
 }
 
 async fn appearance(State(state): State<AppState>) -> Json<hes_proto::Appearance> {

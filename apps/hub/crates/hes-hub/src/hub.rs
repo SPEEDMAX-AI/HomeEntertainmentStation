@@ -295,7 +295,7 @@ fn save_appearance(data_dir: &std::path::Path, appearance: &Appearance) -> Resul
 
 impl Hub {
     /// 库里的 source 记录 → `GET /v1/sources` 的形状（WIRE §7）。
-    fn summarize_source(&self, record: &SourceRecord) -> hes_proto::SourceSummary {
+    fn summarize_source(&self, record: &SourceRecord) -> hes_proto::SourceEntry {
         let display_name = self
             .registry
             .get(&record.connector_id)
@@ -309,7 +309,7 @@ impl Hub {
         } else {
             hes_proto::SourceState::Active
         };
-        hes_proto::SourceSummary {
+        hes_proto::SourceEntry {
             id: record.id.as_str().to_owned(),
             kind: record.connector_id.as_str().to_owned(),
             display_name,
@@ -320,6 +320,24 @@ impl Hub {
                 .map(|time| time.to_rfc3339_opts(SecondsFormat::Secs, true)),
             item_count: Some(record.item_count),
         }
+    }
+}
+
+impl Hub {
+    /// 用户自己放进 `<data_dir>/<sub>/` 的壁纸 / 图标包（文件名或目录名就是 id）。
+    fn own_assets(&self, sub: &str) -> Vec<(String, String)> {
+        let mut out = Vec::new();
+        let Ok(entries) = std::fs::read_dir(self.config.data_dir.join(sub)) else {
+            return out;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if let Some(stem) = path.file_stem().and_then(|name| name.to_str()) {
+                out.push((stem.to_owned(), stem.to_owned()));
+            }
+        }
+        out.sort();
+        out
     }
 }
 
@@ -380,7 +398,23 @@ impl HubApi for Hub {
         if appearance.wallpaper.source != hes_proto::WallpaperSource::File {
             return None;
         }
-        let path = appearance.wallpaper.path?;
+        // 壳按选项 id 选自己的壁纸（WIRE §10）：`id` 大于 `path`，路径由 hub 从库里拼。
+        let path = match &appearance.wallpaper.path {
+            Some(path) => PathBuf::from(path),
+            None => {
+                let id = appearance.wallpaper.id.clone()?;
+                let dir = self.config.data_dir.join("wallpapers");
+                let mut found = None;
+                for entry in std::fs::read_dir(dir).ok()?.flatten() {
+                    if entry.path().file_stem().and_then(|stem| stem.to_str()) == Some(id.as_str()) {
+                        found = Some(entry.path());
+                        break;
+                    }
+                }
+                found?
+            }
+        };
+        let path = path.to_string_lossy().into_owned();
         let bytes = std::fs::read(&path).ok()?;
         let content_type = match path.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
             Some("png") => "image/png",
@@ -579,8 +613,8 @@ impl HubApi for Hub {
 
     fn add_source(
         &self,
-        request: hes_proto::CreateSourceRequest,
-    ) -> Result<hes_proto::SourceSummary, hes_http::ApiError> {
+        request: hes_proto::NewSource,
+    ) -> Result<hes_proto::SourceEntry, hes_http::ApiError> {
         let kind = request.kind.to_ascii_lowercase();
         let connector_id = match kind.as_str() {
             "folder" => hes_connectors::folder::CONNECTOR_ID,
@@ -675,13 +709,93 @@ impl HubApi for Hub {
         Ok(())
     }
 
+    fn appearance_options(&self) -> hes_proto::AppearanceOptions {
+        let mut wallpapers = vec![hes_proto::WallpaperOption {
+            id: "default".to_owned(),
+            name: "默认".to_owned(),
+            kind: "builtin".to_owned(),
+        }];
+        for (id, name) in self.own_assets("wallpapers") {
+            wallpapers.push(hes_proto::WallpaperOption {
+                id,
+                name,
+                kind: "own".to_owned(),
+            });
+        }
+
+        let mut icon_packs = vec![hes_proto::IconPackOption {
+            id: "default".to_owned(),
+            name: "默认".to_owned(),
+            kind: "builtin".to_owned(),
+        }];
+        for (id, name) in self.own_assets("icons") {
+            icon_packs.push(hes_proto::IconPackOption {
+                id,
+                name,
+                kind: "own".to_owned(),
+            });
+        }
+
+        hes_proto::AppearanceOptions {
+            themes: vec![
+                hes_proto::ThemeOption {
+                    id: "dark".to_owned(),
+                    name: "深色".to_owned(),
+                },
+                hes_proto::ThemeOption {
+                    id: "light".to_owned(),
+                    name: "浅色".to_owned(),
+                },
+            ],
+            wallpapers,
+            icon_packs,
+        }
+    }
+
+    fn upload_wallpaper(
+        &self,
+        content_type: Option<&str>,
+        bytes: Vec<u8>,
+    ) -> Result<hes_proto::WallpaperOption, hes_http::ApiError> {
+        // 20 MiB is far more than a TV wallpaper needs and keeps a bad upload from filling the disk.
+        if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+            return Err(hes_http::ApiError::new(
+                ErrorCode::InvalidArgument,
+                "壁纸字节为空或超过 20 MiB",
+            ));
+        }
+        let extension = match content_type.unwrap_or("image/png").split(';').next() {
+            Some("image/png") => "png",
+            Some("image/jpeg") => "jpg",
+            Some("image/webp") => "webp",
+            _ => {
+                return Err(hes_http::ApiError::new(
+                    ErrorCode::InvalidArgument,
+                    "只收 image/png、image/jpeg、image/webp",
+                ))
+            }
+        };
+        let dir = self.config.data_dir.join("wallpapers");
+        std::fs::create_dir_all(&dir)
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?;
+        let id = format!("own-{}", Utc::now().timestamp());
+        std::fs::write(dir.join(format!("{id}.{extension}")), &bytes)
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?;
+        tracing::info!(%id, bytes = bytes.len(), "wallpaper uploaded");
+        Ok(hes_proto::WallpaperOption {
+            id: id.clone(),
+            name: id,
+            kind: "own".to_owned(),
+        })
+    }
+
     fn apps(&self) -> hes_proto::AppsResponse {
         hes_proto::AppsResponse {
             apps: self
                 .config
                 .apps
                 .iter()
-                .map(|app| hes_proto::AppSummary {
+                .map(|app| hes_proto::AppEntry {
                     id: app.id.clone().unwrap_or_else(|| {
                         app.name
                             .chars()

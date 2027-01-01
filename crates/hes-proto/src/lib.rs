@@ -662,6 +662,49 @@ pub struct NewSource {
     pub config: serde_json::Value,
 }
 
+/// `POST /v1/sources` answer (WIRE §7): `201 { source }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceCreated {
+    pub source: SourceEntry,
+}
+
+/// `GET /v1/appearance/options` (WIRE §10): what the settings page may pick from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceOptions {
+    #[serde(default)]
+    pub themes: Vec<ThemeOption>,
+    #[serde(default)]
+    pub wallpapers: Vec<WallpaperOption>,
+    #[serde(default)]
+    pub icon_packs: Vec<IconPackOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThemeOption {
+    pub id: String,
+    pub name: String,
+}
+
+/// `kind` is `builtin` (shipped with the hub) or `own` (uploaded bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WallpaperOption {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconPackOption {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+}
+
 /// `POST /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
 /// v0.1 reads it and starts nothing - no icon grid, no launching.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -702,83 +745,12 @@ pub enum Topic {
     Sources,
 }
 
-/// `GET /v1/apps` (WIRE §8): a read-only list from `hub.toml`'s `[[apps]]`, never from the
-/// desktop environment. v0.1 does not launch anything; the rows are focusable but inert.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppsResponse {
-    #[serde(default)]
-    pub apps: Vec<AppSummary>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppSummary {
-    pub id: String,
-    pub name: String,
-}
-
 /// `GET /v1/items/<id>`
 ///
 /// Not frozen in `hes-proto` yet: the hub serialises the full internal `hes_core::Item`
 /// (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`). The shell reads
 /// `/v1/home` cards; this endpoint is for detail screens.
 pub type ItemDetail = serde_json::Value;
-
-/* ---------- WIRE §7: sources (acceptance F-07) ---------- */
-
-/// `GET /v1/sources` (WIRE-V0.1 §7).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourcesResponse {
-    #[serde(default)]
-    pub revision: u64,
-    #[serde(default)]
-    pub sources: Vec<SourceSummary>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceSummary {
-    pub id: String,
-    /// `folder` or `steam`.
-    pub kind: String,
-    pub display_name: String,
-    /// Connector config, e.g. `{"root": "/media/movies"}`.
-    #[serde(default)]
-    pub config: serde_json::Value,
-    pub state: SourceState,
-    /// ISO 8601 UTC of the last successful scan.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_scan_at: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub item_count: Option<u64>,
-}
-
-/// The three states the shell draws (WIRE §7): `active | disabled | error`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum SourceState {
-    Active,
-    Disabled,
-    Error,
-}
-
-/// `POST /v1/sources` body (WIRE §7). `config` is `{ root }` for both kinds
-/// (steam's `root` is optional: the default Steam library path is used when absent).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateSourceRequest {
-    pub kind: String,
-    #[serde(default)]
-    pub config: serde_json::Value,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateSourceResponse {
-    pub source: SourceSummary,
-}
 
 /// `GET /v1/sessions` -> `{ revision, sessions }`: the sessions running right now. A session that
 /// left the list has ended - there is no history and no "playback ended" push (WIRE §5). Its
