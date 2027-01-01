@@ -88,8 +88,19 @@ fn folder_groups_episodes_under_a_series() {
             Some(series[0].native_key.as_str())
         );
     }
-    assert_eq!(episodes[0].season_number, Some(1));
-    assert_eq!(episodes[0].episode_number, Some(1));
+    // Directory order is filesystem dependent (ext4 and NTFS disagree), so look episodes up by
+    // number instead of by index.
+    let first = episodes
+        .iter()
+        .find(|episode| episode.episode_number == Some(1))
+        .expect("S01E01 is scanned");
+    let second = episodes
+        .iter()
+        .find(|episode| episode.episode_number == Some(2))
+        .expect("S01E02 is scanned");
+    assert_eq!(first.season_number, Some(1));
+    assert_eq!(second.season_number, Some(1));
+    assert_ne!(first.native_key, second.native_key);
 
     let _ = fs::remove_dir_all(&root);
 }
