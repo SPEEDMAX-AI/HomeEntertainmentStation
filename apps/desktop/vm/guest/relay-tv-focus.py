@@ -49,6 +49,10 @@ except ImportError:  # pragma: no cover - the VM installs python-evdev
 
 RUNTIME = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/1000"
 STATE_PATH = os.path.join(RUNTIME, "relay-tv-focus")
+# Window ids we re-typed as notifications to drop their frame (see present()).
+# Tracked so return_to_shell() only touches the ones we changed, never a
+# notification window that some app (or the shell) had on its own.
+RETYPED_PATH = os.path.join(RUNTIME, "relay-tv-retyped")
 GPUI_PROCESS = "relay-tv-gpui"
 POLL_S = 0.25
 RESCAN_S = 2.0
@@ -102,6 +106,29 @@ def gpui_windows():
     return [w for w in run("xdotool", "search", "--pid", pid).split() if w]
 
 
+def remember_retyped(window):
+    try:
+        with open(RETYPED_PATH, "a", encoding="utf-8") as handle:
+            handle.write(window + "\n")
+    except OSError:
+        pass
+
+
+def retyped_windows():
+    try:
+        with open(RETYPED_PATH, encoding="utf-8") as handle:
+            return [line.strip() for line in handle if line.strip()]
+    except OSError:
+        return []
+
+
+def forget_retyped():
+    try:
+        os.remove(RETYPED_PATH)
+    except OSError:
+        pass
+
+
 def return_to_shell():
     windows = gpui_windows()
     if not windows:
@@ -112,13 +139,14 @@ def return_to_shell():
     # Windows we re-typed as notifications to drop their frame (the Android
     # emulator) go back to a normal type and are minimised: KWin will not
     # minimise a notification window, so it would otherwise stay on screen.
-    for window in run("xdotool", "search", "--name", "").split():
+    for window in retyped_windows():
         if window in windows:
             continue
         if "_NET_WM_WINDOW_TYPE_NOTIFICATION" in run("xprop", "-id", window, "_NET_WM_WINDOW_TYPE"):
             run("xprop", "-id", window, "-f", "_NET_WM_WINDOW_TYPE", "32a",
                 "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NORMAL")
             run("xdotool", "windowminimize", window)
+    forget_retyped()
     return True
 
 
@@ -183,6 +211,7 @@ def present(needle):
         if "mulator" in cls or "qemu" in cls:
             run("xprop", "-id", window, "-f", "_NET_WM_WINDOW_TYPE", "32a",
                 "-set", "_NET_WM_WINDOW_TYPE", "_NET_WM_WINDOW_TYPE_NOTIFICATION")
+            remember_retyped(window)
         hide_helper_windows(window)
         size = run("xdotool", "getdisplaygeometry").split()
         if len(size) == 2:
