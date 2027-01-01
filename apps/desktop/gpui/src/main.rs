@@ -57,6 +57,11 @@ const IPTV_COL_GAP: f32 = 22.0;
 const IPTV_GROUP_H: f32 = 58.0;
 const IPTV_CHANNEL_H: f32 = 84.0;
 const IPTV_LIST_HEAD: f32 = 46.0;
+/// Video fullscreen (IPTV): the channel name / EPG overlay stays up this long after the last
+/// button, and the channel drawer closes itself after the same idle time — the same numbers
+/// the Electron shell's in-app fullscreen uses.
+const IPTV_FS_OSD_MS: u64 = 5_000;
+const IPTV_FS_IDLE_MS: u64 = 5_000;
 
 /// Card aspects (width / height) kept from the original fixed grid so cards never stretch.
 const CONTINUE_ASPECT: f32 = 784.0 / 370.0;
@@ -476,6 +481,38 @@ enum Input {
     Menu,
 }
 
+/// What a button does while the IPTV video is fullscreen. A pure mapping, so the fullscreen
+/// button model can be unit tested without a window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FsAction {
+    /// Just wakes the channel overlay.
+    None,
+    OpenDrawer,
+    CloseDrawer,
+    ExitFullscreen,
+    MoveUp,
+    MoveDown,
+    PrevGroup,
+    NextGroup,
+    /// Zap the selected channel and close the drawer, like `A` on the live picture.
+    Tune,
+}
+
+fn iptv_fs_action(input: Input, drawer: bool) -> FsAction {
+    match (input, drawer) {
+        (Input::Up, true) => FsAction::MoveUp,
+        (Input::Up, false) => FsAction::OpenDrawer,
+        (Input::Down, true) => FsAction::MoveDown,
+        (Input::Left, true) => FsAction::PrevGroup,
+        (Input::Right, true) => FsAction::NextGroup,
+        (Input::Ok, true) => FsAction::Tune,
+        (Input::Ok, false) => FsAction::OpenDrawer,
+        (Input::Back, true) => FsAction::CloseDrawer,
+        (Input::Back, false) => FsAction::ExitFullscreen,
+        _ => FsAction::None,
+    }
+}
+
 enum Part {
     Input(Input),
     Model(Model),
@@ -585,6 +622,8 @@ enum Row {
     GameLibrary,
     IptvGroups,
     IptvChannels,
+    /// The player stage next to the channel column; `Ok` there enters video fullscreen.
+    IptvStage,
 }
 
 struct RelayApp {
@@ -636,6 +675,11 @@ struct RelayApp {
     player_gen: u64,
     playing: Option<usize>,
     player_error: Option<SharedString>,
+    /// Video fullscreen on the IPTV page: the player covers the whole window, `iptv_drawer`
+    /// is the channel list over it, and `iptv_fs_idle` is when both fade out again.
+    iptv_fs: bool,
+    iptv_drawer: bool,
+    iptv_fs_idle: std::time::Instant,
     /// Video frames that are no longer on screen; released from the atlas during render.
     pending_image_drops: Vec<Arc<RenderImage>>,
 }
@@ -867,6 +911,23 @@ impl RelayApp {
             .detach();
         }
 
+        {
+            // The fullscreen player's overlay fades out on a deadline rather than on an input
+            // event, so it needs its own tick; outside fullscreen this only costs a check.
+            cx.spawn(async move |this, cx| loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(250))
+                    .await;
+                this.update(cx, |this, cx| {
+                    if this.expire_iptv_fullscreen() {
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
+
         let mut app = Self {
             focus,
             layout: Layout::reference(),
@@ -906,6 +967,9 @@ impl RelayApp {
             player_gen: 0,
             playing: None,
             player_error: None,
+            iptv_fs: false,
+            iptv_drawer: false,
+            iptv_fs_idle: std::time::Instant::now(),
             pending_image_drops: Vec::new(),
         };
         // A kiosk session boots straight into the login screen: same code path as an idle lock.
@@ -1082,7 +1146,7 @@ impl RelayApp {
             0 => &[Row::Continue, Row::Recommended, Row::Steam, Row::Inputs],
             1 => &[Row::WatchContinue, Row::WatchRecommended],
             2 => &[Row::GameInstalled, Row::GameLibrary],
-            _ => &[Row::IptvGroups, Row::IptvChannels],
+            _ => &[Row::IptvGroups, Row::IptvChannels, Row::IptvStage],
         }
     }
 
@@ -1108,6 +1172,7 @@ impl RelayApp {
             Row::GameLibrary => self.model.library.len().max(1),
             Row::IptvGroups => self.iptv.as_ref().map(|iptv| iptv.groups.len()).unwrap_or(0).max(1),
             Row::IptvChannels => self.iptv_group_len().max(1),
+            Row::IptvStage => 1,
         }
     }
 
@@ -1144,7 +1209,7 @@ impl RelayApp {
                 (l.game_library_top(), total, total)
             }
             // The IPTV workspace fills the viewport and scrolls inside its own columns.
-            Row::IptvGroups | Row::IptvChannels => (0.0, l.viewport_h, l.viewport_h),
+            Row::IptvGroups | Row::IptvChannels | Row::IptvStage => (0.0, l.viewport_h, l.viewport_h),
         })
     }
 
@@ -1205,6 +1270,8 @@ impl RelayApp {
         }
         if self.page == 3 {
             self.stop_playback();
+            self.iptv_fs = false;
+            self.iptv_drawer = false;
         }
         self.page = page;
         self.page_dir = if dir == 0.0 { 1.0 } else { dir };
@@ -1366,6 +1433,11 @@ impl RelayApp {
         if !(was_focused && already_playing) {
             self.tune_selected();
         }
+        // In video fullscreen the channel list is a drawer over the picture: pick and close.
+        if self.iptv_fs {
+            self.iptv_drawer = false;
+            self.iptv_fs_poke();
+        }
         sound::play(sound::Sound::Ok);
     }
 
@@ -1397,7 +1469,12 @@ impl RelayApp {
             return;
         }
         self.note_activity();
-        if self.page == 3 && matches!(self.row, Row::IptvGroups | Row::IptvChannels) {
+        if self.iptv_fs {
+            // Video fullscreen owns every button while it is up.
+            self.iptv_fs_input(input);
+            return;
+        }
+        if self.page == 3 && matches!(self.row, Row::IptvGroups | Row::IptvChannels | Row::IptvStage) {
             self.iptv_input(input);
             return;
         }
@@ -1620,6 +1697,7 @@ impl RelayApp {
                         self.ensure_group_logos();
                     }
                 }
+                Row::IptvStage => self.row = Row::IptvChannels,
                 _ => {
                     if self.col == 0 {
                         sound::play(sound::Sound::Edge);
@@ -1637,6 +1715,10 @@ impl RelayApp {
                     self.iptv_group += 1;
                     self.ensure_group_logos();
                 }
+                Row::IptvStage => {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
                 _ => {
                     if self.col + 1 >= channels_len {
                         sound::play(sound::Sound::Edge);
@@ -1645,15 +1727,17 @@ impl RelayApp {
                     self.col += 1;
                 }
             },
-            Input::Left => {
-                if self.row == Row::IptvChannels {
+            Input::Left => match self.row {
+                Row::IptvChannels => {
                     self.row = Row::IptvGroups;
                     self.col = 0;
-                } else {
+                }
+                Row::IptvStage => self.row = Row::IptvChannels,
+                _ => {
                     self.row = Row::Top;
                     self.nav_col = 3;
                 }
-            }
+            },
             Input::Right => match self.row {
                 Row::IptvGroups => {
                     if channels_len == 0 {
@@ -1663,6 +1747,10 @@ impl RelayApp {
                     self.row = Row::IptvChannels;
                     self.col = 0;
                     self.ensure_group_logos();
+                }
+                Row::IptvChannels => {
+                    // The player stage sits to the right of the channel column.
+                    self.row = Row::IptvStage;
                 }
                 _ => {
                     sound::play(sound::Sound::Edge);
@@ -1679,17 +1767,20 @@ impl RelayApp {
                     self.col = 0;
                     self.ensure_group_logos();
                 }
+                Row::IptvStage => self.enter_iptv_fullscreen(),
                 _ => self.tune_selected(),
             },
-            Input::Back => {
-                if self.row == Row::IptvChannels {
+            Input::Back => match self.row {
+                Row::IptvChannels => {
                     self.row = Row::IptvGroups;
                     self.col = 0;
-                } else {
+                }
+                Row::IptvStage => self.row = Row::IptvChannels,
+                _ => {
                     self.row = Row::Top;
                     self.nav_col = 3;
                 }
-            }
+            },
         }
 
         let after = (self.row as u8, self.col, self.iptv_group, self.page, self.nav_col);
@@ -1697,6 +1788,119 @@ impl RelayApp {
             Input::Ok => sound::play(sound::Sound::Ok),
             Input::Back => sound::play(sound::Sound::Back),
             Input::PrevTab | Input::NextTab => sound::play(sound::Sound::Tab),
+            _ => {
+                if before == after {
+                    sound::play(sound::Sound::Edge);
+                } else {
+                    sound::play(sound::Sound::Move);
+                }
+            }
+        }
+    }
+
+    // ---- IPTV video fullscreen -------------------------------------------------
+
+    fn enter_iptv_fullscreen(&mut self) {
+        if self.iptv_fs || self.page != 3 {
+            return;
+        }
+        self.iptv_fs = true;
+        self.iptv_drawer = false;
+        self.iptv_fs_poke();
+        self.message = SharedString::from("IPTV · FULLSCREEN · OK CHANNEL LIST · B EXIT FULLSCREEN");
+    }
+
+    fn exit_iptv_fullscreen(&mut self) {
+        if !self.iptv_fs {
+            return;
+        }
+        self.iptv_fs = false;
+        self.iptv_drawer = false;
+        self.message = SharedString::from("IPTV · FULLSCREEN OFF");
+    }
+
+    /// Any button in fullscreen keeps the channel overlay up and postpones the drawer timeout.
+    fn iptv_fs_poke(&mut self) {
+        self.iptv_fs_idle = std::time::Instant::now();
+    }
+
+    /// True while the fullscreen channel overlay (name, guide entry) should be drawn.
+    fn iptv_osd_visible(&self) -> bool {
+        self.iptv_fs
+            && (self.iptv_drawer
+                || self.iptv_fs_idle.elapsed() < Duration::from_millis(IPTV_FS_OSD_MS))
+    }
+
+    /// Frame timer: closes an idle drawer and keeps repainting, because the overlay hides
+    /// itself on a deadline rather than on an input event.
+    fn expire_iptv_fullscreen(&mut self) -> bool {
+        if !self.iptv_fs {
+            return false;
+        }
+        if self.iptv_drawer && self.iptv_fs_idle.elapsed() >= Duration::from_millis(IPTV_FS_IDLE_MS) {
+            self.iptv_drawer = false;
+        }
+        true
+    }
+
+    /// Buttons while the video is fullscreen: the channel drawer is the only UI, so the D-pad
+    /// moves through it, `Ok` zaps and closes it, `Back` closes it and then leaves.
+    fn iptv_fs_input(&mut self, input: Input) {
+        self.iptv_fs_poke();
+        let action = iptv_fs_action(input, self.iptv_drawer);
+        if action == FsAction::None {
+            return;
+        }
+        let before = (self.iptv_group, self.col, self.iptv_drawer, self.iptv_fs);
+        let groups_len = self.iptv.as_ref().map(|iptv| iptv.groups.len()).unwrap_or(0);
+        match action {
+            FsAction::OpenDrawer => self.iptv_drawer = true,
+            FsAction::CloseDrawer => self.iptv_drawer = false,
+            FsAction::ExitFullscreen => self.exit_iptv_fullscreen(),
+            FsAction::MoveUp => {
+                if self.col == 0 {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.col -= 1;
+                self.ensure_group_logos();
+            }
+            FsAction::MoveDown => {
+                if self.col + 1 >= self.iptv_group_len() {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.col += 1;
+                self.ensure_group_logos();
+            }
+            FsAction::PrevGroup => {
+                if self.iptv_group == 0 {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.iptv_group -= 1;
+                self.col = 0;
+                self.ensure_group_logos();
+            }
+            FsAction::NextGroup => {
+                if self.iptv_group + 1 >= groups_len {
+                    sound::play(sound::Sound::Edge);
+                    return;
+                }
+                self.iptv_group += 1;
+                self.col = 0;
+                self.ensure_group_logos();
+            }
+            FsAction::Tune => {
+                self.tune_selected();
+                self.iptv_drawer = false;
+            }
+            FsAction::None => {}
+        }
+        let after = (self.iptv_group, self.col, self.iptv_drawer, self.iptv_fs);
+        match input {
+            Input::Ok => sound::play(sound::Sound::Ok),
+            Input::Back => sound::play(sound::Sound::Back),
             _ => {
                 if before == after {
                     sound::play(sound::Sound::Edge);
@@ -1720,6 +1924,8 @@ impl RelayApp {
             return;
         }
         self.stop_playback();
+        self.iptv_fs = false;
+        self.iptv_drawer = false;
         self.locked = true;
         self.screen_off = false;
         self.lock_password.clear();
@@ -2064,7 +2270,17 @@ impl RelayApp {
             return;
         }
         if key == "f" {
-            toggle_fullscreen(window);
+            // On the IPTV page `F` is the in-app video fullscreen the Electron shell has; the
+            // native window toggle stays on the top bar's FULLSCREEN pill.
+            if self.page == 3 {
+                if self.iptv_fs {
+                    self.exit_iptv_fullscreen();
+                } else {
+                    self.enter_iptv_fullscreen();
+                }
+            } else {
+                toggle_fullscreen(window);
+            }
         }
     }
 }
@@ -2420,16 +2636,18 @@ impl Render for RelayApp {
             .text_color(white())
             .when(self.locked, |el| el.child(self.lock_screen(cx)))
             .when(!self.locked, |el| {
-                el.child(
-                    img(mosaic_path())
-                        .absolute()
-                        .inset_0()
-                        .size_full()
-                        .object_fit(ObjectFit::Cover),
-                )
-                .child(self.topbar(cx))
+                el.when(!self.iptv_fs, |el| {
+                    el.child(
+                        img(mosaic_path())
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Cover),
+                    )
+                    .child(self.topbar(cx))
+                })
                 .child(self.content(cx))
-                .child(self.status_bar())
+                .when(!self.iptv_fs, |el| el.child(self.status_bar()))
             })
             .when(self.power_status.is_some() || self.power_menu.is_some(), |el| {
                 el.child(self.power_overlay(cx))
@@ -2729,6 +2947,260 @@ impl RelayApp {
             )
     }
 
+    /// Video fullscreen: the live picture covers the window, the channel overlay sits on top
+    /// and the channel list is a drawer on the right — the Electron shell's `html.iptv-fs`.
+    fn iptv_fullscreen(&self, cx: &Context<Self>) -> Div {
+        let now = now_ms();
+        let (title, _group, current, next) = self.iptv_now_playing(now);
+        let tuning = self.playing.is_some();
+
+        let mut video = div()
+            .id("iptv-fs-video")
+            .relative()
+            .size_full()
+            .bg(rgb(0x000000))
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                this.iptv_fs_poke();
+                this.iptv_drawer = !this.iptv_drawer;
+                cx.notify();
+            }));
+        video = match self.player_image.clone() {
+            Some(image) => video.child(
+                img(image)
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .object_fit(ObjectFit::Contain),
+            ),
+            None => video.child(self.iptv_placeholder(tuning, &title)),
+        };
+
+        let mut root = div()
+            .relative()
+            .size_full()
+            .bg(rgb(0x000000))
+            .child(video);
+        if self.iptv_osd_visible() {
+            root = root.child(self.iptv_fs_osd(&title, &current, &next, tuning, cx));
+        }
+        if self.iptv_drawer {
+            root = root.child(self.iptv_fs_drawer(cx));
+        }
+        root
+    }
+
+    /// Channel overlay of the fullscreen player: name, current programme with a progress bar
+    /// and the next one, plus the button hints and a mouse target for leaving.
+    fn iptv_fs_osd(
+        &self,
+        title: &str,
+        current: &Option<iptv::Program>,
+        next: &Option<iptv::Program>,
+        tuning: bool,
+        cx: &Context<Self>,
+    ) -> Div {
+        let now = now_ms();
+        let mut top = div()
+            .flex()
+            .flex_col()
+            .gap(u(10.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(10.))
+                    .child(
+                        div()
+                            .px(u(8.))
+                            .py(u(4.))
+                            .rounded(u(6.))
+                            .bg(red())
+                            .text_size(u(10.))
+                            .child("LIVE"),
+                    )
+                    .child(
+                        div()
+                            .text_size(u(11.))
+                            .text_color(rgba(0xff8a7eff))
+                            .child("RELAY TV"),
+                    ),
+            );
+        if tuning {
+            top = top.child(
+                div()
+                    .font_family(DISPLAY_FONT)
+                    .font_weight(WEIGHT_BLACK)
+                    .text_size(u(64.))
+                    .line_height(u(84.))
+                    .whitespace_nowrap()
+                    .truncate()
+                    .child(title.to_string()),
+            );
+        }
+        if let Some(program) = current {
+            let span = (program.stop - program.start).max(1) as f32;
+            let progress = (now - program.start) as f32 / span;
+            top = top
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(u(12.))
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(u(13.))
+                                .text_color(muted())
+                                .child(format!(
+                                    "{}–{}",
+                                    clock_of(program.start),
+                                    clock_of(program.stop)
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(u(0.))
+                                .text_size(u(20.))
+                                .whitespace_nowrap()
+                                .truncate()
+                                .child(program.title.clone()),
+                        ),
+                )
+                .child(self.iptv_progress(progress, self.layout.width * 0.5));
+        }
+        if let Some(program) = next {
+            top = top.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u(12.))
+                    .child(div().text_size(u(11.)).text_color(muted()).child("NEXT"))
+                    .child(
+                        div()
+                            .text_size(u(11.))
+                            .text_color(muted())
+                            .child(clock_of(program.start)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(u(0.))
+                            .text_size(u(16.))
+                            .text_color(muted())
+                            .whitespace_nowrap()
+                            .truncate()
+                            .child(program.title.clone()),
+                    ),
+            );
+        }
+
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .p(u(46.))
+            .child(top)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(u(12.))
+                            .text_color(rgba(0xffffffb0))
+                            .child("A CHANNEL LIST · B EXIT FULLSCREEN · F FULLSCREEN"),
+                    )
+                    .child(
+                        div()
+                            .id("iptv-fs-exit")
+                            .cursor_pointer()
+                            .rounded(u(10.))
+                            .border_1()
+                            .border_color(rgba(0xffffff40))
+                            .bg(rgba(0x000000a0))
+                            .px(u(14.))
+                            .py(u(8.))
+                            .text_size(u(12.))
+                            .child("EXIT FULLSCREEN")
+                            .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                                this.exit_iptv_fullscreen();
+                                cx.notify();
+                            })),
+                    ),
+            )
+    }
+
+    /// The zapping list over the fullscreen picture: the group's channels, scrolled like the
+    /// sidebar column so the focused row stays on screen.
+    fn iptv_fs_drawer(&self, cx: &Context<Self>) -> Div {
+        let width = (self.layout.width * 0.45).min(620.0);
+        let head_h = 74.0;
+        let now = now_ms();
+        let indices: Vec<usize> = self.iptv_channels_of_group().to_vec();
+        let group_name = self
+            .iptv
+            .as_ref()
+            .and_then(|iptv| iptv.groups.get(self.iptv_group))
+            .map(|group| group.name.clone())
+            .unwrap_or_default();
+        let list_h = (self.layout.height - head_h).max(0.0);
+        let visible = (list_h / IPTV_CHANNEL_H).floor().max(1.0);
+        let max_scroll = ((indices.len() as f32) * IPTV_CHANNEL_H - list_h).max(0.0);
+        let target = ((self.col as f32 - (visible - 1.0)).max(0.0) * IPTV_CHANNEL_H).min(max_scroll);
+        div()
+            .absolute()
+            .top(u(0.))
+            .right(u(0.))
+            .bottom(u(0.))
+            .w(u(width))
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .rounded(u(24.))
+            .bg(rgba(0x0e0f11f2))
+            .border_1()
+            .border_color(rgba(0xf5f3ed3c))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(u(head_h))
+                    .px(u(22.))
+                    .child(div().text_size(u(15.)).child(group_name))
+                    .child(
+                        div()
+                            .text_size(u(11.))
+                            .text_color(muted())
+                            .child(format!("{} CHANNELS", indices.len())),
+                    ),
+            )
+            .child(
+                div().relative().h(u(list_h)).overflow_hidden().child(
+                    div()
+                        .relative()
+                        .flex()
+                        .flex_col()
+                        .gap(u(4.))
+                        .px(u(12.))
+                        .with_spring(
+                            ElementId::from("iptv-drawer-list"),
+                            SpringAnimation::new(SCROLL_SPRING).to(target),
+                            |el, value: f32| el.top(u(-value)),
+                        )
+                        .children(indices.iter().enumerate().map(|(position, &index)| {
+                            self.iptv_channel_row(cx, position, index, now)
+                        })),
+                ),
+            )
+    }
+
     /// IPTV page: groups column, channel column and the player stage.
     fn iptv_page(&self, cx: &Context<Self>) -> Div {
         let (playlist, group_count, channel_count) = match &self.iptv {
@@ -2751,7 +3223,7 @@ impl RelayApp {
                     .h(u(self.layout.iptv_workspace_h))
                     .child(self.iptv_groups_column(cx))
                     .child(self.iptv_channels_column(cx))
-                    .child(self.iptv_stage()),
+                    .child(self.iptv_stage(cx)),
             )
     }
 
@@ -2947,8 +3419,8 @@ impl RelayApp {
         let Some(channel) = iptv.channels.get(index) else {
             return div().into_any_element();
         };
-        let focused =
-            self.row == Row::IptvChannels && self.iptv_channels_of_group().get(self.col) == Some(&index);
+        let focused = (self.row == Row::IptvChannels || self.iptv_drawer)
+            && self.iptv_channels_of_group().get(self.col) == Some(&index);
         let playing = self.playing == Some(index);
         let (current, _) = iptv.now_next(index, now);
 
@@ -3074,11 +3546,12 @@ impl RelayApp {
             .into_any_element()
     }
 
-    fn iptv_stage(&self) -> Div {
-        let width = self.layout.iptv_stage_w;
-        let height = width * 9.0 / 16.0;
-        let now = now_ms();
-        let (title, group, current, next) = match (self.playing, &self.iptv) {
+    /// Channel name, group and guide entries of whatever is on screen right now.
+    fn iptv_now_playing(
+        &self,
+        now: i64,
+    ) -> (String, String, Option<iptv::Program>, Option<iptv::Program>) {
+        match (self.playing, &self.iptv) {
             (Some(index), Some(iptv)) => match iptv.channels.get(index) {
                 Some(channel) => {
                     let (current, next) = iptv.now_next(index, now);
@@ -3092,10 +3565,20 @@ impl RelayApp {
                 None => (String::new(), String::new(), None, None),
             },
             _ => (String::new(), String::new(), None, None),
-        };
+        }
+    }
+
+    fn iptv_stage(&self, cx: &Context<Self>) -> Div {
+        let width = self.layout.iptv_stage_w;
+        let height = width * 9.0 / 16.0;
+        let now = now_ms();
+        let (title, group, current, next) = self.iptv_now_playing(now);
         let tuning = self.playing.is_some();
+        let stage_focused = self.row == Row::IptvStage;
 
         let mut screen = div()
+            .id("iptv-stage")
+            .cursor_pointer()
             .relative()
             .flex_none()
             .w(u(width))
@@ -3104,7 +3587,14 @@ impl RelayApp {
             .rounded(u(CARD_RADIUS))
             .bg(rgb(0x070808))
             .border_1()
-            .border_color(rgba(0xf5f3ed24));
+            .border_color(rgba(0xf5f3ed24))
+            .when(stage_focused, |el| {
+                el.border_2().border_dashed().border_color(white())
+            })
+            .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                this.enter_iptv_fullscreen();
+                cx.notify();
+            }));
 
         match self.player_image.clone() {
             Some(image) => {
@@ -3255,7 +3745,13 @@ impl RelayApp {
                     .child(div().text_size(u(11.)).text_color(muted()).child(group.clone())),
             )
             .child(now_line)
-            .child(next_line);
+            .child(next_line)
+            .child(
+                div()
+                    .text_size(u(11.))
+                    .text_color(muted())
+                    .child("A WATCH · F / CLICK THE VIDEO FOR FULLSCREEN · B BACK"),
+            );
 
         if let Some(error) = &self.player_error {
             info = info.child(
@@ -3736,6 +4232,10 @@ impl RelayApp {
     }
 
     fn content(&self, cx: &Context<Self>) -> Div {
+        // Video fullscreen takes the whole window: no page padding, heading or top bar.
+        if self.iptv_fs {
+            return self.iptv_fullscreen(cx);
+        }
         let root = div()
             .relative()
             .flex_1()
@@ -4599,6 +5099,25 @@ mod tests {
         for set in [Some("1"), Some(" 1 "), Some("true"), Some("TRUE")] {
             assert!(lock_on_start_from(set), "{set:?} must lock on start");
         }
+    }
+
+    #[test]
+    fn fullscreen_buttons_mirror_the_electron_shell() {
+        // Drawer closed: Up or Ok opens the channel list, Back leaves fullscreen, and the
+        // other buttons only wake the overlay.
+        assert_eq!(iptv_fs_action(Input::Up, false), FsAction::OpenDrawer);
+        assert_eq!(iptv_fs_action(Input::Ok, false), FsAction::OpenDrawer);
+        assert_eq!(iptv_fs_action(Input::Back, false), FsAction::ExitFullscreen);
+        assert_eq!(iptv_fs_action(Input::Down, false), FsAction::None);
+        assert_eq!(iptv_fs_action(Input::Left, false), FsAction::None);
+
+        // Drawer open: D-pad walks the list, Left/Right change group, Ok zaps, Back closes.
+        assert_eq!(iptv_fs_action(Input::Up, true), FsAction::MoveUp);
+        assert_eq!(iptv_fs_action(Input::Down, true), FsAction::MoveDown);
+        assert_eq!(iptv_fs_action(Input::Left, true), FsAction::PrevGroup);
+        assert_eq!(iptv_fs_action(Input::Right, true), FsAction::NextGroup);
+        assert_eq!(iptv_fs_action(Input::Ok, true), FsAction::Tune);
+        assert_eq!(iptv_fs_action(Input::Back, true), FsAction::CloseDrawer);
     }
 
     #[test]

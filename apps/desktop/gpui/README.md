@@ -75,10 +75,20 @@ PCM into the same cpal mixer the key sounds use. The channel list, EPG and logos
 subscription.
 
 Controls: arrow keys (or D-Pad / left stick) move, `Enter` / `A` open, `Esc` / `B` back,
-`Q` / `E` (or `PageUp` / `PageDown`, gamepad `LB` / `RB`) switch tabs, `F` toggles native fullscreen,
+`Q` / `E` (or `PageUp` / `PageDown`, gamepad `LB` / `RB`) switch tabs, `F` toggles native fullscreen
+(on the IPTV page it toggles video fullscreen instead, see below),
 `Ctrl+P` (or gamepad `Start`, or the top bar's `POWER` pill) opens the power menu.
 Mouse: hover to select, click to open (cards, top tabs, FULLSCREEN, IPTV groups and channels),
 wheel to scroll a strip sideways or step through lists and grids.
+
+## IPTV fullscreen
+
+The player stage has the same in-app fullscreen as the Electron shell. `F`, `Ok` / `A` on the stage
+row (Right from the channel column) or a click on the video fills the window with the live picture:
+top bar and both columns step aside and the channel overlay shows the name, the current programme
+with a progress bar and the next one. `Ok` / `A` opens the channel drawer over the picture (D-pad
+moves, `Left` / `Right` change group, `Ok` zaps and closes it); `Back` closes the drawer and then
+leaves fullscreen. The drawer and the overlay time out after 5 s of idle, like the web shell.
 
 ## Power menu
 
