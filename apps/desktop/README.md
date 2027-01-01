@@ -63,7 +63,7 @@ Electron 版会：
 推荐直接运行：
 
 ```powershell
-cd %USERPROFILE%\Projects\home-entertainment-lab
+cd apps\desktop
 .\start-poc.ps1
 ```
 

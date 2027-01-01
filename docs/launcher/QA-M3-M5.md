@@ -69,7 +69,7 @@ Run on the emulator or TV with `.\gradlew.bat connectedDebugAndroidTest --no-dae
 | `artifacts/qa/m2-connected-tests-final.txt` | 61 tests, 1 skipped, 0 failed, 2 m 14 s | Baseline for the *old* 60-test set; does not cover anything landed since |
 | `artifacts/qa/m2-progress-connected-tests.txt` | Repeated `ShellCommandUnresponsiveException`, runner never produced results, device went offline | Proof of the connected-run hang risk (§2) |
 | `artifacts/qa/m2-connected-tests.txt` | `No connected devices!` before instrumentation | Environment failure, not test failure |
-| `artifacts/qa/m2-platform-adapters.txt`, `TvProviderMediaFixtureTest` | Real cross-app read not executed on emulator; fixture skipped | Real-provider path is verified by physical-TV probes in `docs/PHASE-3-REAL-DATA.md`, not by automation |
+| `artifacts/qa/m2-platform-adapters.txt`, `TvProviderMediaFixtureTest` | Real cross-app read not executed on emulator; fixture skipped | Real-provider path is verified by physical-TV probes in `docs/launcher/PHASE-3-REAL-DATA.md`, not by automation |
 
 ### 1.4 Coverage gaps in already-landed Phase 3 code
 
