@@ -287,6 +287,27 @@ class Ctx:
                     info["short_seed_rc"] = seed_rc
                     info["home_short_http"], info["home_short"] = self.qa_hub_get(
                         "/v1/home", outdir / "qa-hub-home-short.body")
+                if mode == "zero":
+                    # F-07 / WIRE §11: selecting a folder must POST /v1/sources (201), get scanned
+                    # and then show up in /v1/sources and as rows in /v1/home.
+                    add_rc, add_out, _ = self.guest(
+                        f"bash {self.guest_dir}/qa_hub.sh add-source folder", timeout=60)
+                    (outdir / "qa-hub-add-source.txt").write_text(add_out, encoding="utf-8")
+                    info["add_source_http"] = None
+                    for token in add_out.split():
+                        if token.startswith("http="):
+                            info["add_source_http"] = int(token.split("=", 1)[1])
+                    info["add_source_rc"] = add_rc
+                    home_after: Any = None
+                    for _ in range(10):
+                        info["home_after_http"], home_after = self.qa_hub_get(
+                            "/v1/home", outdir / "qa-hub-home-after-add.body")
+                        if isinstance(home_after, dict) and home_after.get("rows"):
+                            break
+                        time.sleep(1)
+                    info["home_after"] = home_after
+                    info["sources_after_http"], info["sources_after"] = self.qa_hub_get(
+                        "/v1/sources", outdir / "qa-hub-sources-after-add.body")
         finally:
             self.guest(f"bash {self.guest_dir}/qa_hub.sh stop", timeout=30)
         (outdir / "qa-hub.json").write_text(
@@ -509,6 +530,31 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
         empty = checks.empty_rows(home)
         out.append({"name": "no-empty-row", "ok": not empty,
                     "detail": f"rows with zero items: {[r.get('id') for r in empty]}"})
+        # F-07 / WIRE §11: adding a folder from the TV is a candidate list, not a typed path.
+        cand = env.api.get("source_candidates", {})
+        code = cand.get("http_code", 0)
+        try:
+            cbody = json.loads(cand.get("body") or "{}") if code == 200 else {}
+        except json.JSONDecodeError:
+            cbody = {}
+        clist = cbody.get("candidates") if isinstance(cbody, dict) else None
+        out.append({"name": "source-candidates-endpoint", "ok": True if code == 200 else None,
+                    "detail": f"GET /v1/source-candidates -> HTTP {code}; "
+                              + (f"candidates={[c.get('name') for c in (clist or [])]} "
+                                 f"(one level under the hub's configured media root)" if code == 200
+                                 else "WIRE §11 - not in this hub build yet")})
+        if code == 200:
+            out.append({"name": "source-candidates-shape",
+                        "ok": all({"id", "name", "path"} <= set(c or {}) for c in (clist or [])),
+                        "detail": f"candidates={clist}"})
+    if item_id == "11":
+        opts = env.api.get("appearance_options", {})
+        code = opts.get("http_code", 0)
+        out.append({"name": "appearance-options-endpoint", "ok": True if code == 200 else None,
+                    "detail": f"GET /v1/appearance/options -> HTTP {code}; "
+                              + ("options present (WIRE §10)" if code == 200
+                                 else "404: the shell marks Wallpaper/Icons as Not changeable, so "
+                                      "acceptance 11 cannot pass until this lands")})
     if item_id in ("04", "05"):
         # The dev hub's own sources are not part of the acceptance fixture (and are usually
         # empty of Steam), so this is an observation only; the fixture state is probed on the
@@ -615,8 +661,19 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
                     "detail": f"slots={list(slots)} "
                               + (f"title={slots['connect-source'].get('title')!r}" if "connect-source" in slots else "")})
         out.append({"name": "sources-api", "ok": None,
-                    "detail": f"GET /v1/sources -> HTTP {hub.get('sources_http')}; not a criterion of #02, "
-                              "recorded because changing sources from the UI needs WIRE §7's endpoints"})
+                    "detail": f"GET /v1/sources -> HTTP {hub.get('sources_http')}; recorded because "
+                              "changing sources from the UI is F-07's flow"})
+        out.append({"name": "add-source-returns-201",
+                    "ok": hub.get("add_source_http") == 201,
+                    "detail": f"POST /v1/sources {{kind:folder, config.root:<fixture movies>}} -> "
+                              f"HTTP {hub.get('add_source_http')} (WIRE §11 expects 201)"})
+        after_rows = (hub.get("home_after") or {}).get("rows") or []
+        added = [s.get("id") for s in ((hub.get("sources_after") or {}).get("sources") or [])]
+        out.append({"name": "added-source-appears-in-home",
+                    "ok": bool(after_rows) and bool(added),
+                    "detail": f"after the add: /v1/sources ids={added}; /v1/home rows="
+                              f"{[r.get('id') for r in after_rows]} "
+                              f"items={sum(len(r.get('items', [])) for r in after_rows)}"})
         return out
 
     if item_id == "09":
@@ -834,7 +891,8 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
             hub = ctx.qa_hub(QA_HUB_ITEMS[item_id], outdir, seed_progress=item_id in QA_HUB_SEED)
             checks_out = checks_out + qa_hub_checks(item_id, hub)
             evidence += ["qa-hub.json", "qa-hub-start.txt", "qa-hub-home.body",
-                         "qa-hub-sources.body", "qa-hub-search.body"]
+                         "qa-hub-sources.body", "qa-hub-search.body", "qa-hub-add-source.txt",
+                         "qa-hub-home-after-add.body"]
         checks_out = checks_out + [{
             "name": "interactive-probe",
             "ok": None,
