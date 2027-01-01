@@ -4,6 +4,11 @@
 //! The rule that matters: `StateFlags == 4` means fully installed. Anything else is `not-ready`
 //! (downloading / updating) or `not-installed`, and those items **must not carry a play offer** -
 //! handing `steam://rungameid/<appid>` to Steam is what starts a download.
+//!
+//! v0.1 limitation (F-08): only `appmanifest_*.acf` files are read, so a game that was never
+//! installed on this machine is not listed at all - Steam has no local manifest for it. Listing
+//! "owned but not installed" would need the Steam Web API, which v0.1 rules out (PRD §12.3), and
+//! none of the local caches carry ownership data. Acceptance 4/5 are checked with fixtures.
 
 use crate::vdf::{self, Vdf};
 use hes_connector_api::{
