@@ -327,6 +327,11 @@ struct Shell {
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
     /// is open, so closing it returns the user where they were.
     menu: Option<hes_shell::menu::QuickMenu>,
+    /// V0.2: the control bar over playback. `None` = hidden; `Some(until)` also expires 5 s after
+    /// the last key (V0.2-WIRE §2).
+    control_bar: Option<Instant>,
+    /// The session list as last fetched: where the control bar reads position, pause and queue.
+    playing_state: Option<hes_client::SessionSummary>,
     plugins: Vec<hes_client::PluginSummary>,
     /// The plugin view on screen, once the hub answered.
     plugin_view: Option<hes_client::PluginView>,
@@ -387,6 +392,8 @@ impl Shell {
             search_results: None,
             search_pending: false,
             menu: None,
+            control_bar: None,
+            playing_state: None,
             plugins: Vec::new(),
             plugin_view: None,
             apps: Vec::new(),
@@ -420,7 +427,24 @@ impl Shell {
                 .timer(Duration::from_millis(33))
                 .await;
             let waiting = inbox.lock().map(|guard| !guard.is_empty()).unwrap_or(false);
-            if waiting {
+            // The playback control bar also hides itself 5 s after the last key, which needs a
+            // repaint even when no message arrived.
+            let expired = this
+                .update(cx, |shell, cx| {
+                    if shell
+                        .control_bar
+                        .map(|until| Instant::now() >= until)
+                        .unwrap_or(false)
+                    {
+                        shell.control_bar = None;
+                        cx.notify();
+                        true
+                    } else {
+                        false
+                    }
+                })
+                .unwrap_or(false);
+            if waiting && !expired {
                 this.update(cx, |_, cx| cx.notify()).ok();
             }
         })
@@ -484,6 +508,22 @@ impl Shell {
                     .unwrap_or(false);
                 if ended {
                     self.playing = None;
+                } else {
+                    // Keep the live state of our session for the control bar (position, pause,
+                    // queue).
+                    if let Some(session) = self
+                        .playing
+                        .as_ref()
+                        .and_then(|plan| plan.session.as_ref())
+                        .and_then(|ours| {
+                            sessions
+                                .sessions
+                                .iter()
+                                .find(|s| s.session_id == ours.session_id)
+                        })
+                    {
+                        self.playing_state = Some(session.clone());
+                    }
                 }
             }
             Msg::Notice(text) => {
@@ -529,6 +569,11 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // V0.2 playback: while a session is running the controls belong to the control bar.
+        if self.playing.is_some() {
+            self.apply_playback_control(control);
+            return;
+        }
         // 12.0·15: the quick menu is an overlay - it takes everything while it is open and leaves
         // the home's focus alone.
         if self.menu.is_some() {
@@ -1186,6 +1231,66 @@ impl Shell {
         }
     }
 
+    /// V0.2-WIRE §2, D5.1: while a session runs the shell takes the keys and the hub makes mpv do
+    /// it. Up shows the control bar, OK pauses/resumes, Left -10 s, Right +30 s, Back closes the bar
+    /// first and only then stops the session. The bar hides 5 s after the last key.
+    fn apply_playback_control(&mut self, control: Control) {
+        use std::time::Duration;
+        let hide_at = Instant::now() + Duration::from_secs(5);
+        let visible = self.control_bar.is_some();
+        match control {
+            Control::Nav(Step::Up) => self.control_bar = Some(hide_at),
+            Control::Back | Control::Home => {
+                if visible {
+                    self.control_bar = None;
+                } else {
+                    self.send_control("stop", None);
+                    self.playing = None;
+                }
+            }
+            Control::Confirm if visible => {
+                let paused = self.playing_state.as_ref().map(|s| s.paused).unwrap_or(false);
+                self.send_control(if paused { "resume" } else { "pause" }, None);
+                self.control_bar = Some(hide_at);
+            }
+            Control::Nav(Step::Left) if visible => {
+                self.send_control("seek", Some(-10_000));
+                self.control_bar = Some(hide_at);
+            }
+            Control::Nav(Step::Right) if visible => {
+                self.send_control("seek", Some(30_000));
+                self.control_bar = Some(hide_at);
+            }
+            _ => {}
+        }
+    }
+
+    /// Sends one control op to the hub and prints `shell:control op=<op> t=<ms>` (V0.2-WIRE §3).
+    fn send_control(&mut self, op: &str, delta_ms: Option<i64>) {
+        timeline::emit(&self.timeline.control(op));
+        let Some(session_id) = self
+            .playing
+            .as_ref()
+            .and_then(|plan| plan.session.as_ref())
+            .map(|session| session.session_id.clone())
+        else {
+            return;
+        };
+        let control = hes_client::SessionControl {
+            op: op.to_string(),
+            delta_ms,
+            track: None,
+        };
+        let op_owned = op.to_string();
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            if let Err(error) = client.session_control(&session_id, &control) {
+                push(&inbox, Msg::Notice(format!("CONTROL {op_owned}: {error}")));
+            }
+        });
+    }
+
     /// The keyboard (and the Deck's Steam Input "keyboard" fallback) goes through the same
     /// controls the gamepad thread sends. On the search page a printable key types.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
@@ -1285,7 +1390,7 @@ impl Render for Shell {
                 .as_ref()
                 .map(|plan| plan.item_id.clone())
                 .unwrap_or_default();
-            return root.child(
+            let playing = root.child(
                 div()
                     .flex_1()
                     .flex()
@@ -1294,6 +1399,42 @@ impl Render for Shell {
                     .text_size(u.px(metrics::PAGE_TITLE_SIZE))
                     .child(format!("PLAYING {item}")),
             );
+            // The control bar hides itself 5 s after the last key (V0.2-WIRE §2).
+            let bar = self.control_bar.filter(|until| Instant::now() < *until).map(|_| {
+                let state = self.playing_state.clone();
+                let position = state.as_ref().and_then(|s| s.position_ms).unwrap_or(0);
+                let duration = state.as_ref().and_then(|s| s.duration_ms).unwrap_or(0);
+                let paused = state.as_ref().map(|s| s.paused).unwrap_or(false);
+                let label = format!(
+                    "{} / {}   {}",
+                    clock(position),
+                    clock(duration),
+                    if paused { "Paused" } else { "Playing" }
+                );
+                div()
+                    .absolute()
+                    .left(u.px(metrics::SCREEN_PAD_X))
+                    .right(u.px(metrics::SCREEN_PAD_X))
+                    .bottom(u.px(metrics::SCREEN_PAD_BOTTOM))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(u.px(96.0))
+                    .px(u.px(32.0))
+                    .rounded(u.px(tokens.dialog_radius))
+                    .bg(rgb(tokens.surface))
+                    .border_1()
+                    .border_color(rgb(tokens.panel_border))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .child(label)
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::KIND_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child("OK pause   \u{2190} -10s   \u{2192} +30s   Back close"),
+                    )
+            });
+            return playing.children(bar);
         }
 
         let top_bar = self.render_top_bar(u);
@@ -2447,6 +2588,12 @@ fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
         corners.push(corner);
     }
     corners
+}
+
+/// Milliseconds as `mm:ss` for the playback control bar.
+fn clock(ms: u64) -> String {
+    let seconds = ms / 1000;
+    format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).

@@ -799,6 +799,56 @@ pub struct SessionSummary {
     /// ISO 8601 UTC, second precision.
     #[serde(default)]
     pub started_at: String,
+    // --- v0.2 (V0.2-WIRE §2): optional, a v0.1 hub leaves them empty ---
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub paused: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub queue: Option<Vec<QueueEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<SessionTracks>,
+}
+
+/// `POST /v1/sessions/<id>/control` body (V0.2-WIRE §2): the shell takes the keys, the hub makes
+/// mpv do it over its IPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionControl {
+    pub op: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track: Option<TrackChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackChoice {
+    pub kind: String,
+    pub id: String,
+}
+
+/// One entry of a session's play queue (v0.2: on the session, not in `ItemRef`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueEntry {
+    pub id: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionTracks {
+    #[serde(default)]
+    pub subtitle_id: Option<String>,
+    #[serde(default)]
+    pub audio_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
