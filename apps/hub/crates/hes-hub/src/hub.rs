@@ -23,7 +23,7 @@ use hes_proto::{
     ActionPlan, Appearance, ErrorCode, HomeSnapshot, PluginSurface, PluginSummary, PluginView,
     ProgressReport, SearchResponse, SessionSummary, SessionsResponse, Topic,
 };
-use hes_store::{Reader, Store, Writer};
+use hes_store::{Reader, SourceRecord, Store, Writer};
 
 use crate::bus::SharedBus;
 use crate::config::HubConfig;
@@ -289,6 +289,50 @@ fn save_appearance(data_dir: &std::path::Path, appearance: &Appearance) -> Resul
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+impl Hub {
+    /// 库里的 source 记录 → `GET /v1/sources` 的形状（WIRE §7）。
+    fn summarize_source(&self, record: &SourceRecord) -> hes_proto::SourceSummary {
+        let display_name = self
+            .registry
+            .get(&record.connector_id)
+            .map(|connector| connector.manifest().display_name.clone())
+            .unwrap_or_else(|| record.connector_id.as_str().to_owned());
+        // WIRE 只给三个值：active | disabled | error。
+        let state = if !record.enabled {
+            hes_proto::SourceState::Disabled
+        } else if record.state == hes_core::SourceState::Degraded || record.last_error.is_some() {
+            hes_proto::SourceState::Error
+        } else {
+            hes_proto::SourceState::Active
+        };
+        hes_proto::SourceSummary {
+            id: record.id.as_str().to_owned(),
+            kind: record.connector_id.as_str().to_owned(),
+            display_name,
+            config: serde_json::json!({ "root": record.location }),
+            state,
+            last_scan_at: record
+                .last_success_at
+                .map(|time| time.to_rfc3339_opts(SecondsFormat::Secs, true)),
+            item_count: Some(record.item_count),
+        }
+    }
+}
+
+/// Steam 源的默认根（不写 `config.root` 时用）。
+fn default_steam_root(kind: &str) -> Option<String> {
+    if kind != "steam" {
+        return None;
+    }
+    let home = std::env::var_os("HOME")?;
+    Some(
+        PathBuf::from(home)
+            .join(".local/share/Steam")
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
 /// `executor` 需要拿到 `Arc<Hub>` 才能从观察线程回调；升级失败（hub 已在关停）就不管了。
 pub(crate) fn arc_of(hub: &Hub) -> Option<Arc<Hub>> {
     hub.self_ref.upgrade()
@@ -510,6 +554,126 @@ impl HubApi for Hub {
                 .map(|entry| hes_core::item_ref(&entry.item, &entry.user_state))
                 .collect(),
         }
+    }
+
+    fn sources(&self) -> hes_proto::SourcesResponse {
+        let sources = self
+            .reader
+            .sources()
+            .unwrap_or_else(|error| {
+                tracing::error!(%error, "could not list sources");
+                Vec::new()
+            })
+            .iter()
+            .map(|record| self.summarize_source(record))
+            .collect();
+        hes_proto::SourcesResponse {
+            revision: self.bus.sources_revision(),
+            sources,
+        }
+    }
+
+    fn add_source(
+        &self,
+        request: hes_proto::CreateSourceRequest,
+    ) -> Result<hes_proto::SourceSummary, hes_http::ApiError> {
+        let kind = request.kind.to_ascii_lowercase();
+        let connector_id = match kind.as_str() {
+            "folder" => hes_connectors::folder::CONNECTOR_ID,
+            "steam" => hes_connectors::steam::CONNECTOR_ID,
+            other => {
+                return Err(hes_http::ApiError::new(
+                    ErrorCode::InvalidArgument,
+                    format!("kind 只能是 folder 或 steam，收到 {other}"),
+                ))
+            }
+        };
+
+        let root = request
+            .config
+            .get("root")
+            .and_then(|value| value.as_str())
+            .map(str::to_owned)
+            .or_else(|| default_steam_root(kind.as_str()));
+        let Some(root) = root else {
+            return Err(hes_http::ApiError::new(
+                ErrorCode::InvalidArgument,
+                "folder 源需要 config.root",
+            ));
+        };
+        if kind == "folder" && !std::path::Path::new(&root).is_dir() {
+            return Err(hes_http::ApiError::new(
+                ErrorCode::InvalidArgument,
+                format!("目录不存在：{root}"),
+            ));
+        }
+
+        let connector = hes_core::ConnectorId::new(connector_id);
+        // WIRE §7: re-adding the same root reuses the source id, so items and progress survive
+        // a remove/add round trip.
+        let existing = self.reader.find_source(&connector, &root).ok().flatten();
+        let id = existing
+            .as_ref()
+            .map(|record| record.id.clone())
+            .unwrap_or_else(|| {
+                let hex = uuid::Uuid::new_v4().simple().to_string();
+                hes_core::SourceId::new(format!("src_{}", &hex[..8]))
+            });
+
+        let record = SourceRecord {
+            id: id.clone(),
+            connector_id: connector,
+            kind: kind.clone(),
+            location: root.clone(),
+            library_kind: existing.as_ref().and_then(|record| record.library_kind.clone()),
+            options: serde_json::Value::Null,
+            enabled: true,
+            state: hes_core::SourceState::Configured,
+            last_error: None,
+            last_attempt_at: None,
+            last_success_at: existing.as_ref().and_then(|record| record.last_success_at),
+            item_count: existing.as_ref().map(|record| record.item_count).unwrap_or(0),
+        };
+        self.writer
+            .upsert_source(record.clone())
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?;
+        let revision = self.bus.publish_sources();
+        tracing::info!(source = %id, kind = %kind, root = %root, "source added");
+
+        // Scanning is asynchronous (WIRE §7): answer 201 now, invalidate "home" when the scan
+        // lands. `refresh_all` rebuilds the home snapshot itself when something changed.
+        if let Some(hub) = arc_of(self) {
+            if let Ok(handle) = tokio::runtime::Handle::try_current().map(|rt| {
+                rt.spawn(async move {
+                    let _ = crate::supervisor::refresh_all(hub).await;
+                })
+            }) {
+                drop(handle);
+            }
+        }
+        let _ = revision;
+        Ok(self.summarize_source(&record))
+    }
+
+    fn remove_source(&self, id: &str) -> Result<(), hes_http::ApiError> {
+        self.writer
+            .disable_source(hes_core::SourceId::new(id))
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?;
+        // 解除扫描不是删条目：它的条目从首页消失，但行与进度留在库里（WIRE §7）。
+        self.rebuild_home();
+        self.bus.publish_sources();
+        tracing::info!(source = %id, "source disabled");
+        Ok(())
+    }
+
+    fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, hes_http::ApiError> {
+        let item = self
+            .reader
+            .item(&hes_core::ItemId::new(id))
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?
+            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("条目不存在：{id}")))?;
+        serde_json::to_value(item)
+            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))
     }
 
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic> {

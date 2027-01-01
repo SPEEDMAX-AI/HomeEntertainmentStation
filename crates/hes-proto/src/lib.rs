@@ -698,6 +698,70 @@ pub enum Topic {
     Components,
     /// A session started, changed state or ended (WIRE §5).
     Session,
+    /// The configured source list changed (added, scanned, removed): WIRE-V0.1 §7.
+    Sources,
+}
+
+/// `GET /v1/items/<id>`
+///
+/// Not frozen in `hes-proto` yet: the hub serialises the full internal `hes_core::Item`
+/// (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`). The shell reads
+/// `/v1/home` cards; this endpoint is for detail screens.
+pub type ItemDetail = serde_json::Value;
+
+/* ---------- WIRE §7: sources (acceptance F-07) ---------- */
+
+/// `GET /v1/sources` (WIRE-V0.1 §7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcesResponse {
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub sources: Vec<SourceSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceSummary {
+    pub id: String,
+    /// `folder` or `steam`.
+    pub kind: String,
+    pub display_name: String,
+    /// Connector config, e.g. `{"root": "/media/movies"}`.
+    #[serde(default)]
+    pub config: serde_json::Value,
+    pub state: SourceState,
+    /// ISO 8601 UTC of the last successful scan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_scan_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_count: Option<u64>,
+}
+
+/// The three states the shell draws (WIRE §7): `active | disabled | error`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceState {
+    Active,
+    Disabled,
+    Error,
+}
+
+/// `POST /v1/sources` body (WIRE §7). `config` is `{ root }` for both kinds
+/// (steam's `root` is optional: the default Steam library path is used when absent).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSourceRequest {
+    pub kind: String,
+    #[serde(default)]
+    pub config: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSourceResponse {
+    pub source: SourceSummary,
 }
 
 /// `GET /v1/sessions` -> `{ revision, sessions }`: the sessions running right now. A session that

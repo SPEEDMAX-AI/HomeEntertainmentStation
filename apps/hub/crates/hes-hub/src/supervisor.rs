@@ -34,6 +34,7 @@ pub fn apply_config_sources(hub: &Hub, decls: &[SourceDecl]) {
             last_error: None,
             last_attempt_at: None,
             last_success_at: None,
+            item_count: 0,
         };
         if let Err(error) = hub.writer().upsert_source(record) {
             tracing::error!(%error, source = %decl.id, "could not store the configured source");

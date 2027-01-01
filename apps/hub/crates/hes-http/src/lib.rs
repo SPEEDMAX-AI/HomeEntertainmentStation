@@ -52,6 +52,13 @@ pub trait HubApi: Send + Sync + 'static {
     fn report_progress(&self, report: ProgressReport) -> Result<(), ApiError>;
     fn search(&self, query: &str) -> SearchResponse;
 
+    /// `GET /v1/sources` / `POST /v1/sources` / `DELETE /v1/sources/<id>`（WIRE §7）。
+    fn sources(&self) -> hes_proto::SourcesResponse;
+    fn add_source(&self, request: hes_proto::CreateSourceRequest) -> Result<hes_proto::SourceSummary, ApiError>;
+    fn remove_source(&self, id: &str) -> Result<(), ApiError>;
+    /// `GET /v1/items/<id>`：完整条目（内部形状）。
+    fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
+
     /// 订阅失效通知（SSE）。每个订阅者一条 `broadcast`，慢了就丢——本来也只是通知。
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic>;
 
@@ -133,6 +140,9 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/action-plans", post(action_plans))
         .route("/v1/progress", post(progress))
         .route("/v1/search", get(search))
+        .route("/v1/sources", get(sources).post(add_source))
+        .route("/v1/sources/{id}", axum::routing::delete(remove_source))
+        .route("/v1/items/{id}", get(item_detail))
         .route("/v1/appearance", get(appearance).put(put_appearance))
         .route("/v1/plugins", get(plugins))
         .route("/v1/plugins/{id}", axum::routing::put(put_plugin))
@@ -209,6 +219,33 @@ async fn search(
         return Err(ApiError::new(ErrorCode::InvalidArgument, "q 不能为空"));
     }
     Ok(Json(state.hub.search(&query.q)))
+}
+
+async fn sources(State(state): State<AppState>) -> Json<hes_proto::SourcesResponse> {
+    Json(state.hub.sources())
+}
+
+async fn add_source(
+    State(state): State<AppState>,
+    Json(body): Json<hes_proto::CreateSourceRequest>,
+) -> Result<(StatusCode, Json<hes_proto::CreateSourceResponse>), ApiError> {
+    let source = state.hub.add_source(body)?;
+    Ok((StatusCode::CREATED, Json(hes_proto::CreateSourceResponse { source })))
+}
+
+async fn remove_source(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.remove_source(&id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn item_detail(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<Json<hes_proto::ItemDetail>, ApiError> {
+    state.hub.item_detail(&id).map(Json)
 }
 
 async fn appearance(State(state): State<AppState>) -> Json<hes_proto::Appearance> {

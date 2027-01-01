@@ -21,6 +21,7 @@ const CHANNEL_CAPACITY: usize = 64;
 pub struct Bus {
     home_revision: AtomicU64,
     sessions_revision: AtomicU64,
+    sources_revision: AtomicU64,
     topics: broadcast::Sender<Topic>,
 }
 
@@ -36,6 +37,7 @@ impl Bus {
         Self {
             home_revision: AtomicU64::new(0),
             sessions_revision: AtomicU64::new(0),
+            sources_revision: AtomicU64::new(0),
             topics,
         }
     }
@@ -46,6 +48,11 @@ impl Bus {
 
     pub fn sessions_revision(&self) -> u64 {
         self.sessions_revision.load(Ordering::SeqCst)
+    }
+
+    /// `GET /v1/sources` 的 revision：源列表（增/删/扫完）变了才动。
+    pub fn sources_revision(&self) -> u64 {
+        self.sources_revision.load(Ordering::SeqCst)
     }
 
     /// 首页内容变了：+1 home revision，发 `invalidate`。
@@ -64,6 +71,13 @@ impl Bus {
     pub fn publish_sessions(&self) -> u64 {
         let revision = self.sessions_revision.fetch_add(1, Ordering::SeqCst) + 1;
         self.publish_topic(Topic::Session);
+        revision
+    }
+
+    /// 源列表变了：+1 sources revision，发 `invalidate { topics: ["sources"] }`。
+    pub fn publish_sources(&self) -> u64 {
+        let revision = self.sources_revision.fetch_add(1, Ordering::SeqCst) + 1;
+        self.publish_topic(Topic::Sources);
         revision
     }
 
