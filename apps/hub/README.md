@@ -207,7 +207,7 @@ them out of `GET /v1/sources`.
   persons, folders and other server item types are not cards.
 - **One offer per version**: the server's `MediaSources` are requested through `Fields` and each
   source becomes its own `play` offer with `Offer.quality` (`width`, `height`, `hdr` from
-  `VideoRange`, `bitrateMs` in kbit/s - the server reports bits per second). A single source keeps
+  `VideoRange`, `bitrateKbps` in kbit/s - the server reports bits per second). A single source keeps
   the plain `item:<id>` locator; several versions name their `MediaSourceId` after `#`
   (`item:<id>#<mediaSourceId>`) so the hub can ask for that exact version when the viewer picks
   one. The `2160p` badge and the version list are the hub's: it reads `Offer.quality`.

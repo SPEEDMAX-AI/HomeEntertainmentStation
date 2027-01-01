@@ -128,7 +128,7 @@ PRD 3.1 列出的是最小覆盖集【仓：`docs/product/PRD.md:101`】。具�
 | `action` | 是 | 这条路径对应的动作（play / open / actuate） |
 | `locator` | 是 | **不透明串**，只有该连接器能解释：文件路径、网盘路径、deeplink URI、Android intent、流地址、Steam appid、家居实体 id、HDMI inputId |
 | `requires` | 否 | 对执行设备的能力要求（maxResolution / 支持的编码 / 是否要 HLS）。设备声明能力是 PRD 3.4，条目这边声明需求 |
-| `quality` | 否 | width / height / hdr / bitrateMs，用于多版本时挑选。来自 ffprobe 探测 |
+| `quality` | 否 | width / height / hdr / bitrateKbps，用于多版本时挑选。来自 ffprobe 探测 |
 | `availability` | 否 | `ready` \| `needs-fetch` \| `unknown`。网盘未缓存用 `needs-fetch`（依赖待决项 4） |
 
 两条约束，都从现有文档的立场推出来的：

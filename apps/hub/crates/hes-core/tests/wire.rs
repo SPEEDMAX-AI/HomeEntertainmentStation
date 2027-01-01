@@ -2,7 +2,7 @@
 
 use hes_core::{
     item_ref, ActionKind, Availability, ConnectorId, GameInfo, Item, ItemId, ItemKind, Offer,
-    ProfileId, Progress, RunnableState, UserState,
+    ProfileId, Progress, Quality, RunnableState, UserState,
 };
 use std::collections::BTreeSet;
 
@@ -107,4 +107,34 @@ fn wire_tokens_match_the_frozen_spellings() {
     assert_eq!(ItemKind::Track.as_key(), "song");
     assert_eq!(ItemKind::InputSource.as_key(), "inputSource");
     assert_eq!(ActionKind::Play.as_str(), "play");
+}
+
+#[test]
+fn quality_serialises_its_bitrate_in_kbit_per_second() {
+    // `bitrateKbps` replaced `bitrateMs`, which read like milliseconds. Offers are stored and
+    // compared as JSON, so the spelling is part of the contract.
+    let quality = Quality {
+        width: Some(3840),
+        height: Some(2160),
+        hdr: Some(true),
+        bitrate_kbps: Some(24_000),
+    };
+    let json = serde_json::to_value(&quality).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "width": 3840,
+            "height": 2160,
+            "hdr": true,
+            "bitrateKbps": 24_000
+        })
+    );
+    let back: Quality = serde_json::from_value(json).unwrap();
+    assert_eq!(back, quality);
+    // A row written before the rename still loads: the old key is ignored, the rest survives.
+    let old =
+        serde_json::json!({ "width": 1920, "height": 1080, "hdr": false, "bitrateMs": 6_000 });
+    let loaded: Quality = serde_json::from_value(old).unwrap();
+    assert_eq!(loaded.height, Some(1080));
+    assert_eq!(loaded.bitrate_kbps, None);
 }
