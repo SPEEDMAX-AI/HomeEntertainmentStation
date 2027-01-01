@@ -15,7 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, AppContext, Context, Div, FontWeight, FocusHandle, KeyDownEvent, Render, Window, WindowBounds,
+    App, AppContext, Context, Div, FontWeight, FocusHandle, KeyDownEvent, Render, Window,
+    WindowBackgroundAppearance, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
@@ -1421,44 +1422,45 @@ impl Render for Shell {
         let tokens = self.theme.tokens;
         let u = U(self.ui_scale);
 
+        // V0.2-WIRE §2: while a session runs the shell owns the keys, so mpv cannot own the
+        // window; the picture comes from mpv that sits *under* us, which only works if our
+        // window has nothing opaque in it. Playing = transparent surface, control bar only.
+        let playing_now = self.playing.is_some();
+        window.set_background_appearance(if playing_now {
+            WindowBackgroundAppearance::Transparent
+        } else {
+            WindowBackgroundAppearance::Opaque
+        });
         let root = div()
             .relative()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(tokens.background))
             .text_color(rgb(tokens.text_primary));
         // The wallpaper sits under everything; without bytes the theme colour is the backdrop.
-        let root = match &self.wallpaper_path {
-            Some(path) => root.child(
-                gpui::img(path.clone())
-                    .absolute()
-                    .top(px(0.0))
-                    .left(px(0.0))
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Cover),
-            ),
-            None => root,
+        // Neither is painted while playing, or the surface would stop being see-through.
+        let root = if playing_now {
+            root
+        } else {
+            match &self.wallpaper_path {
+                Some(path) => root.bg(rgb(tokens.background)).child(
+                    gpui::img(path.clone())
+                        .absolute()
+                        .top(px(0.0))
+                        .left(px(0.0))
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Cover),
+                ),
+                None => root.bg(rgb(tokens.background)),
+            }
         };
         let root = root
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::on_key));
 
         if self.playing.is_some() {
-            let item = self
-                .playing
-                .as_ref()
-                .map(|plan| plan.item_id.clone())
-                .unwrap_or_default();
-            let playing = root.child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
-                    .child(format!("PLAYING {item}")),
-            );
+            // Nothing but the bar: the picture is mpv's, underneath this see-through window.
+            let playing = root;
             // The control bar hides itself 5 s after the last key (V0.2-WIRE §2).
             let bar = self.control_bar.filter(|until| Instant::now() < *until).map(|_| {
                 let state = self.playing_state.clone();
