@@ -44,13 +44,20 @@ echo "$(date '+%F %T') started $AVD (pid $emu_pid, gpu $GPU)" >> "$LOG"
 
 # The emulator rewrites its own window size while it boots, so re-apply the
 # layout until it settles, then hide it until something asks for it.
+#
+# KWin's title bar cannot be turned off with _MOTIF_WM_HINTS on this Xwayland
+# window, and the emulator drops _NET_WM_STATE_FULLSCREEN again within a frame
+# (its Qt UI re-fits its own 16:9 window). What does stick: re-typing the window
+# as a notification - KWin then treats it as decoration-less - and sizing it to
+# the screen.
 for i in $(seq 1 240); do
   wid=$(xdotool search --name "$WINDOW_NAME" 2>/dev/null | head -1)
   if [ -n "$wid" ]; then
     read -r sw sh < <(xdotool getdisplaygeometry)
+    xprop -id "$wid" -f _NET_WM_WINDOW_TYPE 32a \
+      -set _NET_WM_WINDOW_TYPE _NET_WM_WINDOW_TYPE_NOTIFICATION 2>/dev/null
     xdotool windowsize "$wid" "$sw" "$sh" 2>/dev/null
     xdotool windowmove "$wid" 0 0 2>/dev/null
-    xdotool windowstate --add FULLSCREEN "$wid" 2>/dev/null
     if [ "$i" -ge 8 ]; then
       xdotool windowminimize "$wid" 2>/dev/null
       echo "$(date '+%F %T') window $wid ready and hidden" >> "$LOG"

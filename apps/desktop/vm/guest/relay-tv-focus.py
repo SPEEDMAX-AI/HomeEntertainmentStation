@@ -117,14 +117,19 @@ def present(needle):
     # behind the shell) is minimised until it is asked for.
     for window in run("xdotool", "search", "--name", "").split():
         cls, name, _pid = window_info(window)
-        if needle in cls or needle in name:
-            size = run("xdotool", "getdisplaygeometry").split()
-            if len(size) == 2:
-                run("xdotool", "windowsize", window, size[0], size[1])
-                run("xdotool", "windowmove", window, "0", "0")
-            run("xdotool", "windowstate", "--add", "FULLSCREEN", window)
-            run("xdotool", "windowactivate", window)
-            return True
+        if needle not in cls and needle not in name:
+            continue
+        # Activate first: KWin drops window-state requests for a window that is
+        # still minimised. Only the geometry is re-applied here - asking for
+        # _NET_WM_STATE_FULLSCREEN is left out on purpose, the Android emulator
+        # reverts it within a frame (see start-gtv-emulator.sh).
+        run("xdotool", "windowactivate", window)
+        time.sleep(0.3)
+        size = run("xdotool", "getdisplaygeometry").split()
+        if len(size) == 2:
+            run("xdotool", "windowsize", window, size[0], size[1])
+            run("xdotool", "windowmove", window, "0", "0")
+        return True
     return False
 
 
