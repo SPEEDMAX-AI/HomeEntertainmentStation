@@ -19,6 +19,8 @@ pub const ACTION_PLANS: &str = "/v1/action-plans";
 pub const PROGRESS: &str = "/v1/progress";
 /// `GET /v1/search?q=` -> `{ query, items }`.
 pub const SEARCH: &str = "/v1/search";
+/// `GET /v1/sessions` -> `{ revision, sessions }` (WIRE §5).
+pub const SESSIONS: &str = "/v1/sessions";
 
 /// `GET /v1/media/<sessionId>/stream` (Range) - the bytes of an owned asset (CONTRACT §1.2).
 pub fn media_stream(session_id: &str) -> String {

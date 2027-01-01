@@ -53,9 +53,71 @@ pub fn global_command(key: Key, hold_ms: u32) -> Option<Command> {
     }
 }
 
+/// The gamepad buttons the shell reacts to: the four directions, A (confirm), B (back), Start and
+/// Guide. XInput names; the Deck's built-in pad arrives through the same gilrs evdev backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    Confirm,
+    Back,
+    Start,
+    Guide,
+}
+
+/// What one pad button does, given how long it has been held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadCommand {
+    Nav(crate::home::Step),
+    Confirm,
+    Global(Command),
+}
+
+/// The D5 table plus navigation: directions move the focus, A confirms, B is Back, Start is Menu
+/// on a short press and Home on a long one, Guide is Home on a long press. `None` when the press
+/// is not the shell's to take (a short Guide press, for instance).
+pub fn pad_command(key: PadKey, hold_ms: u32) -> Option<PadCommand> {
+    use crate::home::Step;
+    match key {
+        PadKey::Up => Some(PadCommand::Nav(Step::Up)),
+        PadKey::Down => Some(PadCommand::Nav(Step::Down)),
+        PadKey::Left => Some(PadCommand::Nav(Step::Left)),
+        PadKey::Right => Some(PadCommand::Nav(Step::Right)),
+        PadKey::Confirm => Some(PadCommand::Confirm),
+        PadKey::Back => global_command(Key::PadB, hold_ms).map(PadCommand::Global),
+        PadKey::Start => global_command(Key::PadStart, hold_ms).map(PadCommand::Global),
+        PadKey::Guide => global_command(Key::PadGuide, hold_ms).map(PadCommand::Global),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pad_moves_and_confirms() {
+        use crate::home::Step;
+        assert_eq!(pad_command(PadKey::Up, 0), Some(PadCommand::Nav(Step::Up)));
+        assert_eq!(pad_command(PadKey::Right, 0), Some(PadCommand::Nav(Step::Right)));
+        assert_eq!(pad_command(PadKey::Confirm, 0), Some(PadCommand::Confirm));
+        assert_eq!(pad_command(PadKey::Back, 0), Some(PadCommand::Global(Command::Back)));
+    }
+
+    #[test]
+    fn the_pads_start_and_guide_follow_d5() {
+        assert_eq!(pad_command(PadKey::Start, 0), Some(PadCommand::Global(Command::Menu)));
+        assert_eq!(
+            pad_command(PadKey::Start, LONG_PRESS_MS),
+            Some(PadCommand::Global(Command::Home))
+        );
+        assert_eq!(pad_command(PadKey::Guide, 0), None);
+        assert_eq!(
+            pad_command(PadKey::Guide, LONG_PRESS_MS),
+            Some(PadCommand::Global(Command::Home))
+        );
+    }
 
     #[test]
     fn the_remote_buttons_map_straight_through() {

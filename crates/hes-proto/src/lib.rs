@@ -624,7 +624,7 @@ pub struct ProgressReport {
     pub duration_ms: u64,
 }
 
-/// What went stale in an SSE `invalidate` event (WIRE §1).
+/// What went stale in an SSE `invalidate` event (WIRE §1 / §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Topic {
@@ -632,6 +632,39 @@ pub enum Topic {
     Appearance,
     Plugins,
     Components,
+    /// A session started, changed state or ended (WIRE §5).
+    Session,
+}
+
+/// `GET /v1/sessions` -> `{ revision, sessions }`: the sessions running right now. A session that
+/// left the list has ended - there is no history and no "playback ended" push (WIRE §5). Its
+/// revision moves on its own: a session change never bumps `HomeSnapshot.revision`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionsResponse {
+    #[serde(default)]
+    pub revision: u64,
+    #[serde(default)]
+    pub sessions: Vec<SessionSummary>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSummary {
+    pub session_id: String,
+    pub item_id: String,
+    pub op: ActionKind,
+    pub state: SessionState,
+    /// ISO 8601 UTC, second precision.
+    #[serde(default)]
+    pub started_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionState {
+    Starting,
+    Playing,
 }
 
 /// `event: invalidate` payload: `{ "topics": ["home", ...] }`.

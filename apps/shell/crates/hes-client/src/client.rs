@@ -49,7 +49,9 @@ impl HubClient {
             base,
             cache: SnapshotStore::new(cache_path),
             agent: ureq::AgentBuilder::new()
-                .timeout_connect(std::time::Duration::from_secs(2))
+                // Short connect timeout: a hub that is not running must be noticed quickly, so
+                // the offline first frame is not held up behind a dead socket (acceptance 1).
+                .timeout_connect(std::time::Duration::from_millis(800))
                 .timeout(std::time::Duration::from_secs(10))
                 .build(),
         }
@@ -135,6 +137,12 @@ impl HubClient {
     pub fn search(&self, query: &str) -> Result<SearchResponse, ClientError> {
         let path = format!("{}?q={}", endpoints::SEARCH, encode(query));
         self.get_json(&path)
+    }
+
+    /// `GET /v1/sessions` -> the sessions running now (WIRE §5). A tracked session that left the
+    /// list has ended; its revision is separate from `HomeSnapshot.revision`.
+    pub fn sessions(&self) -> Result<SessionsResponse, ClientError> {
+        self.get_json(endpoints::SESSIONS)
     }
 
     /// Opens the SSE invalidation stream. The caller owns the returned reader and reads events

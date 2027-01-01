@@ -1,9 +1,11 @@
 //! Structured timing lines QA matches by text. One `key=value` line per event, nothing else on
-//! the line (asked for by the architect so acceptance criteria 1 and 3 can be timed):
+//! the line (asked for by the architect so acceptance criteria 1, 3 and 7 can be timed and
+//! machine-checked):
 //!
 //! ```text
 //! shell:first_frame t=<ms since the shell process started>
 //! shell:action_sent item=<itemId> t=<ms since the shell process started>
+//! shell:focus kind=<item|widget|tab|search|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
 //! ```
 //!
 //! They go to stdout, one line each, flushed immediately, so a systemd unit or a test harness can
@@ -11,6 +13,8 @@
 
 use std::io::Write;
 use std::time::Instant;
+
+use crate::focus::FocusId;
 
 /// The clock every `t=` is measured from: the shell process start.
 pub struct Timeline {
@@ -37,6 +41,35 @@ impl Timeline {
     /// `shell:action_sent item=<itemId> t=<ms>`: the moment the confirm key sends this plan's steps.
     pub fn action_sent(&self, item: &str) -> String {
         format!("shell:action_sent item={} t={}", clean(item), self.ms())
+    }
+
+    /// `shell:focus kind=<kind> row=<rowId|-> item=<itemId|-> t=<ms>`: printed whenever the focus
+    /// lands somewhere new, initial focus included. A content card keeps the row in its identity
+    /// (`FocusId.Item(rowId, itemId)`), which is what acceptance 7 checks; a widget carries its
+    /// own row key `widget:<pluginId>` and `item=-` (WIRE §8); a tab carries its plugin id in the
+    /// `item` slot.
+    pub fn focus(&self, id: &FocusId) -> String {
+        let (kind, row, item) = match id {
+            FocusId::Item { row, item } => ("item", row.clone(), item.clone()),
+            FocusId::Widget(plugin) => ("widget", format!("widget:{plugin}"), "-".to_string()),
+            FocusId::Tab(plugin) => ("tab", "-".to_string(), plugin.clone()),
+            FocusId::Search => ("search", "-".to_string(), "-".to_string()),
+            FocusId::Slot(slot) => ("slot", "-".to_string(), slot.clone()),
+            FocusId::ViewAll { row } => ("viewall", row.clone(), "-".to_string()),
+            FocusId::Plugin { plugin, node } => ("plugin", plugin.clone(), node.clone()),
+        };
+        format!(
+            "shell:focus kind={} row={} item={} t={}",
+            kind,
+            clean(&row),
+            clean(&item),
+            self.ms()
+        )
+    }
+
+    /// `shell:focus kind=none ...`: nothing can take the focus (the backend is not ready yet).
+    pub fn focus_none(&self) -> String {
+        format!("shell:focus kind=none row=- item=- t={}", self.ms())
     }
 }
 
@@ -78,6 +111,21 @@ mod tests {
         let timeline = Timeline::start();
         let line = timeline.action_sent("movie 42");
         assert!(line.contains("item=movie_42 "), "got {line}");
+    }
+
+    #[test]
+    fn the_focus_line_carries_the_row_and_the_item() {
+        let timeline = Timeline::start();
+        let line = timeline.focus(&FocusId::Item { row: "continue".into(), item: "item-1".into() });
+        assert!(line.starts_with("shell:focus kind=item row=continue item=item-1 t="), "got {line}");
+        let widget = timeline.focus(&FocusId::Widget("clock".into()));
+        assert!(widget.starts_with("shell:focus kind=widget row=widget:clock item=- t="), "got {widget}");
+        let tab = timeline.focus(&FocusId::Tab("notes".into()));
+        assert!(tab.starts_with("shell:focus kind=tab row=- item=notes t="), "got {tab}");
+        let search = timeline.focus(&FocusId::Search);
+        assert!(search.starts_with("shell:focus kind=search row=- item=- t="), "got {search}");
+        let none = timeline.focus_none();
+        assert!(none.starts_with("shell:focus kind=none row=- item=- t="), "got {none}");
     }
 
     #[test]
