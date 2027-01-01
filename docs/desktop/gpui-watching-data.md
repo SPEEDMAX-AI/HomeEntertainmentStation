@@ -33,7 +33,47 @@ apps/android-tv/qa/seed-watching.sh emulator-5554 \
 
 Expect `QA_FIXTURE_READY ... watchNext=5 recommendations=5` and then `total: 5` /
 `total: 37` from `/v1/watching`. The fixture rows survive an emulator restart (userdata is
-persisted); uninstalling the fixture removes them.
+persisted); uninstalling the fixture (`adb uninstall com.speedtv.qa.mediafixture`) removes
+them. The fixture is for exercising the Watch Next card layout only; it is not real data,
+so uninstall it before judging what a device actually offers.
+
+## Real data on the AVD
+
+The AVD has a signed-in Google account, so real TV apps can be installed from its Play
+Store. What they publish into TvProvider is what the launcher shows (no fixture needed):
+
+| App | Package | Publishes |
+| --- | --- | --- |
+| YouTube TV (preinstalled) | `com.google.android.youtube.tv` | preview channel rows (~32) |
+| Haystack News | `com.haystack.android` | preview channel rows (78+ on the lab AVD, 150 total recommended) |
+| Tubi | `com.tubitv` | nothing in TvProvider; sharing its history goes through Google's cloud "Continue watching", so Watch Next stays untouched |
+
+Watching a title in Tubi or a Haystack clip does **not** create a `watch_next_program` row,
+so Continue watching on the AVD is honestly empty (`rows=0` in the `SpeedTV` log) until an
+app that publishes Watch Next is used. Apps that do publish it (Netflix, Prime Video, Max)
+need an account and DRM certification, so they are not installable on this emulator.
+
+The launcher used to paper over that empty section with sample cards (Dune, The Last of Us,
+The Batman, Interstellar) because both the repository and the ViewModel kept fallback
+content; it now shows `Nothing to continue watching`. Driving a real app by hand on the
+headless AVD is `adb shell monkey -p <package> -c android.intent.category.LEANBACK_LAUNCHER 1`
+plus `input keyevent`/`input tap` (TV apps ignore taps on non-Compose surfaces; `DPAD_*` +
+`CENTER` is reliable).
+
+## The API only answers while the launcher is in front
+
+Android freezes cached apps. When another app (Tubi, Haystack, the stock launcher) is on
+screen, the launcher's process is frozen: the loopback socket stays in `LISTEN`, the kernel
+accepts connections, but the handler threads never run, so `curl` through the adb forward
+times out (`http=000`) while `ps` still shows `com.speedtv.launcher`. Bring the launcher
+back to the foreground before reading the API:
+
+```bash
+adb -s emulator-5554 shell am start -n com.speedtv.launcher/.MainActivity
+```
+
+A foreground service (or `adb shell cmd deviceidle` exemption) would keep the API up while
+an app is playing; that is still an open follow-up.
 
 ## Artwork URLs follow the request Host
 

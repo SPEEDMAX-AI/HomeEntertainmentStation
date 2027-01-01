@@ -8,6 +8,16 @@ import com.speedtv.launcher.data.LauncherPreferences
 import com.speedtv.launcher.data.LauncherPreferencesStore
 import com.speedtv.launcher.data.WallpaperId
 import com.speedtv.launcher.data.WidgetId
+import com.speedtv.launcher.runtime.domain.ActionResult
+import com.speedtv.launcher.runtime.domain.AsyncValue
+import com.speedtv.launcher.runtime.domain.LayoutWriteResult
+import com.speedtv.launcher.runtime.domain.LauncherRepository
+import com.speedtv.launcher.runtime.domain.LauncherSnapshot
+import com.speedtv.launcher.runtime.domain.ProviderError
+import com.speedtv.launcher.runtime.domain.ProviderErrorReason
+import com.speedtv.launcher.runtime.domain.WidgetLayout
+import com.speedtv.launcher.runtime.domain.WidgetLayoutCapabilities
+import com.speedtv.launcher.runtime.domain.model.MediaItem
 import com.speedtv.launcher.ui.focus.FocusId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -70,6 +80,23 @@ class LauncherViewModelTest {
     store: FakeStore = FakeStore(),
     clock: LauncherClock = FakeClock(),
   ) = LauncherViewModel(store, clock)
+
+  private class FakeRepository(
+    private val snapshot: LauncherSnapshot,
+  ) : LauncherRepository {
+    override fun observeSnapshot(): Flow<LauncherSnapshot> = flowOf(snapshot)
+    override fun observeWidgetLayout(): Flow<AsyncValue<WidgetLayout>> = emptyFlow()
+    override fun layoutCapabilities(): Flow<WidgetLayoutCapabilities> =
+      flowOf(WidgetLayoutCapabilities(canReorder = false))
+    override suspend fun replaceWidgetLayout(
+      orderedIds: List<WidgetId>,
+      expectedRevision: Long?,
+    ): LayoutWriteResult = LayoutWriteResult.Failure(ProviderError(ProviderErrorReason.UNAVAILABLE, "read-only"))
+    override suspend fun launchApp(id: String): ActionResult = unavailable()
+    override suspend fun openMedia(item: MediaItem): ActionResult = unavailable()
+    override suspend fun selectInput(id: String): ActionResult = unavailable()
+    private fun unavailable() = ActionResult.Failure(ProviderError(ProviderErrorReason.UNAVAILABLE, "read-only"))
+  }
 
   @Test
   fun `ready defaults match first launch Home contract`() = runTest {
@@ -222,6 +249,34 @@ class LauncherViewModelTest {
     assertEquals(WallpaperId.GRAPHITE, vm.uiState.value.wallpaperId)
     advanceUntilIdle()
     assertEquals(listOf(WallpaperId.GRAPHITE), store.wallpaperWrites)
+  }
+
+  @Test
+  fun `answered empty continue watching section replaces the sample cards`() = runTest {
+    // A device whose TvProvider answers with no Watch Next rows shows the real empty state.
+    val answeredEmpty = LauncherViewModel(
+      FakeStore(),
+      FakeClock(),
+      LauncherCatalog.content,
+      FakeRepository(
+        LauncherSnapshot(
+          continueWatching = AsyncValue.Success(emptyList(), "tvprovider-watch-next", 1L),
+        ),
+      ),
+    )
+    advanceUntilIdle()
+    assertTrue(LauncherCatalog.continueWatching.isNotEmpty())
+    assertEquals(emptyList<MediaItem>(), answeredEmpty.uiState.value.content.continueWatching)
+
+    // While the section is still resolving the placeholder stays on screen instead of blanking.
+    val resolving = LauncherViewModel(
+      FakeStore(),
+      FakeClock(),
+      LauncherCatalog.content,
+      FakeRepository(LauncherSnapshot(continueWatching = AsyncValue.Loading())),
+    )
+    advanceUntilIdle()
+    assertEquals(LauncherCatalog.continueWatching, resolving.uiState.value.content.continueWatching)
   }
 
   @Test

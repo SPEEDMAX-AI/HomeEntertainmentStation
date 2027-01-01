@@ -305,7 +305,7 @@ Mark unsupported/unavailable checks **not run** or **unavailable**, never pass. 
 - Notification-listener access is broader than media metadata. Do not inspect/persist unrelated notification text; revocation immediately disables the provider.
 - Respect account/adult/consent requirements for any future Speed TV publisher integration. Read-only aggregation does not justify copying partner data to a backend.
 - Provider/artwork failures map to typed errors and the last good cache or complete mock section. No stale card is presented as fresh without metadata, and mock fallback is never presented in diagnostics as evidence of a successful real-source read.
-- `SourceMode.MOCK_ONLY` preserves v1. `SYSTEM_WITH_MOCK_FALLBACK` selects the whole mock section on denied/unavailable/empty real data. `SYSTEM_ONLY` shows real empty/error state. Real and mock items are never combined implicitly.
+- `SourceMode.MOCK_ONLY` preserves v1. `SYSTEM_WITH_MOCK_FALLBACK` selects the whole mock section only when every real source failed to answer; a real source that answered with zero items keeps its empty section so the UI states "nothing yet" instead of showing sample cards. `SYSTEM_ONLY` shows real empty/error state. Real and mock items are never combined implicitly.
 
 ## 12. Bottom line for implementation
 

@@ -53,7 +53,7 @@ caps Watch Next and recommendations at four cards after ranking.
 | `SourceMode` | Behavior |
 | --- | --- |
 | `MOCK_ONLY` (default) | Complete local v1 sections and order; platform adapters are not registered. |
-| `SYSTEM_WITH_MOCK_FALLBACK` | Non-empty/stale real sections win; denied/unavailable/malformed/terminally empty real sections select the complete mock section. Real and mock items are not mixed. |
+| `SYSTEM_WITH_MOCK_FALLBACK` | Any real section that answered wins, including an empty one; only denied/unavailable/malformed real sections with no answer at all select the complete mock section. Real and mock items are not mixed. |
 | `SYSTEM_ONLY` | Real empty/error states remain visible to the UI; mock sections are excluded. |
 
 Recommended has no v1 mock section, so unavailable/empty recommendations remain hidden.
