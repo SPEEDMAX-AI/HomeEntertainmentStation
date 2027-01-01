@@ -155,9 +155,17 @@ Notes for the Deck:
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   # a linker is required; if `cc` is missing, `sudo steamos-readonly disable && sudo pacman -S --needed base-devel`
   # (or build on a machine whose glibc is <= the Deck's)
-  cd apps/hub && cargo build --release -p hes-hub
+  cd apps/hub && HES_COMMIT=$(git rev-parse --short HEAD) cargo build --release -p hes-hub
   cd ../shell && cargo build --release -p hes-shell
   ```
+
+  The first journal line of each binary names the commit it was built from
+  (`hub:start t=0 commit=abc1234`, `shell:first_frame t=1027 commit=abc1234`), so
+  "which build is on this device" is read from the journal instead of guessed with
+  `strings`. The build takes the short sha from `git` when the tree is a checkout and
+  prints `commit=unknown` otherwise; pass `HES_COMMIT=<short sha>` explicitly when you
+  build from an exported tarball or with uncommitted changes, because a dirty build
+  still reports the last commit.
 
 ## 5. What the hub serves (v0.1, WIRE-V0.1)
 
