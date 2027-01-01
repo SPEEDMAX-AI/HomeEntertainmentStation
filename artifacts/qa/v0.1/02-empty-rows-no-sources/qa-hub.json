@@ -1,0 +1,37 @@
+{
+  "mode": "zero",
+  "url": "http://127.0.0.1:8788",
+  "start_rc": 0,
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 117108, mode zero, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":1,\"version\":\"0.1.0\"}",
+  "health_http": 200,
+  "health": {
+    "ok": true,
+    "revision": 1,
+    "version": "0.1.0"
+  },
+  "home_http": 200,
+  "home": {
+    "revision": 1,
+    "role": "hub",
+    "slots": [
+      {
+        "id": "connect-source",
+        "title": "去接入内容",
+        "subtitle": "在设置里添加一个电影目录，或接入本机的 Steam 库"
+      }
+    ],
+    "rows": [],
+    "widgets": [],
+    "tabs": []
+  },
+  "sources_http": 200,
+  "sources": {
+    "revision": 0,
+    "sources": []
+  },
+  "search_http": 200,
+  "search": {
+    "query": "QA",
+    "items": []
+  }
+}

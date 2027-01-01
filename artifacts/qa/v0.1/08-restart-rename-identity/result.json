@@ -4,11 +4,11 @@
   "title": "重启后位置不变；视频改名进度不丢",
   "owner": "ip tv dev + linux dev",
   "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T11:27:01Z",
+  "ran_at_utc": "2027-01-01T11:37:01Z",
   "commit": {
-    "HEAD": "7e0e40dda9373a743200de54c03bf091708e35ae",
-    "origin/dev": "33c972235a3d4c39b184a3c6e1aee5e8dd32a87a",
-    "origin/gpui-shell-v01": "95eac9771ad933a2d3f9018c70cdab86c0d79acf",
+    "HEAD": "637b5348c66e1f9b6fb3860b5bfaea74717497c1",
+    "origin/dev": "f1316fe05242c5d431d9a0e9edab2b7e5873b8c7",
+    "origin/gpui-shell-v01": "4ad665e25849c94ff3af6d9d8d4f297b0525c004",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
     "origin/main": "4799b979fbca2bd2314e893ab4bc985c1c99e9a8"
   },
@@ -34,7 +34,7 @@
     {
       "name": "v0.1-shell",
       "ok": true,
-      "detail": "journal has 1 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
+      "detail": "journal has 16 `shell:first_frame` line(s); the v0.1 shell logs it once per process (hes-shell timeline.rs). The pre-v0.1 relay-tv-gpui never prints it."
     },
     {
       "name": "home-snapshot",

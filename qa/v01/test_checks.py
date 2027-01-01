@@ -145,5 +145,21 @@ class SearchAppearancePluginTests(unittest.TestCase):
         self.assertEqual(checks.plugin_home_entries(h), (["qa-tab"], ["qa-widget"]))
 
 
+class VerdictTests(unittest.TestCase):
+    def test_a_failed_criterion_outranks_an_unrun_one(self):
+        checks_out = [{"name": "a", "ok": False}, {"name": "b", "ok": None}]
+        self.assertEqual(checks.verdict_for(False, checks_out), "fail")
+
+    def test_an_unrun_criterion_is_never_a_pass(self):
+        self.assertEqual(checks.verdict_for(False, [{"name": "a", "ok": True}, {"name": "b", "ok": None}]),
+                         "criteria-tbd")
+
+    def test_all_green_is_a_pass(self):
+        self.assertEqual(checks.verdict_for(False, [{"name": "a", "ok": True}]), "pass")
+
+    def test_a_missing_precondition_blocks_regardless_of_checks(self):
+        self.assertEqual(checks.verdict_for(True, [{"name": "a", "ok": True}]), "blocked")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

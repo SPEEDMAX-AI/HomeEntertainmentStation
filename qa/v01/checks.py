@@ -213,3 +213,26 @@ def plugin_home_entries(home: dict[str, Any]) -> tuple[list[str], list[str]]:
     tabs = [t.get("pluginId") for t in home.get("tabs", [])]
     widgets = [w.get("pluginId") for w in home.get("widgets", [])]
     return tabs, widgets
+
+
+# --------------------------------------------------------------------------- #
+# Verdict
+# --------------------------------------------------------------------------- #
+
+
+def verdict_for(blocked: bool, checks: list[dict[str, Any]]) -> str:
+    """An item's verdict from its precondition and check results.
+
+    A definite failure outranks a criterion that could not be measured: an acceptance item
+    with one failed criterion is `fail` even when another half of it is still unrun, and a
+    check that was never measured (`ok is None`) never counts as a pass.
+    """
+    if blocked:
+        return "blocked"
+    if not checks:
+        return "criteria-tbd"
+    if any(c.get("ok") is False for c in checks):
+        return "fail"
+    if any(c.get("ok") is None for c in checks):
+        return "criteria-tbd"
+    return "pass"

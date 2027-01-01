@@ -52,6 +52,7 @@ ITEMS: list[tuple[str, str, str, str]] = [
     ("10", "no-app-icons-no-password", "无应用图标；从不需要遥控器输密码", "全体"),
     ("11", "appearance", "换主题/壁纸/图标立即生效、重启还在、一键回默认", "gpui dev + linux dev"),
     ("12", "plugins", "插件 tab/widget 加载、关掉消失、崩溃不中断播放", "linux dev + gpui dev"),
+    ("13", "sleep-quick-menu", "快捷菜单休眠：机器真的睡着，唤醒后回启动器且焦点不变", "linux dev + gpui dev"),
 ]
 
 SLUG = {item[0]: item[1] for item in ITEMS}
@@ -90,7 +91,7 @@ class Ctx:
         self.client = vmssh.connect()
         self.guest_dir = args.guest_dir
         self.guest_scripts = ["env_baseline.sh", "api_probe.sh", "logs_dump.py", "mpv_probe.py",
-                             "fixtures.sh", "slice-selftest.sh"]
+                             "fixtures.sh", "slice-selftest.sh", "qa_hub.sh"]
         self.push_guest_scripts()
 
     def resolve_guest_path(self, path: str) -> str:
@@ -232,6 +233,58 @@ class Ctx:
         self.guest(f"rm -rf '{remote_dir}'")
         return results
 
+    def qa_hub_get(self, path: str, dest: Path) -> tuple[int, Any]:
+        """GET one endpoint of the isolated QA hub; returns (http_code, parsed JSON or None)."""
+        code, out, err = self.guest(
+            f"curl -sS -m 8 -o /tmp/hes-qa-body -w '%{{http_code}}' '{self.args.qa_hub_url}{path}'",
+            timeout=30)
+        http = int(out.strip()) if out.strip().isdigit() else 0
+        body: Any = None
+        if http and self.pull("/tmp/hes-qa-body", dest):
+            try:
+                body = json.loads(dest.read_text(encoding="utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                body = None
+        self.guest("rm -f /tmp/hes-qa-body")
+        return http, body
+
+    def qa_hub(self, mode: str, outdir: Path, seed_progress: bool = False) -> dict[str, Any]:
+        """Bring up the isolated QA hub (port 8788) in <mode>, snapshot its API, stop it.
+
+        mode `zero` = no sources (acceptance 2); `fixtures` = the folder + steam fixtures
+        (acceptances 4 and 5). The dev hub on 8787 is never touched.
+        """
+        outdir.mkdir(parents=True, exist_ok=True)
+        code, out, err = self.guest(
+            f"bash {self.guest_dir}/qa_hub.sh start {mode} fresh", timeout=90)
+        (outdir / "qa-hub-start.txt").write_text(out + err, encoding="utf-8")
+        info: dict[str, Any] = {"mode": mode, "url": self.args.qa_hub_url,
+                                "start_rc": code, "start_output": out.strip()[:400],
+                                "health_http": 0, "health": None,
+                                "home_http": 0, "home": None,
+                                "sources_http": 0, "sources": None,
+                                "search_http": 0, "search": None}
+        try:
+            if code == 0:
+                info["health_http"], info["health"] = self.qa_hub_get("/v1/health", outdir / "qa-hub-health.body")
+                info["home_http"], info["home"] = self.qa_hub_get("/v1/home", outdir / "qa-hub-home.body")
+                info["sources_http"], info["sources"] = self.qa_hub_get("/v1/sources", outdir / "qa-hub-sources.body")
+                info["search_http"], info["search"] = self.qa_hub_get("/v1/search?q=QA", outdir / "qa-hub-search.body")
+                if seed_progress:
+                    # A partially watched movie makes the hub emit the CONTINUE row, which is what
+                    # puts the same item in two rows (acceptances 3 and 7).
+                    seed_rc, seed_out, _ = self.guest(
+                        f"bash {self.guest_dir}/qa_hub.sh seed-progress 60000 300000", timeout=30)
+                    (outdir / "qa-hub-seed.txt").write_text(seed_out, encoding="utf-8")
+                    info["seed_rc"] = seed_rc
+                    info["home_http"], info["home"] = self.qa_hub_get(
+                        "/v1/home", outdir / "qa-hub-home.body")
+        finally:
+            self.guest(f"bash {self.guest_dir}/qa_hub.sh stop", timeout=30)
+        (outdir / "qa-hub.json").write_text(
+            json.dumps(info, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        return info
+
 
 def need(name: str, ok: bool, detail: str) -> dict[str, Any]:
     return {"name": name, "ok": bool(ok), "detail": detail}
@@ -274,6 +327,18 @@ class Env:
                 self.home = json.loads(home["body"])
             except json.JSONDecodeError:
                 self.home = None
+
+    def refresh_markers(self) -> None:
+        """Re-read the journal markers.
+
+        Items that restart the hub/shell (01, 08, 11, 12) or wait for the player to start write
+        new marker lines after the run's opening snapshot; the marker checks must see those.
+        """
+        self.markers = self.ctx.logs_dump(self.ctx.evidence_root / "00-env", since=self.ctx.args.logs_since)
+        self.first_frames = checks.parse_markers(self.markers, "shell:first_frame")
+        self.hub_starts = checks.hub_start_rows(self.markers)
+        self.hub_readies = checks.hub_ready_rows(self.markers)
+        self.focus_lines = checks.focus_rows(self.markers)
 
     def unit_scope(self, which: str) -> str | None:
         if which == "hub":
@@ -332,6 +397,14 @@ def pre_restart(env: Env, which: str) -> dict[str, Any]:
                 f"systemd unit {unit} (scope={scope or 'not found'}); "
                 f"the runner restarts with `{prefix}restart {unit}` "
                 "(override with --restart-all-cmd on another machine)")
+
+
+def journal_has_suspend(env: Env) -> bool:
+    """True when this boot's journal carries a real suspend/resume pair (acceptance 13)."""
+    try:
+        return int(env.baseline.get("suspend_events") or 0) > 0
+    except ValueError:
+        return False
 
 
 def pre_home(env: Env) -> dict[str, Any]:
@@ -396,19 +469,21 @@ def criteria_for(item_id: str) -> list[str]:
         ],
         "12": [
             "fixture plugins under <hub-data>/plugins appear in /v1/home tabs/widgets and on screen after a hub restart",
-            "PUT /v1/plugins/<id> enabled=false removes the tab and widget; home goes back to content rows only",
+            "PUT /v1/plugins/<id> enabled=false (Settings home > 插件) removes the tab and widget; home goes back to content rows only",
             "a broken manifest/view marks that block unavailable while mpv time-pos keeps moving",
+        ],
+        "13": [
+            "the last `shell:focus` line before sleep and the first one after wake are identical (same kind/row/item)",
+            "sleep goes through logind (journal has the suspend/resume events) and prints no `shell:action_sent` line",
         ],
     }.get(item_id, [])
 
 
 CRITERIA_GAPS: dict[str, list[dict[str, str]]] = {
-    "01": [{"what": "hub:start / hub:ready lines (WIRE §6; linux dev's hub logs tracing lines today)", "owner": "linux dev"},
-           {"what": "shell:first_frame emitted from the GPUI window binary on the QA VM (main.rs exists in gpui-shell-v01)", "owner": "gpui dev"}],
-    "03": [{"what": "mpv's IPC socket path is per-session (/run/user/1000/hes/mpv-<sessionId>.sock) - probe globs cover it", "owner": "linux dev"},
-           {"what": "shell:action_sent emitted from the GPUI window binary on the QA VM", "owner": "gpui dev"}],
-    "07": [{"what": "shell:focus kind=<..> row=<..> item=<..> lines from the shell on the QA VM (WIRE §6)", "owner": "gpui dev"}],
-    "09": [{"what": "scripted entry of the search term through the on-screen keyboard (steps documented, keycodes TBD)", "owner": "gpui dev"}],
+    "03": [{"what": "`shell:action_sent` is only printed when an action is actually sent, so the start "
+                    "anchor is unverified until an interactive press runs", "owner": "gpui dev"}],
+    "09": [{"what": "scripted entry of the search term through the on-screen keyboard (steps documented, "
+                    "keycodes TBD)", "owner": "gpui dev"}],
 }
 
 
@@ -423,32 +498,36 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
         out.append({"name": "no-empty-row", "ok": not empty,
                     "detail": f"rows with zero items: {[r.get('id') for r in empty]}"})
     if item_id in ("04", "05"):
+        # The dev hub's own sources are not part of the acceptance fixture (and are usually
+        # empty of Steam), so this is an observation only; the fixture state is probed on the
+        # isolated QA hub (qa_hub_checks below).
         grouped = checks.game_items_by_state(home)
-        if item_id == "04":
-            items = grouped.get("not-installed", [])
-            out.append({"name": "uninstalled-game-marked", "ok": bool(items),
-                        "detail": f"games with reasonCode=not-installed: {[i.get('title') for i in items]}"})
-            if items:
-                out.append({"name": "uninstalled-game-has-no-play",
-                            "ok": "play" not in items[0].get("actions", []),
-                            "detail": f"actions={items[0].get('actions')}"})
-        else:
-            items = grouped.get("not-ready", [])
-            out.append({"name": "downloading-game-marked", "ok": bool(items),
-                        "detail": f"games with reasonCode=not-ready: {[i.get('title') for i in items]}"})
+        out.append({"name": "dev-hub-game-states", "ok": None,
+                    "detail": "dev hub game items by runnable token: "
+                              + json.dumps({k: [i.get('title') for i in v] for k, v in grouped.items()},
+                                           ensure_ascii=False)})
     if item_id == "07":
+        # The dev hub's own sources are not the acceptance fixture, so the two-row fixture is
+        # probed on the isolated QA hub; here we only record what this hub shows and whether the
+        # shell logs focus at all.
         dup = checks.item_in_two_rows(home)
-        out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
-                    "detail": f"item id appearing in >1 row: {dup!r} (needs a watched movie in Continue and All)"})
+        out.append({"name": "dev-hub-two-row", "ok": None,
+                    "detail": f"item id in >1 row on the dev hub: {dup!r}; rows: "
+                              f"{[(r.get('id'), r.get('kind')) for r in home.get('rows', [])]}"})
         if env.focus_lines:
-            hits = checks.focus_on_items(env.markers, dup) if dup else []
-            rows_seen = sorted({h.get("row") for h in hits if h.get("row")})
-            out.append({"name": "focus-row-changes-item-stays", "ok": len(rows_seen) >= 2,
-                        "detail": f"item={dup!r} focus rows seen: {rows_seen}"})
+            first = env.focus_lines[0]
+            out.append({"name": "focus-log-marker", "ok": True,
+                        "detail": f"{len(env.focus_lines)} `shell:focus` line(s) in the journal, first: "
+                                  f"{first.get('message')}"})
+            if dup:
+                hits = checks.focus_on_items(env.markers, dup)
+                rows_seen = sorted({h.get("row") for h in hits if h.get("row")})
+                out.append({"name": "focus-row-changes-item-stays", "ok": len(rows_seen) >= 2,
+                            "detail": f"item={dup!r} focus rows seen: {rows_seen}"})
         else:
             out.append({"name": "focus-log-marker", "ok": None,
                         "detail": "no `shell:focus kind=<> row=<> item=<>` line in this boot's journal yet "
-                                  "(WIRE §6 frozen the format; gpui dev's bin on the QA VM does not emit it)"})
+                                  "(WIRE §6 frozen the format; needs a shell build that logs it)"})
     if item_id == "09":
         search = env.api.get("search", {})
         if search.get("http_code") == 200:
@@ -458,11 +537,129 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
                 body = {}
             kinds = checks.search_kinds(body)
             sources = checks.search_source_ids(body)
-            out.append({"name": "search-hits-movie-and-game", "ok": {"movie", "game"} <= kinds,
-                        "detail": f"kinds={sorted(kinds)} sourceIds={sorted(sources)}"})
+            # The dev hub's sources are not the acceptance fixture: this is the observation of
+            # whatever is configured there; the fixture cross-source search is probed on the
+            # isolated QA hub (qa_hub_checks).
+            out.append({"name": "dev-hub-search", "ok": None,
+                        "detail": f"GET /v1/search?q={body.get('query')!r} -> "
+                                  f"kinds={sorted(kinds)} sourceIds={sorted(sources)}"})
         else:
-            out.append({"name": "search-hits-movie-and-game", "ok": False,
+            out.append({"name": "dev-hub-search", "ok": False,
                         "detail": f"GET /v1/search -> HTTP {search.get('http_code')}"})
+    return out
+
+
+# Source state each of these items needs, built on the isolated QA hub so acceptance never
+# depends on what the dev hub happens to have configured. `zero` = no sources (item 02),
+# `fixtures` = the folder + steam fixture sources (items 04, 05 and 09).
+QA_HUB_ITEMS = {"02": "zero", "03": "fixtures", "04": "fixtures", "05": "fixtures",
+                "07": "fixtures", "09": "fixtures"}
+# Items that need a partially watched fixture movie for the hub to emit its CONTINUE row.
+QA_HUB_SEED = {"03", "07"}
+
+# Items whose checks read journal markers; they re-read the journal right before checking because
+# earlier items (01) restart the services and produce those lines during the run.
+MARKER_ITEMS = {"01", "03", "06", "07", "09", "12"}
+
+
+def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
+    """Data-side checks against the isolated QA hub's snapshot (no shell interaction)."""
+    out: list[dict[str, Any]] = []
+    home = hub.get("home")
+    if hub.get("start_rc") != 0 or not isinstance(home, dict):
+        out.append({"name": "qa-hub-fixture", "ok": False,
+                    "detail": f"isolated QA hub (port 8788) in mode {hub.get('mode')} did not answer: "
+                              f"start rc={hub.get('start_rc')} /v1/home HTTP {hub.get('home_http')} "
+                              f"- {hub.get('start_output', '')[:160]}"})
+        return out
+
+    if item_id == "02":
+        empty = checks.empty_rows(home)
+        slots = {s.get("id"): s for s in home.get("slots", []) if isinstance(s, dict)}
+        rows = home.get("rows", [])
+        out.append({"name": "zero-source-rows-empty",
+                    "ok": checks.zero_source_home(home) and not rows,
+                    "detail": f"rows={len(rows)} tabs={len(home.get('tabs', []))} "
+                              f"widgets={len(home.get('widgets', []))} on a hub with no sources"})
+        out.append({"name": "zero-source-connect-entry",
+                    "ok": "connect-source" in slots,
+                    "detail": f"slots={list(slots)} "
+                              + (f"title={slots['connect-source'].get('title')!r}" if "connect-source" in slots else "")})
+        out.append({"name": "sources-api", "ok": None,
+                    "detail": f"GET /v1/sources -> HTTP {hub.get('sources_http')}; not a criterion of #02, "
+                              "recorded because changing sources from the UI needs WIRE §7's endpoints"})
+        return out
+
+    if item_id == "09":
+        search = hub.get("search") or {}
+        kinds = checks.search_kinds(search)
+        sources = checks.search_source_ids(search)
+        out.append({"name": "fixture-search-hits-movie-and-game",
+                    "ok": {"movie", "game"} <= kinds,
+                    "detail": f"GET /v1/search?q=QA -> kinds={sorted(kinds)} "
+                              f"sourceIds={sorted(sources)} "
+                              f"titles={[i.get('title') for i in search.get('items', [])][:6]}"})
+        out.append({"name": "interactive-confirm-runs-action", "ok": None,
+                    "detail": "OK on a search hit must start the movie / launch the game (mpv time-pos>0, "
+                              "rungameid); the search screen with its on-screen keyboard is not in the shell yet"})
+        return out
+
+    if item_id in ("03", "07"):
+        rows = home.get("rows", [])
+        cont = [r for r in rows if r.get("kind") == "CONTINUE"]
+        cont_items = [i for r in cont for i in r.get("items", [])]
+        out.append({"name": "continue-row-first",
+                    "ok": bool(cont) and bool(rows) and rows[0].get("kind") == "CONTINUE",
+                    "detail": f"row order: {[(r.get('id'), r.get('kind')) for r in rows]}"})
+        if item_id == "03":
+            prog = (cont_items[0].get("progress") if cont_items else None) or {}
+            out.append({"name": "continue-progress-matches-seed",
+                        "ok": abs((prog.get("positionMs") or -10**9) - 60000) <= 2000,
+                        "detail": f"continue first item: "
+                                  f"{cont_items[0].get('title') if cont_items else None!r} "
+                                  f"progress={prog} (seeded 60000 of 300000)"})
+            out.append({"name": "interactive-play-under-2s", "ok": None,
+                        "detail": "OK on the card starts mpv within 2000 ms of shell:action_sent; the "
+                                  "press is written out in docs/qa/v0.1-acceptance.md"})
+        else:
+            dup = checks.item_in_two_rows(home)
+            out.append({"name": "fixture-same-item-two-rows", "ok": bool(dup),
+                        "detail": f"item id in >1 row: {dup!r}; rows: "
+                                  f"{[(r.get('id'), r.get('kind'), [i.get('title') for i in r.get('items', [])]) for r in rows]}"})
+            out.append({"name": "interactive-focus-move", "ok": None,
+                        "detail": "Down from the Continue card must keep item=<id> and change row=<rowId>; "
+                                  "requires a clean screen and key injection"})
+        return out
+
+    grouped = checks.game_items_by_state(home)
+    games = checks.items_of_kind(home, "game")
+    by_title = {g.get("title"): g for g in games}
+    out.append({"name": "fixture-games-present", "ok": len(games) >= 3,
+                "detail": f"games on the fixture steam library: "
+                          + json.dumps({t: [g.get('actions'), g.get('runnable')] for t, g in by_title.items()},
+                                       ensure_ascii=False)})
+    play_games = [g.get("title") for g in games if "play" in (g.get("actions") or [])]
+    out.append({"name": "play-offer-only-on-runnable-game",
+                "ok": all((g.get("runnable") or {}).get("ok") is True
+                          for g in games if "play" in (g.get("actions") or [])),
+                "detail": f"games carrying actions=[play]: {play_games}"})
+    if item_id == "04":
+        wanted = grouped.get("not-installed", [])
+        reason = "not-installed (appmanifest StateFlags=1, fixture 900003)"
+    else:
+        wanted = grouped.get("not-ready", [])
+        reason = "not-ready (appmanifest StateFlags=6, fixture 900002)"
+    out.append({"name": f"fixture-game-marked-{('not-installed' if item_id == '04' else 'not-ready')}",
+                "ok": bool(wanted),
+                "detail": f"games with reasonCode={reason}: {[i.get('title') for i in wanted]}; "
+                          f"all reasonCodes seen: {sorted(grouped)}"})
+    if wanted:
+        out.append({"name": "blocked-game-has-no-play",
+                    "ok": not any("play" in (i.get("actions") or []) for i in wanted),
+                    "detail": f"actions={[i.get('actions') for i in wanted]}"})
+    out.append({"name": "interactive-confirm-half", "ok": None,
+                "detail": "OK on the blocked card must send no shell:action_sent and leave Steam untouched; "
+                          "that half needs a clean screen and is written out in docs/qa/v0.1-acceptance.md"})
     return out
 
 
@@ -497,6 +694,12 @@ def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
         return [hub, shell, pre_restart(env, "hub"), pre_restart(env, "shell")]
     if item_id == "12":
         return [hub, shell, home, pre_restart(env, "hub")]
+    if item_id == "13":
+        return [hub, shell, home,
+                need("logind-suspend", journal_has_suspend(env),
+                     f"journal this boot has {env.baseline.get('suspend_events', '0')} suspend/resume "
+                     "event(s) (the sleep half is the platform's, not the player's); "
+                     f"last: {env.baseline.get('suspend_last', '')[:120]}")]
     return [hub]
 
 
@@ -577,6 +780,8 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
     outdir = ctx.evidence_root / f"{item_id}-{slug}"
     outdir.mkdir(parents=True, exist_ok=True)
 
+    if item_id in MARKER_ITEMS:
+        env.refresh_markers()
     pre = preconditions_for(env, item_id)
     blocked = [p for p in pre if not p["ok"]]
     checks_out = item_checks(env, item_id)
@@ -586,6 +791,11 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
             probe_checks, evidence = probe_01(ctx, env, outdir)
             checks_out = checks_out + probe_checks
     elif not blocked:
+        if item_id in QA_HUB_ITEMS:
+            hub = ctx.qa_hub(QA_HUB_ITEMS[item_id], outdir, seed_progress=item_id in QA_HUB_SEED)
+            checks_out = checks_out + qa_hub_checks(item_id, hub)
+            evidence += ["qa-hub.json", "qa-hub-start.txt", "qa-hub-home.body",
+                         "qa-hub-sources.body", "qa-hub-search.body"]
         checks_out = checks_out + [{
             "name": "interactive-probe",
             "ok": None,
@@ -594,12 +804,8 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
         }]
     if blocked:
         verdict = "blocked"
-    elif any(c.get("ok") is None for c in checks_out) or not checks_out:
-        verdict = "criteria-tbd"
-    elif any(c.get("ok") is False for c in checks_out):
-        verdict = "fail"
     else:
-        verdict = "pass"
+        verdict = checks.verdict_for(False, checks_out)
 
     result = {
         "item": item_id,
@@ -697,6 +903,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--list", action="store_true", help="list the item ids and exit")
     ap.add_argument("--evidence-dir", default=str(REPO_ROOT / "artifacts" / "qa" / "v0.1"))
     ap.add_argument("--hub-url", default=os.environ.get("HES_QA_HUB_URL", "http://127.0.0.1:8787"))
+    ap.add_argument("--qa-hub-url", default=os.environ.get("HES_QA_FIXTURE_HUB_URL",
+                                                       "http://127.0.0.1:8788"),
+                    help="the isolated QA hub the source-state items (02/04/05) run against")
     ap.add_argument("--guest-dir", default=os.environ.get("HES_QA_GUEST_DIR", "~/qa/v01"))
     ap.add_argument("--ydo", default=os.environ.get("HES_QA_YDO", "~/ydo.sh"))
     ap.add_argument("--capture-script", default=os.environ.get("HES_CAPTURE_SCRIPT", DEFAULT_CAPTURE))

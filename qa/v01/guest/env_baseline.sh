@@ -59,5 +59,10 @@ OUT="${1:-/dev/stdout}"
 
   echo "home_free_gb=$(df -BG --output=avail "$HOME" 2>/dev/null | tail -1 | tr -d ' G' || true)"
   echo "boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || true)"
+
+  # Acceptance 13: proof the machine really slept. logind logs a suspend/resume pair and the
+  # kernel logs PM suspend entry/exit; count them since boot.
+  echo "suspend_events=$(journalctl -b -o cat --no-pager 2>/dev/null | grep -cEi 'PM: suspend (entry|exit)|Reached target.*(Sleep|Suspend)|systemd-suspend' || true)"
+  echo "suspend_last=$(journalctl -b -o cat --no-pager 2>/dev/null | grep -Ei 'PM: suspend (entry|exit)|systemd-suspend' | tail -2 | tr '\n' '|' || true)"
 } | tee "$OUT" >/dev/null
 cat "$OUT"
