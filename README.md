@@ -9,7 +9,7 @@ apps/
   desktop/            桌面端
     gpui/             Rust + GPUI 的 TV UI（crate relay-tv-gpui）
     electron/ public/ server.js scripts/ tests/   Speed TV 的 Web / Electron PoC
-    .cache/           Steam 封面与库元数据兑底（gpui 和 Electron 共用）
+    .cache/           Steam 封面与库元数据兑底（gpui 和 Electron 共用，本地生成，不进仓库）
   android-tv/         Android TV / Google TV 应用（含内嵌 Watching API server）
   web-launcher-mock/  React + Vite 的 launcher 界面原型
 docs/
@@ -23,7 +23,7 @@ docs/
 
 - **gpui（Rust）**：`cd apps/desktop/gpui && cargo run --release`。直接读 Launcher API（`127.0.0.1:8788` / `8787`）、Steam `libraryfolders.vdf` 与 `appmanifest_*.acf`、`%APPDATA%/Relay TV/iptv.db`；IPTV 需要 `ffmpeg` 在 `PATH`。能力与已知缺口见 `apps/desktop/gpui/README.md`。
 - **Electron / Web PoC**：`cd apps/desktop && npm install`，`npm start` 启本地服务（`127.0.0.1:4173`），`npm run electron` 开全屏壳，`npm run dist` 打便携包到 `release/`。完整说明在 `apps/desktop/README.md`。
-- 两者共用 `apps/desktop/.cache/steam-artwork.json` 和 `steam-library.json`，所以 `gpui/` 必须和 `.cache/` 保持兄弟目录关系。
+- 两者共用 `apps/desktop/.cache/steam-artwork.json` 和 `steam-library.json`，所以 `gpui/` 必须和 `.cache/` 保持兄弟目录关系。这两个文件由本机 Steam 账号数据派生，已 gitignore；需要时在 `apps/desktop` 里跑 `node scripts/hydrate-steam-library.mjs` 重新生成。
 
 ### apps/android-tv
 
@@ -45,4 +45,4 @@ React + Vite 的 launcher 界面原型（原名 `nova-tv-launcher-mock`）：`cd
 
 ## 构建产物
 
-`node_modules/`、`target/`、`release/`、`dist/`、Gradle 的 `build/` 和 `.gradle/`、`gpui/.cache/` 都已忽略，本地保留，需要时重新生成。
+`node_modules/`、`target/`、`release/`、`dist/`、Gradle 的 `build/` 和 `.gradle/`、`gpui/.cache/`、`apps/desktop/.cache/` 都已忽略，本地保留，需要时重新生成。
