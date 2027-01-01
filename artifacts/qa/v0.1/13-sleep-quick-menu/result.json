@@ -4,9 +4,9 @@
   "title": "快捷菜单休眠：机器真的睡着，唤醒后回启动器且焦点不变",
   "owner": "linux dev + gpui dev",
   "verdict": "blocked",
-  "ran_at_utc": "2027-01-01T12:07:00Z",
+  "ran_at_utc": "2027-01-01T12:11:03Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -26,7 +26,16 @@
   ],
   "criteria_status": "ready",
   "criteria_gaps": [],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -50,6 +59,10 @@
   ],
   "checks": [],
   "blockers": [
+    {
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "logind-suspend",
       "detail": "journal this boot has 0 suspend/resume event(s) (the sleep half is the platform's, not the player's); last: "

@@ -469,6 +469,28 @@ def journal_has_suspend(env: Env) -> bool:
         return False
 
 
+def pre_commits(env: Env) -> dict[str, Any]:
+    """WIRE §6: the binaries announce their commit on the first line; read it before judging.
+
+    Going by `strings` or by file mtime is how the F-19/F-22 mix-up happened. If we cannot read
+    the commit - or it is not the commit the caller expects - the run cannot judge this build.
+    """
+    commits = checks.build_commits(env.markers)
+    want_hub = env.ctx.args.expect_hub_commit
+    want_shell = env.ctx.args.expect_shell_commit
+    ok = bool(commits["hub"] and commits["shell"])
+    if ok and want_hub and not commits["hub"].startswith(want_hub):
+        ok = False
+    if ok and want_shell and not commits["shell"].startswith(want_shell):
+        ok = False
+    detail = (f"hub={commits['hub']!r} shell={commits['shell']!r} "
+              f"(expected hub={want_hub!r} shell={want_shell!r})")
+    if not (commits["hub"] and commits["shell"]):
+        detail += (" - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet "
+                   "(WIRE §6), so the running build cannot be verified")
+    return need("build-commits", ok, detail)
+
+
 def pre_home(env: Env) -> dict[str, Any]:
     ok = env.home is not None and bool(env.home.get("rows"))
     detail = "GET /v1/home -> " + ("200" if env.home is not None else
@@ -580,6 +602,20 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
             out.append({"name": "source-candidates-shape",
                         "ok": all({"id", "name", "path"} <= set(c or {}) for c in (clist or [])),
                         "detail": f"candidates={clist}"})
+            # WIRE §11 (2027-01-01): candidates must not list a folder that is already a source
+            # (including an error source); all-added => empty list => 'No folders to add yet.'
+            try:
+                src_body = json.loads(env.api.get("sources", {}).get("body") or "{}")
+            except json.JSONDecodeError:
+                src_body = {}
+            taken = {str((s.get("config") or {}).get("root")) for s in src_body.get("sources", [])}
+            overlap = [c.get("path") for c in (clist or []) if c.get("path") in taken]
+            out.append({"name": "candidates-exclude-added-sources",
+                        "ok": False if overlap else None,
+                        "detail": (f"candidates already added as sources: {overlap} "
+                                   f"(WIRE §11 says the endpoint filters them; linux dev has not "
+                                   f"changed it yet -> criteria-tbd)") if overlap else
+                                  f"no candidate overlaps the {len(taken)} existing source root(s)"})
     if item_id == "11":
         opts = env.api.get("appearance_options", {})
         code = opts.get("http_code", 0)
@@ -795,6 +831,11 @@ def qa_hub_checks(item_id: str, hub: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def preconditions_for(env: Env, item_id: str) -> list[dict[str, Any]]:
+    base = [pre_commits(env)]
+    return base + _item_preconditions(env, item_id)
+
+
+def _item_preconditions(env: Env, item_id: str) -> list[dict[str, Any]]:
     hub = pre_hub(env)
     shell = pre_shell(env)
     home = pre_home(env)
@@ -1177,6 +1218,7 @@ def run_item(ctx: Ctx, env: Env, item_id: str) -> dict[str, Any]:
         "criteria": criteria_for(item_id),
         "criteria_status": "pending-markers" if CRITERIA_GAPS.get(item_id) else "ready",
         "criteria_gaps": CRITERIA_GAPS.get(item_id, []),
+        "build_commits": checks.build_commits(env.markers),
         "preconditions": pre,
         "checks": checks_out,
         "blockers": [{"name": b["name"], "detail": b["detail"]} for b in blocked],
@@ -1311,6 +1353,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--capture-resize", type=int, default=int(os.environ.get("HES_CAPTURE_RESIZE", "1600")))
     ap.add_argument("--logs-since", default=os.environ.get("HES_QA_LOGS_SINCE", ""),
                     help="systemd time bound for the marker dump (default: this boot)")
+    ap.add_argument("--expect-hub-commit", default=os.environ.get("HES_QA_EXPECT_HUB_COMMIT", ""),
+                    help="commit the hub must announce on its hub:start line (WIRE §6)")
+    ap.add_argument("--expect-shell-commit", default=os.environ.get("HES_QA_EXPECT_SHELL_COMMIT", ""),
+                    help="commit the shell must announce on its shell:first_frame line (WIRE §6)")
     ap.add_argument("--fixtures", action="store_true",
                     help="(re)build the QA movie/steam/plugin fixtures on the guest first")
     ap.add_argument("--slices", action="store_true",

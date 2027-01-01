@@ -3,10 +3,10 @@
   "slug": "plugins",
   "title": "插件 tab/widget 加载、关掉消失、崩溃不中断播放",
   "owner": "linux dev + gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:07:00Z",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T12:11:03Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -26,7 +26,16 @@
   ],
   "criteria_status": "ready",
   "criteria_gaps": [],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -48,50 +57,12 @@
       "detail": "systemd unit hes-hub (scope=user); the runner restarts with `systemctl --user restart hes-hub` (override with --restart-all-cmd on another machine)"
     }
   ],
-  "checks": [
+  "checks": [],
+  "blockers": [
     {
-      "name": "fixture-plugins-load",
-      "ok": true,
-      "detail": "GET /v1/plugins -> HTTP 200; installed=['qa-tab', 'qa-widget'] (qa-broken has an invalid manifest and must be skipped)"
-    },
-    {
-      "name": "plugins-in-home-tabs-and-widgets",
-      "ok": true,
-      "detail": "/v1/home tabs=['qa-tab'] widgets=['qa-widget']"
-    },
-    {
-      "name": "plugin-view-declarative",
-      "ok": true,
-      "detail": "GET /v1/plugins/qa-tab/view?surface=tab -> HTTP 200; root=yes unavailable=None"
-    },
-    {
-      "name": "disable-removes-tab",
-      "ok": true,
-      "detail": "PUT /v1/plugins/qa-tab enabled=false -> HTTP 200; /v1/home tabs=[] widgets=['qa-widget']"
-    },
-    {
-      "name": "disabled-plugin-stays-off-after-restart",
-      "ok": true,
-      "detail": "after restart: /v1/home tabs=[] widgets=['qa-widget']"
-    },
-    {
-      "name": "broken-plugin-isolated",
-      "ok": true,
-      "detail": "qa-broken view -> HTTP 404, unavailable=None (a bad manifest/view must not take the other plugins down)"
-    },
-    {
-      "name": "interactive-screen-half",
-      "ok": null,
-      "detail": "the plugin tab and widget must draw on the home screen and be turned off from Settings > Plugins with the remote, with playback carrying on; the dev hub has no plugins installed, so the screen half needs a shell pointed at a hub that has them"
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
     }
   ],
-  "blockers": [],
-  "evidence": [
-    "qa-hub-start.txt",
-    "plugins.json",
-    "home-plugin-on.body",
-    "view-qa-tab.json",
-    "home-plugin-off.body",
-    "home-after-restart.body"
-  ]
+  "evidence": []
 }

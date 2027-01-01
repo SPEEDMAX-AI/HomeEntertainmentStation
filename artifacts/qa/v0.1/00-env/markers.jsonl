@@ -350,3 +350,5 @@
 {"monotonic_us": 3266269825, "realtime_us": 1798805212859425, "unit": "hes-shell.service", "pid": "181552", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=11485"}
 {"monotonic_us": 3267010749, "realtime_us": 1798805213600348, "unit": "hes-shell.service", "pid": "181552", "message": "shell:focus kind=search row=- item=- t=12226"}
 {"monotonic_us": 3267756160, "realtime_us": 1798805214345759, "unit": "hes-shell.service", "pid": "181552", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=12971"}
+{"monotonic_us": 3349378767, "realtime_us": 1798805295968367, "unit": "hes-shell.service", "pid": "181552", "message": "shell:focus kind=slot row=- item=connect-source t=94594"}
+{"monotonic_us": 3356966986, "realtime_us": 1798805303556586, "unit": "hes-shell.service", "pid": "181552", "message": "shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=102182"}

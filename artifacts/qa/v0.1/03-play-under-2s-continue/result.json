@@ -3,10 +3,10 @@
   "slug": "play-under-2s-continue",
   "title": "按确定 2 秒内开始播；退出再进在继续看第一排且进度正确",
   "owner": "linux dev + ip tv dev + gpui dev",
-  "verdict": "criteria-tbd",
-  "ran_at_utc": "2027-01-01T12:06:48Z",
+  "verdict": "blocked",
+  "ran_at_utc": "2027-01-01T12:11:00Z",
   "commit": {
-    "HEAD": "e5ed057b196e786dc6029c8449d99a1f98507d17",
+    "HEAD": "244a09ffa0c0170018a914237b1c535fa91770a5",
     "origin/dev": "8f83abe1b2985f74f6111b6455da9e3c0533b780",
     "origin/gpui-shell-v01": "b77dc41232b3d998c1702c7e59cc15bd1bf63baf",
     "origin/hes-data-layer": "f16e7b2f811bb95a1f72a05ef6938896366e3d28",
@@ -30,7 +30,16 @@
       "owner": "gpui dev"
     }
   ],
+  "build_commits": {
+    "hub": null,
+    "shell": null
+  },
   "preconditions": [
+    {
+      "name": "build-commits",
+      "ok": false,
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
+    },
     {
       "name": "hub-api",
       "ok": true,
@@ -57,41 +66,12 @@
       "detail": "mpv must run with --input-ipc-server for the first-frame timestamp"
     }
   ],
-  "checks": [
+  "checks": [],
+  "blockers": [
     {
-      "name": "continue-row-first",
-      "ok": true,
-      "detail": "row order: [('continue', 'CONTINUE'), ('recent-games', 'RECENT'), ('all', 'DISCOVERY')]"
-    },
-    {
-      "name": "continue-progress-matches-seed",
-      "ok": true,
-      "detail": "continue first item: 'QARename Movie' progress={'positionMs': 60000, 'durationMs': 300000} (seeded 60000 of 300000)"
-    },
-    {
-      "name": "interactive-play-under-2s",
-      "ok": null,
-      "detail": "OK on the card starts mpv within 2000 ms of shell:action_sent; the press is written out in docs/qa/v0.1-acceptance.md"
-    },
-    {
-      "name": "short-clip-at-41pct-still-in-continue",
-      "ok": true,
-      "detail": "a 12 s clip at 5000/12000 (41%) must stay in CONTINUE (F-16: the old `is_untouched` cut off at 15 s position and dropped every short clip); continue items: ['QARename Movie'] progress={'positionMs': 5000, 'durationMs': 12000}"
-    },
-    {
-      "name": "interactive-probe",
-      "ok": null,
-      "detail": "the interactive steps of this item are written out in docs/qa/v0.1-acceptance.md but not scripted in the runner yet; the checks above are observations only"
+      "name": "build-commits",
+      "detail": "hub=None shell=None (expected hub='' shell='') - `hub:start commit=<sha>` / `shell:first_frame commit=<sha>` not printed yet (WIRE §6), so the running build cannot be verified"
     }
   ],
-  "blockers": [],
-  "evidence": [
-    "qa-hub.json",
-    "qa-hub-start.txt",
-    "qa-hub-home.body",
-    "qa-hub-sources.body",
-    "qa-hub-search.body",
-    "qa-hub-add-source.txt",
-    "qa-hub-home-after-add.body"
-  ]
+  "evidence": []
 }
