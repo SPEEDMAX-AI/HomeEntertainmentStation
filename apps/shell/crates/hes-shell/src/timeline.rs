@@ -3,7 +3,7 @@
 //! machine-checked):
 //!
 //! ```text
-//! shell:first_frame t=<ms since the shell process started>
+//! shell:first_frame t=<ms since the shell process started> commit=<short sha|unknown>
 //! shell:action_sent item=<itemId> t=<ms since the shell process started>
 //! shell:focus kind=<item|widget|tab|search|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
 //! ```
@@ -15,6 +15,12 @@ use std::io::Write;
 use std::time::Instant;
 
 use crate::focus::FocusId;
+
+/// The short commit this binary was built from (`build.rs`), or `unknown` when there was no git
+/// checkout at build time.
+pub fn build_commit() -> &'static str {
+    option_env!("HES_COMMIT").unwrap_or("unknown")
+}
 
 /// The clock every `t=` is measured from: the shell process start.
 pub struct Timeline {
@@ -31,11 +37,16 @@ impl Timeline {
         self.start.elapsed().as_millis() as u64
     }
 
-    /// `shell:first_frame t=<ms>`: the first frame drawn from a `HomeSnapshot` (the home screen is
-    /// interactive). Printed once per process, offline or online alike - D2 still counts, since a
-    /// cached snapshot is a usable home screen.
+    /// `shell:first_frame t=<ms> commit=<sha>`: the first frame drawn from a `HomeSnapshot` (the
+    /// home screen is interactive). Printed once per process, offline or online alike - D2 still
+    /// counts, since a cached snapshot is a usable home screen. The commit is stamped in at build
+    /// time (WIRE §6) so a deployed binary says which commit it is without guessing.
     pub fn first_frame(&self) -> String {
-        format!("shell:first_frame t={}", self.ms())
+        format!(
+            "shell:first_frame t={} commit={}",
+            self.ms(),
+            build_commit()
+        )
     }
 
     /// `shell:action_sent item=<itemId> t=<ms>`: the moment the confirm key sends this plan's steps.
@@ -98,7 +109,14 @@ mod tests {
         let frame = timeline.first_frame();
         assert!(frame.starts_with("shell:first_frame t="), "got {frame}");
         let rest = frame.trim_start_matches("shell:first_frame t=");
-        assert!(rest.chars().all(|c| c.is_ascii_digit()), "got {frame}");
+        let (ms, commit) = rest.split_once(' ').expect("t= and commit= on one line");
+        assert!(ms.chars().all(|c| c.is_ascii_digit()), "got {frame}");
+        let commit = commit.trim_start_matches("commit=");
+        assert!(!commit.is_empty(), "the build says which commit it is: {frame}");
+        assert!(
+            commit == "unknown" || commit.chars().all(|c| c.is_ascii_hexdigit()),
+            "commit is a short sha or unknown: {frame}"
+        );
 
         let sent = timeline.action_sent("item-1");
         assert!(sent.starts_with("shell:action_sent item=item-1 t="), "got {sent}");
