@@ -469,6 +469,8 @@ def criteria_for(item_id: str) -> list[str]:
         "10": [
             "every v0.1 screen screenshot has no app icon grid; Settings is not on the home focus path",
             "no screen in the v0.1 flows asks for a password or credential on the remote",
+            "the apps page lists GET /v1/apps (hub config [[apps]]) as names only, read-only: OK on a row "
+            "sends no shell:action_sent and starts nothing; an empty list shows No apps listed yet.",
         ],
         "11": [
             "PUT /v1/appearance then GET returns the new value and the screen changes without a restart",
@@ -481,8 +483,10 @@ def criteria_for(item_id: str) -> list[str]:
             "a broken manifest/view marks that block unavailable while mpv time-pos keeps moving",
         ],
         "13": [
-            "the last `shell:focus` line before sleep and the first one after wake are identical (same kind/row/item)",
-            "sleep goes through logind (journal has the suspend/resume events) and prints no `shell:action_sent` line",
+            "no new `shell:focus` line after wake: the last line before sleep is still the current focus "
+            "(the shell only logs on focus change, so equal-before-and-after means no new line)",
+            "the wake screenshot is the launcher home with the focus still on the same card",
+            "sleep goes through logind (journal has a suspend/wake pair) and prints no `shell:action_sent` line",
         ],
     }.get(item_id, [])
 
@@ -536,6 +540,23 @@ def item_checks(env: Env, item_id: str) -> list[dict[str, Any]]:
             out.append({"name": "focus-log-marker", "ok": None,
                         "detail": "no `shell:focus kind=<> row=<> item=<>` line in this boot's journal yet "
                                   "(WIRE §6 frozen the format; needs a shell build that logs it)"})
+    if item_id == "10":
+        apps = env.api.get("apps", {})
+        code = apps.get("http_code", 0)
+        try:
+            body = json.loads(apps.get("body") or "{}") if code == 200 else {}
+        except json.JSONDecodeError:
+            body = {}
+        listed = body.get("apps") if isinstance(body, dict) else None
+        out.append({"name": "apps-endpoint", "ok": True if code == 200 else None,
+                    "detail": f"GET /v1/apps -> HTTP {code}; "
+                              + (f"apps={len(listed)} (hub config [[apps]], read-only)" if code == 200
+                                 else "WIRE §9 - not in this hub build yet, so the apps page cannot be "
+                                      "judged (not a failure of a delivered endpoint)")})
+        if code == 200:
+            icons = [a for a in (listed or []) if a.get("icon") or a.get("iconUrl")]
+            out.append({"name": "apps-list-has-no-icons", "ok": not icons,
+                        "detail": f"apps entries carrying an icon field: {icons}"})
     if item_id == "09":
         search = env.api.get("search", {})
         if search.get("http_code") == 200:
