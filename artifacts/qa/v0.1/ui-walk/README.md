@@ -47,3 +47,31 @@
    如果产品期望键盘 Menu 键也能开，需补一条绑定；否则「按 Menu 键进设置」的清单措词改为「按 `m` / 手柄 Start」。
 
 `shell:action_sent` 在整个走查里 0 行（没有任何确认键落到可执行条目上），符合预期。
+
+---
+
+# 第二轮走查：F-07 添加目录全链（20:07–20:08 本地 / 12:07–12:08 UTC）
+
+环境：`hes-shell` 12:04 构建（`9465300`）、`hes-hub` 12:01 构建（`c97cb72`）；
+`/v1/sources` = `[{id: movies, displayName: movies, itemCount: 2}]`，`/v1/source-candidates` = `[{id: _home_arch_media_movies, name: movies}]`。
+
+| 文件 | 步骤 | 结果 |
+|---|---|---|
+| `20-f07-home` | 首页 | 继续看 2 / 全部 2（Sample、Second 带进度条）；左上角 logo 已换成 design-system 那张 |
+| `21-f07-sources` | `m` → Enter → Enter（Content sources） | ✅ **整页打开**：标题 Content sources；行 1 `movies` + 副标题 `On · 2 items`（焦点在第一行）；行 2 `Add folder`；底部说明 Removing stops scanning… |
+| `22-f07-candidates` | Down → Enter（Add folder） | ✅ 候选列表页：标题 Add folder，一行 `movies`（**只有目录名、无路径、无输入框**），焦点在该行 |
+| `23-f07-after-add` | Enter（选 `movies`） | ✅ 回 07 页，仍 `movies` / `On · 2 items`；hub 日志 `source added source=movies`；`/v1/sources` **仍只有一个 `movies`（同 root 复用 id，没重复）** |
+| `24-f07-remove-confirm` | 在 `movies` 行按 OK | ⚠️ 行右侧出现红字 **`Remove?`**（二次确认）——与 PM 口径「移除不二次确认」不符（F-22）；此时 `/v1/sources` 未变 |
+| `25-f07-removed` | 再按一次 OK | ✅ `/v1/sources` = `[]`（disabled 已过滤）；`/v1/home` 只剩 `slots=[connect-source]`、rows 空；hub 日志 `source disabled source=movies` |
+| `26-f07-readded` | 焦点已在 `Add folder` → Enter → Enter（选 `movies`） | ✅ 回 07 页；`/v1/sources` 又是 `movies`（**原 id**）；`/v1/home` 的行和进度都回来了（Sample 5000/12000、Second 3000/30000） |
+| `27-appearance-page` | Esc → Down → Enter（Appearance） | ✅ **整页打开**：Theme（右列值 `深色`）、Wallpaper（`Built-in`）、Icons（`Built-in`）、Restore defaults；**右列在 Linux 上完整可见**（Windows 侧被裁是 Windows-only） |
+| `28-key-menu-139` | Esc ×2 回首页 → `ydo.sh 139`（KEY_MENU） | ❌ 无反应（F-21 仍在 9465300；别名在 `df7e17e`，装上后复测） |
+
+`strings ~/.local/bin/hes-shell`：`Restore defaults` 1、`No folders to add yet.` 1、`Not changeable` 0（→ 这是新壳，F-19 不复现）。
+
+## 这轮发现
+- **F-22（gpui dev）**：9465300 上 07 的「移除」仍是两段式（`Remove?` 确认），且源行副标题写 `On · 2 items`（口径是 `2 items`，无 `On`/`Off`）。
+- **F-19 结案候选**：当前 VM 壳上 Content sources / Appearance 两页都整页打开，不再只冒节标题——早先那三张图是早于 `2e9a44c` 的旧壳。
+- **候选项未过滤已添加的源**：`movies` 已加依旧在候选列表里（再选一次→复用 id，不出重复）；是否该过滤待架构师定口径。
+- **空态 `No folders to add yet.` 未跑到**：VM 的 hub 配了 media 根，候选非空。
+
