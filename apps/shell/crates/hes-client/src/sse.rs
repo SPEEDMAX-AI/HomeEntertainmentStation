@@ -1,10 +1,11 @@
-//! A small Server-Sent Events reader. The hub's stream is only an invalidation hint (CONTRACT
-//! §1.5: "SSE 只做失效通知，正确性由轮询 `revision` 兜底"), so this reader does not retry, does
-//! not keep a last-event id, and just hands events to the caller until the stream ends.
+//! A small Server-Sent Events reader. The hub's stream only invalidates (WIRE §1: `event:
+//! invalidate`, `data: {"topics":[...]}`), so the reader does not retry and carries no data of its
+//! own - the shell refetches the resources the topics name, and the revision poll stays the
+//! correctness path (CONTRACT §1.5).
 
 use std::io::BufRead;
 
-use crate::wire::HomeSnapshot;
+use hes_proto::{Invalidate, Topic};
 
 /// One event as the wire carries it: an optional `event:` name (default `message`) and the
 /// `data:` lines joined with newlines.
@@ -72,31 +73,15 @@ fn finish(event: String, data: Vec<String>) -> Option<SseEvent> {
     })
 }
 
-/// What the shell cares about from an invalidation event: which parts of its view went stale.
-/// The hub may send `home`, `appearance` or `plugins`; an unknown or empty name invalidates the
-/// home snapshot, which is the safe side to be on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Invalidated {
-    Home,
-    Appearance,
-    Plugins,
-}
-
-pub fn invalidated_from(event: &SseEvent) -> Invalidated {
-    match event.event.as_str() {
-        "appearance" => Invalidated::Appearance,
-        "plugins" => Invalidated::Plugins,
-        _ => Invalidated::Home,
+/// The topics an `invalidate` event names. Anything else - an unknown event name, a payload that
+/// is not an `Invalidate` - is ignored, because the revision poll covers for a missed event.
+pub fn invalidated_topics(event: &SseEvent) -> Vec<Topic> {
+    if event.event != "invalidate" {
+        return Vec::new();
     }
-}
-
-/// `GET /v1/home` served from the SSE stream: `TODO(contract)`, a hub that pushes the snapshot
-/// itself. The shell supports it because the parser is already here; polling stays the fallback.
-pub fn snapshot_from(event: &SseEvent) -> Option<HomeSnapshot> {
-    if event.event != "home" {
-        return None;
-    }
-    serde_json::from_str::<HomeSnapshot>(&event.data).ok()
+    serde_json::from_str::<Invalidate>(&event.data)
+        .map(|invalidate| invalidate.topics)
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -114,12 +99,13 @@ mod tests {
 
     #[test]
     fn named_events_and_comments_are_read() {
-        let text = ": keep-alive\n\nevent: home\ndata: {\"revision\":1}\n\nevent: appearance\ndata: {\"revision\":2}\n\n";
+        let text = ": keep-alive\n\nevent: invalidate\ndata: {\"topics\":[\"home\"]}\n\nevent: invalidate\ndata: {\"topics\":[\"appearance\",\"plugins\"]}\n\n";
         let read = events(text);
         assert_eq!(read.len(), 2);
-        assert_eq!(read[0].event, "home");
-        assert_eq!(read[0].data, "{\"revision\":1}");
-        assert_eq!(read[1].event, "appearance");
+        assert_eq!(read[0].event, "invalidate");
+        assert_eq!(read[0].data, "{\"topics\":[\"home\"]}");
+        assert_eq!(invalidated_topics(&read[0]), vec![Topic::Home]);
+        assert_eq!(invalidated_topics(&read[1]), vec![Topic::Appearance, Topic::Plugins]);
     }
 
     #[test]
@@ -134,15 +120,13 @@ mod tests {
     }
 
     #[test]
-    fn the_event_name_picks_what_went_stale() {
-        let home = SseEvent { event: "home".into(), data: String::new() };
-        let appearance = SseEvent { event: "appearance".into(), data: String::new() };
-        let plugins = SseEvent { event: "plugins".into(), data: String::new() };
-        let unknown = SseEvent { event: "whatever".into(), data: String::new() };
-        assert_eq!(invalidated_from(&home), Invalidated::Home);
-        assert_eq!(invalidated_from(&appearance), Invalidated::Appearance);
-        assert_eq!(invalidated_from(&plugins), Invalidated::Plugins);
-        // Unknown names invalidate the home snapshot: the safe side.
-        assert_eq!(invalidated_from(&unknown), Invalidated::Home);
+    fn only_invalidate_events_name_topics() {
+        let invalidate = SseEvent { event: "invalidate".into(), data: r#"{"topics":["home","components"]}"#.into() };
+        assert_eq!(invalidated_topics(&invalidate), vec![Topic::Home, Topic::Components]);
+        // Unknown event names and broken payloads name nothing: the poll covers for them.
+        let other = SseEvent { event: "message".into(), data: r#"{"topics":["home"]}"#.into() };
+        assert!(invalidated_topics(&other).is_empty());
+        let broken = SseEvent { event: "invalidate".into(), data: "not json".into() };
+        assert!(invalidated_topics(&broken).is_empty());
     }
 }

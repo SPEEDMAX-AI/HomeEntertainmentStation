@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::wire::HomeSnapshot;
+use hes_proto::HomeSnapshot;
 
 /// CONTRACT §1.4: "超过 10 分钟没连上 hub，清空快照，只留「后端没起来」".
 pub const OFFLINE_TTL: Duration = Duration::from_secs(10 * 60);
@@ -120,7 +120,7 @@ fn from_ms(ms: u64) -> SystemTime {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::wire::{HomeRow, HomeSnapshot, Role};
+    use hes_proto::{CardShape, HomeRow, HomeSnapshot, Role, RowKind};
 
     fn snapshot(revision: u64) -> HomeSnapshot {
         HomeSnapshot {
@@ -129,11 +129,11 @@ mod tests {
             slots: Vec::new(),
             rows: vec![HomeRow {
                 id: "continue".into(),
-                kind: crate::wire::RowKind::Continue,
+                kind: RowKind::Continue,
                 title: "Continue watching".into(),
                 meta_count: None,
                 stale: false,
-                card_shape: crate::wire::CardShape::Landscape,
+                card_shape: CardShape::Landscape,
                 items: Vec::new(),
                 total: 0,
                 view_all: None,

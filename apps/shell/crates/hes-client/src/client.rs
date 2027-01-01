@@ -11,7 +11,7 @@ use std::time::SystemTime;
 use crate::endpoints;
 use crate::snapshot::{CachedSnapshot, SnapshotStore};
 use crate::sse::SseReader;
-use crate::wire::*;
+use hes_proto::*;
 
 /// Where the hub listens by default (`HUB-RUNTIME` §4).
 #[derive(Debug, Clone)]
@@ -104,8 +104,7 @@ impl HubClient {
         self.get_json(&endpoints::plugin_view(plugin_id, surface))
     }
 
-    /// `POST /v1/action-plans` - the confirm key (CONTRACT §1.2). `TODO(contract)`: the request
-    /// path is provisional, the plan shape is the contract's.
+    /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
     pub fn request_plan(&self, item_id: &str, action: &str) -> Result<ActionPlan, ClientError> {
         let body = serde_json::json!({ "itemId": item_id, "action": action }).to_string();
         let response = self
@@ -120,8 +119,20 @@ impl HubClient {
         serde_json::from_str::<ActionPlan>(&text).map_err(|error| ClientError::Decode(error.to_string()))
     }
 
-    /// `GET /v1/search?q=` (PRD F-06). `TODO(contract)`: path provisional.
-    pub fn search(&self, query: &str) -> Result<Vec<ItemRef>, ClientError> {
+    /// `POST /v1/progress` (WIRE §1). The hub owns progress; the shell only hands over what the
+    /// player reported (CONTRACT §1.1, PRD §12.2 rule 6).
+    pub fn post_progress(&self, report: &ProgressReport) -> Result<(), ClientError> {
+        let body = serde_json::to_string(report).map_err(|error| ClientError::Decode(error.to_string()))?;
+        self.agent
+            .post(&self.url(endpoints::PROGRESS))
+            .set("content-type", "application/json")
+            .send_string(&body)
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        Ok(())
+    }
+
+    /// `GET /v1/search?q=` -> `{ query, items }` (WIRE §1).
+    pub fn search(&self, query: &str) -> Result<SearchResponse, ClientError> {
         let path = format!("{}?q={}", endpoints::SEARCH, encode(query));
         self.get_json(&path)
     }
@@ -330,7 +341,7 @@ mod tests {
     #[test]
     fn health_appearance_plugins_and_the_plugin_view_are_read() {
         let base = fake_hub(vec![
-            (endpoints::HEALTH, r#"{"ok":true,"revision":9}"#),
+            (endpoints::HEALTH, r#"{"ok":true,"revision":9,"version":"0.1.0"}"#),
             (
                 endpoints::APPEARANCE,
                 r#"{"revision":3,"themeId":"dark","wallpaper":{"source":"builtin"},"icons":{"overrides":[]}}"#,
@@ -344,7 +355,10 @@ mod tests {
             (endpoints::PLUGINS, r#"[{"id":"clock","title":"Clock","enabled":true,"provides":["widget"]}]"#),
         ]);
         let client = HubClient::new(&base, temp_cache());
-        assert_eq!(client.health().unwrap().revision, 9);
+        let health = client.health().unwrap();
+        assert!(health.ok);
+        assert_eq!(health.revision, 9);
+        assert_eq!(health.version, "0.1.0");
         assert_eq!(client.appearance().unwrap().theme_id, "dark");
         assert_eq!(client.plugins().unwrap()[0].provides, vec![PluginSurface::Widget]);
         let view = client.plugin_view("clock", PluginSurface::Widget).unwrap();
@@ -394,14 +408,20 @@ mod tests {
     fn search_encodes_the_query() {
         assert_eq!(encode("the batman"), "the+batman");
         assert_eq!(encode("星际/1"), "%E6%98%9F%E9%99%85%2F1");
-        let base = fake_hub(vec![(
-            endpoints::SEARCH,
-            r#"[{"id":"item-1","kind":"movie","title":"Dune"},{"id":"app-1","kind":"game","title":"Dune game"}]"#,
-        )]);
+        let base = fake_hub(vec![
+            (endpoints::SEARCH, r#"{"query":"dune","items":[{"id":"item-1","kind":"movie","title":"Dune","actions":["play"]},{"id":"app-1","kind":"game","title":"Dune game","actions":["play"],"runnable":{"ok":false,"reasonCode":"not-installed"}}]}"#),
+        ]);
         let client = HubClient::new(&base, temp_cache());
         let hits = client.search("dune").expect("hits");
-        assert_eq!(hits.len(), 2);
-        assert_eq!(hits[1].kind, "game");
+        assert_eq!(hits.query, "dune");
+        assert_eq!(hits.items.len(), 2);
+        assert_eq!(hits.items[1].kind, "game");
+        // The hub said this game cannot run, so the card is not actionable and the token is what
+        // the shell reads (WIRE §2).
+        assert!(!hits.items[1].is_runnable());
+        assert_eq!(hits.items[1].runnable.as_ref().unwrap().reason_code.as_deref(), Some(hes_proto::reason::NOT_INSTALLED));
+        // `runnable` missing means runnable.
+        assert!(hits.items[0].is_runnable());
     }
 
     #[test]

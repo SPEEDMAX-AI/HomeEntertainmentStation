@@ -1,12 +1,11 @@
-//! The wire types the shell reads, in the shape `docs/product/CONTRACT.md` writes them
-//! (§1.4 `HomeSnapshot`, §1.6 `Appearance`, §1.7 plugin views, §1.2 `ActionPlan`).
+//! Wire DTOs shared by the hub (`apps/hub`) and the shell (`apps/shell`), in the shape
+//! `docs/product/CONTRACT.md` and `docs/architecture/WIRE-V0.1.md` freeze them:
+//! `HomeSnapshot` (§1.4), `ItemRef` (WIRE §2), `Appearance` (§1.6), plugin views (§1.7),
+//! `ActionPlan` (§1.2), plus the `/v1/health`, `/v1/search`, `/v1/progress` bodies and the SSE
+//! `invalidate` event (WIRE §1).
 //!
-//! `HUB-RUNTIME.md` gives the DTOs to `hes-proto`, which is being written on the hub side at the
-//! same time as this crate. Until that crate lands these definitions live here so the shell can
-//! be built and tested; every field name below matches the contract, so swapping this module for
-//! `hes_proto::*` is a re-export rather than a rewrite. Anything the contract leaves open is
-//! marked `TODO(contract)` and kept permissive (`#[serde(default)]`) so a hub can add fields
-//! without breaking the shell.
+//! One implementation, two consumers: the hub must not hand-write its own DTOs (WIRE §0). Fields
+//! the contract leaves optional are `#[serde(default)]` so a side that lags behind still parses.
 
 use serde::{Deserialize, Serialize};
 
@@ -96,12 +95,14 @@ pub struct ViewTarget {
     pub target: String,
 }
 
-/// One card in a row. `TODO(contract)`: 01 calls this `ItemRef` and the contract (§1.1) only
-/// names the fields of the full `Item`, so this is the shell-facing subset.
+/// One card in a row, and one hit in `/v1/search`: the frozen shape of WIRE-V0.1 §2. The full
+/// `Item` only comes from `GET /v1/items/<id>`; `progress` here is the hub's `userState` folded in
+/// (CONTRACT §1.1), which the shell reads and never edits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRef {
     pub id: String,
+    /// `movie|series|episode|live|video|photo|album|song|file|game|app|inputSource|device`.
     #[serde(default)]
     pub kind: String,
     pub title: String,
@@ -109,18 +110,31 @@ pub struct ItemRef {
     pub source_id: String,
     #[serde(default)]
     pub subtitle: Option<String>,
+    /// The hub's "same work" id (CONTRACT §1.1); ties a Steam game to its retro copy etc.
+    #[serde(default)]
+    pub canonical_id: Option<String>,
+    /// Other items the same work is offered as (WIRE §2, CONTRACT A8).
+    #[serde(default)]
+    pub related_ids: Vec<String>,
     #[serde(default)]
     pub artwork: Option<Artwork>,
     #[serde(default)]
     pub badges: Vec<Badge>,
     #[serde(default)]
     pub progress: Option<Progress>,
-    /// Whether the hub says this item can run at all, and why not.
+    /// Absent means runnable (WIRE §2).
     #[serde(default)]
     pub runnable: Option<Runnable>,
     /// `play` / `open` / `actuate` candidates the hub offers for this card.
     #[serde(default)]
     pub actions: Vec<String>,
+}
+
+impl ItemRef {
+    /// The hub's runnability call: absent means runnable, present means whatever `ok` says.
+    pub fn is_runnable(&self) -> bool {
+        self.runnable.as_ref().map(|runnable| runnable.ok).unwrap_or(true)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,13 +156,16 @@ pub struct Badge {
     pub tone: BadgeTone,
 }
 
+/// The five tones `badges[].tone` may take (WIRE §2).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BadgeTone {
     #[default]
     Neutral,
-    Warning,
-    Accent,
+    Info,
+    Ok,
+    Warn,
+    Error,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,10 +189,27 @@ impl Progress {
 #[serde(rename_all = "camelCase")]
 pub struct Runnable {
     pub ok: bool,
+    /// A stable token, never prose (WIRE §2): `not-installed`, `not-ready`, `missing-core`,
+    /// `missing-bios`, `unsupported-format`, `offline`, `unknown`. The shell maps the token to its
+    /// own text table; `reason` is only a sentence for a human to read.
     #[serde(default)]
     pub reason_code: Option<String>,
     #[serde(default)]
     pub reason: Option<String>,
+}
+
+/// The tokens WIRE-V0.1 §2 freezes for `runnable.reasonCode`.
+pub mod reason {
+    /// A Steam game that is not installed.
+    pub const NOT_INSTALLED: &str = "not-installed";
+    /// Installed but not finished: downloading or updating (`StateFlags != 4`).
+    pub const NOT_READY: &str = "not-ready";
+    pub const MISSING_CORE: &str = "missing-core";
+    pub const MISSING_BIOS: &str = "missing-bios";
+    /// The hub decided when building the plan that this container/codec cannot be played.
+    pub const UNSUPPORTED_FORMAT: &str = "unsupported-format";
+    pub const OFFLINE: &str = "offline";
+    pub const UNKNOWN: &str = "unknown";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -508,15 +542,55 @@ pub struct PlanUi {
     pub focus: Option<String>,
 }
 
-/* ---------- §1.5 health ---------- */
+/* ---------- §1.5 / WIRE §1 health, search, progress, events ---------- */
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Health {
     #[serde(default)]
     pub ok: bool,
-    /// `TODO(contract)`: the docs say the hub bumps a revision before `/v1/health` is ready, so
-    /// the shell reads it here for the poll; confirm the field name with the hub side.
+    /// Equals the newest `HomeSnapshot.revision`, so one round trip decides whether to refetch
+    /// `/v1/home` (WIRE §1).
     #[serde(default)]
     pub revision: u64,
+    #[serde(default)]
+    pub version: String,
 }
+
+/// `GET /v1/search?q=` -> `{ query, items }`, items in the frozen `ItemRef` shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResponse {
+    #[serde(default)]
+    pub query: String,
+    #[serde(default)]
+    pub items: Vec<ItemRef>,
+}
+
+/// `POST /v1/progress` body (acceptance 3/6: the hub owns the one copy of progress).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressReport {
+    pub item_id: String,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+}
+
+/// What went stale in an SSE `invalidate` event (WIRE §1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Topic {
+    Home,
+    Appearance,
+    Plugins,
+    Components,
+}
+
+/// `event: invalidate` payload: `{ "topics": ["home", ...] }`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Invalidate {
+    #[serde(default)]
+    pub topics: Vec<Topic>,
+}
+

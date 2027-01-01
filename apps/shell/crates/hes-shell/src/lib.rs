@@ -1,0 +1,13 @@
+//! `hes-shell`: the TV shell for v0.1. Everything in this crate is the pure model the GPUI window
+//! draws - the screen, where focus may go, the D5 key table, the D10 theme tokens and scrim, the
+//! D6 plugin view tree - plus the structured timing lines QA measures acceptance with.
+//!
+//! The shell only talks to `hes-client` (and through it `hes-proto`); it never reads the database,
+//! scans a folder or decides playability (HUB-RUNTIME §5).
+
+pub mod appearance;
+pub mod focus;
+pub mod home;
+pub mod keymap;
+pub mod plugin_view;
+pub mod timeline;

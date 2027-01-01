@@ -65,9 +65,27 @@ dependencies = [
 name = "hes-client"
 version = "0.1.0"
 dependencies = [
+ "hes-proto",
  "serde",
  "serde_json",
  "ureq",
+]
+
+[[package]]
+name = "hes-proto"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "hes-shell"
+version = "0.1.0"
+dependencies = [
+ "hes-client",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
