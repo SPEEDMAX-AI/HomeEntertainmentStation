@@ -257,6 +257,24 @@ pub mod metrics {
     pub const BRACKET_INSET: f32 = 8.0;
 }
 
+/// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots
+/// whose two sides are `arm` long, on a `grid` pitch. Returns the dot offsets inside the corner
+/// box, measured from its own top-left; the corner box is `arm` by `arm`.
+///
+/// The shell draws four of these - one per corner, flipped - and nothing else: focus is the
+/// bracket, there is no ring and no scale.
+pub fn bracket_geometry(arm: f32, grid: f32) -> Vec<(f32, f32)> {
+    let count = ((arm / grid).round() as usize).max(2);
+    let mut dots = Vec::with_capacity(count * 2 - 1);
+    for index in 0..count {
+        dots.push((index as f32 * grid, 0.0));
+    }
+    for index in 1..count {
+        dots.push((0.0, index as f32 * grid));
+    }
+    dots
+}
+
 /// Relative luminance (WCAG) of an sRGB colour given as `0xRRGGBB`.
 pub fn luminance(rgb: u32) -> f32 {
     let channel = |shift: u32| {
@@ -341,6 +359,24 @@ mod tests {
         // Light mode is read off the same sheet, so the two must stay distinct.
         assert_ne!(theme("light").tokens.background, dark.background);
         assert_eq!(theme("light").tokens.focus_ring, 0x141615);
+    }
+
+    #[test]
+    fn the_focus_bracket_is_an_l_of_dots_on_the_design_systems_grid() {
+        // 32px arm on an 8px grid: 4 dots along each side, sharing the corner dot.
+        let large = bracket_geometry(metrics::BRACKET_ARM_LG, metrics::BRACKET_GRID_LG);
+        assert_eq!(large.len(), 7);
+        assert_eq!(large[0], (0.0, 0.0));
+        assert_eq!(large[3], (24.0, 0.0), "the arm ends 32px out on an 8px pitch");
+        assert_eq!(large[6], (0.0, 24.0));
+        // 15px arm on a 5px grid: 3 dots a side.
+        let small = bracket_geometry(metrics::BRACKET_ARM, metrics::BRACKET_GRID);
+        assert_eq!(small.len(), 5);
+        assert!(small.iter().all(|(x, y)| *x <= metrics::BRACKET_ARM && *y <= metrics::BRACKET_ARM));
+        // Every dot sits on the pitch and no dot is repeated.
+        for window in large.windows(2) {
+            assert_ne!(window[0], window[1]);
+        }
     }
 
     #[test]

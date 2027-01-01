@@ -76,6 +76,7 @@ enum Msg {
     Plugins(Vec<hes_client::PluginSummary>),
     Apps(hes_client::AppsResponse),
     Sources(hes_client::SourcesResponse),
+    AppearanceOptions(hes_client::AppearanceOptions),
     Notice(String),
 }
 
@@ -298,6 +299,9 @@ struct Shell {
     appearance: hes_client::Appearance,
     sources: Vec<hes_client::SourceEntry>,
     sources_loaded: bool,
+    /// `GET /v1/appearance/options` (WIRE §10). `None` until the hub answers; a hub without the
+    /// endpoint leaves it `None` and the Wallpaper / Icons rows read as not changeable.
+    appearance_options: Option<hes_client::AppearanceOptions>,
     /// Where the embedded logo sample was written for `img()` to read.
     logo: PathBuf,
 }
@@ -355,6 +359,7 @@ impl Shell {
             },
             sources: Vec::new(),
             sources_loaded: false,
+            appearance_options: None,
             logo,
         }
     }
@@ -463,6 +468,7 @@ impl Shell {
                 self.sources = sources.sources;
                 self.sources_loaded = true;
             }
+            Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
             Msg::Input(control) => {
                 self.apply_control(control);
             }
@@ -625,7 +631,10 @@ impl Shell {
                     self.page = Page::Sources { focus: 0, confirm: None };
                     self.load_sources();
                 }
-                SettingsRow::Appearance => self.page = Page::Appearance { focus: 0 },
+                SettingsRow::Appearance => {
+                    self.page = Page::Appearance { focus: 0 };
+                    self.load_appearance_options();
+                }
             },
             Control::Back | Control::Home => self.page = Page::Home,
             Control::Menu => self.page = Page::Home,
@@ -683,45 +692,76 @@ impl Shell {
         });
     }
 
-    /// 12.0·8: theme / wallpaper / icons / restore defaults. Only the theme and restore write,
-    /// both through `PUT /v1/appearance`; the other two rows say what is chosen now.
+    /// 12.0·8: the theme, wallpaper, icons and restore defaults. The theme and restore always
+    /// work; the wallpaper and icon rows need `GET /v1/appearance/options` (WIRE §10) and read as
+    /// not changeable while the hub does not serve it.
     fn apply_appearance_control(&mut self, focus: usize, control: Control) {
-        use hes_shell::settings;
+        use hes_shell::settings::{self, AppearanceRow, APPEARANCE_ROWS};
         match control {
             Control::Nav(Step::Up) => {
                 self.page = Page::Appearance { focus: focus.saturating_sub(1) };
             }
             Control::Nav(Step::Down) => {
-                self.page = Page::Appearance { focus: (focus + 1).min(3) };
+                self.page = Page::Appearance { focus: (focus + 1).min(APPEARANCE_ROWS.len() - 1) };
             }
             Control::Confirm => {
-                let next = match focus {
-                    0 => Some(settings::with_theme(&self.appearance, self.appearance.theme_id != "dark")),
-                    3 => Some(settings::restored(&self.appearance)),
-                    _ => None,
+                let row = APPEARANCE_ROWS[focus.min(APPEARANCE_ROWS.len() - 1)];
+                if !settings::row_editable(row, self.appearance_options.as_ref()) {
+                    return;
+                }
+                let next = match row {
+                    AppearanceRow::Theme => Some(settings::with_theme(
+                        &self.appearance,
+                        self.appearance.theme_id != "dark",
+                    )),
+                    AppearanceRow::RestoreDefaults => Some(settings::restored(&self.appearance)),
+                    AppearanceRow::Wallpaper => self
+                        .appearance_options
+                        .as_ref()
+                        .and_then(|options| {
+                            settings::next_choice(
+                                &options.wallpapers,
+                                self.appearance.wallpaper.id.as_deref(),
+                            )
+                        })
+                        .map(|choice| settings::with_wallpaper(&self.appearance, choice)),
+                    AppearanceRow::Icons => self
+                        .appearance_options
+                        .as_ref()
+                        .and_then(|options| {
+                            settings::next_choice(
+                                &options.icon_packs,
+                                self.appearance.icons.pack_id.as_deref(),
+                            )
+                        })
+                        .map(|choice| settings::with_icon_pack(&self.appearance, choice)),
                 };
-                match next {
-                    Some(next) => {
-                        self.appearance = next.clone();
-                        self.theme = appearance::theme(&next.theme_id);
-                        let client = self.client.clone();
-                        let inbox = self.inbox.clone();
-                        std::thread::spawn(move || match client.put_appearance(&next) {
-                            Ok(saved) => push(&inbox, Msg::Appearance(saved)),
-                            Err(error) => push(&inbox, Msg::Notice(format!("APPEARANCE: {error}"))),
-                        });
-                    }
-                    None => {
-                        self.notice = Some(match focus {
-                            1 => settings::wallpaper_label(&self.appearance),
-                            _ => settings::icons_label(&self.appearance),
-                        });
-                    }
+                if let Some(next) = next {
+                    self.appearance = next.clone();
+                    self.theme = appearance::theme(&next.theme_id);
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.put_appearance(&next) {
+                        Ok(saved) => push(&inbox, Msg::Appearance(saved)),
+                        Err(error) => push(&inbox, Msg::Notice(format!("APPEARANCE: {error}"))),
+                    });
                 }
             }
             Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 1 },
             _ => {}
         }
+    }
+
+    /// WIRE §10: the choices for the Appearance page. A hub without the endpoint answers 404; the
+    /// two rows stay not changeable and nothing is reported - it is a known state, not a failure.
+    fn load_appearance_options(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            if let Ok(options) = client.appearance_options() {
+                push(&inbox, Msg::AppearanceOptions(options));
+            }
+        });
     }
 
     fn load_plugins(&mut self) {        let client = self.client.clone();
@@ -1128,9 +1168,7 @@ impl Shell {
             })
             .child(entry.label.clone());
         if focused {
-            chip.border_2()
-                .border_dashed()
-                .border_color(rgb(tokens.focus_ring))
+            chip.relative().children(brackets(u, tokens.focus_ring, false, 1.0))
         } else {
             chip
         }
@@ -1228,10 +1266,8 @@ impl Shell {
                         .child(if asking { "Remove?" } else { "" }),
                 );
             if focused || asking {
-                row = row
-                    .border_2()
-                    .border_color(rgb(if asking { tokens.danger_ink } else { tokens.focus_ring }))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                let ink = if asking { tokens.danger_ink } else { tokens.focus_ring };
+                row = row.relative().children(brackets(u, ink, true, 1.0));
             }
             column = column.child(row);
         }
@@ -1249,10 +1285,7 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child("Add folder");
         if add_focused {
-            add = add
-                .border_2()
-                .border_color(rgb(tokens.focus_ring))
-                .m(u.px(metrics::BRACKET_INSET_LG));
+            add = add.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
         }
         column
             .child(add)
@@ -1272,15 +1305,11 @@ impl Shell {
             )
     }
 
-    /// 12.0·8: theme, wallpaper, icons and restore defaults.
+    /// 12.0·8: theme, wallpaper, icons and restore defaults. A row whose choices the hub does not
+    /// offer yet says so instead of pretending to be changeable.
     fn render_appearance(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
-        use hes_shell::settings;
-        let rows = [
-            ("Theme".to_string(), settings::theme_label(&self.appearance).to_string()),
-            ("Wallpaper".to_string(), settings::wallpaper_label(&self.appearance)),
-            ("Icons".to_string(), settings::icons_label(&self.appearance)),
-            ("Restore defaults".to_string(), String::new()),
-        ];
+        use hes_shell::settings::{self, AppearanceRow, APPEARANCE_ROWS};
+        let options = self.appearance_options.as_ref();
         let mut column = div()
             .flex_1()
             .flex()
@@ -1291,8 +1320,16 @@ impl Shell {
                     .text_size(u.px(metrics::PAGE_TITLE_SIZE))
                     .child("Appearance"),
             );
-        for (index, (label, value)) in rows.iter().enumerate() {
-            let mut row = div()
+        for (index, row) in APPEARANCE_ROWS.iter().enumerate() {
+            let editable = settings::row_editable(*row, options);
+            let value = match row {
+                AppearanceRow::Theme => settings::theme_name(&self.appearance, options),
+                AppearanceRow::Wallpaper if editable => settings::wallpaper_label(&self.appearance),
+                AppearanceRow::Icons if editable => settings::icons_label(&self.appearance),
+                AppearanceRow::RestoreDefaults => String::new(),
+                _ => "Not changeable".to_string(),
+            };
+            let mut item = div()
                 .flex()
                 .items_center()
                 .justify_between()
@@ -1302,24 +1339,28 @@ impl Shell {
                 .mt(u.px(14.0))
                 .rounded(u.px(tokens.surface_radius))
                 .bg(rgb(tokens.surface))
+                .when(!editable, |el| el.opacity(0.45))
                 .child(
                     div()
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
-                        .child(label.clone()),
+                        .child(row.label()),
                 )
                 .child(
                     div()
                         .text_size(u.px(metrics::CARD_SUB_SIZE))
-                        .text_color(rgb(tokens.accent))
-                        .child(value.clone()),
+                        .text_color(if editable {
+                            rgb(tokens.accent)
+                        } else {
+                            rgb(tokens.text_muted)
+                        })
+                        .child(value),
                 );
             if index == focus {
-                row = row
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                // A row with nothing to choose shows the weak bracket (45%).
+                let alpha = if editable { 1.0 } else { tokens.focus_weak_alpha };
+                item = item.relative().children(brackets(u, tokens.focus_ring, true, alpha));
             }
-            column = column.child(row);
+            column = column.child(item);
         }
         column
     }
@@ -1404,9 +1445,13 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child(label.to_string());
         if focused {
-            base.border_2()
-                .border_color(rgb(tokens.focus_ring))
-                .m(u.px(if small { metrics::BRACKET_INSET } else { metrics::BRACKET_INSET_LG }))
+            let arm = if small {
+                metrics::BRACKET_ARM
+            } else {
+                metrics::BRACKET_ARM_LG
+            };
+            let _ = arm;
+            base.relative().children(brackets(u, tokens.focus_ring, !small, 1.0))
         } else {
             base
         }
@@ -1456,10 +1501,7 @@ impl Shell {
                 )
                 .child(div().text_size(u.px(26.0)).child("\u{203a}"));
             if focused {
-                item = item
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET_LG));
+                item = item.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
             }
             column = column.child(item);
         }
@@ -1534,11 +1576,8 @@ impl Shell {
                         ),
                 );
             if focused {
-                // The switch gets the smaller bracket (12.0·13).
-                row = row
-                    .border_2()
-                    .border_color(rgba(0xf2f1ec73))
-                    .m(u.px(metrics::BRACKET_INSET));
+                // The switch gets the smaller bracket, at 45%: nothing starts from this row yet.
+                row = row.relative().children(brackets(u, tokens.focus_ring, false, 0.45));
             }
             column = column.child(row);
         }
@@ -1587,10 +1626,7 @@ impl Shell {
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .child(app.name.clone());
             if focused {
-                row = row
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
-                    .m(u.px(metrics::BRACKET_INSET));
+                row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
             }
             column = column.child(row);
         }
@@ -1651,10 +1687,10 @@ impl Shell {
                     .h(u.px(64.0))
                     .px(u.px(28.0))
                     .rounded(u.px(tokens.surface_radius))
-                    .border_2()
-                    .border_color(rgb(tokens.focus_ring))
                     .text_size(u.px(24.0))
-                    .child("Back"),
+                    .child("Back")
+                    .relative()
+                    .children(brackets(u, tokens.focus_ring, false, 1.0)),
             )
     }
 
@@ -1750,9 +1786,9 @@ impl Shell {
                     .child(key.label());
                 if focused {
                     cell = cell
-                        .border_2()
-                        .border_color(rgb(tokens.focus_ring))
-                        .text_color(rgb(tokens.text_primary));
+                        .text_color(rgb(tokens.text_primary))
+                        .relative()
+                        .children(brackets(u, tokens.focus_ring, false, 1.0));
                 }
                 line = line.child(cell);
             }
@@ -1884,14 +1920,12 @@ impl Shell {
             );
         }
         if focused {
-            card = card
-                .border_2()
-                .border_dashed()
-                .border_color(rgb(tokens.focus_ring))
-                // The design system draws a four-corner dot-matrix bracket here; the inset is its
-                // geometry (full dot-matrix drawing is part of the visual pass).
-                .rounded(u.px(tokens.card_radius))
-                .m(u.px(metrics::BRACKET_INSET_LG));
+            card = card.relative().children(brackets(
+                u,
+                tokens.focus_ring,
+                true,
+                if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
+            ));
         }
         card
     }
@@ -1915,6 +1949,57 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
+}
+
+/// The focus mark: four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`). `large` is the card /
+/// row / dialog size (32px arms, 8px grid), the small one (15px arms, 5px grid) is for buttons
+/// and choices. `alpha` is 1.0 for a focusable target and `focus_weak_alpha` for a card that can
+/// be reached but not run.
+fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
+    let (arm, grid, dot, inset) = if large {
+        (
+            metrics::BRACKET_ARM_LG,
+            metrics::BRACKET_GRID_LG,
+            metrics::BRACKET_DOT_LG,
+            metrics::BRACKET_INSET_LG,
+        )
+    } else {
+        (
+            metrics::BRACKET_ARM,
+            metrics::BRACKET_GRID,
+            metrics::BRACKET_DOT,
+            metrics::BRACKET_INSET,
+        )
+    };
+    let dots = appearance::bracket_geometry(arm, grid);
+    let mut corners = Vec::with_capacity(4);
+    for (top, right) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut corner = div()
+            .absolute()
+            .w(u.px(arm))
+            .h(u.px(arm))
+            .when(top, |el| el.top(u.px(inset)))
+            .when(!top, |el| el.bottom(u.px(inset)))
+            .when(right, |el| el.right(u.px(inset)))
+            .when(!right, |el| el.left(u.px(inset)));
+        for (x, y) in &dots {
+            // The right and bottom corners mirror the same L; the dot box is `dot` wide, so the
+            // mirror has to back off by it too or it would hang past the corner box.
+            let dot_x = if right { arm - *x - dot } else { *x };
+            let dot_y = if top { *y } else { arm - *y - dot };
+            corner = corner.child(
+                div()
+                    .absolute()
+                    .left(u.px(dot_x))
+                    .top(u.px(dot_y))
+                    .size(u.px(dot))
+                    .rounded_full()
+                    .bg(rgba((ink << 8) | ((alpha * 255.0) as u32))),
+            );
+        }
+        corners.push(corner);
+    }
+    corners
 }
 
 /// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).

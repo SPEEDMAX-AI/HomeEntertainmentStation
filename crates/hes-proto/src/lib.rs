@@ -615,6 +615,39 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
+/// `GET /v1/appearance/options` (WIRE §10): what the Appearance page may choose from.
+/// `Appearance` itself is unchanged - the shell fills `Wallpaper { source, id }` /
+/// `Icons { packId }` from these ids and PUTs it back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceOptions {
+    #[serde(default)]
+    pub themes: Vec<AppearanceTheme>,
+    #[serde(default)]
+    pub wallpapers: Vec<AppearanceChoice>,
+    #[serde(default)]
+    pub icon_packs: Vec<AppearanceChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceTheme {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// A wallpaper or icon pack: `builtin` ships with the shell, `own` was uploaded from a phone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppearanceChoice {
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub kind: String,
+}
+
 /// `GET /v1/sources` (WIRE §7): the folders and Steam libraries the hub scans.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

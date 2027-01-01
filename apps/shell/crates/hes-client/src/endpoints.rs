@@ -20,6 +20,9 @@ pub const PROGRESS: &str = "/v1/progress";
 /// `GET /v1/search?q=` -> `{ query, items }`.
 pub const SEARCH: &str = "/v1/search";
 
+/// WIRE §10: the themes, wallpapers and icon packs the Appearance page may choose from.
+pub const APPEARANCE_OPTIONS: &str = "/v1/appearance/options";
+
 /// WIRE §7: the scanned folders and Steam libraries.
 pub const SOURCES: &str = "/v1/sources";
 
