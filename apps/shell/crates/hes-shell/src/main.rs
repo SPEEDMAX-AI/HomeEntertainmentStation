@@ -475,7 +475,8 @@ impl Shell {
                 self.apps_loaded = true;
             }
             Msg::Sources(sources) => {
-                self.sources = sources.sources;
+                // v0.1 has no "off" state: a removed source is not in the list (WIRE §7).
+                self.sources = hes_shell::settings::listed_sources(&sources.sources);
                 self.sources_loaded = true;
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),

@@ -104,16 +104,27 @@ pub fn theme_name(appearance: &Appearance, options: Option<&AppearanceOptions>) 
     theme_label(appearance).to_string()
 }
 
-/// What one source row says under its name: state and item count, in the hub's numbers.
+/// The sources 07 actually draws. v0.1 has no "off" state (WIRE §7): a removed source is not in
+/// the list at all, `disabled` is only how the hub stores it. A hub build that still sends them
+/// is filtered here so no `Off` row can appear.
+pub fn listed_sources(sources: &[SourceEntry]) -> Vec<SourceEntry> {
+    sources
+        .iter()
+        .filter(|source| source.state != SourceState::Disabled)
+        .cloned()
+        .collect()
+}
+
+/// What one source row says under its name: the item count, or `Error`. No `On` prefix - there is
+/// no `Off` to tell it apart from.
 pub fn source_subtitle(entry: &SourceEntry) -> String {
-    let state = match entry.state {
-        SourceState::Active => "On",
-        SourceState::Disabled => "Off",
-        SourceState::Error => "Error",
-    };
-    match entry.item_count {
-        Some(count) => format!("{state} \u{00b7} {count} items"),
-        None => state.to_string(),
+    match entry.state {
+        SourceState::Disabled => String::new(),
+        SourceState::Error => "Error".to_string(),
+        SourceState::Active => match entry.item_count {
+            Some(count) => format!("{count} items"),
+            None => String::new(),
+        },
     }
 }
 
@@ -302,10 +313,20 @@ mod tests {
     }
 
     #[test]
-    fn a_source_row_reads_its_state_and_count() {
-        assert_eq!(source_subtitle(&source(SourceState::Active, Some(42))), "On \u{00b7} 42 items");
-        assert_eq!(source_subtitle(&source(SourceState::Disabled, Some(42))), "Off \u{00b7} 42 items");
+    fn a_source_row_reads_its_item_count_or_error_and_never_says_off() {
+        assert_eq!(source_subtitle(&source(SourceState::Active, Some(42))), "42 items");
+        assert_eq!(source_subtitle(&source(SourceState::Active, None)), "", "no count, no line");
+        assert_eq!(source_subtitle(&source(SourceState::Error, Some(42))), "Error");
         assert_eq!(source_subtitle(&source(SourceState::Error, None)), "Error");
+        assert!(!source_subtitle(&source(SourceState::Active, Some(1))).contains("On"));
+        // v0.1 has no disabled state: a disabled source is not in the list at all.
+        let list = vec![
+            source(SourceState::Active, Some(1)),
+            source(SourceState::Disabled, Some(2)),
+        ];
+        assert_eq!(listed_sources(&list).len(), 1);
+        assert_eq!(source_subtitle(&source(SourceState::Disabled, Some(2))), "");
+        assert!(listed_sources(&list).iter().all(|s| s.state != SourceState::Disabled));
     }
 
     #[test]
