@@ -37,6 +37,21 @@ unset WAYLAND_DISPLAY
 # tvui-lock-auth). No SDDM greeter on the way in; its Qt theme only appears when
 # no session can be started at all.
 export RELAY_LOCK_ON_START=1
+
+# Background pieces of a kiosk session, started once:
+#   relay-tv-focus.py  publishes who is in front ($XDG_RUNTIME_DIR/relay-tv-focus)
+#                      and brings the shell back on the return combo
+#   steam -silent      Steam waits in the background, so launching a game or Big
+#                      Picture never pops the client window in front of us
+#   start-gtv-emulator Android TV boots and hides itself behind the shell, so
+#                      switching to it is instant
+mkdir -p "$HOME/.local/share"
+python3 "$HOME/relay-tv-focus.py" watch >> "$HOME/.local/share/relay-tv-focus.log" 2>&1 &
+FOCUS_PID=$!
+trap 'kill $FOCUS_PID 2>/dev/null' EXIT
+(command -v steam >/dev/null 2>&1 && steam -silent >> "$HOME/.local/share/steam-silent.log" 2>&1 &)
+[ -x "$HOME/start-gtv-emulator.sh" ] && ("$HOME/start-gtv-emulator.sh" &)
+
 cd "$HOME/gpui"
 while true; do
   pgrep -x kwin_wayland >/dev/null || { echo "tvui-session: kwin_wayland is gone, exiting" >&2; exit 0; }

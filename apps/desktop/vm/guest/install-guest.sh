@@ -17,7 +17,8 @@
 #                   libxcb, libxkbcommon-x11, wayland, vulkan-headers,
 #                   vulkan-icd-loader, vulkan-swrast, alsa-lib, fontconfig, freetype2
 #                   (the VM has no hardware Vulkan; wgpu runs on llvmpipe)
-#   ~/               start-tvui.sh, tvui-session.sh, start-gtv-emulator.sh, ydo.sh
+#   ~/               start-tvui.sh, tvui-session.sh, relay-tv-focus.py,
+#                   start-gtv-emulator.sh, ydo.sh
 #   wayland session /usr/share/wayland-sessions/tvui.desktop (KWin kiosk + GPUI)
 #   SDDM            /etc/sddm.conf.d/10-autologin.conf -> Session=tvui
 #                   /etc/sddm.conf.d/20-theme.conf -> Theme=relay-tv
@@ -40,6 +41,7 @@ sudo pacman -S --noconfirm --needed \
 install -m 755 "$HERE/start-tvui.sh" "$HOME/start-tvui.sh"
 install -m 755 "$HERE/tvui-session.sh" "$HOME/tvui-session.sh"
 install -m 755 "$HERE/start-gtv-emulator.sh" "$HOME/start-gtv-emulator.sh"
+install -m 755 "$HERE/relay-tv-focus.py" "$HOME/relay-tv-focus.py"
 install -m 755 "$HERE/ydo.sh" "$HOME/ydo.sh"
 
 sudo install -Dm644 "$HERE/tvui.desktop" /usr/share/wayland-sessions/tvui.desktop

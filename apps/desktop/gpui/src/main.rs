@@ -66,6 +66,10 @@ const IPTV_SEARCH_H: f32 = 46.0;
 const IPTV_FS_OSD_MS: u64 = 5_000;
 const IPTV_FS_IDLE_MS: u64 = 5_000;
 
+/// How far the shell UI shrinks while another app (Steam, a game, the TV emulator) owns the
+/// screen: a tile at 42% of the viewport that fades out, while the mosaic background stays.
+const STAGE_SHRINK: f32 = 0.58;
+
 /// Card aspects (width / height) kept from the original fixed grid so cards never stretch.
 const CONTINUE_ASPECT: f32 = 784.0 / 370.0;
 const RECOMMEND_ASPECT: f32 = 383.0 / 210.0;
@@ -659,6 +663,13 @@ struct RelayApp {
     lock_col: usize,
     lock_shift: bool,
     lock_symbols: bool,
+    /// Foreground watcher: `false` while Steam, a game or the TV emulator owns the screen
+    /// (`own=0` in the kiosk supervisor's focus file).
+    focus_own: bool,
+    /// Off-stage animation: 0 = shell on screen, 1 = shrunk to a tile and faded away.
+    stage: f32,
+    /// Set when we launch something, so the UI leaves the stage before focus actually moves.
+    stage_hold: Option<std::time::Instant>,
     /// Last keyboard/gamepad/mouse input, used by the idle lock.
     last_activity: std::time::Instant,
     /// Open power menu (lock / restart / power off), PS5 style.
@@ -938,18 +949,30 @@ impl RelayApp {
         }
 
         {
-            // The fullscreen player's overlay fades out on a deadline rather than on an input
-            // event, so it needs its own tick; outside fullscreen this only costs a check.
-            cx.spawn(async move |this, cx| loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(250))
-                    .await;
-                this.update(cx, |this, cx| {
-                    if this.expire_iptv_fullscreen() {
-                        cx.notify();
-                    }
-                })
-                .ok();
+            // Shell tick: the fullscreen overlay fades on a deadline, the off-stage animation
+            // steps, and the kiosk supervisor's focus file is polled four times a second.
+            // Outside those cases this wakes the UI not at all.
+            cx.spawn(async move |this, cx| {
+                let mut tick: u32 = 0;
+                loop {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(33))
+                        .await;
+                    tick = tick.wrapping_add(1);
+                    let poll_focus = tick % 8 == 0;
+                    this.update(cx, |this, cx| {
+                        let mut changed = false;
+                        if poll_focus {
+                            changed |= this.refresh_focus();
+                        }
+                        changed |= this.step_stage();
+                        changed |= this.expire_iptv_fullscreen();
+                        if changed {
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                }
             })
             .detach();
         }
@@ -968,6 +991,9 @@ impl RelayApp {
             lock_shift: false,
             lock_symbols: false,
             last_activity: std::time::Instant::now(),
+            focus_own: true,
+            stage: 0.0,
+            stage_hold: None,
             power_menu: None,
             power_status: None,
             date_label: SharedString::from(today_label()),
@@ -1026,7 +1052,10 @@ impl RelayApp {
                 self.col = 0;
             }
             Part::Input(input) => {
-                self.on_input(input, window);
+                // Another app owns the screen: the pad is driving it, not the shell.
+                if self.focus_own {
+                    self.on_input(input, window);
+                }
             }
             Part::Pad(connected) => {
                 self.pad_connected = connected;
@@ -1352,6 +1381,7 @@ impl RelayApp {
                     let card = self.model.games[self.col].clone();
                     self.launch_card(&card)
                 } else {
+                    self.leave_stage();
                     launch::launch_steam("steam://open/bigpicture");
                     SharedString::from("STEAM — BIG PICTURE")
                 }
@@ -1374,17 +1404,20 @@ impl RelayApp {
         }
     }
 
-    fn launch_card(&self, card: &Card) -> SharedString {
+    fn launch_card(&mut self, card: &Card) -> SharedString {
         match &card.action {
             Action::Android { uri, package } => {
+                self.leave_stage();
                 launch::launch_android(uri.clone(), package.clone());
                 SharedString::from(format!("LAUNCHING — {}", card.title))
             }
             Action::Steam { appid } => {
+                self.leave_stage();
                 launch::launch_steam(&format!("steam://rungameid/{appid}"));
                 SharedString::from(format!("STEAM — {}", card.title))
             }
             Action::BigPicture => {
+                self.leave_stage();
                 launch::launch_steam("steam://open/bigpicture");
                 SharedString::from("STEAM — BIG PICTURE")
             }
@@ -2359,9 +2392,61 @@ impl RelayApp {
         self.note_activity();
     }
 
+    // ---- Foreground watcher and off-stage animation -----------------------------
+
+    /// The shell is off stage while another app owns the screen, or right after we asked
+    /// another app to start.
+    fn stage_off(&self) -> bool {
+        !self.focus_own || self.stage_hold.is_some()
+    }
+
+    /// Starts the exit animation: called wherever the shell launches another app.
+    fn leave_stage(&mut self) {
+        self.stage_hold = Some(std::time::Instant::now() + Duration::from_secs(3));
+    }
+
+    /// One step of the shrink/fade; true while it is still moving.
+    fn step_stage(&mut self) -> bool {
+        let target = if self.stage_off() { 1.0 } else { 0.0 };
+        if (self.stage - target).abs() < 0.004 {
+            if self.stage == target {
+                return false;
+            }
+            self.stage = target;
+            return true;
+        }
+        self.stage += (target - self.stage) * 0.32;
+        true
+    }
+
+    /// Reads the kiosk supervisor's focus file four times a second; true when the
+    /// foreground changed (or a launch that never opened anything has to be undone).
+    fn refresh_focus(&mut self) -> bool {
+        let own = read_focus_own();
+        if own == self.focus_own {
+            if own && self.stage_hold.is_some_and(|until| std::time::Instant::now() >= until) {
+                self.stage_hold = None;
+                return true;
+            }
+            return false;
+        }
+        self.focus_own = own;
+        if own {
+            self.stage_hold = None;
+            self.note_activity();
+        }
+        true
+    }
+
     /// Idle lock and, after a longer idle, the black "screen off" layer. Both live here
     /// because the kiosk session has no way to turn the panel off itself.
     fn check_idle_lock(&mut self) {
+        // A game / Steam in front is activity, and locking behind it would surprise the user
+        // when they come back.
+        if !self.focus_own {
+            self.note_activity();
+            return;
+        }
         let idle = self.last_activity.elapsed();
         if self.locked {
             if !self.screen_off && screen_off_after().is_some_and(|after| idle >= after) {
@@ -2707,6 +2792,31 @@ fn scroll_delta(event: &ScrollEvent) -> (f32, f32) {
     }
 }
 
+/// The kiosk supervisor's focus file (see `apps/desktop/vm/guest/relay-tv-focus.py`):
+/// `own=1` while the shell window is in front, `own=0` when Steam, a game or the TV emulator
+/// is. A missing file (no supervisor, e.g. on Windows) means the shell is in front.
+fn read_focus_own() -> bool {
+    let path = match std::env::var_os("RELAY_FOCUS_FILE") {
+        Some(path) => PathBuf::from(path),
+        None => match std::env::var_os("XDG_RUNTIME_DIR") {
+            Some(dir) => PathBuf::from(dir).join("relay-tv-focus"),
+            None => return true,
+        },
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return true;
+    };
+    focus_own_from(&text)
+}
+
+/// Parses the focus file body; a missing `own=` line keeps the shell in front.
+fn focus_own_from(text: &str) -> bool {
+    text.lines()
+        .find_map(|line| line.strip_prefix("own="))
+        .map(|value| value.trim() != "0")
+        .unwrap_or(true)
+}
+
 fn now_ms() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
@@ -3000,8 +3110,9 @@ impl Render for RelayApp {
         for image in std::mem::take(&mut self.pending_image_drops) {
             let _ = window.drop_image(image);
         }
-        let viewport_width = window.viewport_size().width.as_f32();
-        let viewport_height = window.viewport_size().height.as_f32();
+        let viewport = window.viewport_size();
+        let viewport_width = viewport.width.as_f32();
+        let viewport_height = viewport.height.as_f32();
         let counts = RowCounts {
             continue_watching: self.model.continue_watching.len(),
             recommended: self.model.recommended.len(),
@@ -3015,7 +3126,10 @@ impl Render for RelayApp {
             counts,
         );
         let scale = self.layout.scale;
-        UI_SCALE.store((scale * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed);
+        // Off stage (Steam / game / emulator in front) the shell UI shrinks into a tile and
+        // fades, so every `u()` size is scaled by the same factor.
+        let stage_k = 1.0 - STAGE_SHRINK * self.stage;
+        UI_SCALE.store(((scale * stage_k) * 1000.0) as u32, std::sync::atomic::Ordering::Relaxed);
 
         // Log one line per design size: the first frame is still the 1600x900 window, the
         // fullscreen viewport only arrives after the 600 ms toggle.
@@ -3051,6 +3165,7 @@ impl Render for RelayApp {
             .when(self.locked, |el| el.child(self.lock_screen(cx)))
             .when(!self.locked, |el| {
                 el.when(!self.iptv_fs, |el| {
+                    // The mosaic background never moves: only the UI layers leave the stage.
                     el.child(
                         img(mosaic_path())
                             .absolute()
@@ -3058,10 +3173,26 @@ impl Render for RelayApp {
                             .size_full()
                             .object_fit(ObjectFit::Cover),
                     )
-                    .child(self.topbar(cx))
                 })
-                .child(self.content(cx))
-                .when(!self.iptv_fs, |el| el.child(self.status_bar()))
+                .child(
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .w(viewport.width * stage_k)
+                                .h(viewport.height * stage_k)
+                                .flex()
+                                .flex_col()
+                                .overflow_hidden()
+                                .opacity(1.0 - self.stage)
+                                .when(!self.iptv_fs, |el| el.child(self.topbar(cx)))
+                                .child(self.content(cx))
+                                .when(!self.iptv_fs, |el| el.child(self.status_bar())),
+                        ),
+                )
             })
             .when(self.power_status.is_some() || self.power_menu.is_some(), |el| {
                 el.child(self.power_overlay(cx))
@@ -5563,6 +5694,13 @@ fn main() {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     focus: true,
                     show: true,
+                    // xprop-visible identity: WM_CLASS `relay-tv-gpui` and _NET_WM_NAME
+                    // `Relay TV`, so the kiosk supervisor / KWin rules can recognise us.
+                    app_id: Some("relay-tv-gpui".to_string()),
+                    titlebar: Some(gpui::TitlebarOptions {
+                        title: Some("Relay TV".into()),
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 },
                 |window, cx| cx.new(|cx| RelayApp::new(window, cx)),
@@ -5832,6 +5970,18 @@ mod tests {
             assert_eq!(confirm[0].0, PowerItem::Cancel);
             assert_eq!(confirm[1].0, action);
         }
+    }
+
+    #[test]
+    fn the_focus_file_says_whether_the_shell_is_in_front() {
+        // The kiosk supervisor writes own=1 while the shell is in front and own=0 when
+        // Steam / a game / the emulator owns the screen.
+        assert!(focus_own_from("own=1\n"));
+        assert!(focus_own_from("own=1\nclass=\nname=\npid=17518\n"));
+        assert!(!focus_own_from("own=0\nclass=steamwebhelper\nname=Steam Big Picture Mode\n"));
+        // Missing or malformed files (no supervisor) keep the shell in front.
+        assert!(focus_own_from(""));
+        assert!(focus_own_from("class=steam\n"));
     }
 
     #[test]

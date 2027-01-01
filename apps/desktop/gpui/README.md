@@ -90,6 +90,27 @@ with a progress bar and the next one. `Ok` / `A` opens the channel drawer over t
 moves, `Left` / `Right` change group, `Ok` zaps and closes it); `Back` closes the drawer and then
 leaves fullscreen. The drawer and the overlay time out after 5 s of idle, like the web shell.
 
+## Foreground and off-stage
+
+The kiosk session runs `relay-tv-focus.py` (see `../vm/guest/`), which publishes the focused
+window to `$XDG_RUNTIME_DIR/relay-tv-focus` (`own=1` while the shell is in front, `own=0` when
+Steam, a game or the Android TV emulator is). The shell polls that file four times a second:
+
+- `own=0`: gamepad input is dropped (the pad belongs to whatever is in front) and the idle lock
+  is paused; the shell UI shrinks to 42% of the viewport and fades out while the mosaic
+  background stays put. `own=1` plays it back in.
+- Launching a Steam game / Big Picture / Android card starts the same exit right away, so the
+  UI is off screen before the other window maps; if nothing takes the foreground within 3 s the
+  shell comes back by itself.
+
+On Windows (or anywhere without the supervisor) the file is missing and the shell always counts
+as being in front; `RELAY_FOCUS_FILE` points the check at another path for testing. The window
+advertises `WM_CLASS` `relay-tv-gpui` and `_NET_WM_NAME` `Relay TV` so the supervisor and KWin
+rules can recognise it.
+
+Steam is launched with `steam <uri>` on Linux (and `steam.exe` on Windows); `STEAM_PATH` still
+overrides the executable.
+
 ## Power menu
 
 PS5-style, on top of whatever is on screen (lock screen included): **lock**, **restart**, **power off**.

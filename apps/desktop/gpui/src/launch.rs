@@ -144,7 +144,14 @@ pub fn launch_android(uri: String, package: Option<String>) {
 }
 
 pub fn launch_steam(uri: &str) {
-    let exe = std::env::var("STEAM_PATH")
-        .unwrap_or_else(|_| r"C:\Program Files (x86)\Steam\steam.exe".to_string());
+    // Windows ships `steam.exe`; a Linux kiosk calls the `steam` launcher script from PATH,
+    // which takes the same `steam://…` URIs (and is what the VM session starts with
+    // `steam -silent`). `STEAM_PATH` still wins when set.
+    let default = if cfg!(target_os = "windows") {
+        r"C:\Program Files (x86)\Steam\steam.exe".to_string()
+    } else {
+        "steam".to_string()
+    };
+    let exe = std::env::var("STEAM_PATH").unwrap_or(default);
     let _ = Command::new(exe).arg(uri).spawn();
 }

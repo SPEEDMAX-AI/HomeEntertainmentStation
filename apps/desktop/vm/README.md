@@ -13,14 +13,15 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 | `apps/desktop/vm/host/install-host.ps1` | Windows | 把上面几个脚本复制到放 qcow2 的目录（`C:\Users\xjttt\vms\arch`），那边是实际运行副本 |
 | `apps/desktop/vm/host/ssh.sh` | Windows (Git Bash) | `ssh -p 2222 arch@127.0.0.1` 小包装，带免 known_hosts 选项 |
 | `apps/desktop/vm/guest/start-tvui.sh` | Arch | kiosk 会话入口：`kwin_wayland --xwayland --no-lockscreen --exit-with-session=~/tvui-session.sh` |
-| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，跑 GPUI（退出就重启；自己的 kwin 没了就退出）；`RELAY_LOCK_ON_START=1` 让每次拉起都从登录屏/锁屏开始 |
+| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，跑 GPUI（退出就重启；自己的 kwin 没了就退出）；`RELAY_LOCK_ON_START=1` 让每次拉起都从登录屏/锁屏开始；同时拉起 focus 监视、`steam -silent` 和 Android TV 模拟器 |
 | `apps/desktop/vm/guest/tvui.desktop` | Arch | `/usr/share/wayland-sessions/tvui.desktop`，SDDM 选择/自动登录的会话 |
 | `apps/desktop/vm/guest/10-autologin.conf` | Arch | `/etc/sddm.conf.d/10-autologin.conf`：`Session=tvui` 自动登录，不进 Plasma |
 | `apps/desktop/vm/guest/20-theme.conf` | Arch | `/etc/sddm.conf.d/20-theme.conf`：`Current=relay-tv`，启用下面那套 SDDM 主题 |
 | `apps/desktop/vm/guest/sddm-theme-relay-tv/` | Arch | `/usr/share/sddm/themes/relay-tv`：SDDM 登录屏（**只是会话起不来时的兜底**，日常登录屏是 GPUI 自己画的），和锁屏用同一套设计网格和同两个字体/背景资源（`Main.qml` 是 `lock_screen` 的移植） |
 | `apps/desktop/vm/guest/pam-relay-tv-lock` | Arch | `/etc/pam.d/relay-tv-lock`：锁屏的 PAM 服务，`include system-login`（和 SDDM 登录同链） |
 | `apps/desktop/vm/guest/ydo.sh` | Arch | 用 ydotool 发一个按键（测试用，需要 sudo 启动 ydotoold） |
-| `apps/desktop/vm/guest/start-gtv-emulator.sh` | Arch | 手动启动 Android TV 模拟器（kiosk 下当普通 KWin 窗口开，会在 GPUI 上层）|
+| `apps/desktop/vm/guest/start-gtv-emulator.sh` | Arch | Android TV 模拟器：开机就在后台跑起来（窗口做成全屏再最小化，藏在壳后面），切过去是秒切；声音开着，`-gpu host`（无 GPU 的 VM 用 `RELAY_AVD_GPU=swiftshader_indirect`） |
+| `apps/desktop/vm/guest/relay-tv-focus.py` | Arch | 会话监视：把当前前台窗口写到 `$XDG_RUNTIME_DIR/relay-tv-focus`（`own/class/name/pid`），并监听手柄回壳组合键（START+SELECT 按 1 秒 → 把壳激活到前台）；`return` / `present <substr>` / `state` 子命令可手动用 |
 | `apps/desktop/vm/guest/install-guest.sh` | Arch | 把上面这些 + 依赖包 + `tvui-lock-auth` 二进制装进一台新的 guest（幂等） |
 | `apps/desktop/vm/guest/archive/` | Arch | 当时一次性调试脚本的存档（不安装，见里面的 README） |
 | `apps/desktop/scripts/vm-pad-bridge.ps1` | Windows | 轮询 XInput，把状态行通过 SSH 隧道送进 guest |
@@ -49,6 +50,15 @@ xinput（Xbox 手柄）                            gilrs 读 /dev/input
 会话起不来时的兜底（SDDM）                      /usr/share/sddm/themes/relay-tv/Main.qml
   └ sddm-greeter-qt6（Qt Quick）                同一套视觉的登录屏，sddm.login() 走 PAM
      登进去就当 tvui 会话 -> kiosk + GPUI
+
+前台监视 / 回壳（relay-tv-focus.py）              /run/user/1000/relay-tv-focus
+  └ 轮询 _NET_ACTIVE_WINDOW ──────→ own/class/name/pid（GPUI 轮询这个文件）
+  └ 读手柄（含 Steam Input 的虚拟手柄）START+SELECT 按 1 秒 → xdotool 把 GPUI 窗口激活回前台
+
+Steam / 游戏 / Android TV                          外部全屏 X11 窗口（Xwayland）
+  └ steam -silent 常驻 → 拉游戏/大屏不再弹客户端窗口
+  └ 游戏 WM_CLASS=steam_app_<appid>，大屏 = steamwebhelper "Steam Big Picture Mode"
+  └ Android TV：start-gtv-emulator.sh（开机就起，窗口最小化藏在后面）
 ```
 
 ## 常用命令
@@ -78,7 +88,17 @@ ssh -p 2222 arch@127.0.0.1 '~/ydo.sh 18'
 # 立即锁屏（GPUI 的 SIGUSR1 handler）
 ssh -p 2222 arch@127.0.0.1 'kill -USR1 $(pgrep -x relay-tv-gpui)'
 
-# 手动开 Android TV 模拟器（kiosk 里会当普通窗口盖在 GPUI 上面，需要时跑）
+# 当前前台窗口 / 手动回壳 / 把一个外部窗口拉回前台
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 python3 ~/relay-tv-focus.py state'
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 python3 ~/relay-tv-focus.py return'
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 python3 ~/relay-tv-focus.py present steamwebhelper'
+
+# Steam：常驻（不弹窗口）、开大屏、按 AppID 拉游戏
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 XDG_RUNTIME_DIR=/run/user/1000 steam -silent'
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 XDG_RUNTIME_DIR=/run/user/1000 steam steam://open/bigpicture'
+ssh -p 2222 arch@127.0.0.1 'DISPLAY=:1 XDG_RUNTIME_DIR=/run/user/1000 steam -applaunch 304430'
+
+# 手动开 Android TV 模拟器（开机已经在后台跑；重复调用会直接退出）
 ssh -p 2222 arch@127.0.0.1 '~/start-gtv-emulator.sh'
 ```
 
@@ -100,6 +120,17 @@ ssh -p 2222 arch@127.0.0.1 '~/start-gtv-emulator.sh'
   （Qt5 版），而 Arch 这套没装 Qt5 运行时 → 日志里 `Auth: sddm-helper exited with 127`，界面黑屏。
 - **QML 的 `Text.lineHeight` 默认是倍数**：想和 GPUI 的 `line_height`（像素）对齐必须把
   `lineHeightMode` 设成 `Text.FixedHeight`，否则 130 会被当成 130 倍行高（时间那一行会被拉到三万多像素高，整个内容被挤出屏幕）。
+- **Steam 常驻和窗口身份**：`steam -silent` 拉起的客户端不开窗口（实测没有 `steam` 窗口，活动窗口仍是 GPUI）；
+  `steam steam://open/bigpicture` 才出大屏窗口：`WM_CLASS=("steamwebhelper","steam")`、标题
+  `Steam Big Picture Mode`、全屏；游戏的窗口是 `WM_CLASS=("steam_app_<appid>", ...)`、标题是游戏名。
+  三者的 `_NET_ACTIVE_WINDOW` 都能被 `relay-tv-focus.py` 读到。
+- **Steam Input 开着时的回壳**：Steam 接管物理手柄后会自己造一只虚拟 uinput 手柄，而
+  `relay-tv-focus.py` 对可见手柄是只读监听（不 grab），虚拟手柄上的 START+SELECT 也收得到；
+  另外 `steamwebhelper` / 游戏的窗口都识别得到（见上）。键盘热键这条路在这台 VM 上没开：
+  `/dev/input/event*` 是 `root:input 660`，arch 不在 input 组、也没 uaccess ACL（只有我们自己的 uinput 虚拟手柄可读）。
+- **Android TV 模拟器**：开机就跑（藏在 shell 后面），窗口做好后被 `xdotool windowminimize`；
+  声音开着（去掉 `-no-audio`），GPU 用 `-gpu host`（无 GPU 的 VM 要 `RELAY_AVD_GPU=swiftshader_indirect`）；
+  日志在 `~/.local/share/android-tv-emulator.log`。
 - SFTP/scp 传文件用 `-P 2222`；`known_hosts` 在宿主上可能写不进去，带上
   `-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no`。
 - **回到 Plasma**：把 `/etc/sddm.conf.d/10-autologin.conf` 的 `Session=tvui` 改回 `plasma`，再 `systemctl restart sddm`。
