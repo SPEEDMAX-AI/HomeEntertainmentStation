@@ -113,9 +113,11 @@ EOF
 # Declarative view trees (D6: a plugin's screen is JSON, never code). view.tab.json /
 # view.widget.json are the file names the hub's plugin host reads (hes-hub/src/plugins.rs).
 # PluginNode is internally tagged (`#[serde(tag = "type")]`), so every node carries "type".
+# A view file is only `{ title?, root }` - the same shape as the examples in
+# apps/hub/plugins/examples/{reminders,library-tab}/. `pluginId` is NOT written here: the hub
+# takes it from manifest.json and attaches it to the PluginView it returns.
 cat > "$PLUGINS/qa-tab/view.tab.json" <<'EOF'
 {
-  "pluginId": "qa-tab",
   "title": "QA Tab",
   "root": {
     "type": "column",
@@ -129,7 +131,6 @@ EOF
 
 cat > "$PLUGINS/qa-widget/view.widget.json" <<'EOF'
 {
-  "pluginId": "qa-widget",
   "title": "QA Widget",
   "root": { "type": "text", "text": "QA fixture widget" }
 }

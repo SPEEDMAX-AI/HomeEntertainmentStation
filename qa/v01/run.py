@@ -1119,11 +1119,16 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                            "ok": "qa-tab" in tabs and "qa-widget" in widgets,
                            "detail": f"/v1/home tabs={tabs} widgets={widgets}"})
         v_http, view = ctx.qa_hub_get("/v1/plugins/qa-tab/view?surface=tab", outdir / "view-qa-tab.json")
+        # The view file is only `{title?, root}` (fixtures.sh writes no pluginId); the hub must
+        # attach pluginId from manifest.json - the same contract the repo examples follow.
         checks_out.append({"name": "plugin-view-declarative",
                            "ok": v_http == 200 and isinstance(view, dict) and view.get("root") is not None
-                                 and not view.get("unavailable"),
+                                 and not view.get("unavailable")
+                                 and view.get("pluginId") == "qa-tab",
                            "detail": f"GET /v1/plugins/qa-tab/view?surface=tab -> HTTP {v_http}; "
                                      f"root={'yes' if isinstance(view, dict) and view.get('root') else 'no'} "
+                                     f"pluginId={(view or {}).get('pluginId') if isinstance(view, dict) else None} "
+                                     f"(from manifest.json) "
                                      f"unavailable={(view or {}).get('unavailable') if isinstance(view, dict) else None}"})
 
         put_http, put_body = ctx.qa_hub_request("PUT", "/v1/plugins/qa-tab", outdir / "plugin-off.body",
