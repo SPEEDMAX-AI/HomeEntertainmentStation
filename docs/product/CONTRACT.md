@@ -75,6 +75,8 @@ ActionPlan { planId, action, itemId, itemKind, issuedAt, expiresAt,
 
 设备是连接器（`hosting == remote-device`），与 IPTV、Steam、本地库平级。
 
+Steam 在 v0.1 只读本机 `appmanifest_*.acf`。没有这份文件的游戏不产生条目：已拥有但从未在这台机器上安装过的，不出现在列表里。`StateFlags == 4` 才是 `ready`；不等于 4 的是 `not-ready`（还没装完）；`StateFlags & 1` 是 `not-installed`（装过，现在不在）。用 Steam Web API 补「已拥有但未安装」留到 v0.2。验收用夹具 `StateFlags` 为 1 和 6，见 `PRD.md` §12.4。
+
 ### 1.4 主屏 `HomeSnapshot`（来自 01）
 
 ```text
@@ -185,7 +187,7 @@ Component { id, version, runtime: oci|vm|systemd, ports, devices, dataDir,
 | A12 | 设置/返回/休眠是否进 `ActionPlan` | 13、12、11 各自声明不进 | 写死：设置操作、返回（输入语义）、休眠/唤醒/熄屏/升级都是平台行为，不进 `ActionPlan` | 一旦把「接入来源」建模成 `actuate`，设置就变成了一个来源，契约就破了 |
 | A13 | 媒体目录会不会重复扫描 | 08 提出扫描共享、归属是文件记录属性；05 也要扫目录 | 采用 08 的规则：根只走一次，归属是文件记录上的属性，扫描共享、刮削不共享 | 否则同一目录被读四次、相册被海报淹没、同一条内容被两领域认领 |
 | A14 | `onFailure` 的边界（03 提的三条约束） | 03 对 A2 的确认 | 采纳：`onFailure` 可缺省（缺省 = 该步失败即整份 plan 失败）；**只允许一跳**，不得嵌套；是否触发由 hub 定，且失败要带可分类原因码（`capacity` / `capability` / `source`），只有前两类走退路 | 否则源文件不可读时会被送去播一个 404 的 URL；退路链会变成不可穷举验收的环 |
-| A15 | `runnable` 枚举太少 | 07 要求加 `not-ready` | 采纳：`runnable` = `ready` / `not-installed` / `not-ready` / `missing-core` / `missing-bios` / `host-offline` | `appmanifest` 的 `StateFlags == 4` 才表示装好；只靠 manifest 在不在会把正在下载的游戏当成可玩 |
+| A15 | `runnable` 枚举太少 | 07 要求加 `not-ready` | 采纳：`runnable` = `ready` / `not-installed` / `not-ready` / `missing-core` / `missing-bios` / `host-offline`。v0.1 的 Steam 只为有 `appmanifest` 的游戏建条目；从未在本机安装过的不出现 | `StateFlags == 4` 才是装好；不等于 4 是 `not-ready`，`StateFlags & 1` 是 `not-installed`。只看文件在不在会把正在下载的当成可玩 |
 | A16 | 设备上报会不会漏 | 09 要求允许「无变化也每 60s 重推一次」 | 采纳：设备至少每 60s 重推一次心跳/能力，hub 才能区分「进程被杀」与「什么都没变」 | 否则丢包在 hub 侧不可观测 |
 | A17 | 盒子上自己播还绕 HTTP | 05 提的澄清请求 | 采纳：`play.params.media` 允许 `source: "local-path"`（执行方就是盒子自己时直读本地文件，不经 hub 的 HTTP 端点） | 绕一次 HTTP 多一次拷贝（4K remux 不小），hub 重启还会断流 |
 | A18 | `select_input` 的两种「切不了」 | 12 提的补充请求 | 采纳：`strategy` 保持三值，另在设备能力里加 `claimsOnWake`（目标设备会自己抢 active source，盒子只需 `wake`） | 不加也能跑，但 hub 不知道要不要提示用户 |
