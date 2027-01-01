@@ -132,6 +132,10 @@ pub struct Item {
     /// Input-source data (v0.2, F-08): the device, the device's input id and how it switches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<crate::InputInfo>,
+    /// Runnable state for kinds that have no runnable of their own (v0.2 files browser: a file the
+    /// hub cannot preview is `unsupported-format` even though it is a perfectly ordinary item).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runnable: Option<RunnableState>,
     /// Kind-specific extras that do not deserve a first-class field yet.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub data: serde_json::Value,
@@ -143,16 +147,23 @@ impl Item {
         offers.iter().map(|offer| offer.action).collect()
     }
 
-    /// Games and live channels declare their own runnable state; every other kind is judged by
-    /// the actions it offers.
+    /// Games, live channels and files declare their own runnable state; every other kind is judged
+    /// by the actions it offers.
     pub fn is_runnable(&self) -> bool {
-        if let Some(game) = &self.game {
-            return game.runnable.is_runnable();
-        }
-        if let Some(live) = &self.live {
-            return live.runnable.is_runnable();
+        if let Some(state) = self.runnable_state() {
+            return state.is_runnable();
         }
         self.actions.contains(&ActionKind::Play)
+    }
+
+    /// The item's declared runnable state, whatever field it came from. `None` means the item does
+    /// not declare one and its offers decide.
+    pub fn runnable_state(&self) -> Option<RunnableState> {
+        match (&self.game, &self.live, self.runnable) {
+            (Some(game), _, _) => Some(game.runnable),
+            (None, Some(live), _) => Some(live.runnable),
+            (None, None, state) => state,
+        }
     }
 }
 
@@ -199,6 +210,9 @@ pub struct ItemCandidate {
     /// Input-source data (v0.2, F-08).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<crate::InputInfo>,
+    /// Generic runnable state, for kinds without a runnable of their own (v0.2 files browser).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runnable: Option<RunnableState>,
     /// Progress the remote server reports for this item (v0.2 remote libraries). The hub folds it
     /// into `user_state`, which is where platform state lives - an item never carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -235,6 +249,7 @@ impl ItemCandidate {
             live: None,
             retro: None,
             input: None,
+            runnable: None,
             resume: None,
             fingerprint: None,
             aliases: Vec::new(),

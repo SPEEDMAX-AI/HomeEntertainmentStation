@@ -143,6 +143,33 @@ pub struct ItemRef {
     /// to call it on screen. Which input to switch to is the offer's business, not the card's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input: Option<InputRef>,
+    /// Details-page extras (V0.2-WIRE §1). Derived from what the hub already stores; every field is
+    /// optional and an empty object is never sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<ItemMeta>,
+}
+
+/// `ItemRef.meta` (V0.2-WIRE §1): the numbers a details page shows. No certification row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemMeta {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub episode_count: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_count: Option<u32>,
+}
+
+impl ItemMeta {
+    pub fn is_empty(&self) -> bool {
+        self.year.is_none()
+            && self.duration_ms.is_none()
+            && self.episode_count.is_none()
+            && self.track_count.is_none()
+    }
 }
 
 /// `ItemRef.input` (V0.2-WIRE §1).

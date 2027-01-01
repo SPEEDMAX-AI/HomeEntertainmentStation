@@ -8,7 +8,7 @@ pub use hes_proto::{
     reason as wire_reason, ActionKind as WireActionKind, ActionPlan, ApiError, ApiErrorBody,
     Appearance, Artwork as WireArtwork, Badge, BadgeTone, CardShape, ErrorCode as WireErrorCode,
     FailureStep, Health, HomeRow, HomeSnapshot, HomeTab, HomeWidget, IconOverride, IconTarget,
-    Icons, InputRef, Invalidate, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary,
+    Icons, InputRef, Invalidate, ItemMeta, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary,
     PluginSurface, PluginView, Program, Progress as WireProgress, ProgressReport, RetroRef, Role,
     RowKind, Runnable, SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic,
     ViewTarget, Wallpaper, WallpaperSource,
@@ -34,13 +34,9 @@ pub fn reason_text(state: RunnableState) -> Option<&'static str> {
 }
 
 /// `ItemRef.runnable`. `None` means "runnable" on the wire (WIRE-V0.1 §2), so only items that carry
-/// a state (games today, live channels from v0.2) produce one.
+/// a state (games, live channels, files) produce one.
 pub fn runnable_ref(item: &Item) -> Option<Runnable> {
-    let state = match (&item.game, &item.live) {
-        (Some(game), _) => game.runnable,
-        (None, Some(live)) => live.runnable,
-        (None, None) => return None,
-    };
+    let state = item.runnable_state()?;
     Some(match state.reason_code() {
         None => Runnable {
             ok: true,
@@ -53,6 +49,28 @@ pub fn runnable_ref(item: &Item) -> Option<Runnable> {
             reason: reason_text(state).map(|text| text.to_owned()),
         },
     })
+}
+
+/// `ItemRef.meta` (V0.2-WIRE §1): the numbers a details page shows, derived only from what the hub
+/// already stores. An empty projection is left off the wire entirely.
+pub fn meta_ref(item: &Item) -> Option<ItemMeta> {
+    let count = |key: &str| -> Option<u32> {
+        item.data
+            .get(key)
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+    };
+    let meta = ItemMeta {
+        year: item.release_year,
+        duration_ms: item.runtime_ms,
+        episode_count: count("episodeCount"),
+        track_count: count("trackCount"),
+    };
+    if meta.is_empty() {
+        None
+    } else {
+        Some(meta)
+    }
 }
 
 /// Project a live channel. `now`/`next` and `progressMs` are computed here, against the hub's
@@ -152,6 +170,7 @@ pub fn item_ref_at(
         live: item.live.as_ref().map(|live| live_ref(live, now)),
         retro: item.retro.as_ref().map(retro_ref),
         input: item.input.as_ref().map(input_ref),
+        meta: meta_ref(item),
     }
 }
 

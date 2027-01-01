@@ -126,7 +126,7 @@ const BASE: &str = "http://127.0.0.1:8096";
 
 fn items_url(base: &str, user: &str) -> String {
     format!(
-        "{base}/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio,MusicAlbum,Photo&Fields=Overview,Genres,ProductionYear&ImageTypeLimit=1"
+        "{base}/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode,Audio,MusicAlbum,Photo&Fields=Overview,Genres,ProductionYear,ChildCount,RecursiveItemCount&ImageTypeLimit=1"
     )
 }
 
@@ -155,6 +155,7 @@ fn items_body() -> String {
                 "Name": "Some Series",
                 "Type": "Series",
                 "ProductionYear": 2019,
+                "RecursiveItemCount": 7,
                 "ImageTags": { "Primary": "abc" }
             },
             {
@@ -178,18 +179,25 @@ fn items_body() -> String {
                 "Name": "Track One",
                 "Type": "Audio",
                 "Album": "An Album",
+                "AlbumId": "album-1",
                 "RunTimeTicks": 180_000_000i64
             },
             {
                 "Id": "album-1",
                 "Name": "An Album",
-                "Type": "MusicAlbum"
+                "Type": "MusicAlbum",
+                "ChildCount": 2
             },
             {
                 "Id": "photo-1",
                 "Name": "Beach",
                 "Type": "Photo",
                 "ImageTags": { "Primary": "abc" }
+            },
+            {
+                "Id": "photo-2",
+                "Name": "A Photo With No Album",
+                "Type": "Photo"
             },
             { "Id": "person-1", "Name": "An Actor", "Type": "Person" }
         ]
@@ -237,6 +245,7 @@ fn a_token_lists_items_and_maps_every_kind() {
             ("Pilot", ItemKind::Episode),
             ("Big Buck Bunny", ItemKind::Movie),
             ("Beach", ItemKind::Photo),
+            ("A Photo With No Album", ItemKind::Photo),
             ("Some Series", ItemKind::Series),
         ],
         "sorted by native key; person and season are not cards"
@@ -303,6 +312,24 @@ fn a_token_lists_items_and_maps_every_kind() {
     assert!(track.artwork.poster.is_none());
     assert_eq!(track.subtitle.as_deref(), Some("An Album"));
     assert_eq!(track.kind, ItemKind::Track);
+
+    // Album membership comes from the server's `AlbumId`; a server whose music carries no album
+    // metadata sends none and the song stays unparented (measured on Emby 4.10: all null).
+    assert_eq!(
+        track.parent_native_key.as_deref(),
+        Some("remote:item:album-1")
+    );
+    let photo = candidates.iter().find(|c| c.title == "Beach").unwrap();
+    assert_eq!(
+        photo.parent_native_key, None,
+        "a photo with no AlbumId is not grouped into something the server does not have"
+    );
+
+    // Counts for `ItemRef.meta`: the album's tracks, the series' episodes. Absent stays absent.
+    let album = candidates.iter().find(|c| c.title == "An Album").unwrap();
+    assert_eq!(album.data.get("trackCount"), Some(&Value::from(2)));
+    assert_eq!(series.data.get("episodeCount"), Some(&Value::from(7)));
+    assert_eq!(photo.data, Value::Null);
 }
 
 #[test]
@@ -361,7 +388,7 @@ fn a_username_and_password_signs_in_and_uses_the_returned_token() {
         serde_json::json!({ "username": "alice", "password": "hunter2" }),
     )
     .unwrap();
-    assert_eq!(candidates.len(), 6);
+    assert_eq!(candidates.len(), 7);
 
     let calls = transport.calls();
     assert_eq!(
@@ -469,7 +496,7 @@ fn emby_is_the_same_client_under_its_own_id() {
     );
     source.options = serde_json::json!({ "token": "t", "userId": "u" });
     let candidates = connector.refresh(&ScanContext::new(source)).unwrap();
-    assert_eq!(candidates.len(), 6);
+    assert_eq!(candidates.len(), 7);
     let movie = candidates
         .iter()
         .find(|c| c.title == "Big Buck Bunny")
@@ -508,7 +535,7 @@ fn a_token_source_falls_back_to_the_user_list_when_me_fails() {
         .get(&items_url(BASE, "admin-1"), &items_body());
     let connector = RemoteConnector::new(Flavour::Emby, transport);
     let candidates = scan(&connector, with_token()).unwrap();
-    assert_eq!(candidates.len(), 6);
+    assert_eq!(candidates.len(), 7);
 }
 
 #[test]
@@ -528,7 +555,7 @@ fn the_user_id_is_asked_for_when_the_config_has_none() {
         .get(&items_url(BASE, "me-1"), &items_body());
     let connector = RemoteConnector::new(Flavour::Jellyfin, transport.clone());
     let candidates = scan(&connector, with_token()).unwrap();
-    assert_eq!(candidates.len(), 6);
+    assert_eq!(candidates.len(), 7);
     assert!(transport
         .calls()
         .iter()

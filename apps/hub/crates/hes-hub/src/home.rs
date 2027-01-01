@@ -232,6 +232,7 @@ mod tests {
             live: None,
             retro: None,
             input: None,
+            runnable: None,
             data: serde_json::Value::Null,
         }
     }
