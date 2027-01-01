@@ -127,6 +127,17 @@ pub const MIGRATIONS: &[Migration] = &[
     ALTER TABLE items ADD COLUMN live_programmes TEXT;
     ",
     },
+    Migration {
+        // v0.2: retro games carry the emulator core they need and the core/BIOS precheck result
+        // from the last scan. Additive only, so no backup is taken.
+        version: 3,
+        destructive: false,
+        sql: "
+    ALTER TABLE items ADD COLUMN retro_core TEXT;
+    ALTER TABLE items ADD COLUMN retro_core_state TEXT;
+    ALTER TABLE items ADD COLUMN retro_bios_state TEXT;
+    ",
+    },
 ];
 
 /// Bring the database up to the latest schema version.

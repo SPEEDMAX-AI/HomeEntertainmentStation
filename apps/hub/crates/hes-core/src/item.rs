@@ -126,6 +126,9 @@ pub struct Item {
     /// Live-channel data (v0.2): channel id, group, guide window, stream kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<crate::LiveInfo>,
+    /// Retro-game data (v0.2): emulator core and BIOS precheck.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retro: Option<crate::RetroInfo>,
     /// Kind-specific extras that do not deserve a first-class field yet.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub data: serde_json::Value,
@@ -187,6 +190,9 @@ pub struct ItemCandidate {
     /// Live-channel data (v0.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<crate::LiveInfo>,
+    /// Retro-game data (v0.2): core + BIOS precheck done at catalogue time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retro: Option<crate::RetroInfo>,
     /// File fingerprint of the byte carrier, when the item is backed by a local file (D1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<crate::FileFingerprint>,
@@ -217,6 +223,7 @@ impl ItemCandidate {
             original_language: None,
             game: None,
             live: None,
+            retro: None,
             fingerprint: None,
             aliases: Vec::new(),
             data: serde_json::Value::Null,

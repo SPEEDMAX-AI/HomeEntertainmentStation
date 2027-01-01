@@ -135,6 +135,24 @@ pub struct ItemRef {
     /// the hub: the shell never parses EPG and never compares `startsAt` with its own clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<LiveRef>,
+    /// Retro-game extras (V0.2-WIRE §1): which emulator core the platform needs and whether the
+    /// core and its BIOS files were there when the library was catalogued.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retro: Option<RetroRef>,
+}
+
+/// `ItemRef.retro` (V0.2-WIRE §1). Both states are required: a retro game always says whether
+/// its core and BIOS are in place, even when the platform needs no BIOS at all (`ready`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetroRef {
+    /// Libretro core name the platform runs on (`mesen`, `snes9x`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core: Option<String>,
+    /// `ready` | `missing`.
+    pub core_state: String,
+    /// `ready` | `missing`. `ready` also covers "this platform needs no BIOS".
+    pub bios_state: String,
 }
 
 /// `ItemRef.live` (V0.2-WIRE §1).

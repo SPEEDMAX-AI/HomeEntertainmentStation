@@ -209,11 +209,13 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         i.season_number, i.episode_number, i.game_platform, i.game_runnable, i.game_related_ids,
         i.game_last_played, i.data,
         u.position_ms, u.duration_ms, u.percent, u.last_watched_at, u.favorite, u.owner_id, u.profile_id,
-        i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes
+        i.live_channel_id, i.live_number, i.live_group, i.live_stream, i.live_runnable, i.live_programmes,
+        i.retro_core, i.retro_core_state, i.retro_bios_state
    FROM items i";
 
 /// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 are the live-channel
-/// columns (v0.2). The live columns sit after user_state so the earlier indices stay put.
+/// columns and 37..40 the retro-game columns (v0.2). The v0.2 columns sit after user_state so
+/// the earlier indices stay put.
 fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: ItemKind = from_json_col(row, 2)?;
     let external_ids: BTreeMap<String, String> = from_json_col(row, 11)?;
@@ -259,6 +261,7 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         episode_number: row.get::<_, Option<i64>>(18)?.map(|v| v as u16),
         game,
         live: map_live_row(row)?,
+        retro: map_retro_row(row)?,
         data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
     })
 }
@@ -286,6 +289,21 @@ fn map_live_row(row: &Row<'_>) -> rusqlite::Result<Option<hes_core::LiveInfo>> {
         stream,
         programmes,
         runnable,
+    }))
+}
+
+fn map_retro_row(row: &Row<'_>) -> rusqlite::Result<Option<hes_core::RetroInfo>> {
+    let Some(core_state) = row.get::<_, Option<String>>(38)? else {
+        return Ok(None);
+    };
+    let bios_state = row
+        .get::<_, Option<String>>(39)?
+        .and_then(|token| serde_json::from_str(&token).ok())
+        .unwrap_or(hes_core::RetroState::Ready);
+    Ok(Some(hes_core::RetroInfo {
+        core: row.get(37)?,
+        core_state: serde_json::from_str(&core_state).unwrap_or(hes_core::RetroState::Missing),
+        bios_state,
     }))
 }
 
@@ -592,6 +610,15 @@ fn upsert_item(
             ),
             None => (None, None, None, None, None, None),
         };
+    // Retro-game columns (migration v3). `None` for every other kind.
+    let (retro_core, retro_core_state, retro_bios_state) = match &candidate.retro {
+        Some(retro) => (
+            retro.core.clone(),
+            Some(to_json(&retro.core_state)?),
+            Some(to_json(&retro.bios_state)?),
+        ),
+        None => (None, None, None),
+    };
 
     conn.execute(
         "INSERT INTO items (
@@ -599,8 +626,9 @@ fn upsert_item(
             artwork_poster, artwork_backdrop, artwork_thumb, external_ids, release_year, runtime_ms,
             genres, original_language, parent_id, season_number, episode_number, game_platform,
             game_runnable, game_related_ids, game_last_played, data, updated_at,
-            live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31)
+            live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes,
+            retro_core, retro_core_state, retro_bios_state
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34)
          ON CONFLICT(id) DO UPDATE SET
             canonical_id = excluded.canonical_id,
             kind = excluded.kind,
@@ -631,7 +659,10 @@ fn upsert_item(
             live_group = excluded.live_group,
             live_stream = excluded.live_stream,
             live_runnable = excluded.live_runnable,
-            live_programmes = excluded.live_programmes",
+            live_programmes = excluded.live_programmes,
+            retro_core = excluded.retro_core,
+            retro_core_state = excluded.retro_core_state,
+            retro_bios_state = excluded.retro_bios_state",
         params![
             item_id.as_str(),
             canonical_id.as_ref().map(|c| c.as_str()),
@@ -664,6 +695,9 @@ fn upsert_item(
             live_stream,
             live_runnable,
             live_programmes,
+            retro_core,
+            retro_core_state,
+            retro_bios_state,
         ],
     )?;
 

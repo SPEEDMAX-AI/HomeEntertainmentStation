@@ -9,9 +9,9 @@ pub use hes_proto::{
     Appearance, Artwork as WireArtwork, Badge, BadgeTone, CardShape, ErrorCode as WireErrorCode,
     FailureStep, Health, HomeRow, HomeSnapshot, HomeTab, HomeWidget, IconOverride, IconTarget,
     Icons, Invalidate, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary, PluginSurface,
-    PluginView, Program, Progress as WireProgress, ProgressReport, Role, RowKind, Runnable,
-    SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic, ViewTarget, Wallpaper,
-    WallpaperSource,
+    PluginView, Program, Progress as WireProgress, ProgressReport, RetroRef, Role, RowKind,
+    Runnable, SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic, ViewTarget,
+    Wallpaper, WallpaperSource,
 };
 
 use crate::item::Item;
@@ -79,6 +79,15 @@ pub fn live_ref(live: &crate::LiveInfo, now: chrono::DateTime<chrono::Utc>) -> L
     }
 }
 
+/// Project a retro game's emulator precheck (V0.2-WIRE §1).
+pub fn retro_ref(retro: &crate::RetroInfo) -> RetroRef {
+    RetroRef {
+        core: retro.core.clone(),
+        core_state: retro.core_state.as_str().to_owned(),
+        bios_state: retro.bios_state.as_str().to_owned(),
+    }
+}
+
 /// Project a domain item plus the caller's platform state into the frozen card shape.
 ///
 /// `progress` is the hub folding `userState` in; the item itself never carries platform state.
@@ -133,6 +142,7 @@ pub fn item_ref_at(
             .map(|action| action.as_str().to_owned())
             .collect(),
         live: item.live.as_ref().map(|live| live_ref(live, now)),
+        retro: item.retro.as_ref().map(retro_ref),
     }
 }
 

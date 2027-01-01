@@ -586,6 +586,7 @@ mod tests {
             runnable: None,
             actions: vec!["play".into()],
             live: None,
+            retro: None,
         }
     }
 
