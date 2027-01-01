@@ -43,9 +43,8 @@ html, body {
   align-items: center;
   gap: 14px;
   padding: 0 24px;
-  background: var(--panel);
-  backdrop-filter: blur(var(--panel-blur));
-  -webkit-backdrop-filter: blur(var(--panel-blur));
+  /* opaque, not --panel: the annotation strip must not let the wallpaper bleed through */
+  background: var(--bg);
   border-top: 1px solid var(--panel-border);
   color: var(--ink-2);
   font-family: var(--font-label);
@@ -519,6 +518,32 @@ html, body {
 .mini .art { height: 134px; }
 .mini .title { font-size: 23px; }
 
+/* quick menu (Menu key / gamepad Start): a panel over the dimmed launcher, never a new screen */
+.quick-menu {
+  position: absolute;
+  right: 88px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 460px;
+  padding: 26px 24px 24px;
+}
+.quick-menu .caps { display: block; padding: 0 10px 16px; }
+.qm-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 78px;
+  padding: 0 22px;
+  border-radius: var(--r-btn);
+  font-family: var(--font-title);
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.qm-row + .qm-row { margin-top: 6px; }
+.qm-row.focus { color: var(--ink); background: var(--quiet-hover); }
+.qm-row .flag { left: 100%; top: 50%; transform: translateY(-50%); margin-left: 18px; }
+
 /* search */
 .query-box {
   display: flex;
@@ -534,6 +559,63 @@ html, body {
   color: var(--ink);
 }
 .query-box .ico { width: 32px; height: 32px; color: var(--ink-3); flex: none; }
+.query-box .caret { width: 3px; height: 42px; }
 .query-box + .row { margin-top: 30px; }
+
+/* settings landing / plugin / app rows */
+.set-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 104px;
+  margin-top: 14px;
+  padding: 0 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-family: var(--font-title);
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.set-row .row-ico { width: 30px; height: 30px; color: var(--ink-3); flex: none; }
+.set-row .sub { margin-top: 4px; min-height: 0; font-family: var(--font-serif); font-size: 20px; color: var(--ink-2); text-shadow: none; }
+.set-row .go { margin-left: auto; font-family: var(--font-label); font-size: 24px; color: var(--ink-3); }
+.set-row .flag { left: auto; right: 96px; top: 50%; transform: translateY(-50%); }
+.switch-wrap { position: relative; display: inline-flex; align-items: center; margin-left: auto; }
+.set-row .switch { width: 66px; height: 36px; }
+.set-row .switch::after { width: 24px; height: 24px; }
+.switch-wrap .flag { right: 100%; left: auto; top: 50%; transform: translateY(-50%); margin-right: 18px; }
+.set-row .switch { margin-left: 0; }
+
+/* on-screen keyboard: only for search keywords (PRD 14, D4) */
+.kb { margin-top: 30px; width: 1708px; display: flex; flex-direction: column; gap: 14px; }
+.kb-row { display: flex; gap: 12px; }
+.kb-row.mid { padding-left: 86px; }
+.kb-row.low { padding-left: 162px; }
+.key {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 160px;
+  height: 92px;
+  border-radius: var(--r-btn);
+  background: var(--chip-bg);
+  border: 1px solid var(--border);
+  font-family: var(--font-title);
+  font-size: 30px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.key.w2 { width: 828px; }
+.key.w3 { width: 180px; }
+.key.w4 { width: 200px; }
+.key.w5 { width: 120px; }
+.key.focus { background: var(--pill-active); color: var(--pill-active-ink); border-color: var(--pill-active); }
+.key .flag { top: -34px; left: 50%; transform: translateX(-50%); }
+.key .ico { width: 30px; height: 30px; }
 
 .kind { margin-top: 6px; font-family: var(--font-label); font-size: 18px; font-weight: 450; color: var(--ink-3); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55); }
