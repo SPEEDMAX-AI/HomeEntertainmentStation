@@ -49,7 +49,9 @@ impl HubClient {
             base,
             cache: SnapshotStore::new(cache_path),
             agent: ureq::AgentBuilder::new()
-                .timeout_connect(std::time::Duration::from_secs(2))
+                // Short connect timeout: a hub that is not running must be noticed quickly, so
+                // the offline first frame is not held up behind a dead socket (acceptance 1).
+                .timeout_connect(std::time::Duration::from_millis(800))
                 .timeout(std::time::Duration::from_secs(10))
                 .build(),
         }

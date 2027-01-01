@@ -73,36 +73,47 @@ fn spawn_poller(client: Arc<HubClient>, inbox: Arc<Mutex<Vec<Msg>>>, dirty: Arc<
     std::thread::spawn(move || {
         let mut poll = RevisionPoll::new(hes_client::revision::POLL_EVERY);
         let mut online = false;
+        let mut appearance_loaded = false;
         let mut sessions_revision: Option<u64> = None;
-        if let Ok(appearance) = client.appearance() {
-            push(&inbox, Msg::Appearance(appearance));
-        }
         loop {
             let due = dirty.swap(false, Ordering::Relaxed) || poll.due(Instant::now());
             if due {
+                // Health first: when the hub is down this is the only call made, so the offline
+                // first frame is not spent waiting behind the appearance request.
                 match client.health() {
-                    Ok(health) if poll.observe(health.revision) || !online => {
-                        match client.fetch_home() {
-                            Ok(snapshot) => {
-                                online = true;
-                                push(&inbox, Msg::Home(snapshot));
-                            }
-                            Err(_) => {
-                                online = false;
-                                push(&inbox, Msg::Offline);
+                    Ok(health) => {
+                        if !appearance_loaded {
+                            if let Ok(appearance) = client.appearance() {
+                                appearance_loaded = true;
+                                push(&inbox, Msg::Appearance(appearance));
                             }
                         }
+                        if poll.observe(health.revision) || !online {
+                            match client.fetch_home() {
+                                Ok(snapshot) => {
+                                    online = true;
+                                    push(&inbox, Msg::Home(snapshot));
+                                }
+                                Err(_) => {
+                                    online = false;
+                                    push(&inbox, Msg::Offline);
+                                }
+                            }
+                        } else {
+                            online = true;
+                        }
                     }
-                    Ok(_) => online = true,
                     Err(_) => {
                         online = false;
                         push(&inbox, Msg::Offline);
                     }
                 }
-                if let Ok(sessions) = client.sessions() {
-                    if sessions_revision != Some(sessions.revision) {
-                        sessions_revision = Some(sessions.revision);
-                        push(&inbox, Msg::Sessions(sessions));
+                if online {
+                    if let Ok(sessions) = client.sessions() {
+                        if sessions_revision != Some(sessions.revision) {
+                            sessions_revision = Some(sessions.revision);
+                            push(&inbox, Msg::Sessions(sessions));
+                        }
                     }
                 }
             }
@@ -143,9 +154,11 @@ struct Shell {
 
 impl Shell {
     fn new(window: &mut Window, cx: &mut Context<Self>, client: Arc<HubClient>, timeline: Arc<Timeline>) -> Self {
-        window.focus(&cx.focus_handle(), cx);
+        // The window has to focus the handle the root element tracks, or no key ever arrives.
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
         Self {
-            focus: cx.focus_handle(),
+            focus,
             timeline,
             inbox: Arc::new(Mutex::new(Vec::new())),
             client,
