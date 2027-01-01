@@ -23,6 +23,9 @@ pub const SEARCH: &str = "/v1/search";
 /// WIRE §10: the themes, wallpapers and icon packs the Appearance page may choose from.
 pub const APPEARANCE_OPTIONS: &str = "/v1/appearance/options";
 
+/// WIRE §11: the folders the hub can see and would scan.
+pub const SOURCE_CANDIDATES: &str = "/v1/source-candidates";
+
 /// WIRE §7: the scanned folders and Steam libraries.
 pub const SOURCES: &str = "/v1/sources";
 

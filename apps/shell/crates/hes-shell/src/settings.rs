@@ -119,7 +119,28 @@ pub fn source_subtitle(entry: &SourceEntry) -> String {
 
 /// The two notes product confirmed for this page (mocks README "Confirmed by product" #6).
 pub const SOURCES_NOTE: &str = "Removing stops scanning. Files are not deleted, and adding the folder back restores its items and progress.";
-pub const SOURCES_PICKER_NOTE: &str = "Pick a folder from the hub's volumes. To enter a path, use your phone; the remote is not used for typing.";
+
+/// What the candidate list says when the hub can see no folder to add (WIRE §11).
+pub const NO_CANDIDATES: &str = "No folders to add yet.";
+
+/// Whether the "Add folder" row is a real entry right now.
+///
+/// It is an entry as soon as the hub serves the candidate list (WIRE §11); until then (404) it
+/// reads as not changeable, the way the Appearance rows do - the row is not hard-wired weak, it
+/// becomes strong the moment the hub can answer.
+pub fn add_folder_editable(candidates: Option<&[hes_client::SourceCandidate]>) -> bool {
+    candidates.is_some()
+}
+
+/// What one candidate row shows: the folder's name only. The path is never drawn - the remote
+/// does not read or type paths (D4/A11); `path` only travels back as `config.root`.
+pub fn candidate_name(candidate: &hes_client::SourceCandidate) -> String {
+    if candidate.name.trim().is_empty() {
+        candidate.id.clone()
+    } else {
+        candidate.name.clone()
+    }
+}
 
 /// `Appearance` after flipping the theme: the only edit the remote makes on its own.
 pub fn with_theme(appearance: &Appearance, dark: bool) -> Appearance {
@@ -254,6 +275,30 @@ mod tests {
         let packed = with_icon_pack(&start, &options.icon_packs[0]);
         assert_eq!(packed.icons.pack_id.as_deref(), Some("mono"));
         assert_eq!(start.icons.pack_id, None, "the original is untouched");
+    }
+
+    #[test]
+    fn the_candidate_list_shows_names_and_only_names() {
+        use hes_client::SourceCandidate;
+        let candidate = SourceCandidate {
+            id: "cand-1".to_string(),
+            name: "Movies".to_string(),
+            path: "/home/arch/media/movies".to_string(),
+        };
+        assert_eq!(candidate_name(&candidate), "Movies");
+        assert!(!candidate_name(&candidate).contains('/'), "the path is never drawn");
+        // A candidate without a name falls back to its id rather than an empty row.
+        let nameless = SourceCandidate {
+            id: "cand-2".to_string(),
+            name: "  ".to_string(),
+            path: "/srv/games".to_string(),
+        };
+        assert_eq!(candidate_name(&nameless), "cand-2");
+        // The Add folder row is an entry only once the hub serves the list (404 -> not changeable).
+        assert!(!add_folder_editable(None));
+        assert!(add_folder_editable(Some(&[])), "an empty list still opens the page");
+        assert!(add_folder_editable(Some(&[candidate])));
+        assert_eq!(NO_CANDIDATES, "No folders to add yet.");
     }
 
     #[test]
