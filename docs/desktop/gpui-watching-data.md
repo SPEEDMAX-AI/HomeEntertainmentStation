@@ -35,21 +35,24 @@ Expect `QA_FIXTURE_READY ... watchNext=5 recommendations=5` and then `total: 5` 
 `total: 37` from `/v1/watching`. The fixture rows survive an emulator restart (userdata is
 persisted); uninstalling the fixture removes them.
 
-## Artwork URLs use the launcher's own port (open follow-up)
+## Artwork URLs follow the request Host
 
-`WatchingApiServer.handleWatching` builds asset URLs with
-`WatchingApi.baseUrl(actualPort)` — always `http://127.0.0.1:8787`, the port the device
-server binds. A client that reaches the API through the emulator mapping (8788) therefore
-receives artwork URLs that point at 8787, where nothing is listening, and cards fall back
-to letter placeholders.
+`WatchingApiServer` used to build asset URLs with `WatchingApi.baseUrl(actualPort)` —
+always `http://127.0.0.1:8787`, the port it binds on the device. A client reaching the API
+through an adb forward on another local port (the emulator mapping uses 8788) got artwork
+URLs pointing at 8787, where nothing was listening, so cards fell back to letter
+placeholders.
 
-Until the launcher echoes the request's `Host` header instead (the proper fix), forward
-both ports on the machine running GPUI:
+`assetBaseUrlFor(headers["host"], port)` now echoes the request's `Host` header, so a
+client that reads `/v1/watching` on `127.0.0.1:8788` receives
+`http://127.0.0.1:8788/v1/assets/...`, and the artwork resolves over the same forward. One
+forward per device is enough again:
 
 ```bash
-adb -s emulator-5554 forward tcp:8788 tcp:8787   # API (the port GPUI prefers for emulators)
-adb -s emulator-5554 forward tcp:8787 tcp:8787   # artwork URLs inside the payload
+adb -s emulator-5554 forward tcp:8788 tcp:8787   # API + artwork (GPUI's emulator port)
 ```
+
+A malformed or missing `Host` falls back to the listen address.
 
 ## Do not attach the physical TV implicitly
 

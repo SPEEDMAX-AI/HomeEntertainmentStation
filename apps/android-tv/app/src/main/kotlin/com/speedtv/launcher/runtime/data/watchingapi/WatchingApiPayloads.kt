@@ -89,6 +89,22 @@ object WatchingApi {
   fun baseUrl(port: Int = PORT): String = "http://$HOST:$port"
 }
 
+/**
+ * Base URL that `/v1/assets/...` links inside a payload must use. The server always binds
+ * 127.0.0.1:8787 on the device, but clients reach it through adb forwards on other local
+ * ports (the GPUI shell maps an emulator to 8788), so the listen address alone would point
+ * artwork at a port nothing is listening on. Prefer the request's Host header (which names
+ * the endpoint the client actually used) and fall back to the listen address when it is
+ * missing or malformed.
+ */
+fun assetBaseUrlFor(hostHeader: String?, port: Int = WatchingApi.PORT): String {
+  val host = hostHeader?.trim().orEmpty()
+  if (host.isEmpty() || host.any { it.isWhitespace() } || host.contains('/') || host.contains('@')) {
+    return WatchingApi.baseUrl(port)
+  }
+  return "http://$host"
+}
+
 /** Snapshot served by the launcher; [ready] is false until real Watching data has loaded. */
 data class WatchingApiSnapshot(
   val ready: Boolean = false,
