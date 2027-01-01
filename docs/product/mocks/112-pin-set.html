@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>v0.2 · 112 Set a PIN</title>
+<link rel="stylesheet" href="mock.css">
+<link rel="stylesheet" href="v02.css">
+<link rel="stylesheet" href="lock.css">
+</head>
+<body>
+<div class="frame">
+  <div class="caption">
+    <b>SPEC</b>
+    <span class="num">v0.2 · 112</span>
+    <span class="screen-name">Set a PIN — first entry</span>
+    <em>Same keypad as the lock screen. Four digits, then the same four again (113). The hub stores a salted hash, never the digits.</em>
+  </div>
+  <div class="screen bare pin-page">
+    <div class="caps">Menu › Settings › Lock screen</div>
+    <h1 class="page-title pin-page-title">Set a PIN</h1>
+    <div class="lock-wrap">
+      <div class="lock-dots"><span class="pin-dot on"></span><span class="pin-dot on"></span><span class="pin-dot"></span><span class="pin-dot"></span></div>
+      <div class="lock-msg">Pick 4 digits</div>
+      <div class="pin-pad">
+        <span class="key">1</span><span class="key">2</span>
+        <span class="key focus"><span class="bk tl"></span><span class="bk tr"></span><span class="bk bl"></span><span class="bk br"></span><span class="flag">Focus</span>3</span>
+        <span class="key">4</span><span class="key">5</span><span class="key">6</span>
+        <span class="key">7</span><span class="key">8</span><span class="key">9</span>
+        <span class="key">⌫</span><span class="key">0</span><span class="key confirm">OK</span>
+      </div>
+      <p class="lock-hint">Two digits in. OK on the pad moves on to typing the same PIN again; delete takes one digit back.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>

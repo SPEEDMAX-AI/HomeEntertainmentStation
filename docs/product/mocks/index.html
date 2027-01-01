@@ -193,7 +193,7 @@
   </section>
   <section>
     <h2><span>v0.2 · 70–72</span>Android TV 连后端（发现 / 连上 / 连不上）</h2>
-    <p class="note">v0.2：画的是 <b>Linux 壳里那一面</b>（安卓端 v0.2 不改代码）。网络里的安卓盒子自己出现，没有地址可输、没有确认码；确定就开始连。连上后首页多一排内容行（它的 watch-next，带自己的进度），不是应用格子。连不上走 12.0·6 同一种对话框。</p>
+    <p class="note">v0.2：画的是 <b>Linux 壳里那一面</b>（安卓端 v0.2 不改代码）。设备来源以 hub 配置为准（mDNS 只是最好努力），屏上就是「已知、未连接」+ Connect，没有地址可输、没有确认码。连上后它的条目落在 <b>普通 v0.1 内容行</b>（CONTINUE / DISCOVERY，不新增 row kind），不是应用格子。连不上走 12.0·6 同一种对话框；deeplink 拉起失败（<code>INTENT_UNRESOLVED</code>）也走那张，文案在 <code>design-system/FAILURE-COPY.md</code>。</p>
     <figure><img src="70-android-tv-found.png" alt="Android TV found"><div class="links"><a href="70-android-tv-found.html" target="_blank">实时 HTML</a></div></figure>
     <figure style="margin-top:22px"><img src="71-android-tv-row.png" alt="Android TV row on home"><div class="links"><a href="71-android-tv-row.html" target="_blank">实时 HTML</a></div></figure>
     <figure style="margin-top:22px"><img src="72-android-tv-failed.png" alt="Android TV unreachable"><div class="links"><a href="72-android-tv-failed.html" target="_blank">实时 HTML</a></div></figure>
@@ -203,6 +203,30 @@
     <p class="note">v0.2：F-08 挪过来的输入源行。条目是设备不是应用：用设备自己的 label + 描边插口图标，不画应用图标；确定走 <code>select_input</code>（策略 native / system_picker / none）。切不过时不能黑屏，要有一句原因。</p>
     <figure><img src="80-input-row.png" alt="Input sources row"><div class="links"><a href="80-input-row.html" target="_blank">实时 HTML</a></div></figure>
     <figure style="margin-top:22px"><img src="81-input-failed.png" alt="Input cannot switch"><div class="links"><a href="81-input-failed.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="82-input-switched.png" alt="Input switched"><div class="links"><a href="82-input-switched.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 90–92</span>文件浏览（FILES 行 / 文件夹内容 / 不能预览）</h2>
+    <p class="note">v0.2：<code>FILES</code> 行的卡片是文件夹图标 + 名字，不是海报；文件夹页用一个 <code>children</code> 列表，文件夹在前、文件在后，<code>›</code> 表示确定能开；不能预览的那行带 <code>Can’t preview</code> 角标、没有 <code>›</code>、弱焦点，确定弹一句原因。</p>
+    <figure><img src="90-files-row.png" alt="Files row"><div class="links"><a href="90-files-row.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="91-files-browser.png" alt="Files browser"><div class="links"><a href="91-files-browser.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="92-cannot-preview.png" alt="Cannot preview"><div class="links"><a href="92-cannot-preview.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 100–103</span>开机锁屏（空 / 输了几位 / 错 PIN / 冷却）</h2>
+    <p class="note">v0.2：锁屏<b>只在壳启动时</b>出现、<b>默认关</b>，打开后要 4 位短 PIN（在电视上用数字键盘输，不走手机）；休眠唤醒不锁。锁屏期间不报 <code>shell:focus</code>、不发任何动作。背景是同壁纸 + 更重的 veil；键盘用搜索键盘那套 <code>.key</code>，<code>OK</code> 是唯一带强调色的键。错 PIN（401）清空点 + 一句红字；连错 5 次（429 + <code>retryAfterMs</code>）键盘变暗并倒计时。</p>
+    <figure><img src="100-lock-empty.png" alt="Lock screen empty"><div class="links"><a href="100-lock-empty.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="101-lock-typed.png" alt="Lock screen three digits"><div class="links"><a href="101-lock-typed.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="102-lock-wrong.png" alt="Lock screen wrong PIN"><div class="links"><a href="102-lock-wrong.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="103-lock-cooldown.png" alt="Lock screen cooling down"><div class="links"><a href="103-lock-cooldown.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
+    <h2><span>v0.2 · 12a / 110 / 112–113</span>锁屏设置（设置首页那一行 / 开关与 Change PIN / 设 PIN 两次）</h2>
+    <p class="note">v0.2：设置首页多第六行 <code>Lock screen</code>（副标题就是当前状态，默认 <code>Off</code>）—— v0.1 已验收的 <code>12-settings</code> 未动，这张是 v0.2 变体 <code>12a</code>，也把先前的五行版 <code>70a</code> 取代了。进去是开关 + <code>Change PIN</code>；没 PIN 时读 <code>Set PIN</code>，先设再开。设/改 PIN 用同一套数字键盘，两次输入一致才发 <code>PUT /v1/lock/pin</code>；<code>Restore defaults</code> 不碰锁屏。</p>
+    <figure><img src="12a-settings-lock.png" alt="Settings with Lock screen row"><div class="links"><a href="12a-settings-lock.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="110-lock-settings.png" alt="Lock screen settings"><div class="links"><a href="110-lock-settings.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="112-pin-set.png" alt="Set a PIN"><div class="links"><a href="112-pin-set.html" target="_blank">实时 HTML</a></div></figure>
+    <figure style="margin-top:22px"><img src="113-pin-confirm.png" alt="Type it again"><div class="links"><a href="113-pin-confirm.html" target="_blank">实时 HTML</a></div></figure>
   </section>
 </main>
 </body>

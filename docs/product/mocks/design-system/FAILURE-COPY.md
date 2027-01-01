@@ -22,6 +22,10 @@
 | 远端库 / 设备连不上 | `Can’t reach <设备名>` · `The TV did not answer on this network. Check that it is switched on and on the same network as this box.` | `Try again` | A | `72-android-tv-failed` |
 | 不可运行且无对话框（v0.1 那类卡、离线态被拒的确认） | 不弹窗；无声地“按了没用”（`shell:sound name=edge`） | — | — | `04` / `01-home-offline` |
 | **`INTENT_UNRESOLVED`**（GTV deeplink 拉起失败，`04 §2.4.3` / `V0.2-WIRE §5.2`） | `Can’t open this on the TV` · `<条目名> needs an app that is no longer on <设备名>.`（中文口径：**目标应用不在了**） | `Back` | A（不新开屏，沿用 12.0·6 的对话框） | 无新帧（壳照 06 画） |
+| 锁屏 PIN 错（`POST /v1/lock/unlock` 401） | 锁屏上的那一行红字：`That PIN was not right. Try again.`（四个点清空，键盘仍可用） | — | 行内提示 | `102-lock-wrong` |
+| 锁屏冷却（429 + `retryAfterMs`） | `Too many tries. Try again in 0:25.`（`m:ss` 倒计时，从 `retryAfterMs` 算，每秒减一；数到 0 后回到上一条） | — | 行内提示 + 键盘变暗 | `103-lock-cooldown` |
+| 设 PIN：两次不一致 | `The two PINs did not match. Start again.`（两次输入都清掉，回到 `Set a PIN`） | — | 行内提示 | `112` / `113` |
+| 锁屏开着但还没 PIN（`PUT /v1/lock` 409） | 不报错：壳直接开 `Set a PIN`（`112`），设完才回到开关页 | — | 引导 | `110` / `112` |
 | 没有设备能播这条（`NO_CAPABLE_DEVICE`） | 条目上直接标记不可选，**不弹窗** | — | — | v0.1 规则 |
 | `NOT_INSTALLED`（Steam） | 角标 `Not installed`；确定不装、不启动（`edge`） | — | B | `04-game-states` |
 | 离线（hub 不可达） | 顶栏状态位变红点 + `Offline`；卡片变暗、确认无效（`edge`）；超 10 分钟丢快照 → 回到“后端未就绪” | — | — | `01-home-offline` |
