@@ -153,15 +153,30 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 | [52-live-error.html](52-live-error.html) | 52 (v0.2) | The live source did not answer: a readable notice over the launcher (the 12.0·6 pattern — red circled `!` plus text), one action `Try again`, and it says the channels from the last scan are still here and still play. |
 | [53-live-playing.html](53-live-playing.html) | 53 (v0.2) | Fullscreen live: `LIVE` pill (design-system `--accent` / `--accent-ink`) with the channel number and name, then the hub's now / next strip. No seek bar and no pause on live in v0.2. |
 | [60-retro-row.html](60-retro-row.html) | 60 (v0.2) | `HomeRow.kind = RETRO`: games, not emulators. Games whose core or BIOS is missing dim, carry the hub's short badge (`Missing core` / `Missing BIOS`) and take the smaller half-strength bracket; the focused one shows that weak focus. |
-| [61-retro-blocked.html](61-retro-blocked.html) | 61 (v0.2) | The blocked game says why (12.0·6 pattern): game cover, red circled `!`, one sentence, focus on `Back`. Nothing starts into a black screen; the hub reported the reason when it catalogued the game. |
+| [61-retro-blocked.html](61-retro-blocked.html) | 61 (v0.2) | The blocked game says why (12.0·6 pattern): game cover, red circled `!`, one sentence, focus on `Back`. Nothing starts into a black screen; the hub reported the reason when it catalogued the game. OK sends no action plan — the dialog is local. |
 | [70-android-tv-found.html](70-android-tv-found.html) | 70 (v0.2) | Android TV from the shell's side: a device row found on the network with `Connect` at the right, focus on the row. No address to type and no pairing code in v0.2. |
+| [70a-settings-devices.html](70a-settings-devices.html) | 70a (v0.2) | The v0.2 settings home: the accepted 12.0·12 plus a fifth row, `Devices`, last — it is a device entry, not a content source. 12.0·12 itself is unchanged. |
 | [71-android-tv-row.html](71-android-tv-row.html) | 71 (v0.2) | Connected: the TV adds one content row to Home (`Watch next`, with its own progress) — a row, not an app grid. |
 | [72-android-tv-failed.html](72-android-tv-failed.html) | 72 (v0.2) | The TV did not answer: same dialog as 12.0·6, one action `Try again`, `Back` closes it. |
 | [80-input-row.html](80-input-row.html) | 80 (v0.2) | `HomeRow.kind = INPUT` (F-08 moved to v0.2): HDMI devices as cards — device label plus a port icon, never an app icon. `select_input`'s strategy decides what OK does; a source this box cannot switch to stays focusable with a `Can’t switch` badge. |
-| [81-input-failed.html](81-input-failed.html) | 81 (v0.2) | When the input cannot be switched, one sentence says why (PRD §13.2) — the 12.0·6 dialog again, focus on `Back`. |
+| [81-input-failed.html](81-input-failed.html) | 81 (v0.2) | When the input cannot be switched, one sentence says why (PRD §13.2) — the 12.0·6 dialog again, focus on `Back`. `strategy = none` gets no `Try again`: retrying cannot help. |
+| [82-input-switched.html](82-input-switched.html) | 82 (v0.2) | After a switch has gone through, the box sits on one static line (`Switched to PlayStation 5`, `Press Back to come home`): no black screen and no readback — `select_input` is not `actuate`, and the TV is showing the real picture. |
+| [90-files-row.html](90-files-row.html) | 90 (v0.2) | `HomeRow.kind = FILES`: the folders the browser can open, as folder icons with their own names — a folder is an entry, not a poster. |
+| [91-files-browser.html](91-files-browser.html) | 91 (v0.2) | One folder's `children`: folders first, then files, each with its own name (files keep the extension). `›` means the confirm key opens it; the row marked `Can’t preview` has no chevron, dims and takes the weak bracket. |
+| [92-cannot-preview.html](92-cannot-preview.html) | 92 (v0.2) | A file this box cannot preview says so plainly (PRD §13.2): the 12.0·6 dialog, one sentence, focus on `Back`, nothing is opened. |
 
-Frames 20–22, 30–33, 42 and 50–53, 60–61, 70–72, 80–81 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions are in `NOTES-media.md`, `NOTES-photos-music-player.md`, `NOTES-smart-home-nas.md`, `NOTES-live-tv.md`, `NOTES-retro.md`, `NOTES-android-tv.md` and `NOTES-input-sources.md`.
+Frames 20–22, 30–33, 42, 50–53, 60–61, 70–72, 80–82 and 90–92 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions are in `NOTES-media.md`, `NOTES-photos-music-player.md`, `NOTES-smart-home-nas.md`, `NOTES-live-tv.md`, `NOTES-retro.md`, `NOTES-android-tv.md`, `NOTES-input-sources.md` and `NOTES-files.md`.
 
 No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
+
+## Interactive walkthrough
+
+[play.html](play.html) is the same screens driven by a remote, for reviewing focus and flow instead of reading stills.
+
+- Arrow keys move the focus ring (D-pad geometry, the same brackets and flags the frames draw), **Enter** is OK, **Esc / Backspace** is Back, **m** is Menu, **/** is Search, **L** lists every frame.
+- It carries the little state the flow needs: the plugin switch on `13-plugins` toggles between `09-plugin-on` and `10-plugin-off`; the appearance page really swaps the theme (`[data-theme="light"]` from `speed.css`) and the wallpaper; on `07-movie-folders` OK on a source row removes it and the page falls back to `07-movie-folders-empty`.
+- Screens are not copied: `build-play.mjs` reads every frame's `<body>` into `play-frames.js`, and play.html parses it at load, strips the stills' review marks and baked focus, then draws its own. **After editing any frame run `node docs/product/mocks/build-play.mjs`.**
+- Screens with no flow of their own (the reference frames 20–42, 01-home-offline, 04-game-states, 06-unsupported, 11-search, 14-apps, 21/22, 30–36, 40, 42) can still be jumped to from **L** and walked with the arrows; Esc falls back to wherever you jumped from.
+- Not interactive on purpose: the caption strip is hidden, and `82-input-switched` / `05-playback` / `53-live-playing` have nothing focusable because the mocks have nothing focusable there either.
 
 The top bar's round logo is `apps/web-launcher-mock/design-system/assets/logo_avatar.png` — one copy, shared by the mocks and the shell. The Android TV app keeps its own `res/drawable/logo_avatar.png`.
