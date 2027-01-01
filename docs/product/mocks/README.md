@@ -131,13 +131,18 @@ PRD §12.0 now lists **15 v0.1 screens**; every frame's bottom strip starts with
 | [14-apps.html](14-apps.html) | 14 | The hidden apps entry (F-09): names only, no icons, no chevron — the rows take focus but the confirm key does nothing in v0.1. Names come from hub config; Browser and Files are examples. |
 | [15-quick-menu.html](15-quick-menu.html) | 15 | Menu / Start overlay: Settings, Sleep, Restart, Power off. No app list, no lock screen. |
 | [15-quick-menu-confirm.html](15-quick-menu-confirm.html) | 15 | Restart and Power off ask a second time; Sleep does not. |
-| [40-smart-home.html](40-smart-home.html) | 16 (v1.0) | Smart home page: rooms and scenes first, devices after. OK changes only that entry's status text. `Offline` / `Unavailable` are the only words a dead entry shows. |
-| [41-device-detail.html](41-device-detail.html) | 17 (v1.0) | One device's action panel: one OK, one action, no sliders. The dim row says `Unavailable` and does nothing. |
-| [42-nas-library.html](42-nas-library.html) | 18 (v0.2) | A NAS folder is another content source: one row per connected folder, the same cards as the local library — not a file manager. |
+| [20-poster-wall.html](20-poster-wall.html) | 20 (v0.2) | The immersive view of the All row, not a tab and not v0.1. Only items with more than one version carry a `2160p` / `1080p` badge. |
+| [21-item-detail.html](21-item-detail.html) | 21 (v0.2) | One item's detail: versions listed (`2160p` default, `1080p`), episodes, tracks. The confirm key plays the hub's default version. |
+| [22-videos.html](22-videos.html) | 22 (v0.2) | Personal videos in a connected folder: rows with duration and a progress line where the item was left part-watched. |
+| [22-videos-empty.html](22-videos-empty.html) | 22 (v0.2) | The same screen with no videos: `No videos in this folder yet.` — not the Add content card, which is only for a box with no source at all. |
+| [30-photos.html](30-photos.html) | 30 (v0.2) | Album grid. Photos only: no film posters or album covers mixed in. |
+| [31-music.html](31-music.html) | 31 (v0.2) | Album grid: square covers, year, track count, running time. |
+| [32-now-playing.html](32-now-playing.html) | 32 (v0.2) | Music's own page — never drawn over a film. Progress, previous / pause / next, queue. |
+| [33-player.html](33-player.html) | 33 (v0.2) | The video control bar when it is summoned: back, 10s, pause, 30s, subtitles, audio. No speed control. 12.0·5 stays without controls. |
+| [40-smart-home.html](40-smart-home.html) | 40 (v1.0) | The smart home row on the home screen — not a page, no entry key: scenes first, devices after, max 8 from the hub. OK runs the default action in place; the status text is the readback. `Offline` / `Unavailable` keep their place. |
+| [42-nas-library.html](42-nas-library.html) | 42 (v0.2) | A NAS folder is another content source: one row per connected folder, the same cards as the local library — not a file manager. |
 
-Frames 40–42 are **not v0.1**: smart home is v1.0 and the NAS library is v0.2. Each caption says so. The assumptions and open questions the sub-designers collected are in `NOTES-smart-home-nas.md` (and the media / photos-music notes once those land).
-
-No live TV screens in this batch.
+Frames 20–22, 30–33 and 42 are **v0.2**; 40 is **v1.0**. None of them is v0.1, and every caption says so. There is no device action panel: the confirm key acts in place, so that frame was withdrawn. The assumptions and open questions the sub-designers collected are in `NOTES-media.md`, `NOTES-photos-music-player.md` and `NOTES-smart-home-nas.md`.
 
 No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films and games are placeholder library content for the frames.
 

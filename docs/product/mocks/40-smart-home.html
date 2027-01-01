@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>12.0 · 16 Smart home</title>
+<title>12.0 · 16 Smart home row</title>
 <link rel="stylesheet" href="mock.css">
 <link rel="stylesheet" href="smart-home.css">
 </head>
@@ -10,9 +10,9 @@
 <div class="frame">
   <div class="caption">
     <b>SPEC</b>
-    <span class="num">v1.0 · 12.0 · 16</span>
-    <span class="screen-name">Smart home</span>
-    <em>v1.0 — scenes first, devices after. OK changes only that entry's status text: no dialog, no playback switch. Assumption: this page.</em>
+    <span class="num">v1.0 · 40</span>
+    <span class="screen-name">Smart home row</span>
+    <em>v1.0 — a home row, not a page: scenes first, devices, max 8 from the hub. OK runs one action in place; the status text is the readback.</em>
   </div>
   <div class="screen">
     <header class="tv-top">
@@ -23,18 +23,28 @@
         <span class="tv-clock dot-txt">21<span class="dcolon"><i></i><i></i></span>15</span>
       </div>
     </header>
-    <h1 class="page-title">Smart home</h1>
     <section class="row">
-      <div class="row-head"><h2 class="dot-txt">Rooms &amp; scenes</h2><span class="meta">4</span><span class="spec-tag">Room opens · scene runs</span></div>
-      <div class="sh-row-cards">
-        <article class="card sh-room">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M3.5 11.2 12 4.6l8.5 6.6"/><path d="M6 10.6V19.4h12v-8.8"/><path d="M10.4 19.4v-4.6h3.2v4.6"/></svg></div>
-          </div>
-          <div class="title">Living room</div>
-          <div class="sub">6 devices · 3 on</div>
-        </article>
-        <article class="card focus sh-scene">
+      <div class="row-head"><h2 class="dot-txt">Continue watching</h2><span class="meta">5</span></div>
+      <div class="scroller">
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/dune-part-two.jpg" alt=""><span class="prog"><i style="width:32%"></i></span></div><div class="title">Dune: Part Two</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/the-last-of-us.jpg" alt=""><span class="prog"><i style="width:68%"></i></span></div><div class="title">The Last of Us</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/the-batman.jpg" alt=""><span class="prog"><i style="width:61%"></i></span></div><div class="title">The Batman</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/interstellar.jpg" alt=""><span class="prog"><i style="width:74%"></i></span></div><div class="title">Interstellar</div></article>
+      </div>
+    </section>
+    <section class="row">
+      <div class="row-head"><h2 class="dot-txt">Recently played</h2><span class="meta">4</span></div>
+      <div class="scroller">
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/hdmi-gaming.jpg" alt=""></div><div class="title">Harbor Run</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/artwork/the-batman.jpg" alt=""></div><div class="title">The Batman</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/wallpapers/city.jpg" alt=""></div><div class="title">Night Signal</div></article>
+        <article class="card"><div class="art"><img src="../../../apps/web-launcher-mock/public/wallpapers/lake.jpg" alt=""></div><div class="title">Still Water</div></article>
+      </div>
+    </section>
+    <section class="row">
+      <div class="row-head"><h2 class="dot-txt">Smart home</h2><span class="meta">8</span><span class="spec-tag">One action in place · no panel</span></div>
+      <div class="scroller">
+        <article class="card focus">
           <div class="tile">
             <span class="bk bk-lg tl"></span><span class="bk bk-lg tr"></span><span class="bk bk-lg bl"></span><span class="bk bk-lg br"></span>
             <span class="flag">Focus</span>
@@ -42,92 +52,38 @@
           </div>
           <div class="title">Movie night</div>
         </article>
-        <article class="card sh-scene">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M11.4 4.2l1.7 4.2 4.2 1.7-4.2 1.7-1.7 4.2-1.7-4.2L5.5 10.1l4.2-1.7Z"/><path d="M18.2 14.8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8Z"/></svg></div>
-          </div>
+        <article class="card">
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M11.4 4.2l1.7 4.2 4.2 1.7-4.2 1.7-1.7 4.2-1.7-4.2L5.5 10.1l4.2-1.7Z"/><path d="M18.2 14.8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8Z"/></svg></div></div>
           <div class="title">Lights out</div>
         </article>
-        <article class="card sh-scene">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M11.4 4.2l1.7 4.2 4.2 1.7-4.2 1.7-1.7 4.2-1.7-4.2L5.5 10.1l4.2-1.7Z"/><path d="M18.2 14.8l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8Z"/></svg></div>
-          </div>
+        <article class="card">
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M3.5 11.2 12 4.6l8.5 6.6"/><path d="M6 10.6V19.4h12v-8.8"/><path d="M10.4 19.4v-4.6h3.2v4.6"/></svg></div></div>
           <div class="title">Home</div>
         </article>
-      </div>
-    </section>
-    <section class="row">
-      <div class="row-head"><h2 class="dot-txt">Devices</h2><span class="meta">10</span><span class="spec-tag">Status text is the readback</span></div>
-      <div class="sh-grid">
         <article class="card sh-dev">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5Z"/><path d="M9.6 20.2h4.8"/></svg></div>
-          </div>
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5Z"/><path d="M9.6 20.2h4.8"/></svg></div></div>
           <div class="title">Living room lamp</div>
           <div class="sub">On · 50%</div>
         </article>
-        <article class="card sh-dev off">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5Z"/><path d="M9.6 20.2h4.8"/></svg></div>
-          </div>
-          <div class="title">Paper lamp</div>
-          <div class="sub">Off</div>
-        </article>
         <article class="card sh-dev">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4.8a2 2 0 0 0-2 2v7.1a3.6 3.6 0 1 0 4 0V6.8a2 2 0 0 0-2-2Z"/><circle class="knob" cx="12" cy="16.9" r="1.6"/><path d="M12 9v6.4"/></svg></div>
-          </div>
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4.8a2 2 0 0 0-2 2v7.1a3.6 3.6 0 1 0 4 0V6.8a2 2 0 0 0-2-2Z"/><circle class="knob" cx="12" cy="16.9" r="1.6"/><path d="M12 9v6.4"/></svg></div></div>
           <div class="title">Living room AC</div>
           <div class="sub">Cooling 24° · 26° now</div>
         </article>
         <article class="card sh-dev">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><g transform="translate(12 12)"><circle r="2"/><path d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(120)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(240)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/></g></svg></div>
-          </div>
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><g transform="translate(12 12)"><circle r="2"/><path d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(120)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(240)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/></g></svg></div></div>
           <div class="title">Ceiling fan</div>
           <div class="sub">On · 3</div>
         </article>
-        <article class="card sh-dev">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="14" rx="2"/><path d="M4 8.6h16M4 12.5h16M4 16.4h16"/></svg></div>
-          </div>
-          <div class="title">Living room blinds</div>
-          <div class="sub">Stopped at 40%</div>
-        </article>
-        <article class="card sh-dev off">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4.8a2 2 0 0 0-2 2v7.1a3.6 3.6 0 1 0 4 0V6.8a2 2 0 0 0-2-2Z"/><circle class="knob" cx="12" cy="16.9" r="1.6"/><path d="M12 9v6.4"/></svg></div>
-          </div>
-          <div class="title">Hallway AC</div>
-          <div class="sub">Off</div>
-        </article>
-        <article class="card sh-dev off">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="8.2" width="18" height="7.6" rx="3.8"/><circle class="knob" cx="15.6" cy="12" r="2.1"/></svg></div>
-          </div>
-          <div class="title">Hallway switch</div>
-          <div class="sub">Off</div>
-        </article>
-        <article class="card sh-dev">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="8.2" width="18" height="7.6" rx="3.8"/><circle class="knob" cx="15.6" cy="12" r="2.1"/></svg></div>
-          </div>
-          <div class="title">Kitchen switch</div>
-          <div class="sub">On</div>
-        </article>
-        <article class="card sh-dev offline">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><path d="M12 3.5a6 6 0 0 0-3.5 10.9V17h7v-2.6A6 6 0 0 0 12 3.5Z"/><path d="M9.6 20.2h4.8"/></svg></div>
-          </div>
-          <div class="title">Floor lamp</div>
-          <div class="sub">Offline</div>
-        </article>
         <article class="card sh-dev unavail">
-          <div class="tile">
-            <div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="14" rx="2"/><path d="M4 8.6h16M4 12.5h16M4 16.4h16"/></svg></div>
-          </div>
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="14" rx="2"/><path d="M4 8.6h16M4 12.5h16M4 16.4h16"/></svg></div></div>
           <div class="title">Bedroom blinds</div>
           <div class="sub">Unavailable</div>
+        </article>
+        <article class="card sh-dev offline">
+          <div class="tile"><div class="art sh-art"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="8.2" width="18" height="7.6" rx="3.8"/><circle class="knob" cx="15.6" cy="12" r="2.1"/></svg></div></div>
+          <div class="title">Floor lamp</div>
+          <div class="sub">Offline</div>
         </article>
       </div>
     </section>
