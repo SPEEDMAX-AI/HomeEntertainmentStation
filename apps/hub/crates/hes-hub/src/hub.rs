@@ -763,24 +763,28 @@ impl HubApi for Hub {
         let connector_id = match kind.as_str() {
             "folder" => hes_connectors::folder::CONNECTOR_ID,
             "steam" => hes_connectors::steam::CONNECTOR_ID,
+            // v0.2: an IPTV playlist (M3U/M3U8 path or URL, optional `config.epgUrl`).
+            "live" | "iptv" => hes_connectors::live::CONNECTOR_ID,
             other => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
-                    format!("kind 只能是 folder 或 steam，收到 {other}"),
+                    format!("kind 只能是 folder、steam 或 live，收到 {other}"),
                 ))
             }
         };
 
+        // `root` is the folder/Steam path; a live source names its playlist `location` instead.
         let root = request
             .config
             .get("root")
             .and_then(|value| value.as_str())
+            .or_else(|| request.config.get("location").and_then(|value| value.as_str()))
             .map(str::to_owned)
             .or_else(|| default_steam_root(kind.as_str()));
         let Some(root) = root else {
             return Err(hes_http::ApiError::new(
                 ErrorCode::InvalidArgument,
-                "folder 源需要 config.root",
+                "folder 源需要 config.root，live 源需要 config.location",
             ));
         };
         if kind == "folder" && !std::path::Path::new(&root).is_dir() {
