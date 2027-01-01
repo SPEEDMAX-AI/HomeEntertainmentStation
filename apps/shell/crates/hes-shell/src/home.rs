@@ -50,6 +50,45 @@ pub struct LiveCard {
 /// V0.2-WIRE §1: the second line of a live card without EPG.
 pub const LIVE_NO_EPG: &str = "No programme info";
 
+/// One card of a row. Shared by the home rows and the children page (V0.2-WIRE §2) so a
+/// channel draws the same in a group page as it does on the home screen.
+pub fn entry_for_item(row: &str, item: &ItemRef, online: bool) -> Entry {
+    // Absent `runnable` means runnable (WIRE §2).
+    let runnable = item.is_runnable();
+    // An item with no action offered cannot be started either.
+    let has_action = !item.actions.is_empty();
+    let live = live_card(item);
+    let progress = item
+        .live
+        .as_ref()
+        .and_then(|live| live.now.as_ref())
+        .and_then(live_progress)
+        .or(item.progress);
+    Entry {
+        focus: FocusId::Item { row: row.to_string(), item: item.id.clone() },
+        label: item.title.clone(),
+        // V0.2-WIRE §1: a live card's second line is the programme on now, or
+        // "No programme info" when the hub has no EPG for the channel.
+        subtitle: match &live {
+            Some(card) => Some(card.now_title.clone().unwrap_or_else(|| LIVE_NO_EPG.to_owned())),
+            None => item.subtitle.clone(),
+        },
+        // A live card draws no poster (V0.2-WIRE §1).
+        artwork: if live.is_some() { None } else { item.artwork.clone() },
+        badges: item.badges.clone(),
+        progress,
+        dimmed: !online || !runnable,
+        actionable: online && runnable && has_action,
+        route: None,
+        live,
+    }
+}
+
+/// Every child of a row or folder as cards (`GET /v1/items/<id>/children`, V0.2-WIRE §2).
+pub fn entries_for_items(row: &str, items: &[ItemRef], online: bool) -> Vec<Entry> {
+    items.iter().map(|item| entry_for_item(row, item, online)).collect()
+}
+
 /// V0.2-WIRE §1 + WIRE §6: a focus sitting on a live channel card reports `kind=live`, so QA can
 /// tell a channel from an ordinary item. Returns `(rowId, itemId)` for that card.
 pub fn live_focus(screen: &Screen, id: &FocusId) -> Option<(String, String)> {
@@ -305,39 +344,7 @@ impl Screen {
             let mut entries: Vec<Entry> = row
                 .items
                 .iter()
-                .map(|item| {
-                    // Absent `runnable` means runnable (WIRE §2).
-                    let runnable = item.is_runnable();
-                    // An item with no action offered cannot be started either.
-                    let has_action = !item.actions.is_empty();
-                    let live = live_card(item);
-                    let progress = item
-                        .live
-                        .as_ref()
-                        .and_then(|live| live.now.as_ref())
-                        .and_then(live_progress)
-                        .or(item.progress);
-                    Entry {
-                        focus: FocusId::Item { row: row.id.clone(), item: item.id.clone() },
-                        label: item.title.clone(),
-                        // V0.2-WIRE §1: a live card's second line is the programme on now, or
-                        // "No programme info" when the hub has no EPG for the channel.
-                        subtitle: match &live {
-                            Some(card) => {
-                                Some(card.now_title.clone().unwrap_or_else(|| LIVE_NO_EPG.to_owned()))
-                            }
-                            None => item.subtitle.clone(),
-                        },
-                        // A live card draws no poster (V0.2-WIRE §1).
-                        artwork: if live.is_some() { None } else { item.artwork.clone() },
-                        badges: item.badges.clone(),
-                        progress,
-                        dimmed: !online || !runnable,
-                        actionable: online && runnable && has_action,
-                        route: None,
-                        live,
-                    }
-                })
+                .map(|item| entry_for_item(&row.id, item, online))
                 .collect();
             if let Some(view_all) = &row.view_all {
                 entries.push(Entry {
