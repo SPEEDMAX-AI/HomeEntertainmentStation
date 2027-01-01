@@ -44,8 +44,13 @@ impl Progress {
     }
 
     /// Barely started: not worth a continue-watching card.
+    ///
+    /// Two conditions, both required: under 15 s in **and** under 5% in. A fixed 15 s threshold
+    /// alone hides every short clip no matter how far into it you are - a 12 s video played to
+    /// 40% is 5 s in, so it would never show up in continue-watching. Conversely ten seconds into
+    /// a two-hour film is 0.1% and still counts as untouched.
     pub fn is_untouched(&self) -> bool {
-        self.position_ms < 15_000
+        self.position_ms < 15_000 && self.percent < 5.0
     }
 }
 
