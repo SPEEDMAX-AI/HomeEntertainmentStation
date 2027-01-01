@@ -9,6 +9,7 @@ pub mod appearance;
 pub mod focus;
 pub mod home;
 pub mod keymap;
+pub mod menu;
 pub mod plugin_view;
 pub mod plan;
 pub mod search;

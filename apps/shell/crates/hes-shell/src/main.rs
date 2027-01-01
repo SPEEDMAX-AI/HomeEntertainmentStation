@@ -42,12 +42,18 @@ enum Control {
     Type(String),
 }
 
-/// Which of the v0.1 screens is up (12.0·1, ·6, ·11 so far).
+/// Which of the v0.1 screens is up (12.0·1, ·6, ·11, ·12, ·13, ·14 so far).
 enum Page {
     Home,
     Search,
     /// 12.0·6: one generic sentence, no format names, only Back out.
     Error { title: String, body: String },
+    /// 12.0·12: the Settings home, four rows.
+    Settings { focus: usize },
+    /// 12.0·13: one row per plugin with its switch.
+    Plugins { focus: usize },
+    /// 12.0·14: names only, read-only in v0.1.
+    Apps { focus: usize },
 }
 
 /// What the worker threads send back to the UI thread.
@@ -63,6 +69,8 @@ enum Msg {
     },
     Input(Control),
     Search(hes_client::SearchResponse),
+    Plugins(Vec<hes_client::PluginSummary>),
+    Apps(hes_client::AppsResponse),
     Notice(String),
 }
 
@@ -276,6 +284,12 @@ struct Shell {
     search_cell: (usize, usize),
     search_results: Option<Vec<hes_client::ItemRef>>,
     search_pending: bool,
+    /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
+    /// is open, so closing it returns the user where they were.
+    menu: Option<hes_shell::menu::QuickMenu>,
+    plugins: Vec<hes_client::PluginSummary>,
+    apps: Vec<hes_client::AppEntry>,
+    apps_loaded: bool,
 }
 
 impl Shell {
@@ -314,6 +328,10 @@ impl Shell {
             search_cell: (0, 0),
             search_results: None,
             search_pending: false,
+            menu: None,
+            plugins: Vec::new(),
+            apps: Vec::new(),
+            apps_loaded: false,
         }
     }
 
@@ -411,6 +429,11 @@ impl Shell {
                 self.search_pending = false;
                 self.search_results = Some(response.items);
             }
+            Msg::Plugins(plugins) => self.plugins = plugins,
+            Msg::Apps(apps) => {
+                self.apps = apps.apps;
+                self.apps_loaded = true;
+            }
             Msg::Input(control) => {
                 self.apply_control(control);
             }
@@ -419,6 +442,12 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // 12.0·15: the quick menu is an overlay - it takes everything while it is open and leaves
+        // the home's focus alone.
+        if self.menu.is_some() {
+            self.apply_menu_control(control);
+            return;
+        }
         // The search page owns the controls while it is up.
         if matches!(self.page, Page::Search) {
             self.apply_search_control(control);
@@ -429,6 +458,18 @@ impl Shell {
             if matches!(control, Control::Back | Control::Confirm | Control::Home) {
                 self.page = Page::Home;
             }
+            return;
+        }
+        if let Page::Settings { focus } = self.page {
+            self.apply_settings_control(focus, control);
+            return;
+        }
+        if let Page::Plugins { focus } = self.page {
+            self.apply_plugins_control(focus, control);
+            return;
+        }
+        if let Page::Apps { focus } = self.page {
+            self.apply_apps_control(focus, control);
             return;
         }
         match control {
@@ -445,10 +486,172 @@ impl Shell {
                 }
             }
             Control::Back => self.run_command(Command::Back),
-            Control::Menu => self.run_command(Command::Menu),
+            Control::Menu => self.open_quick_menu(),
             Control::Home => self.run_command(Command::Home),
             Control::Search => self.open_search(),
             Control::Type(_) => {}
+        }
+    }
+
+    /// 12.0·15: settings, sleep, restart, power off. Restart and power off ask once more; the
+    /// platform actions go to logind, never through `POST /v1/action-plans` (CONTRACT A12).
+    fn apply_menu_control(&mut self, control: Control) {
+        use hes_shell::menu::QuickOutcome;
+        let Some(menu) = self.menu.as_mut() else { return };
+        match control {
+            Control::Nav(Step::Up) => menu.step(false),
+            Control::Nav(Step::Down) => menu.step(true),
+            Control::Nav(_) => {}
+            Control::Confirm => {
+                let outcome = menu.activate();
+                match outcome {
+                    QuickOutcome::Asking(_) => {}
+                    QuickOutcome::OpenSettings => {
+                        self.menu = None;
+                        self.page = Page::Settings { focus: 0 };
+                    }
+                    QuickOutcome::Sleep => {
+                        self.menu = None;
+                        self.platform_action("suspend");
+                    }
+                    QuickOutcome::Restart => {
+                        self.menu = None;
+                        self.platform_action("reboot");
+                    }
+                    QuickOutcome::PowerOff => {
+                        self.menu = None;
+                        self.platform_action("poweroff");
+                    }
+                }
+            }
+            Control::Back => {
+                if !menu.back() {
+                    self.menu = None;
+                }
+            }
+            Control::Home => self.menu = None,
+            Control::Menu => self.menu = None,
+            Control::Search => {}
+            Control::Type(_) => {}
+        }
+    }
+
+    fn open_quick_menu(&mut self) {
+        if self.playing.is_none() && self.menu.is_none() {
+            self.menu = Some(hes_shell::menu::QuickMenu::open());
+            self.notice = None;
+        }
+    }
+
+    /// Asks logind through `systemctl` (no `ActionPlan`, no hub). Reports the failure rather than
+    /// pretending the machine went down.
+    fn platform_action(&mut self, verb: &str) {
+        let result = std::process::Command::new("systemctl")
+            .arg(verb)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .output();
+        match result {
+            Ok(output) if output.status.success() => {
+                self.notice = Some(format!("{}", verb.to_uppercase()));
+            }
+            Ok(output) => {
+                let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                self.notice = Some(format!("COULD NOT {}: {detail}", verb.to_uppercase()));
+            }
+            Err(error) => {
+                self.notice = Some(format!("COULD NOT {}: {error}", verb.to_uppercase()));
+            }
+        }
+    }
+
+    /// 12.0·12: four rows; Back goes home.
+    fn apply_settings_control(&mut self, focus: usize, control: Control) {
+        use hes_shell::menu::{SettingsRow, SETTINGS_ROWS};
+        let len = SETTINGS_ROWS.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Settings { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                self.page = Page::Settings { focus: (focus + 1).min(len - 1) }
+            }
+            Control::Confirm => match SettingsRow::at(focus) {
+                SettingsRow::Plugins => {
+                    self.page = Page::Plugins { focus: 0 };
+                    self.load_plugins();
+                }
+                SettingsRow::Apps => {
+                    self.page = Page::Apps { focus: 0 };
+                    self.load_apps();
+                }
+                SettingsRow::ContentSources => self.notice = Some("CONTENT SOURCES".to_string()),
+                SettingsRow::Appearance => self.notice = Some("APPEARANCE".to_string()),
+            },
+            Control::Back | Control::Home => self.page = Page::Home,
+            Control::Menu => self.page = Page::Home,
+            _ => {}
+        }
+    }
+
+    fn load_plugins(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.plugins() {
+            Ok(plugins) => push(&inbox, Msg::Plugins(plugins)),
+            Err(error) => push(&inbox, Msg::Notice(format!("PLUGINS: {error}"))),
+        });
+    }
+
+    fn load_apps(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.apps() {
+            Ok(apps) => push(&inbox, Msg::Apps(apps)),
+            Err(error) => push(&inbox, Msg::Notice(format!("APPS: {error}"))),
+        });
+    }
+
+    /// 12.0·13: one row per plugin, OK flips its switch (`PUT /v1/plugins/<id>`).
+    fn apply_plugins_control(&mut self, focus: usize, control: Control) {
+        let len = self.plugins.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Plugins { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                if len > 0 {
+                    self.page = Page::Plugins { focus: (focus + 1).min(len - 1) };
+                }
+            }
+            Control::Confirm => {
+                if let Some(plugin) = self.plugins.get(focus) {
+                    let id = plugin.id.clone();
+                    let enabled = !plugin.enabled;
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.set_plugin_enabled(&id, enabled) {
+                        Ok(_) => {}
+                        Err(error) => push(&inbox, Msg::Notice(format!("PLUGIN: {error}"))),
+                    });
+                    // The hub answers with the plugin's new state; reload the list for it.
+                    self.load_plugins();
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 2 },
+            _ => {}
+        }
+    }
+
+    /// 12.0·14: names only. Rows take the focus, but v0.1 starts nothing from here.
+    fn apply_apps_control(&mut self, focus: usize, control: Control) {
+        let len = self.apps.len();
+        match control {
+            Control::Nav(Step::Up) => self.page = Page::Apps { focus: focus.saturating_sub(1) },
+            Control::Nav(Step::Down) => {
+                if len > 0 {
+                    self.page = Page::Apps { focus: (focus + 1).min(len - 1) };
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Settings { focus: 3 },
+            _ => {}
         }
     }
 
@@ -690,6 +893,9 @@ impl Render for Shell {
         let body = match &self.page {
             Page::Error { title, body } => self.render_error(title.clone(), body.clone(), u, tokens),
             Page::Search => self.render_search(u, tokens),
+            Page::Settings { focus } => self.render_settings(*focus, u, tokens),
+            Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
+            Page::Apps { focus } => self.render_apps(*focus, u, tokens),
             Page::Home => {
                 if !self.screen.backend_ready {
                     self.render_backend_not_ready(u, tokens)
@@ -708,7 +914,10 @@ impl Render for Shell {
                 .child(text)
         });
 
-        root.child(top_bar).child(body).children(notice)
+        root.child(top_bar)
+            .child(body)
+            .children(notice)
+            .children(self.menu.map(|menu| self.render_quick_menu(menu, u, tokens)))
     }
 }
 
@@ -810,6 +1019,279 @@ impl Shell {
                             .child("Start the hub on this machine and it will appear here."),
                     ),
             )
+    }
+
+    /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,
+    /// `Cancel` and the confirming choice. `Cancel` keeps the focus, so an accidental OK never
+    /// restarts the machine.
+    fn render_quick_menu(
+        &self,
+        menu: hes_shell::menu::QuickMenu,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        use hes_shell::menu::{QuickItem, QUICK_ITEMS};
+        let mut panel = div()
+            .absolute()
+            .top(u.px(0.0))
+            .bottom(u.px(0.0))
+            .right(u.px(0.0))
+            .w(u.px(620.0))
+            .flex()
+            .flex_col()
+            .justify_center()
+            .gap(u.px(14.0))
+            .px(u.px(28.0))
+            .bg(rgb(tokens.background))
+            .border_1()
+            .border_color(rgb(tokens.panel_border));
+        match menu.confirm {
+            Some(pending) => {
+                panel = panel
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                            .child(pending.question().unwrap_or("")),
+                    )
+                    .child(self.menu_row("Cancel", true, false, u, tokens))
+                    .child(self.menu_row(pending.confirm_label(), false, true, u, tokens));
+                let _ = QuickItem::Restart;
+            }
+            None => {
+                for (index, item) in QUICK_ITEMS.iter().enumerate() {
+                    panel = panel.child(self.menu_row(
+                        item.label(),
+                        index == menu.focus,
+                        false,
+                        u,
+                        tokens,
+                    ));
+                }
+            }
+        }
+        // The dim over the home behind the panel.
+        div()
+            .absolute()
+            .top(u.px(0.0))
+            .left(u.px(0.0))
+            .right(u.px(0.0))
+            .bottom(u.px(0.0))
+            .bg(rgba(0x000000a8))
+            .child(panel)
+    }
+
+    /// One menu row: `Cancel` and the confirming choice are the small bracket, the rest the large
+    /// one.
+    fn menu_row(
+        &self,
+        label: &str,
+        focused: bool,
+        small: bool,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        let base = div()
+            .flex()
+            .items_center()
+            .w_full()
+            .h(u.px(76.0))
+            .px(u.px(24.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.surface))
+            .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .child(label.to_string());
+        if focused {
+            base.border_2()
+                .border_color(rgb(tokens.focus_ring))
+                .m(u.px(if small { metrics::BRACKET_INSET } else { metrics::BRACKET_INSET_LG }))
+        } else {
+            base
+        }
+    }
+
+    /// 12.0·12: the Settings home. Focus is on the first row when it opens.
+    fn render_settings(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::menu::{SettingsRow, SETTINGS_ROWS};
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Settings"),
+            );
+        for (index, row) in SETTINGS_ROWS.iter().enumerate() {
+            let focused = index == focus;
+            let mut item = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(118.0))
+                .px(u.px(28.0))
+                .mt(u.px(if index == 0 { 34.0 } else { 12.0 }))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(u.px(6.0))
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                                .child(row.label()),
+                        )
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                                .text_color(rgb(tokens.text_muted))
+                                .child(row.subtitle()),
+                        ),
+                )
+                .child(div().text_size(u.px(26.0)).child("\u{203a}"));
+            if focused {
+                item = item
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .m(u.px(metrics::BRACKET_INSET_LG));
+            }
+            column = column.child(item);
+        }
+        let _ = SettingsRow::ContentSources;
+        column
+    }
+
+    /// 12.0·13: the plugins, each with its switch. The hint line is the one confirmed by product.
+    fn render_plugins(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Plugins"),
+            )
+            .child(
+                div()
+                    .mt(u.px(16.0))
+                    .text_size(u.px(metrics::HINT_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Turning a plugin off removes its tab and its home widget."),
+            );
+        if self.plugins.is_empty() {
+            column = column.child(
+                div()
+                    .mt(u.px(30.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("No plugins."),
+            );
+        }
+        for (index, plugin) in self.plugins.iter().enumerate() {
+            let focused = index == focus;
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .w_full()
+                .h(u.px(112.0))
+                .px(u.px(28.0))
+                .mt(u.px(14.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                        .child(plugin.title.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .w(u.px(110.0))
+                        .h(u.px(48.0))
+                        .when(plugin.enabled, |el| el.justify_end())
+                        .px(u.px(8.0))
+                        .rounded(u.px(24.0))
+                        .bg(if plugin.enabled {
+                            rgb(tokens.accent)
+                        } else {
+                            rgb(tokens.surface_raised)
+                        })
+                        .child(
+                            div()
+                                .size(u.px(32.0))
+                                .rounded_full()
+                                .bg(rgb(tokens.text_primary)),
+                        ),
+                );
+            if focused {
+                // The switch gets the smaller bracket (12.0·13).
+                row = row
+                    .border_2()
+                    .border_color(rgba(0xf2f1ec73))
+                    .m(u.px(metrics::BRACKET_INSET));
+            }
+            column = column.child(row);
+        }
+        column
+    }
+
+    /// 12.0·14: names only. A row takes the focus but starts nothing.
+    fn render_apps(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .child("Apps"),
+            )
+            .child(
+                div()
+                    .mt(u.px(16.0))
+                    .text_size(u.px(metrics::HINT_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Home stays the content rows."),
+            );
+        if self.apps_loaded && self.apps.is_empty() {
+            column = column.child(
+                div()
+                    .mt(u.px(30.0))
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("No apps listed yet."),
+            );
+        }
+        for (index, app) in self.apps.iter().enumerate() {
+            let focused = index == focus;
+            let mut row = div()
+                .flex()
+                .items_center()
+                .w_full()
+                .h(u.px(96.0))
+                .px(u.px(28.0))
+                .mt(u.px(12.0))
+                .rounded(u.px(tokens.surface_radius))
+                .bg(rgb(tokens.surface))
+                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                .child(app.name.clone());
+            if focused {
+                row = row
+                    .border_2()
+                    .border_color(rgb(tokens.focus_ring))
+                    .m(u.px(metrics::BRACKET_INSET));
+            }
+            column = column.child(row);
+        }
+        column
     }
 
     /// 12.0·6: an error always carries an icon **and** text, and the only way out is Back.
