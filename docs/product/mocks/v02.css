@@ -30,10 +30,68 @@
 .card.inert .title { color: var(--ink-2); }
 .in-hint { margin-top: 28px; }
 
-/* ---------- 61: the blocked-game dialog ---------- */
-/* reuses .dialog / .dialog-row / .cover / .hit from mock.css, exactly as 12.0·6 does */
+/* ---------- 82: the screen the box keeps after a switch ---------- */
+/* Nothing is focusable here and nothing is read back: select_input is not actuate. The TV is
+   showing the real picture, so this screen only says what happened and how to come home. */
+.in-switched { display: flex; align-items: center; justify-content: center; }
+.sw-box { text-align: center; max-width: 1180px; }
+.sw-ico {
+  width: 96px;
+  height: 96px;
+  color: var(--ink-3);
+  margin-bottom: 26px;
+}
+.sw-title {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 58px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--ink);
+  text-shadow: 0 1px 16px rgba(0, 0, 0, 0.6);
+}
+.sw-back {
+  margin-top: 18px;
+  font-family: var(--font-label);
+  font-size: 24px;
+  font-weight: 450;
+  color: var(--ink-2);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- 90–92: file browsing (FILES row, folder / file children) ---------- */
+/* a folder row and a file row look the same: icon, the item's own name (files keep their
+   extension), and a chevron when opening it is possible. */
+.fl-list { margin-top: 44px; }
+.fl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 104px;
+  margin-top: 16px;
+  padding: 0 28px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 30px;
+  color: var(--ink);
+}
+.fl-row .row-ico { width: 30px; height: 30px; color: var(--ink-3); }
+.fl-row .go { margin-left: auto; font-family: var(--font-label); font-size: 24px; color: var(--ink-3); }
+.fl-row .flag { left: auto; right: 92px; top: 50%; transform: translateY(-50%); }
+/* the hub's reason sits inline at the right end of the row, not over the name */
+.fl-row .state { position: static; margin-left: auto; }
+/* a file this box cannot preview: dimmer name, the reason pill, the smaller bracket */
+.fl-row.inert { color: var(--ink-2); }
+.fl-row.inert .row-ico { color: var(--ink-3); }
+.fl-hint { margin-top: 28px; }
+
+/* ---------- 61 / 72 / 92: the dialog body column (12.0·6 pattern, no cover needed) ---------- */
 .dialog .hit .flag { left: 100%; }
-.retro-body { max-width: 1040px; }
+.dlg-body { max-width: 1040px; }
 
 /* ---------- 70–72: Android TV, the shell's side ---------- */
 /* the device row says what OK does at its right end, so the focus tag sits further left */
