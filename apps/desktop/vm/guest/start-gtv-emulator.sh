@@ -21,12 +21,23 @@ export XAUTHORITY=${XAUTHORITY:-$(ls -t "$XDG_RUNTIME_DIR"/xauth_* 2>/dev/null |
 
 AVD=${1:-gtv2}
 GPU=${RELAY_AVD_GPU:-host}
-WINDOW_NAME="Android Emulator - $AVD:5554"
 LOG=$HOME/.local/share/android-tv-emulator.log
 mkdir -p "$(dirname "$LOG")"
 
-if /usr/bin/adb devices 2>/dev/null | grep -q '^emulator-'; then
-  if xdotool search --name "Android Emulator - $AVD:5554" >/dev/null 2>&1; then
+# Serial of whatever emulator adb currently sees (emoji: emulator-5554); empty
+# when there is none. Keeps the script from hard-coding the port.
+emulator_serial() {
+  /usr/bin/adb devices 2>/dev/null | awk '/^emulator-/{print $1; exit}'
+}
+
+SERIAL=$(emulator_serial)
+# The Qt window title is "Android Emulator - <avd>:<console port>"; the port is
+# the serial's number (5554 for the first emulator).
+WINDOW_NAME="Android Emulator - $AVD:${SERIAL#emulator-}"
+[ "$WINDOW_NAME" = "Android Emulator - $AVD:" ] && WINDOW_NAME="Android Emulator - $AVD:5554"
+
+if [ -n "$SERIAL" ]; then
+  if xdotool search --name "$WINDOW_NAME" >/dev/null 2>&1; then
     echo "$(date '+%F %T') emulator already running (windowed)" >> "$LOG"
     exit 0
   fi
@@ -35,11 +46,16 @@ if /usr/bin/adb devices 2>/dev/null | grep -q '^emulator-'; then
   # headless). Its adb name would make a fresh instance fail, so shut it down
   # and start a proper windowed one below.
   echo "$(date '+%F %T') leftover emulator without a window; shutting it down" >> "$LOG"
-  /usr/bin/adb -s emulator-5554 emu kill >/dev/null 2>&1
+  /usr/bin/adb -s "$SERIAL" emu kill >/dev/null 2>&1
   for _ in $(seq 1 20); do
-    /usr/bin/adb devices 2>/dev/null | grep -q '^emulator-' || break
+    [ -z "$(emulator_serial)" ] && break
     sleep 1
   done
+  STILL=$(emulator_serial)
+  if [ -n "$STILL" ]; then
+    echo "$(date '+%F %T') leftover emulator still attached ($STILL); giving up" >> "$LOG"
+    exit 1
+  fi
 fi
 
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" \
@@ -79,7 +95,12 @@ for i in $(seq 1 240); do
       # window again at that point. Wait for boot_completed and hide it once more,
       # otherwise it lands on top of the shell a minute after the session started.
       for _ in $(seq 1 90); do
-        booted=$(/usr/bin/adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+        boot_serial=$(emulator_serial)
+        if [ -n "$boot_serial" ]; then
+          booted=$(/usr/bin/adb -s "$boot_serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+        else
+          booted=""
+        fi
         [ "$booted" = "1" ] && break
         sleep 2
       done
