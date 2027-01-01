@@ -8,6 +8,10 @@ apps/desktop/scripts/tvui-lock-auth.c text eol=lf
 # Same reason: qa/v01/guest/* is uploaded to and run on the Linux VM.
 qa/v01/guest/** text eol=lf
 
+# qa/v02 scripts and manifests are copied to the Linux VM and parsed with a literal
+# tab separator; a CR would break both the shebang and the TSV fields.
+qa/v02/** text eol=lf
+
 # The SDDM theme ships the same background/font the shell uses; these are binaries
 # and must not go through the LF normalisation above.
 apps/desktop/vm/guest/sddm-theme-relay-tv/*.png binary
