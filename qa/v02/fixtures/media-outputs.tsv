@@ -35,21 +35,21 @@ p12	photos/flower-garden-kromeriz.jpg	copy
 # ---- album covers (from the photo set; not the album's own artwork) ----------
 p11	music/Chopin - Nocturnes/cover.jpg	copy
 p06	music/Chopin - Ballades and Impromptus/cover.jpg	copy
-m01	music/Chopin - Nocturnes/01 - Nocturne Op. 9 no. 2 in E flat major.mp3	copy
-m02	music/Chopin - Nocturnes/02 - Nocturne Op. 15 no. 1 In F major.mp3	copy
-m03	music/Chopin - Nocturnes/03 - Nocturne Op. 27 no. 1 in C sharp minor.mp3	copy
-m04	music/Chopin - Nocturnes/04 - Nocturne Op. 32 no. 1 in B major.mp3	copy
-m05	music/Chopin - Nocturnes/05 - Nocturne Op. 32 no. 2 in A flat major.mp3	copy
-m06	music/Chopin - Nocturnes/06 - Nocturne Op. 48 no. 1 in C minor.mp3	copy
-m07	music/Chopin - Nocturnes/07 - Nocturne Op. 55 no. 1 in F minor.mp3	copy
-m08	music/Chopin - Ballades and Impromptus/01 - Ballade no. 1 - Op. 23.mp3	copy
-m09	music/Chopin - Ballades and Impromptus/02 - Ballade no. 2 - Op. 38.mp3	copy
-m10	music/Chopin - Ballades and Impromptus/03 - Ballade no. 3 - Op. 47.mp3	copy
-m11	music/Chopin - Ballades and Impromptus/04 - Ballade no. 4 - Op. 52.mp3	copy
-m12	music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3	copy
-m13	music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3	copy
-m14	music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3	copy
-m15	music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3	copy
+m01	music/Chopin - Nocturnes/01 - Nocturne Op. 9 no. 2 in E flat major.mp3	mp3
+m02	music/Chopin - Nocturnes/02 - Nocturne Op. 15 no. 1 In F major.mp3	mp3
+m03	music/Chopin - Nocturnes/03 - Nocturne Op. 27 no. 1 in C sharp minor.mp3	mp3
+m04	music/Chopin - Nocturnes/04 - Nocturne Op. 32 no. 1 in B major.mp3	mp3
+m05	music/Chopin - Nocturnes/05 - Nocturne Op. 32 no. 2 in A flat major.mp3	mp3
+m06	music/Chopin - Nocturnes/06 - Nocturne Op. 48 no. 1 in C minor.mp3	mp3
+m07	music/Chopin - Nocturnes/07 - Nocturne Op. 55 no. 1 in F minor.mp3	mp3
+m08	music/Chopin - Ballades and Impromptus/01 - Ballade no. 1 - Op. 23.mp3	mp3
+m09	music/Chopin - Ballades and Impromptus/02 - Ballade no. 2 - Op. 38.mp3	mp3
+m10	music/Chopin - Ballades and Impromptus/03 - Ballade no. 3 - Op. 47.mp3	mp3
+m11	music/Chopin - Ballades and Impromptus/04 - Ballade no. 4 - Op. 52.mp3	mp3
+m12	music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3	mp3
+m13	music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3	mp3
+m14	music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3	mp3
+m15	music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3	mp3
 
 # ---- fake series: 4 episodes + posters + a folder cover (Jellyfin/Emby read folder.jpg) ----
 bbb	movies/Blender Shorts/Blender Shorts S01E01.mp4	clip:200:70
@@ -67,3 +67,11 @@ cosmos	movies/Blender Shorts/Blender Shorts S01E04.mp4	clip:330:70
 -	movies/Blender Shorts/Blender Shorts S01E04.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
 p11	music/Chopin - Nocturnes/folder.jpg	copy
 p06	music/Chopin - Ballades and Impromptus/folder.jpg	copy
+
+# ---- files browser fixture (library_kind = "files"): two levels, mixed types ----
+#   .jpg/.mp4 are previewable -> open ; .txt/.pdf -> no offer + unsupported-format
+p04	files/Holiday 2027/beach.jpg	copy
+-	files/Holiday 2027/clip.mp4	clipfrom:4:15:videos/Mountain Crossing.mp4
+-	files/Holiday 2027/pack list.txt	text:packlist
+-	files/Read me first.txt	text:notes
+-	files/Manual.pdf	pdf

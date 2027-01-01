@@ -196,6 +196,34 @@ build_output() { # src_cache out_path op src_id
       from="$(printf '%s' "$op" | cut -d: -f3-)"
       ffmpeg -nostdin -loglevel error -ss "$sec" -i "$MEDIA_ROOT/$from" -frames:v 1 \
         -vf 'crop=ih*2/3:ih,scale=720:1080' -q:v 2 -y "$target" ;;
+    clipfrom:*)
+      # clipfrom:START:SECONDS:relative/clip.mp4 - a short cut out of an already built clip
+      local cstart clen cfrom
+      cstart="$(printf '%s' "$op" | cut -d: -f2)"
+      clen="$(printf '%s' "$op" | cut -d: -f3)"
+      cfrom="$(printf '%s' "$op" | cut -d: -f4-)"
+      ffmpeg -nostdin -loglevel error -ss "$cstart" -t "$clen" -i "$MEDIA_ROOT/$cfrom" \
+        -c:v libx264 -preset veryfast -crf 26 -vf 'scale=-2:480' \
+        -c:a aac -b:a 96k -ac 2 -movflags +faststart -y "$target" ;;
+    mp3)
+      # mp3: stream copy with ID3 tags so Emby/Jellyfin see album + artist + track number.
+      # album = the folder the track sits in, title = the part after "NN - ", track = NN.
+      local album base title num
+      album="$(basename "$(dirname "$out")")"
+      base="$(basename "$out" .mp3)"
+      num="${base%% - *}"
+      title="${base#* - }"
+      ffmpeg -nostdin -loglevel error -i "$cache" -c copy -id3v2_version 3 \
+        -metadata album="$album" -metadata album_artist="Musopen" \
+        -metadata artist="Musopen (Aaron Dunn)" -metadata title="$title" \
+        -metadata track="$num" -metadata date="2008" -y "$target" ;;
+    text:notes)
+      printf 'QA files fixture - plain text.\nThe files browser must list this one but offer no preview.\n' > "$target" ;;
+    text:packlist)
+      printf 'pack list\n- camera\n- charger\n- sandwiches\n' > "$target" ;;
+    pdf)
+      # A minimal, valid one-page PDF (no external tool needed).
+      printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n-trailer<</Root 1 0 R>>\n%%%%EOF\n' > "$target" ;;
     symlink:*)
       ln -sfn "$MEDIA_ROOT/$(printf '%s' "$op" | cut -d: -f2-)" "$target" ;;
     *)

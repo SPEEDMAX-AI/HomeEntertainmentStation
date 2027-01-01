@@ -87,7 +87,14 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 | 相册 | `~/hes-fixtures/media/photos/` | **12 张**来自 Wikimedia Commons 的 CC0 / CC-BY / 公有领域照片（1600–1920 px），
 逐张的来源/作者/许可证见 `media-sources.tsv` 的 `p01..p12` 行 |
 | 音乐 | `~/hes-fixtures/media/music/` | **2 张 CC0 专辑**（Musopen – The Complete Chopin Collection，`archive.org/details/musopen-chopin`）：
-`Chopin - Nocturnes`（7 首）、`Chopin - Ballades and Impromptus`（8 首），共 15 首 mp3，每张一首一个文件 |
+`Chopin - Nocturnes`（7 首）、`Chopin - Ballades and Impromptus`（8 首），共 15 首 mp3，每张一首一个文件。
+**每首打了 ID3**（`ffmpeg -c copy -metadata …`）：`album` = 专辑文件夹名、`album_artist` = `Musopen`、
+`artist` = `Musopen (Aaron Dunn)`、`title` = 文件名里 `NN - ` 后面的部分、`track` = `NN`、`date` = `2008`。
+这样 Emby/Jellyfin 才会建 `MusicAlbum` 并把 `Audio.AlbumId` 挂上 |
+| 文件夹浏览 | `~/hes-fixtures/media/files/` | `library_kind = "files"` 的夹具（两层目录 + 混合类型）：
+`files/Read me first.txt`、`files/Manual.pdf`（最小合法 PDF 存根）、
+`files/Holiday 2027/{beach.jpg, clip.mp4（15 s，从 videos 里剪）, pack list.txt}`。
+`.jpg`/`.mp4` 应该能预览（`open`），`.txt`/`.pdf` 无 offer + `unsupported-format` |
 | 专辑封面 | `music/*/cover.jpg` + `music/*/folder.jpg` | 用本套相册里的 CC0 / 公有领域两张照片（`p11` Oregon Trail、`p06` Quebec 夜景）——
 **不是专辑原始封面**（Musopen 项里的 PNG 是 800×200 的条形图，不适合当封面）。两张同名图并存：`cover.jpg` 给 hub/一般播放器，
 `folder.jpg` 给 Emby/Jellyfin 认 |

@@ -104,7 +104,7 @@ for root in "$MEDIA_ROOT/photos" "$MEDIA_ROOT/music"; do
 done
 
 if [ -f "$MEDIA_ROOT/live/iptv.m3u" ]; then
-  add_source "live:iptv" "$(printf '{"kind":"live","config":{"location":"%s/live/iptv.m3u","epgUrl":"file://%s/live/epg.xmltv"}}' "$MEDIA_ROOT" "$MEDIA_ROOT")"
+  add_source "live:iptv" "$(printf '{"kind":"live","config":{"location":"file://%s/live/iptv.m3u","epgUrl":"%s/live/epg.xmltv"}}' "$MEDIA_ROOT" "$MEDIA_ROOT")"
 else
   log "skip live: $MEDIA_ROOT/live/iptv.m3u not on disk - run fetch-media.sh --live-only"
 fi
