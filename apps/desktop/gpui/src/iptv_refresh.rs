@@ -466,12 +466,13 @@ fn fetch_text(url: &str, timeout: Duration, max_bytes: usize) -> Result<String> 
                 eprintln!("503 from {url}; retrying after {retry}s");
                 std::thread::sleep(Duration::from_secs(retry));
             }
-            Err(error) => bail!("{url}: {error}"),
+            // ureq's own message already names the URL, so it is not repeated here.
+            Err(error) => bail!("{error}"),
         }
     }
 }
 
-fn ensure_schema(conn: &Connection) -> Result<()> {
+pub(crate) fn ensure_schema(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS playlists (
             id TEXT PRIMARY KEY,
@@ -687,10 +688,7 @@ pub struct PlaylistReport {
 /// Refresh every playlist in the database. Network errors fail loudly; the
 /// existing channels/guide stay untouched in that case (matching Electron).
 pub fn refresh(db_path: &Path) -> Result<Vec<PlaylistReport>> {
-    let mut conn = Connection::open(db_path).with_context(|| format!("opening {}", db_path.display()))?;
-    conn.pragma_update(None, "journal_mode", "WAL").ok();
-    conn.pragma_update(None, "busy_timeout", 4000i64).ok();
-    ensure_schema(&conn)?;
+    let mut conn = open_db(db_path)?;
 
     let playlists: Vec<(String, String, String, Option<String>)> = {
         let mut stmt = conn.prepare("SELECT id, name, url, epg_url FROM playlists ORDER BY created_at ASC, id ASC")?;
@@ -703,54 +701,96 @@ pub fn refresh(db_path: &Path) -> Result<Vec<PlaylistReport>> {
 
     let mut reports = Vec::new();
     for (id, name, url, epg_url) in playlists {
-        let attempt_at = now_ms();
-        conn.execute("UPDATE playlists SET last_attempt_at = ?1 WHERE id = ?2", params![attempt_at, id])?;
-
-        let text = match fetch_text(&url, M3U_TIMEOUT, M3U_MAX_BYTES) {
-            Ok(text) => text,
-            Err(error) => {
-                conn.execute(
-                    "UPDATE playlists SET last_error = ?1, last_error_code = 'FETCH_FAILED' WHERE id = ?2",
-                    params![format!("{error:#}").chars().take(500).collect::<String>(), id],
-                )?;
-                return Err(error);
-            }
-        };
-        let m3u = parse_m3u(&text).with_context(|| format!("parsing playlist {}", url))?;
-        let channels = replace_channels(&mut conn, &id, &m3u.channels)?;
-
-        let resolved_epg = epg_url.or(m3u.epg_url);
-        conn.execute(
-            "UPDATE playlists SET updated_at = ?1, last_error = NULL, last_error_code = NULL WHERE id = ?2",
-            params![now_ms(), id],
-        )?;
-
-        let mut epg_counts = None;
-        let mut epg_skipped = 0usize;
-        if let Some(ref epg_url) = resolved_epg {
-            let xml = fetch_text(epg_url, EPG_TIMEOUT, EPG_MAX_BYTES)
-                .with_context(|| format!("fetching EPG {epg_url}"))?;
-            let guide = parse_xmltv(&xml, now_ms()).with_context(|| format!("parsing EPG {epg_url}"))?;
-            epg_skipped = guide.skipped;
-            let counts = replace_epg(&mut conn, &id, &guide)?;
-            conn.execute(
-                "UPDATE playlists SET epg_updated_at = ?1, epg_last_error = NULL WHERE id = ?2",
-                params![now_ms(), id],
-            )?;
-            epg_counts = Some(counts);
-        }
-
-        reports.push(PlaylistReport {
-            id,
-            name,
-            playlist_url: url,
-            channels,
-            epg_url: resolved_epg,
-            epg: epg_counts,
-            epg_skipped,
-        });
+        reports.push(refresh_playlist(&mut conn, &id, &name, &url, epg_url)?);
     }
     Ok(reports)
+}
+
+/// Refresh one playlist, the way adding or re-pointing a subscription needs: the shell
+/// writes the row and then fetches only that source instead of every source in the file.
+/// (The `iptv-refresh` binary only does whole-file refreshes, hence the `allow`.)
+#[allow(dead_code)]
+pub fn refresh_one(db_path: &Path, playlist_id: &str) -> Result<PlaylistReport> {
+    let mut conn = open_db(db_path)?;
+    let row: Option<(String, String, String, Option<String>)> = conn
+        .query_row(
+            "SELECT id, name, url, epg_url FROM playlists WHERE id = ?1",
+            params![playlist_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .ok();
+    let Some((id, name, url, epg_url)) = row else {
+        bail!("no playlist {playlist_id} in {}", db_path.display());
+    };
+    refresh_playlist(&mut conn, &id, &name, &url, epg_url)
+}
+
+fn open_db(db_path: &Path) -> Result<Connection> {
+    let conn = Connection::open(db_path).with_context(|| format!("opening {}", db_path.display()))?;
+    conn.pragma_update(None, "journal_mode", "WAL").ok();
+    conn.pragma_update(None, "busy_timeout", 4000i64).ok();
+    ensure_schema(&conn)?;
+    Ok(conn)
+}
+
+/// Fetches one subscription and its guide into the database. Failing to fetch sets
+/// `last_error` and returns; the channels already stored are left as they are.
+fn refresh_playlist(
+    conn: &mut Connection,
+    id: &str,
+    name: &str,
+    url: &str,
+    epg_url: Option<String>,
+) -> Result<PlaylistReport> {
+    let id = id.to_string();
+    let name = name.to_string();
+    let url = url.to_string();
+    let attempt_at = now_ms();
+    conn.execute("UPDATE playlists SET last_attempt_at = ?1 WHERE id = ?2", params![attempt_at, id])?;
+
+    let text = match fetch_text(&url, M3U_TIMEOUT, M3U_MAX_BYTES) {
+        Ok(text) => text,
+        Err(error) => {
+            conn.execute(
+                "UPDATE playlists SET last_error = ?1, last_error_code = 'FETCH_FAILED' WHERE id = ?2",
+                params![format!("{error:#}").chars().take(500).collect::<String>(), id],
+            )?;
+            return Err(error);
+        }
+    };
+    let m3u = parse_m3u(&text).with_context(|| format!("parsing playlist {url}"))?;
+    let channels = replace_channels(conn, &id, &m3u.channels)?;
+
+    let resolved_epg = epg_url.or(m3u.epg_url);
+    conn.execute(
+        "UPDATE playlists SET updated_at = ?1, last_error = NULL, last_error_code = NULL WHERE id = ?2",
+        params![now_ms(), id],
+    )?;
+
+    let mut epg_counts = None;
+    let mut epg_skipped = 0usize;
+    if let Some(ref epg_url) = resolved_epg {
+        let xml = fetch_text(epg_url, EPG_TIMEOUT, EPG_MAX_BYTES)
+            .with_context(|| format!("fetching EPG {epg_url}"))?;
+        let guide = parse_xmltv(&xml, now_ms()).with_context(|| format!("parsing EPG {epg_url}"))?;
+        epg_skipped = guide.skipped;
+        let counts = replace_epg(conn, &id, &guide)?;
+        conn.execute(
+            "UPDATE playlists SET epg_updated_at = ?1, epg_last_error = NULL WHERE id = ?2",
+            params![now_ms(), id],
+        )?;
+        epg_counts = Some(counts);
+    }
+
+    Ok(PlaylistReport {
+        id,
+        name,
+        playlist_url: url,
+        channels,
+        epg_url: resolved_epg,
+        epg: epg_counts,
+        epg_skipped,
+    })
 }
 
 #[cfg(test)]

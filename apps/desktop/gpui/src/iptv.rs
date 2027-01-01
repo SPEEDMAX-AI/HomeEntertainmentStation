@@ -1,11 +1,12 @@
 //! IPTV library: reads the subscriptions, channels and EPG programme cache that the
 //! Electron build keeps in `%APPDATA%/Relay TV/iptv.db`.
 //!
-//! The Rust app only ever reads the database; refreshing playlists and the guide stays
-//! the Electron app's job. Everything here is snapshotted once at startup so the UI
-//! thread never touches SQLite while rendering.
+//! Refreshing playlists and the guide is `iptv_refresh`'s job (`apps/desktop/gpui/src/
+//! iptv_refresh.rs`, also reachable as the `iptv-refresh` binary). The shell writes the
+//! `playlists` rows it manages itself - favourite stars, additions, renames and deletions -
+//! into the same database the Electron build uses, so both see one library.
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 
 #[derive(Clone)]
@@ -29,11 +30,13 @@ pub struct Channel {
 /// chip, and the shell keeps it as a group so the sidebar stays one list.
 pub const FAVOURITES_GROUP: &str = "★ FAVOURITES";
 
-/// One subscription (row of the `playlists` table), so the sidebar can switch between them.
+/// One subscription (row of the `playlists` table), so the sidebar can switch between them
+/// and the sources modal can edit them.
 #[derive(Clone, Debug)]
 pub struct Source {
     pub id: String,
     pub name: String,
+    pub url: String,
     pub channels: usize,
 }
 
@@ -262,7 +265,7 @@ pub fn load(active: Option<&str>) -> Option<Iptv> {
 fn load_sources(conn: &Connection) -> Option<Vec<Source>> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, name, channel_count FROM playlists
+            "SELECT id, name, url, channel_count FROM playlists
              ORDER BY channel_count DESC, created_at ASC",
         )
         .ok()?;
@@ -271,7 +274,8 @@ fn load_sources(conn: &Connection) -> Option<Vec<Source>> {
             Ok(Source {
                 id: row.get(0)?,
                 name: row.get(1)?,
-                channels: row.get::<_, i64>(2).unwrap_or(0).max(0) as usize,
+                url: row.get(2)?,
+                channels: row.get::<_, i64>(3).unwrap_or(0).max(0) as usize,
             })
         })
         .ok()?;
@@ -282,13 +286,7 @@ fn load_sources(conn: &Connection) -> Option<Vec<Source>> {
 /// Stars or unstars one channel in the Electron database. The Electron UI reads the same
 /// column, so a favourite set here shows up there too.
 pub fn set_favorite(channel_id: i64, favorite: bool) -> bool {
-    let Some(path) = db_path() else {
-        return false;
-    };
-    let Ok(conn) = Connection::open_with_flags(
-        &path,
-        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ) else {
+    let Some(conn) = db_path().and_then(|path| open_write(&path)) else {
         return false;
     };
     conn.execute(
@@ -297,6 +295,168 @@ pub fn set_favorite(channel_id: i64, favorite: bool) -> bool {
     )
     .map(|rows| rows > 0)
     .unwrap_or(false)
+}
+
+/// What the sources modal needs from a write: either the new subscription's id or a message
+/// it can show as-is.
+pub fn add_source(name: &str, url: &str) -> Result<String, String> {
+    let path = db_path().ok_or("IPTV database not found")?;
+    let id = new_id();
+    add_source_at(&path, &id, name, url).map(|_| id)
+}
+
+pub fn update_source(id: &str, name: &str, url: &str) -> Result<(), String> {
+    let path = db_path().ok_or("IPTV database not found")?;
+    update_source_at(&path, id, name, url)
+}
+
+/// The name and URL of one subscription as it stands in the file. The shell reads them back
+/// to undo an edit whose fetch failed, so a typo cannot leave a source pointing at nothing.
+pub fn source_fields(id: &str) -> Option<(String, String)> {
+    let path = db_path()?;
+    let conn = open_write(&path)?;
+    conn.query_row(
+        "SELECT name, url FROM playlists WHERE id = ?1",
+        rusqlite::params![id],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .ok()
+}
+
+pub fn delete_source(id: &str) -> Result<(), String> {
+    let path = db_path().ok_or("IPTV database not found")?;
+    delete_source_at(&path, id)
+}
+
+fn open_write(path: &Path) -> Option<Connection> {
+    Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .ok()
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// A playlist id in the shape `crypto.randomUUID()` writes in Electron, so both apps agree on
+/// what an id looks like. Seeded from the clock, the process id and a counter, then mixed.
+fn new_id() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let mut seed = (now_ms() as u64).rotate_left(20)
+        ^ ((std::process::id() as u64) << 32)
+        ^ COUNTER.fetch_add(1, Ordering::Relaxed);
+    let mut bytes = [0u8; 16];
+    for chunk in bytes.chunks_mut(8) {
+        // splitmix64: cheap, and good enough to keep two ids in a row apart.
+        seed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = seed;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        chunk.copy_from_slice(&(z ^ (z >> 31)).to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
+    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "{}-{}-{}-{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[12..16],
+        &hex[16..20],
+        &hex[20..32]
+    )
+}
+
+/// Name and URL as the sources modal submits them: both required, the URL http(s), the name
+/// defaulted from the URL's file name like `defaultPlaylistName` does on the Electron side.
+fn clean_fields(name: &str, url: &str) -> Result<(String, String), String> {
+    let url = url.trim();
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err("THE URL MUST START WITH HTTP:// OR HTTPS://".to_string());
+    }
+    let mut name = name.trim().to_string();
+    if name.is_empty() {
+        let tail = url.rsplit('/').next().unwrap_or("");
+        let stem = tail.split('?').next().unwrap_or("");
+        name = if stem.is_empty() {
+            url.to_string()
+        } else {
+            stem.to_string()
+        };
+    }
+    Ok((name.chars().take(80).collect(), url.to_string()))
+}
+
+fn add_source_at(path: &Path, id: &str, name: &str, url: &str) -> Result<(), String> {
+    let (name, url) = clean_fields(name, url)?;
+    let conn = open_write(path).ok_or("IPTV database not found")?;
+    let taken: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM playlists WHERE url = ?1",
+            rusqlite::params![url],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if taken > 0 {
+        return Err("THIS PLAYLIST URL IS ALREADY SUBSCRIBED".to_string());
+    }
+    let now = now_ms();
+    conn.execute(
+        "INSERT INTO playlists (id, name, url, created_at, updated_at, last_attempt_at,
+            channel_count, epg_program_count)
+         VALUES (?1, ?2, ?3, ?4, ?4, ?4, 0, 0)",
+        rusqlite::params![id, name, url, now],
+    )
+    .map_err(|error| format!("COULD NOT ADD THE SOURCE: {error}"))?;
+    Ok(())
+}
+
+fn update_source_at(path: &Path, id: &str, name: &str, url: &str) -> Result<(), String> {
+    let (name, url) = clean_fields(name, url)?;
+    let conn = open_write(path).ok_or("IPTV database not found")?;
+    let taken: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM playlists WHERE url = ?1 AND id <> ?2",
+            rusqlite::params![url, id],
+            |row| row.get(0),
+        )
+        .unwrap_or(0);
+    if taken > 0 {
+        return Err("THIS PLAYLIST URL IS ALREADY SUBSCRIBED".to_string());
+    }
+    conn.execute(
+        "UPDATE playlists SET name = ?1, url = ?2, updated_at = ?3 WHERE id = ?4",
+        rusqlite::params![name, url, now_ms(), id],
+    )
+    .map_err(|error| format!("COULD NOT SAVE THE SOURCE: {error}"))?;
+    Ok(())
+}
+
+/// Drops the subscription and everything it owns, the same four tables `deletePlaylist` clears.
+fn delete_source_at(path: &Path, id: &str) -> Result<(), String> {
+    let conn = open_write(path).ok_or("IPTV database not found")?;
+    let gone = delete_rows(&conn, id).map_err(|error| format!("COULD NOT DELETE THE SOURCE: {error}"))?;
+    if gone {
+        Ok(())
+    } else {
+        Err("THAT SOURCE IS GONE ALREADY".to_string())
+    }
+}
+
+fn delete_rows(conn: &Connection, id: &str) -> rusqlite::Result<bool> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM epg_programs WHERE playlist_id = ?1", rusqlite::params![id])?;
+    tx.execute("DELETE FROM epg_channels WHERE playlist_id = ?1", rusqlite::params![id])?;
+    tx.execute("DELETE FROM channels WHERE playlist_id = ?1", rusqlite::params![id])?;
+    let removed = tx.execute("DELETE FROM playlists WHERE id = ?1", rusqlite::params![id])?;
+    tx.commit()?;
+    Ok(removed > 0)
 }
 
 fn resolve_schedule(
@@ -357,5 +517,118 @@ impl Iptv {
             .find(|program| program.start <= now_ms && program.stop > now_ms);
         let next = programs.iter().find(|program| program.start > now_ms);
         (current, next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An empty database with the Electron schema, in a directory of its own.
+    fn temp_db() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("relay-iptv-test-{}", new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("iptv.db");
+        let conn = Connection::open(&path).unwrap();
+        crate::iptv_refresh::ensure_schema(&conn).unwrap();
+        path
+    }
+
+    #[test]
+    fn sources_can_be_added_renamed_and_deleted() {
+        let path = temp_db();
+        add_source_at(&path, "one", "", "https://example.com/list.m3u").unwrap();
+        // The same URL twice is refused, matching Electron's DUPLICATE error.
+        assert!(add_source_at(&path, "two", "Two", "https://example.com/list.m3u").is_err());
+        update_source_at(&path, "one", "Renamed", "https://example.com/other.m3u").unwrap();
+
+        let conn = open_write(&path).unwrap();
+        let sources = load_sources(&conn).unwrap();
+        assert_eq!(sources.len(), 1);
+        // A blank name falls back to the URL's file name.
+        assert_eq!(sources[0].name, "Renamed");
+        assert_eq!(sources[0].url, "https://example.com/other.m3u");
+
+        conn.execute(
+            "INSERT INTO channels (playlist_id, name, url) VALUES ('one', 'CCTV', 'http://x/1')",
+            [],
+        )
+        .unwrap();
+        delete_source_at(&path, "one").unwrap();
+        assert!(load_sources(&conn).is_none());
+        let left: i64 = conn
+            .query_row("SELECT COUNT(*) FROM channels WHERE playlist_id = 'one'", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 0);
+        assert!(delete_source_at(&path, "one").is_err());
+    }
+
+    #[test]
+    fn new_id_is_a_uuid_shape_and_does_not_repeat() {
+        let id = new_id();
+        let groups: Vec<&str> = id.split('-').collect();
+        assert_eq!(groups.iter().map(|part| part.len()).collect::<Vec<_>>(), vec![8, 4, 4, 4, 12]);
+        assert_eq!(groups[2].chars().next(), Some('4'));
+        assert!(id.chars().all(|c| c.is_ascii_hexdigit() || c == '-'));
+        assert_ne!(id, new_id());
+    }
+
+    /// A localhost server that answers a couple of requests with `body`, so the test fetches
+    /// a real M3U without leaving the machine.
+    fn serve(body: &'static str) -> String {
+        use std::io::{BufRead, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().take(4).flatten() {
+                let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while reader.read_line(&mut line).map(|size| size > 0).unwrap_or(false) {
+                    if line == "\r\n" || line == "\n" {
+                        break;
+                    }
+                    line.clear();
+                }
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: audio/x-mpegurl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(header.as_bytes());
+                let _ = stream.write_all(body.as_bytes());
+            }
+        });
+        format!("http://127.0.0.1:{port}/list.m3u")
+    }
+
+    #[test]
+    fn adding_a_source_fetches_its_channels() {
+        let path = temp_db();
+        let url = serve(
+            "#EXTM3U\n\
+             #EXTINF:-1 tvg-id=\"cctv1\" group-title=\"央视\",CCTV-1\n\
+             http://example.com/1.ts\n\
+             #EXTINF:-1 group-title=\"卫视\",湖南卫视\n\
+             http://example.com/2.ts\n",
+        );
+        add_source_at(&path, "added", "", &url).unwrap();
+        // This is what the sources modal does after writing the row.
+        let report = crate::iptv_refresh::refresh_one(&path, "added").expect("the row is fetched");
+        assert_eq!(report.channels.total, 2);
+
+        let conn = open_write(&path).unwrap();
+        let sources = load_sources(&conn).unwrap();
+        // A blank name is taken from the URL's file name, and the count comes with the fetch.
+        assert_eq!(sources[0].name, "list.m3u");
+        assert_eq!(sources[0].channels, 2);
+        delete_source_at(&path, "added").unwrap();
+        assert!(load_sources(&conn).is_none());
+    }
+
+    #[test]
+    fn clean_fields_defaults_the_name_and_requires_http() {
+        let (name, url) = clean_fields("", " https://a.example/list.m3u ").unwrap();
+        assert_eq!(name, "list.m3u");
+        assert_eq!(url, "https://a.example/list.m3u");
+        assert!(clean_fields("x", "file:///tmp/x.m3u").is_err());
     }
 }

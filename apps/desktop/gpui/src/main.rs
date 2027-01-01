@@ -543,6 +543,8 @@ enum Part {
         path: PathBuf,
     },
     Iptv(Option<iptv::Iptv>),
+    /// A source was added, edited or deleted from the sources modal.
+    SourceResult(SourceOutcome),
     Logo {
         channel: usize,
         path: PathBuf,
@@ -629,6 +631,87 @@ fn power_items(confirm: Option<PowerItem>) -> Vec<(PowerItem, &'static str)> {
     }
 }
 
+/// Action chips under the source list in the sources modal.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum SourceAction {
+    Add,
+    Edit,
+    Delete,
+}
+
+const SOURCE_ACTIONS: [SourceAction; 3] = [SourceAction::Add, SourceAction::Edit, SourceAction::Delete];
+
+impl SourceAction {
+    fn label(self) -> &'static str {
+        match self {
+            SourceAction::Add => "ADD SOURCE",
+            SourceAction::Edit => "EDIT SOURCE",
+            SourceAction::Delete => "DELETE SOURCE",
+        }
+    }
+}
+
+/// The add/edit form inside the sources modal: a name, a URL and a save button.
+struct SourceForm {
+    /// Playlist id the form edits; `None` while it is adding a new subscription.
+    editing: Option<String>,
+    name: String,
+    url: String,
+    /// 0 = name, 1 = URL, 2 = save.
+    field: usize,
+    /// Keyboard characters go into the focused field, the way the sidebar search box works.
+    typing: bool,
+    /// A fetch is running; the form ignores input until it answers.
+    busy: bool,
+    /// What went wrong last time it was submitted.
+    error: Option<SharedString>,
+}
+
+impl SourceForm {
+    fn adding() -> Self {
+        Self {
+            editing: None,
+            name: String::new(),
+            url: String::new(),
+            field: 0,
+            typing: true,
+            busy: false,
+            error: None,
+        }
+    }
+
+    fn editing(source: &iptv::Source) -> Self {
+        Self {
+            editing: Some(source.id.clone()),
+            name: source.name.clone(),
+            url: source.url.clone(),
+            field: 0,
+            typing: true,
+            busy: false,
+            error: None,
+        }
+    }
+
+    /// The text of the focused field; `None` when the focus is on SAVE.
+    fn text(&mut self) -> Option<&mut String> {
+        match self.field {
+            0 => Some(&mut self.name),
+            1 => Some(&mut self.url),
+            _ => None,
+        }
+    }
+}
+
+/// What a background subscription write came back with.
+enum SourceOutcome {
+    /// Added or edited and fetched: the library should switch to `id`.
+    Saved { id: String, name: String },
+    /// Deleted. `active` is what the library should load next: the source that was on screen,
+    /// or `None` when that was the deleted one.
+    Deleted { name: String, active: Option<String> },
+    Failed(String),
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Row {
     Top,
@@ -704,6 +787,12 @@ struct RelayApp {
     /// Subscription picker overlay (the web shell's SOURCES button).
     iptv_sources_open: bool,
     iptv_source_col: usize,
+    /// Row of the modal's action chips holding focus; `None` while the source list has it.
+    iptv_source_foot: Option<usize>,
+    /// Source waiting for a second `Ok` before it is deleted.
+    iptv_source_confirm: Option<String>,
+    /// Add/edit form inside the sources modal; `Some` while it is up.
+    iptv_source_form: Option<SourceForm>,
     /// Sidebar folded away so the player takes the whole width.
     iptv_side_collapsed: bool,
     logos_requested: HashSet<usize>,
@@ -1020,6 +1109,9 @@ impl RelayApp {
             iptv_search_active: false,
             iptv_sources_open: false,
             iptv_source_col: 0,
+            iptv_source_foot: None,
+            iptv_source_confirm: None,
+            iptv_source_form: None,
             iptv_side_collapsed: false,
             logos_requested: HashSet::new(),
             player: player::Player::new(),
@@ -1090,6 +1182,39 @@ impl RelayApp {
                         channel.logo = Some(path);
                     }
                 }
+            }
+            Part::SourceResult(outcome) => {
+                let notice = match outcome {
+                    SourceOutcome::Saved { id, name } => {
+                        // The row is written and its channels fetched; the library that came
+                        // with this answer is that source, so just show it.
+                        self.iptv_source = Some(id);
+                        self.iptv_sources_open = false;
+                        self.iptv_source_form = None;
+                        self.iptv_source_confirm = None;
+                        self.iptv_source_foot = None;
+                        format!("SOURCE SAVED — {name}")
+                    }
+                    SourceOutcome::Deleted { name, active } => {
+                        self.iptv_source = active;
+                        self.iptv_source_confirm = None;
+                        let count = self.iptv.as_ref().map(|iptv| iptv.sources.len()).unwrap_or(0);
+                        if count == 0 {
+                            self.iptv_sources_open = false;
+                        } else {
+                            self.iptv_source_col = self.iptv_source_col.min(count - 1);
+                        }
+                        format!("SOURCE DELETED — {name}")
+                    }
+                    SourceOutcome::Failed(message) => {
+                        if let Some(form) = &mut self.iptv_source_form {
+                            form.busy = false;
+                            form.error = Some(SharedString::from(message.clone()));
+                        }
+                        message
+                    }
+                };
+                self.message = SharedString::from(notice);
             }
             Part::Frame { generation, frame } => {
                 if generation != self.player_gen {
@@ -2187,50 +2312,263 @@ impl RelayApp {
             .iter()
             .position(|source| source.id == iptv.playlist_id)
             .unwrap_or(0);
+        self.iptv_source_foot = None;
+        self.iptv_source_confirm = None;
+        self.iptv_source_form = None;
     }
 
-    /// Subscription picker: D-pad walks the list, `Ok` switches the library to that source.
+    /// Sources modal: D-pad walks the source list and the action chips, `Ok` switches the
+    /// library or runs the highlighted action, `Back` cancels a pending delete or closes.
     fn iptv_sources_input(&mut self, input: Input) {
+        if self.iptv_source_form.is_some() {
+            self.source_form_input(input);
+            return;
+        }
         let count = self
             .iptv
             .as_ref()
             .map(|iptv| iptv.sources.len())
             .unwrap_or(0);
         match input {
-            Input::Up => {
-                if self.iptv_source_col == 0 {
+            Input::Up | Input::Down | Input::Left | Input::Right => {
+                let (col, foot) =
+                    sources_focus(input, self.iptv_source_col, self.iptv_source_foot, count);
+                if (col, foot) == (self.iptv_source_col, self.iptv_source_foot) {
                     sound::play(sound::Sound::Edge);
-                    return;
+                } else {
+                    self.iptv_source_col = col;
+                    self.iptv_source_foot = foot;
+                    self.iptv_source_confirm = None;
+                    sound::play(sound::Sound::Move);
                 }
-                self.iptv_source_col -= 1;
-                sound::play(sound::Sound::Move);
-            }
-            Input::Down => {
-                if self.iptv_source_col + 1 >= count {
-                    sound::play(sound::Sound::Edge);
-                    return;
-                }
-                self.iptv_source_col += 1;
-                sound::play(sound::Sound::Move);
             }
             Input::Ok => {
-                let id = self
-                    .iptv
-                    .as_ref()
-                    .and_then(|iptv| iptv.sources.get(self.iptv_source_col))
-                    .map(|source| source.id.clone());
-                self.iptv_sources_open = false;
-                if let Some(id) = id {
-                    self.select_iptv_source(&id);
-                    sound::play(sound::Sound::Ok);
+                if let Some(index) = self.iptv_source_foot {
+                    self.run_source_action(SOURCE_ACTIONS[index]);
+                } else {
+                    let id = self
+                        .iptv
+                        .as_ref()
+                        .and_then(|iptv| iptv.sources.get(self.iptv_source_col))
+                        .map(|source| source.id.clone());
+                    self.iptv_sources_open = false;
+                    if let Some(id) = id {
+                        self.select_iptv_source(&id);
+                        sound::play(sound::Sound::Ok);
+                    }
                 }
             }
             Input::Back => {
-                self.iptv_sources_open = false;
+                if self.iptv_source_confirm.take().is_none() {
+                    self.iptv_sources_open = false;
+                }
                 sound::play(sound::Sound::Back);
             }
             _ => {}
         }
+    }
+
+    /// The highlighted chip under the source list: opens the form, or asks for a second `Ok`
+    /// before deleting.
+    fn run_source_action(&mut self, action: SourceAction) {
+        let Some(source) = self
+            .iptv
+            .as_ref()
+            .and_then(|iptv| iptv.sources.get(self.iptv_source_col))
+            .cloned()
+        else {
+            sound::play(sound::Sound::Edge);
+            return;
+        };
+        match action {
+            SourceAction::Add => {
+                self.iptv_source_form = Some(SourceForm::adding());
+                sound::play(sound::Sound::Ok);
+            }
+            SourceAction::Edit => {
+                self.iptv_source_form = Some(SourceForm::editing(&source));
+                sound::play(sound::Sound::Ok);
+            }
+            SourceAction::Delete => {
+                if self.iptv_source_confirm.as_deref() == Some(source.id.as_str()) {
+                    // Second press on the same chip: go ahead.
+                    self.delete_source_by_id(&source.id);
+                } else {
+                    self.iptv_source_confirm = Some(source.id.clone());
+                    sound::play(sound::Sound::Ok);
+                }
+            }
+        }
+    }
+
+    /// Keys typed into the sources modal: only the form's focused field takes text, and then
+    /// it swallows every character key so navigation does not also act on them.
+    fn iptv_sources_key(&mut self, event: &KeyDownEvent) -> bool {
+        let Some(form) = &mut self.iptv_source_form else {
+            return false;
+        };
+        if !form.typing || form.busy {
+            return false;
+        }
+        let key = event.keystroke.key.as_str();
+        if event.keystroke.modifiers.control {
+            return true;
+        }
+        match key {
+            "escape" | "enter" | "return" => {
+                form.typing = false;
+                true
+            }
+            "backspace" => {
+                if let Some(text) = form.text() {
+                    text.pop();
+                }
+                form.error = None;
+                true
+            }
+            _ => {
+                let Some(text) = &event.keystroke.key_char else {
+                    return false;
+                };
+                if text.chars().any(|c| c.is_control()) {
+                    return true;
+                }
+                let Some(field) = form.text() else {
+                    return true;
+                };
+                if field.chars().count() < 400 {
+                    field.push_str(text);
+                    form.error = None;
+                }
+                true
+            }
+        }
+    }
+
+    /// Add/edit form: `Ok` starts or stops typing in a field, `Ok` on SAVE submits, `Back`
+    /// leaves typing first and then the form.
+    fn source_form_input(&mut self, input: Input) {
+        let mut submit = false;
+        let mut close = false;
+        if let Some(form) = &mut self.iptv_source_form {
+            if form.busy {
+                sound::play(sound::Sound::Edge);
+                return;
+            }
+            match input {
+                Input::Up => {
+                    form.typing = false;
+                    if form.field == 0 {
+                        if form.editing.is_some() {
+                            close = true;
+                        } else {
+                            sound::play(sound::Sound::Edge);
+                        }
+                    } else {
+                        form.field -= 1;
+                    }
+                }
+                Input::Down => {
+                    form.typing = false;
+                    if form.field < 2 {
+                        form.field += 1;
+                    } else {
+                        sound::play(sound::Sound::Edge);
+                    }
+                }
+                Input::Ok => {
+                    if form.field == 2 {
+                        submit = true;
+                    } else {
+                        form.typing = !form.typing;
+                    }
+                }
+                Input::Back => {
+                    if form.typing {
+                        form.typing = false;
+                    } else {
+                        close = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if close {
+            self.iptv_source_form = None;
+            sound::play(sound::Sound::Back);
+        }
+        if submit {
+            self.submit_source_form();
+        }
+    }
+
+    /// Writes the form's subscription and fetches it off the UI thread; `Part::SourceResult`
+    /// brings the answer back.
+    fn submit_source_form(&mut self) {
+        let Some(form) = &mut self.iptv_source_form else {
+            return;
+        };
+        if form.name.trim().is_empty() && form.url.trim().is_empty() {
+            form.error = Some(SharedString::from("THE SOURCE NEEDS A PLAYLIST URL"));
+            form.field = 1;
+            form.typing = true;
+            sound::play(sound::Sound::Edge);
+            return;
+        }
+        form.busy = true;
+        form.error = None;
+        let name = form.name.clone();
+        let url = form.url.clone();
+        let editing = form.editing.clone();
+        let inbox = self.inbox.clone();
+        self.message = SharedString::from("FETCHING THE SOURCE…");
+        sound::play(sound::Sound::Ok);
+        std::thread::spawn(move || {
+            if let Ok(mut guard) = inbox.lock() {
+                guard.extend(save_source(editing, &name, &url));
+            }
+        });
+    }
+
+    /// Deletes one subscription and reloads the library without it, off the UI thread.
+    fn delete_source_by_id(&mut self, id: &str) {
+        let name = self
+            .iptv
+            .as_ref()
+            .and_then(|iptv| iptv.sources.iter().find(|source| source.id == id))
+            .map(|source| source.name.clone())
+            .unwrap_or_else(|| id.to_string());
+        let was_active = self
+            .iptv
+            .as_ref()
+            .is_some_and(|iptv| iptv.playlist_id == id);
+        // Deleting the source on screen leaves the library free to pick its default again;
+        // deleting another one keeps whatever is playing where it is.
+        let active = if was_active {
+            None
+        } else {
+            self.iptv_source
+                .clone()
+                .or_else(|| self.iptv.as_ref().map(|iptv| iptv.playlist_id.clone()))
+        };
+        let id = id.to_string();
+        let inbox = self.inbox.clone();
+        self.message = SharedString::from(format!("DELETING — {name}"));
+        std::thread::spawn(move || {
+            let outcome = match iptv::delete_source(&id) {
+                Ok(()) => {
+                    let loaded = iptv::load(active.as_deref());
+                    if let Ok(mut guard) = inbox.lock() {
+                        guard.push(Part::Iptv(loaded));
+                    }
+                    SourceOutcome::Deleted { name, active }
+                }
+                Err(error) => SourceOutcome::Failed(error),
+            };
+            if let Ok(mut guard) = inbox.lock() {
+                guard.push(Part::SourceResult(outcome));
+            }
+        });
     }
 
     fn iptv_control_label(&self, control: IptvControl) -> &'static str {
@@ -2293,8 +2631,11 @@ impl RelayApp {
     /// IPTV-only keys: sidebar search, sources, sidebar fold, favourite and retry. Returns true
     /// when the key was consumed so page navigation does not also act on it.
     fn iptv_keys(&mut self, event: &KeyDownEvent) -> bool {
-        if self.iptv_sources_open || self.iptv_fs {
+        if self.iptv_fs {
             return false;
+        }
+        if self.iptv_sources_open {
+            return self.iptv_sources_key(event);
         }
         let key = event.keystroke.key.as_str();
         if self.iptv_search_active {
@@ -2772,7 +3113,11 @@ impl RelayApp {
         }
         if key == "f" {
             // On the IPTV page `F` is the in-app video fullscreen the Electron shell has; the
-            // native window toggle stays on the top bar's FULLSCREEN pill.
+            // native window toggle stays on the top bar's FULLSCREEN pill. The sources modal
+            // covers the page, so it takes the key while it is up.
+            if self.iptv_sources_open {
+                return;
+            }
             if self.page == 3 {
                 if self.iptv_fs {
                     self.exit_iptv_fullscreen();
@@ -2783,6 +3128,74 @@ impl RelayApp {
                 toggle_fullscreen(window);
             }
         }
+    }
+}
+
+/// Where one D-pad press moves the sources modal: the source row and the action chip under the
+/// list (`None` while the list itself has the focus). `Down` from the last source lands on the
+/// chips, `Up` from the chips returns to the list where it was.
+fn sources_focus(
+    input: Input,
+    col: usize,
+    foot: Option<usize>,
+    count: usize,
+) -> (usize, Option<usize>) {
+    let last_chip = SOURCE_ACTIONS.len() - 1;
+    match input {
+        Input::Up => match foot {
+            Some(_) => (col, None),
+            None => (col.saturating_sub(1), None),
+        },
+        Input::Down => match foot {
+            Some(index) => (col, Some((index + 1).min(last_chip))),
+            None if col + 1 < count => (col + 1, None),
+            None => (col, Some(0)),
+        },
+        Input::Left => (col, foot.map(|index| index.saturating_sub(1))),
+        Input::Right => (col, foot.map(|index| (index + 1).min(last_chip))),
+        _ => (col, foot),
+    }
+}
+
+/// Writes a subscription row - new or edited - and fetches it, all off the UI thread. The
+/// parts it returns are the library that now holds it and the answer the modal shows.
+fn save_source(editing: Option<String>, name: &str, url: &str) -> Vec<Part> {
+    let failed = |message: String| vec![Part::SourceResult(SourceOutcome::Failed(message))];
+    let Some(db) = iptv_refresh::default_db_path() else {
+        return failed("NO IPTV DATABASE FOUND".to_string());
+    };
+    let adding = editing.is_none();
+    // An edit whose fetch fails must not leave the source pointing at a URL nothing came back
+    // from, so the old name and URL are kept ready to put back.
+    let previous = editing.as_deref().and_then(iptv::source_fields);
+    let id = match editing {
+        Some(id) => match iptv::update_source(&id, name, url) {
+            Ok(()) => id,
+            Err(error) => return failed(error),
+        },
+        None => match iptv::add_source(name, url) {
+            Ok(id) => id,
+            Err(error) => return failed(error),
+        },
+    };
+    if let Err(error) = iptv_refresh::refresh_one(&db, &id) {
+        // Nothing was fetched: an empty row would only be a dead entry on the list.
+        if adding {
+            let _ = iptv::delete_source(&id);
+        } else if let Some((old_name, old_url)) = previous {
+            let _ = iptv::update_source(&id, &old_name, &old_url);
+        }
+        return failed(format!("COULD NOT FETCH THE PLAYLIST — {error:#}"));
+    }
+    match iptv::load(Some(&id)) {
+        Some(library) => {
+            let name = library.playlist.clone();
+            vec![
+                Part::Iptv(Some(library)),
+                Part::SourceResult(SourceOutcome::Saved { id, name }),
+            ]
+        }
+        None => failed("THE SOURCE HAS NO CHANNELS".to_string()),
     }
 }
 
@@ -4492,21 +4905,14 @@ impl RelayApp {
             .child(info)
     }
 
-    /// The player controls row: the web shell's FULLSCREEN / FAVOURITE / HIDE SIDEBAR /
-    /// RETRY / SOURCES buttons, reachable with the D-pad (Down from the stage) or the mouse.
-    /// Subscription picker (the web shell's SOURCES button): a centred list over the dimmed
-    /// page; `Ok` / a click switches the library to that source.
+    /// Subscription manager (the web shell's SOURCES button): a centred card over the dimmed
+    /// page. The list switches the library (`Ok` / a click), the chips under it add, rename or
+    /// delete a subscription, and the form takes a name and an M3U URL from the keyboard.
     fn iptv_sources_modal(&self, cx: &Context<Self>) -> Div {
-        let sources = self
-            .iptv
-            .as_ref()
-            .map(|iptv| iptv.sources.clone())
-            .unwrap_or_default();
-        let current = self
-            .iptv
-            .as_ref()
-            .map(|iptv| iptv.playlist_id.clone())
-            .unwrap_or_default();
+        let body = match &self.iptv_source_form {
+            Some(form) => self.source_form_body(form, cx),
+            None => self.sources_list_body(cx),
+        };
         div()
             .absolute()
             .inset_0()
@@ -4525,91 +4931,314 @@ impl RelayApp {
                     .border_1()
                     .border_color(line())
                     .p(u(30.))
+                    .child(body),
+            )
+    }
+
+    /// Heading of the sources card: what the card is and what the keys do.
+    fn source_card_head(title: &str, hint: &str) -> Div {
+        div()
+            .flex()
+            .items_end()
+            .justify_between()
+            .child(
+                div()
+                    .font_family(DISPLAY_FONT)
+                    .font_weight(WEIGHT_BLACK)
+                    .text_size(u(34.))
+                    .child(title.to_string()),
+            )
+            .child(
+                div()
+                    .text_size(u(11.))
+                    .text_color(muted())
+                    .child(hint.to_string()),
+            )
+    }
+
+    /// The source list: every subscription in the database, then the action chips.
+    fn sources_list_body(&self, cx: &Context<Self>) -> Div {
+        let sources = self
+            .iptv
+            .as_ref()
+            .map(|iptv| iptv.sources.clone())
+            .unwrap_or_default();
+        let current = self
+            .iptv
+            .as_ref()
+            .map(|iptv| iptv.playlist_id.clone())
+            .unwrap_or_default();
+        let confirming = self
+            .iptv_source_confirm
+            .as_ref()
+            .and_then(|id| sources.iter().find(|source| source.id == *id))
+            .map(|source| source.name.clone());
+        let hint = if confirming.is_some() {
+            "A CONFIRMS · B CANCELS"
+        } else {
+            "A SWITCH · B CLOSE"
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(14.))
+            .child(Self::source_card_head("SOURCES", hint))
+            .children(sources.iter().enumerate().map(|(index, source)| {
+                let focused = self.iptv_source_col == index;
+                let active = source.id == current;
+                div()
+                    .id(("source", index))
+                    .cursor_pointer()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(u(72.))
+                    .px(u(20.))
+                    .rounded(u(16.))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(if focused {
+                        white()
+                    } else {
+                        white().opacity(0.0)
+                    })
+                    .bg(if focused {
+                        rgba(0x202124f0)
+                    } else {
+                        rgba(0x14151a90)
+                    })
                     .child(
                         div()
                             .flex()
-                            .items_end()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .font_family(DISPLAY_FONT)
-                                    .font_weight(WEIGHT_BLACK)
-                                    .text_size(u(34.))
-                                    .child("SOURCES"),
-                            )
-                            .child(
-                                div()
-                                    .text_size(u(11.))
-                                    .text_color(muted())
-                                    .child("A SWITCH · B CLOSE"),
-                            ),
-                    )
-                    .children(sources.iter().enumerate().map(|(index, source)| {
-                        let focused = self.iptv_source_col == index;
-                        let active = source.id == current;
-                        div()
-                            .id(("source", index))
-                            .cursor_pointer()
-                            .flex()
                             .items_center()
-                            .justify_between()
-                            .h(u(72.))
-                            .px(u(20.))
-                            .rounded(u(16.))
-                            .border_2()
-                            .border_dashed()
-                            .border_color(if focused {
-                                white()
-                            } else {
-                                white().opacity(0.0)
-                            })
-                            .bg(if focused {
-                                rgba(0x202124f0)
-                            } else {
-                                rgba(0x14151a90)
-                            })
+                            .gap(u(12.))
+                            .min_w(u(0.))
                             .child(
                                 div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(u(12.))
-                                    .min_w(u(0.))
-                                    .child(
-                                        div()
-                                            .truncate()
-                                            .text_size(u(20.))
-                                            .font_weight(WEIGHT_BOLD)
-                                            .child(source.name.clone()),
-                                    )
-                                    .when(active, |el| {
-                                        el.child(
-                                            div()
-                                                .flex_none()
-                                                .px(u(8.))
-                                                .py(u(4.))
-                                                .rounded(u(7.))
-                                                .bg(red())
-                                                .text_size(u(9.))
-                                                .child("ACTIVE"),
-                                        )
-                                    }),
+                                    .truncate()
+                                    .text_size(u(20.))
+                                    .font_weight(WEIGHT_BOLD)
+                                    .child(source.name.clone()),
                             )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .text_size(u(12.))
-                                    .text_color(muted())
-                                    .child(format!("{} CHANNELS", source.channels)),
-                            )
-                            .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
-                                this.iptv_source_col = index;
-                                this.iptv_sources_input(Input::Ok);
-                                cx.notify();
-                            }))
+                            .when(active, |el| {
+                                el.child(
+                                    div()
+                                        .flex_none()
+                                        .px(u(8.))
+                                        .py(u(4.))
+                                        .rounded(u(7.))
+                                        .bg(red())
+                                        .text_size(u(9.))
+                                        .child("ACTIVE"),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(u(12.))
+                            .text_color(muted())
+                            .child(format!("{} CHANNELS", source.channels)),
+                    )
+                    .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                        this.iptv_source_col = index;
+                        this.iptv_sources_input(Input::Ok);
+                        cx.notify();
+                    }))
+            }))
+            .children(confirming.map(|name| {
+                div()
+                    .text_size(u(12.))
+                    .text_color(red())
+                    .child(format!(
+                        "DELETE {name} AND ITS CHANNELS? THIS CANNOT BE UNDONE"
+                    ))
+            }))
+            .child(self.sources_footer(cx))
+    }
+
+    /// The chips under the source list: add, edit and delete a subscription.
+    fn sources_footer(&self, cx: &Context<Self>) -> Div {
+        let confirming = self.iptv_source_confirm.is_some();
+        div()
+            .flex()
+            .items_center()
+            .gap(u(10.))
+            .children(SOURCE_ACTIONS.iter().enumerate().map(|(index, action)| {
+                let action = *action;
+                let focused = self.iptv_source_foot == Some(index);
+                let label = match action {
+                    SourceAction::Delete if confirming => "CONFIRM DELETE",
+                    other => other.label(),
+                };
+                div()
+                    .id(("source-action", index))
+                    .cursor_pointer()
+                    .flex_1()
+                    .h(u(56.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(u(14.))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(if focused {
+                        white()
+                    } else {
+                        white().opacity(0.0)
+                    })
+                    .bg(if focused {
+                        rgba(0x202124f0)
+                    } else {
+                        rgba(0x14151a90)
+                    })
+                    .text_size(u(12.))
+                    .text_color(if focused { white() } else { muted() })
+                    .child(label)
+                    .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                        this.iptv_source_foot = Some(index);
+                        this.run_source_action(action);
+                        cx.notify();
+                    }))
+            }))
+    }
+
+    /// The add/edit form: a name, a playlist URL and SAVE, in the same dashed-focus style.
+    fn source_form_body(&self, form: &SourceForm, cx: &Context<Self>) -> Div {
+        let title = if form.editing.is_some() {
+            "EDIT SOURCE"
+        } else {
+            "ADD SOURCE"
+        };
+        let hint = if form.busy {
+            "FETCHING THE PLAYLIST…"
+        } else {
+            "A TYPES · B BACK"
+        };
+        let save_focused = form.field == 2;
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(14.))
+            .child(Self::source_card_head(title, hint))
+            .child(self.source_field(form, 0, "NAME", "LEFT BLANK IT TAKES THE FILE NAME", cx))
+            .child(self.source_field(form, 1, "PLAYLIST URL", "HTTPS://EXAMPLE.COM/LIST.M3U", cx))
+            .children(form.error.clone().map(|error| {
+                div().text_size(u(12.)).text_color(red()).child(error)
+            }))
+            .child(
+                div()
+                    .id("source-save")
+                    .cursor_pointer()
+                    .h(u(60.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(u(16.))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(if save_focused {
+                        white()
+                    } else {
+                        white().opacity(0.0)
+                    })
+                    .bg(if save_focused {
+                        rgba(0x202124f0)
+                    } else {
+                        rgba(0x14151a90)
+                    })
+                    .text_size(u(14.))
+                    .font_weight(WEIGHT_BOLD)
+                    .text_color(if save_focused { white() } else { muted() })
+                    .child(if form.busy { "FETCHING…" } else { "SAVE SOURCE" })
+                    .on_click(cx.listener(|this, _ev: &ClickEvent, _window, cx| {
+                        if let Some(form) = &mut this.iptv_source_form {
+                            form.field = 2;
+                            form.typing = false;
+                        }
+                        this.submit_source_form();
+                        cx.notify();
                     })),
             )
     }
 
+    /// One text field of the add/edit form: `Ok` or a click starts typing into it.
+    fn source_field(
+        &self,
+        form: &SourceForm,
+        index: usize,
+        label: &str,
+        placeholder: &str,
+        cx: &Context<Self>,
+    ) -> Div {
+        let focused = form.field == index;
+        let typing = focused && form.typing;
+        let value = if index == 0 {
+            form.name.clone()
+        } else {
+            form.url.clone()
+        };
+        let text = if typing {
+            format!("{value}|")
+        } else if value.is_empty() {
+            placeholder.to_string()
+        } else {
+            value.clone()
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(u(6.))
+            .child(
+                div()
+                    .text_size(u(10.))
+                    .text_color(muted())
+                    .child(label.to_string()),
+            )
+            .child(
+                div()
+                    .id(("source-field", index))
+                    .cursor_pointer()
+                    .h(u(60.))
+                    .px(u(20.))
+                    .flex()
+                    .items_center()
+                    .rounded(u(16.))
+                    .border_2()
+                    .border_dashed()
+                    .border_color(if focused {
+                        white()
+                    } else {
+                        white().opacity(0.0)
+                    })
+                    .bg(if focused {
+                        rgba(0x202124f0)
+                    } else {
+                        rgba(0x14151a90)
+                    })
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(u(16.))
+                            .text_color(if value.is_empty() && !typing {
+                                muted()
+                            } else {
+                                white()
+                            })
+                            .child(text),
+                    )
+                    .on_click(cx.listener(move |this, _ev: &ClickEvent, _window, cx| {
+                        if let Some(form) = &mut this.iptv_source_form {
+                            form.field = index;
+                            form.typing = true;
+                        }
+                        cx.notify();
+                    })),
+            )
+    }
+
+    /// The player controls row: the web shell's FULLSCREEN / FAVOURITE / HIDE SIDEBAR /
+    /// RETRY / SOURCES buttons, reachable with the D-pad (Down from the stage) or the mouse.
     fn iptv_controls_row(&self, cx: &Context<Self>) -> Div {
         let focused_row = self.row == Row::IptvControls;
         div()
@@ -6008,6 +6637,46 @@ mod tests {
                 IptvControl::Sources,
             ]
         );
+    }
+
+    #[test]
+    fn the_sources_modal_offers_add_edit_and_delete() {
+        assert_eq!(
+            SOURCE_ACTIONS.to_vec(),
+            vec![SourceAction::Add, SourceAction::Edit, SourceAction::Delete]
+        );
+        assert_eq!(SourceAction::Delete.label(), "DELETE SOURCE");
+    }
+
+    #[test]
+    fn the_sources_modal_walks_the_list_then_the_chips() {
+        // Down walks the sources and then steps onto the action chips.
+        assert_eq!(sources_focus(Input::Down, 0, None, 3), (1, None));
+        assert_eq!(sources_focus(Input::Down, 2, None, 3), (2, Some(0)));
+        // Left and Right walk the chips and stop at either end.
+        assert_eq!(sources_focus(Input::Right, 2, Some(0), 3), (2, Some(1)));
+        assert_eq!(sources_focus(Input::Right, 2, Some(2), 3), (2, Some(2)));
+        assert_eq!(sources_focus(Input::Left, 2, Some(0), 3), (2, Some(0)));
+        // Up comes back to the source that was highlighted.
+        assert_eq!(sources_focus(Input::Up, 2, Some(1), 3), (2, None));
+        assert_eq!(sources_focus(Input::Up, 0, None, 3), (0, None));
+        // With no subscriptions in the file the chips are still reachable.
+        assert_eq!(sources_focus(Input::Down, 0, None, 0), (0, Some(0)));
+    }
+
+    #[test]
+    fn the_source_form_takes_text_only_in_the_focused_field() {
+        let mut form = SourceForm::adding();
+        form.text().expect("name field").push_str("My list");
+        form.field = 1;
+        form.text().expect("url field").push_str("https://example.com/a.m3u");
+        assert_eq!(
+            (form.name.as_str(), form.url.as_str()),
+            ("My list", "https://example.com/a.m3u")
+        );
+        // The third row is SAVE: it has no text.
+        form.field = 2;
+        assert!(form.text().is_none());
     }
 
     #[test]

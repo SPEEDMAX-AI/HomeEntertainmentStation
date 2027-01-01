@@ -21,10 +21,12 @@ It lives next to the Electron prototype in `../` and does not replace it.
 
 ## What is intentionally missing
 
-- IPTV cannot add or refresh subscriptions and the guide; both stay in the Electron app
-  (`%APPDATA%/Relay TV/iptv.db`), which the Rust app reads.
-- IPTV has no on-screen channel drawer / fullscreen video mode, no favourites, no search
-  and no catch-up.
+- IPTV subscriptions: `SOURCES` switches, adds, renames and deletes them. Adding or re-pointing
+  a source fetches just that playlist (`iptv_refresh::refresh_one`); refreshing every source and
+  the guide stays in the Electron app and in the `iptv-refresh` binary. The form has a name and
+  a playlist URL (no EPG URL field) and takes text from a keyboard - there is no on-screen
+  keyboard, so a remote alone cannot add a source.
+- IPTV has no catch-up.
 - Gaming's Library grid shows the first 18 uninstalled games (1x covers) rather than the whole
   library, and images are downloaded up front at startup rather than lazily.
 - No gamepad key repeat on A/B, no Overlay or Start-button app switching yet.
@@ -153,11 +155,18 @@ clears the field and shows the result.
   controls row (fullscreen / favourite / hide sidebar / retry / sources) under the picture.
 
 Sidebar keys: `Left` / `B` folds the channel list back to the group list, `/` opens the search
-box (typing filters the list, `Esc` clears), `S` opens the subscription picker, `H` folds the
+box (typing filters the list, `Esc` clears), `S` opens the subscription manager, `H` folds the
 sidebar away, `M` stars or unstars the focused channel (written to `channels.favorite`, so the
 Electron UI shows the same stars), `R` re-tunes the channel. `A` / Enter on a group opens it;
 on a channel it tunes; on the stage row it enters video fullscreen; on the controls row it
 presses that button.
+
+Subscription manager (`S` / `SOURCES`): the list switches the library on `A`; `Down` past the
+last source moves onto the chips `ADD SOURCE` / `EDIT SOURCE` / `DELETE SOURCE`. Adding or
+editing opens a form with NAME and PLAYLIST URL - `A` starts and stops typing, `B` leaves the
+field and then the form, `SAVE SOURCE` writes the `playlists` row and fetches it before the
+library switches over. Deleting asks for a second `A` on `CONFIRM DELETE` and drops the
+subscription with its channels and guide, the same four tables `deletePlaylist` clears.
 
 `A` / Enter launches the focused item: Android items go through `adb shell am start`
 with the Launcher's Deep Link / Intent (same normalisation the Node server used), Steam
@@ -183,7 +192,10 @@ This renders `http://127.0.0.1:4173/` with `.shell` hidden and writes `assets/mo
 
 - `src/main.rs` — window, layout, focus model, gamepad thread, rendering
 - `src/model.rs` — `/api/watching` + `/api/games` fetch, artwork cache
-- `src/iptv.rs` — reads playlists/channels/EPG from the Electron `iptv.db`
+- `src/iptv.rs` — reads playlists/channels/EPG from the Electron `iptv.db`, stars channels and
+  writes subscription rows
+- `src/iptv_refresh.rs` — pure-Rust M3U + XMLTV refresh of that database (`refresh` for every
+  source, `refresh_one` for a single one); also built as the `iptv-refresh` binary
 - `src/player.rs` — ffmpeg decode pipeline (video frames + PCM audio) for live TV
 - `src/sound.rs` — cpal mixer: key tones and TV audio share one output stream
 - `src/theme.rs` — colours, fonts and type scale
