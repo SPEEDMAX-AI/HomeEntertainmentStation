@@ -18,4 +18,15 @@ apps/desktop/gpui/.cache/
 build/
 .kotlin/
 local.properties
+.cxx/
+.externalNativeBuild/
+captures/
+*.apk
+*.aab
+*.hprof
+
+# IDE / editor
+.idea/
+.vscode/
+*.iml
 
