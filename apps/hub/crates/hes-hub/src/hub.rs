@@ -41,6 +41,7 @@ pub struct Hub {
     appearance: RwLock<Appearance>,
     plugins: RwLock<PluginHost>,
     sessions: Mutex<SessionManager>,
+    lock: Mutex<crate::lock_pin::LockStore>,
     profile: ProfileId,
     player: PlayerConfig,
     probe: ExtensionProbe,
@@ -66,6 +67,7 @@ impl Hub {
         let appearance = load_appearance(&config.data_dir);
         let plugins = PluginHost::scan(&config.plugins_dir(), &config.data_dir);
 
+        let lock = crate::lock_pin::LockStore::load(&config.data_dir);
         let player = PlayerConfig {
             bin: config.mpv.clone(),
             runtime_dir: runtime_dir(&config),
@@ -86,6 +88,7 @@ impl Hub {
             appearance: RwLock::new(appearance),
             plugins: RwLock::new(plugins),
             sessions: Mutex::new(SessionManager::new()),
+            lock: Mutex::new(lock),
             profile,
             player,
             probe: ExtensionProbe,
@@ -531,6 +534,29 @@ impl HubApi for Hub {
 
     fn appearance(&self) -> Appearance {
         self.appearance.read().unwrap().clone()
+    }
+
+    // --- 开机锁屏（V0.2-WIRE §6）：存储与规则都在 `lock_pin.rs`，这里只做转发。 ---
+    fn lock_state(&self) -> hes_proto::LockState {
+        self.lock.lock().unwrap().state()
+    }
+
+    fn set_lock_enabled(&self, enabled: bool) -> Result<(), hes_http::ApiError> {
+        self.lock.lock().unwrap().set_enabled(enabled)
+    }
+
+    fn set_lock_pin(&self, pin: &str) -> Result<(), hes_http::ApiError> {
+        self.lock.lock().unwrap().set_pin(pin)
+    }
+
+    fn unlock(&self, pin: &str) -> hes_http::UnlockOutcome {
+        match self.lock.lock().unwrap().unlock(pin) {
+            Ok(()) => hes_http::UnlockOutcome::Unlocked,
+            Err(crate::lock_pin::UnlockError::WrongPin) => hes_http::UnlockOutcome::WrongPin,
+            Err(crate::lock_pin::UnlockError::TooManyTries { retry_after_ms }) => {
+                hes_http::UnlockOutcome::TooManyTries { retry_after_ms }
+            }
+        }
     }
 
     fn put_appearance(&self, mut next: Appearance) -> Appearance {
