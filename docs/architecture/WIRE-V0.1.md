@@ -124,6 +124,7 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 
 - **`DELETE` 是解除扫描，不是删条目**：source 标 `disabled`，它的条目从 `/v1/home` 消失，但**条目行与进度保留**；重新添加同一 root 复用原 source id 与条目（按路径/指纹），进度还在。
 - QA 造 fixture 用**独立 hub 实例**（自己的 `--config`、data_dir、端口），不碰 linux dev 正在用的那个库。
+- `GET /v1/sources` 的 `revision` 是 **sources 自己的 revision**，不必等于 `HomeSnapshot.revision`；壳每次进 07 页拉一次，不靠它做增量。
 - 未安装 Steam 游戏的来源（F-08）：`appmanifest_*.acf` 只能给已安装；v0.1 不做账号/云服务，所以不能用 Steam Web API。先看本机可信数据（`userdata/*/config/localconfig.vdf` 的 apps / librarycache）能不能给出 owned-but-not-installed；拿不到就以 fixture 为准，在 PRD 里记这条限制。
 
 ## 8. 插件 widget 有它自己的行标题（用户口径，2027-01-01）
@@ -149,6 +150,7 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - **来源是 hub 配置**（`hub.toml` 里的 `[[apps]] name = "…"`），**不扫桌面环境、不做应用发现、不读 `.desktop`**。没配就是空列表，页面也不空着——写「还没列应用」一行。
 - **v0.1 只读**：确认不启动任何东西，也不打 `shell:action_sent`（启动应用是 PRD §13.3 的应用子系统，v1.0）。行仍可聚焦，但 `actionable=false`。
 - **不接 SSE、不进 `revision`**：壳打开这一页时拉一次；改了配置重启 hub 生效。
+- `GET /v1/apps`：`id` 由 hub 定（缺省可以用 `name` 派生）；壳只把它当 key，不解析形状。
 - 首页永远不出现应用图标（验收 10）；这一页只在「快捷菜单 → 设置 → 应用」里。
 - 如果产品要把启动应用提到 v0.1，那就得另加动作（不是 `play`）和一条验收，告诉我再改这份。
 
