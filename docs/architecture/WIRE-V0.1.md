@@ -121,3 +121,15 @@ F-07「设置里添加/移除目录」是 v0.1 P0，必须有 API，不能只改
 - **`DELETE` 是解除扫描，不是删条目**：source 标 `disabled`，它的条目从 `/v1/home` 消失，但**条目行与进度保留**；重新添加同一 root 复用原 source id 与条目（按路径/指纹），进度还在。
 - QA 造 fixture 用**独立 hub 实例**（自己的 `--config`、data_dir、端口），不碰 linux dev 正在用的那个库。
 - 未安装 Steam 游戏的来源（F-08）：`appmanifest_*.acf` 只能给已安装；v0.1 不做账号/云服务，所以不能用 Steam Web API。先看本机可信数据（`userdata/*/config/localconfig.vdf` 的 apps / librarycache）能不能给出 owned-but-not-installed；拿不到就以 fixture 为准，在 PRD 里记这条限制。
+
+## 8. 插件 widget 有它自己的行标题（用户口径，2027-01-01）
+
+改了之前那条「`widgets` 行 `title: ""`、名字写在块内」：**每块 widget 带自己的行标题**，照内容行同一档点阵大写标题画（`ROW_TITLE_SIZE` 26 / dense 23，`.dot-txt` / `--font-dot`），块内那行小字名字删掉（见 `docs/product/mocks/09-plugin-on.html`）。
+
+落到线形上和模型上，就是**一个 widget 一排行，不再合成一条 `widgets` 行**：
+
+- `HomeSnapshot.widgets` 不变，仍是 `[HomeWidget { pluginId, title }]`；`title` 由 hub 给，壳照它画（不再丢在块内）。
+- 壳的可见行里，每块 widget 自成一行：`key = widget:<pluginId>`、`title = widget.title`、`meta` 空、`stale` 假、`entries = [这一块 widget]`。**原来的聚合 `widgets` 行去掉。**
+- 焦点不变：`FocusId::Widget(pluginId)`，不复用任何内容行的 `rowId`；`shell:focus` 里 `kind=widget row=widget:<pluginId> item=-`。
+- 不变的两条：widget 不是内容行（hub 不往 `rows[]` 里塞它）；没有内容的 widget 不画，`widgets` 为空时一条行都不出，内容行不能被 widget 挤掉。
+- `PRD` §5.8 与 `CONTRACT` §1.4 的同一句口径由 PM 跟上；`docs/product/mocks/README.md` 已经按这条改了。
