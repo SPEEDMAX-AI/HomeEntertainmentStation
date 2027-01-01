@@ -702,41 +702,13 @@ pub struct SourceCreated {
     pub source: SourceEntry,
 }
 
-/// `GET /v1/appearance/options` (WIRE §10): what the settings page may pick from.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppearanceOptions {
-    #[serde(default)]
-    pub themes: Vec<ThemeOption>,
-    #[serde(default)]
-    pub wallpapers: Vec<WallpaperOption>,
-    #[serde(default)]
-    pub icon_packs: Vec<IconPackOption>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThemeOption {
-    pub id: String,
-    pub name: String,
-}
-
-/// `kind` is `builtin` (shipped with the hub) or `own` (uploaded bytes).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WallpaperOption {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct IconPackOption {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-}
+/// `GET /v1/appearance/options` (WIRE §10) is `AppearanceOptions` above. The hub side was written
+/// against `ThemeOption` / `WallpaperOption` / `IconPackOption` and the shell side against
+/// `AppearanceTheme` / `AppearanceChoice`; the wire shape is the same three fields, so the hub
+/// names are kept as aliases instead of a second set of structs.
+pub type ThemeOption = AppearanceTheme;
+pub type WallpaperOption = AppearanceChoice;
+pub type IconPackOption = AppearanceChoice;
 
 /// `POST /v1/apps` -> `{ apps }` (WIRE §9): the hub's configured `[[apps]]` list, names only.
 /// v0.1 reads it and starts nothing - no icon grid, no launching.
