@@ -101,6 +101,11 @@ enum Msg {
     Children { row: String, title: String, entries: Vec<hes_shell::home::Entry> },
     /// The hub has no children endpoint (404): the `viewAll` card becomes one that cannot open.
     ChildrenMissing { row: String },
+    /// V0.2-WIRE §6: `GET /v1/lock` answered. `None` = no answer (404 or unreachable), which is
+    /// read exactly like `enabled = false`: no lock screen.
+    Lock(Option<hes_client::LockState>),
+    /// `POST /v1/lock/unlock` answered.
+    Unlocked(hes_client::UnlockOutcome),
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -361,6 +366,10 @@ struct Shell {
     /// V0.2-MERGE: a held direction that has hit the edge sounds `edge` once; the repeats stay
     /// silent until the focus moves again or another key comes in.
     edge_muted: bool,
+    /// V0.2-WIRE §6: the lock screen, while the hub says `enabled && pinSet`. `Some` = it is up and
+    /// owns every key - nothing reaches the home screen (`shell:focus` / `shell:action_sent` stay
+    /// silent); `None` = straight to home, which is the default and what a 404 leaves behind.
+    lock: Option<hes_shell::lock::LockScreen>,
     /// The session list as last fetched: where the control bar reads position, pause and queue.
     playing_state: Option<hes_client::SessionSummary>,
     /// V0.2-WIRE §1 / designer 53: when the session that runs is a live channel, the overlay shows
@@ -404,7 +413,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let logo = write_logo(&art_dir);
-        Self {
+        let mut shell = Self {
             focus,
             timeline,
             inbox: Arc::new(Mutex::new(Vec::new())),
@@ -436,6 +445,7 @@ impl Shell {
             menu: None,
             control_bar: None,
             edge_muted: false,
+            lock: None,
             playing_state: None,
             plugins: Vec::new(),
             plugin_view: None,
@@ -460,7 +470,140 @@ impl Shell {
             wallpaper_path: None,
             wallpaper_for: None,
             logo,
+        };
+        // V0.2-WIRE §6: read the hub's lock state once at start-up. No answer (404 or hub down)
+        // leaves the screen off and nothing is logged, which is the default-off behaviour.
+        shell.load_lock();
+        shell
+    }
+
+    /// `GET /v1/lock`: only `enabled && pinSet` puts the lock screen up. Anything else - off, no
+    /// PIN, 404, unreachable - goes straight to home with no `shell:lock` line.
+    fn load_lock(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            push(&inbox, Msg::Lock(client.lock().ok()));
+        });
+    }
+
+    /// V0.2-WIRE §6: the lock screen's keys. Nothing else in the shell is reachable while it is
+    /// up - no search, no quick menu, no home focus - and no `shell:focus` is printed either.
+    fn lock_key(&mut self, key: &str) {
+        use hes_shell::lock::{LockKey, LockPhase, KEYPAD};
+        let Some(screen) = self.lock.as_mut() else {
+            return;
+        };
+        let mut submit: Option<String> = None;
+        let mut sound = hes_shell::sound::Sound::Move;
+        let mut action: Option<LockKey> = None;
+        match key {
+            "left" | "a" => screen.step(false),
+            "right" | "d" => screen.step(true),
+            "up" => {
+                for _ in 0..3 {
+                    screen.step(false);
+                }
+            }
+            "down" => {
+                for _ in 0..3 {
+                    screen.step(true);
+                }
+            }
+            "backspace" | "delete" => action = Some(LockKey::Backspace),
+            "enter" | "return" | "kpenter" => action = Some(LockKey::Ok),
+            // Back clears the dots the way designer's play.html writes it: it never leaves the
+            // lock screen.
+            "escape" | "back" => {
+                sound = hes_shell::sound::Sound::Back;
+                if screen.in_cooldown() {
+                    sound = hes_shell::sound::Sound::Edge;
+                } else {
+                    screen.digits.clear();
+                    screen.phase = LockPhase::Entry;
+                }
+            }
+            other => {
+                if let Some(digit) = other.chars().next().filter(|c| c.is_ascii_digit()) {
+                    let digit = digit.to_digit(10).unwrap_or(0) as u8;
+                    if let Some(index) = KEYPAD
+                        .iter()
+                        .position(|key| *key == LockKey::Digit(digit))
+                    {
+                        screen.focus = index;
+                        action = Some(LockKey::Digit(digit));
+                    }
+                }
+            }
         }
+        if let Some(key) = action {
+            sound = hes_shell::lock::key_sound(screen, key);
+            if let hes_shell::lock::LockAction::Submit(pin) = screen.press_focused() {
+                submit = Some(pin);
+            }
+        }
+        self.chime(sound);
+        if let Some(pin) = submit {
+            self.submit_pin(pin);
+        }
+    }
+
+    /// The gamepad's four buttons on the lock screen: move the focus, OK presses the focused key,
+    /// Back clears the dots.
+    fn apply_lock_control(&mut self, control: Control) {
+        use hes_shell::lock::LockPhase;
+        let Some(screen) = self.lock.as_mut() else {
+            return;
+        };
+        let mut submit = None;
+        let mut sound = hes_shell::sound::Sound::Move;
+        match control {
+            Control::Nav(Step::Left) => screen.step(false),
+            Control::Nav(Step::Right) => screen.step(true),
+            Control::Nav(Step::Up) => {
+                for _ in 0..3 {
+                    screen.step(false);
+                }
+            }
+            Control::Nav(Step::Down) => {
+                for _ in 0..3 {
+                    screen.step(true);
+                }
+            }
+            Control::Confirm => {
+                let key = hes_shell::lock::KEYPAD[screen.focus];
+                sound = hes_shell::lock::key_sound(screen, key);
+                if let hes_shell::lock::LockAction::Submit(pin) = screen.press_focused() {
+                    submit = Some(pin);
+                }
+            }
+            Control::Back | Control::Home => {
+                sound = if screen.in_cooldown() {
+                    hes_shell::sound::Sound::Edge
+                } else {
+                    screen.digits.clear();
+                    screen.phase = LockPhase::Entry;
+                    hes_shell::sound::Sound::Back
+                };
+            }
+            _ => return,
+        }
+        self.chime(sound);
+        if let Some(pin) = submit {
+            self.submit_pin(pin);
+        }
+    }
+
+    /// `POST /v1/lock/unlock { pin }` (V0.2-WIRE §6): 204 unlocks, 401 clears the dots, 429 starts
+    /// the hub's cooldown. The hub counts the tries; nothing is counted here.
+    fn submit_pin(&mut self, pin: String) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.unlock(&pin) {
+            Ok(outcome) => push(&inbox, Msg::Unlocked(outcome)),
+            // No answer is not a wrong PIN: leave the screen as it is.
+            Err(error) => push(&inbox, Msg::Notice(format!("UNLOCK: {error}"))),
+        });
     }
 
     /// Worker threads put messages in the inbox but cannot wake the UI thread; this tick is what
@@ -478,17 +621,25 @@ impl Shell {
             // repaint even when no message arrived.
             let expired = this
                 .update(cx, |shell, cx| {
-                    if shell
+                    // V0.2-WIRE §6: the lock screen's cooldown counts down on the same tick.
+                    let mut ticked = false;
+                    if let Some(screen) = shell.lock.as_mut() {
+                        if screen.in_cooldown() {
+                            screen.tick(33);
+                            ticked = true;
+                        }
+                    }
+                    let expired = shell
                         .control_bar
                         .map(|until| Instant::now() >= until)
-                        .unwrap_or(false)
-                    {
+                        .unwrap_or(false);
+                    if expired {
                         shell.control_bar = None;
                         cx.notify();
-                        true
-                    } else {
-                        false
+                    } else if ticked {
+                        cx.notify();
                     }
+                    expired || ticked
                 })
                 .unwrap_or(false);
             if waiting && !expired {
@@ -630,6 +781,42 @@ impl Shell {
                 }
             }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
+            Msg::Lock(state) => {
+                // V0.2-WIRE §6: only `enabled && pinSet` brings the screen up, and only then is
+                // `shell:lock state=locked` printed - a default-off hub prints nothing.
+                if let Some(state) = state {
+                    // The one rule lives with the model: `enabled && pinSet`.
+                    let hub = hes_shell::lock::HubLock {
+                        enabled: state.enabled,
+                        pin_set: state.pin_set,
+                        locked: state.locked,
+                    };
+                    if hub.wants_screen() {
+                        self.lock = Some(hes_shell::lock::LockScreen::new());
+                        timeline::emit(&self.timeline.lock("locked"));
+                    }
+                }
+            }
+            Msg::Unlocked(outcome) => match outcome {
+                hes_client::UnlockOutcome::Unlocked => {
+                    self.lock = None;
+                    timeline::emit(&self.timeline.lock("unlocked"));
+                    self.chime(hes_shell::sound::Sound::Back);
+                    // No "last focus" to restore: the lock screen only shows at start-up, so
+                    // the home focus lands on the first card of the first row.
+                    self.focus_pos = self.screen.initial_focus();
+                }
+                hes_client::UnlockOutcome::WrongPin => {
+                    if let Some(screen) = self.lock.as_mut() {
+                        screen.rejected();
+                    }
+                }
+                hes_client::UnlockOutcome::Cooldown(retry_after_ms) => {
+                    if let Some(screen) = self.lock.as_mut() {
+                        screen.cooldown(retry_after_ms);
+                    }
+                }
+            },
             Msg::Input(control) => {
                 // V0.2-MERGE (MOTION-SOUND.md §4): the home screen sounds inside `apply_control`.
                 // The sub-pages - settings, sources, appearance, plugins, apps, the folder picker
@@ -670,6 +857,12 @@ impl Shell {
 
     /// One place for both keyboards: the keyboard handler and the gamepad thread both end up here.
     fn apply_control(&mut self, control: Control) {
+        // V0.2-WIRE §6: while the lock screen is up it owns every key - no search, no quick menu,
+        // no home focus, no `shell:focus` and no `shell:action_sent`.
+        if self.lock.is_some() {
+            self.apply_lock_control(control);
+            return;
+        }
         // V0.2-MERGE: anything that is not a direction releases the edge silence.
         if !matches!(control, Control::Nav(_)) {
             self.edge_muted = false;
@@ -1555,6 +1748,13 @@ impl Shell {
     /// controls the gamepad thread sends. On the search page a printable key types.
     fn on_key(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        // V0.2-WIRE §6: on the lock screen every key belongs to the keypad; nothing else in the
+        // shell sees it.
+        if self.lock.is_some() {
+            self.lock_key(key);
+            cx.notify();
+            return;
+        }
         let searchable = matches!(self.page, Page::Search);
         let control = match key {
             // A remote's Home/Back buttons are evdev KEY_HOMEPAGE / KEY_BACK; wl_keyboard
@@ -1793,8 +1993,11 @@ impl Render for Shell {
             return playing.children(bar);
         }
 
-        let top_bar = self.render_top_bar(u);
-        let body = match &self.page {
+        let top_bar = if self.lock.is_some() { div() } else { self.render_top_bar(u) };
+        let body = if self.lock.is_some() {
+            self.render_lock(u, tokens)
+        } else {
+            match &self.page {
             Page::Error { title, body } => self.render_error(title.clone(), body.clone(), u, tokens),
             Page::Search => self.render_search(u, tokens),
             Page::Settings { focus } => self.render_settings(*focus, u, tokens),
@@ -1805,11 +2008,12 @@ impl Render for Shell {
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
-            Page::Home => {
-                if !self.screen.backend_ready {
-                    self.render_backend_not_ready(u, tokens)
-                } else {
-                    self.render_rows(u)
+                Page::Home => {
+                    if !self.screen.backend_ready {
+                        self.render_backend_not_ready(u, tokens)
+                    } else {
+                        self.render_rows(u)
+                    }
                 }
             }
         };
@@ -1831,6 +2035,105 @@ impl Render for Shell {
 }
 
 impl Shell {
+    /// V0.2-WIRE §6 / designer `100`–`103`: the lock screen - wordmark, clock, the four dots, the
+    /// prompt (or the red warning), and the 3×4 keypad with the focus on one key. `OK` is the only
+    /// accent key; in the cooldown the whole pad is dimmed and the focus is weak.
+    fn render_lock(&self, u: U, tokens: appearance::Tokens) -> Div {
+        use hes_shell::lock::{LockKey, LockPhase, KEYPAD};
+        let Some(screen) = self.lock.as_ref() else {
+            return div();
+        };
+        let cooldown = screen.in_cooldown();
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .items_center()
+            .justify_center()
+            .gap(u.px(24.0))
+            .child(
+                div()
+                    .text_size(u.px(34.0))
+                    .font_weight(FontWeight::BOLD)
+                    .child("STATION"),
+            );
+        // The four dots: filled for each digit typed.
+        let mut dots = div().flex().gap(u.px(18.0));
+        for index in 0..hes_shell::lock::PIN_LEN {
+            let filled = index < screen.digits.len();
+            dots = dots.child(
+                div()
+                    .size(u.px(16.0))
+                    .rounded_full()
+                    .when(filled, |el| el.bg(rgb(tokens.text_primary)))
+                    .when(!filled, |el| {
+                        el.border_1().border_color(rgb(tokens.text_muted))
+                    }),
+            );
+        }
+        column = column.child(dots);
+        // The prompt, or the red line of `102` / `103`.
+        let line = match screen.phase {
+            LockPhase::Entry => ("Enter your 4-digit PIN".to_string(), tokens.text_muted),
+            LockPhase::Wrong => ("That PIN was not right. Try again.".to_string(), tokens.danger_ink),
+            LockPhase::Cooldown { .. } => (
+                format!(
+                    "Too many tries. Try again in {}.",
+                    screen.countdown_label().unwrap_or_default()
+                ),
+                tokens.danger_ink,
+            ),
+        };
+        column = column.child(
+            div()
+                .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                .text_color(rgb(line.1))
+                .child(line.0),
+        );
+        // The keypad: four rows of three.
+        let mut pad = div()
+            .flex()
+            .flex_col()
+            .gap(u.px(12.0))
+            .when(cooldown, |el| el.opacity(0.45));
+        for row in 0..4 {
+            let mut strip = div().flex().gap(u.px(12.0));
+            for col in 0..3 {
+                let index = row * 3 + col;
+                let key = KEYPAD[index];
+                let focused = index == screen.focus;
+                let is_ok = key == LockKey::Ok;
+                let label = match key {
+                    LockKey::Digit(digit) => digit.to_string(),
+                    LockKey::Backspace => "⌫".to_string(),
+                    LockKey::Ok => "OK".to_string(),
+                };
+                let mut cell = div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(u.px(96.0))
+                    .rounded(u.px(tokens.card_radius))
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.4))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .bg(rgb(if is_ok { tokens.accent } else { tokens.surface }))
+                    .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
+                    .child(label);
+                if focused {
+                    cell = cell.relative().children(brackets(
+                        u,
+                        tokens.focus_ring,
+                        false,
+                        if cooldown { tokens.focus_weak_alpha } else { 1.0 },
+                    ));
+                }
+                strip = strip.child(cell);
+            }
+            pad = pad.child(strip);
+        }
+        column.child(pad)
+    }
+
     fn render_top_bar(&self, u: U) -> Div {
         let tokens = self.theme.tokens;
         let scale = self.ui_scale;

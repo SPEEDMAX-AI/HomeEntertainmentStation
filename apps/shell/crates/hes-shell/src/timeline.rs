@@ -95,6 +95,12 @@ impl Timeline {
         )
     }
 
+    /// `shell:lock state=<locked|unlocked> t=<ms>`: printed only when the lock screen really comes
+    /// up (`enabled && pinSet`) and when a PIN unlocks it. A default-off hub prints neither.
+    pub fn lock(&self, state: &str) -> String {
+        crate::lock::lock_line(state, self.ms())
+    }
+
     /// `shell:sound name=<move|edge|ok|back|tab> t=<ms>`: one line per sound the shell plays
     /// (V0.2-MERGE). Sound is local to the shell - it never reaches the hub or the wire - and this
     /// line is how QA checks the trigger table with `HES_SOUND=0` on.
