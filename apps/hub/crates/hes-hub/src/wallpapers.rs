@@ -21,8 +21,9 @@ pub static BUILTIN: &[BuiltinWallpaper] = &[BuiltinWallpaper {
     id: DEFAULT_ID,
     name: "Mosaic",
     content_type: "image/png",
-    // 旧壳的那张拼贴（`apps/desktop/gpui/assets/mosaic.png`）。
-    bytes: include_bytes!("../../../../desktop/gpui/assets/mosaic.png"),
+    // 拼贴底图归 hub 自己管（`apps/hub/assets/wallpaper-mosaic.png`，与设计系统那份同一张图）；
+    // 打包只带 hub 自己的资产，不依赖 `apps/desktop/` 下旧壳的图。
+    bytes: include_bytes!("../../../assets/wallpaper-mosaic.png"),
 }];
 
 /// `id` → 内置壁纸。`None`（老 `appearance.json` 里没有 id、或壳发来「恢复默认」）取默认那张；
