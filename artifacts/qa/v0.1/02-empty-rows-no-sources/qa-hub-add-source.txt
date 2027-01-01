@@ -1,0 +1,2 @@
+{"source":{"id":"src_d80808c1","kind":"folder","displayName":"电影目录","config":{"root":"/home/arch/qa/v01/fixtures/movies"},"state":"active","itemCount":0}}
+http=201
