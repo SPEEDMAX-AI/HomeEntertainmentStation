@@ -173,7 +173,7 @@ impl Hub {
                 .map(|session| SessionSummary {
                     session_id: session.id.as_str().to_owned(),
                     item_id: session.item_id.as_str().to_owned(),
-                    op: Some(hes_proto::ActionKind::Play),
+                    op: hes_proto::ActionKind::Play,
                     state: match session.state {
                         hes_actions::session::SessionState::Starting => hes_proto::SessionState::Starting,
                         _ => hes_proto::SessionState::Playing,
