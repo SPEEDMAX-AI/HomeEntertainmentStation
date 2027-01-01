@@ -11,6 +11,7 @@ mod ids;
 mod item;
 mod kind;
 mod live;
+mod retro;
 mod user;
 mod wire;
 
@@ -20,6 +21,7 @@ pub use ids::*;
 pub use item::*;
 pub use kind::*;
 pub use live::*;
+pub use retro::*;
 pub use user::*;
 pub use wire::*;
 

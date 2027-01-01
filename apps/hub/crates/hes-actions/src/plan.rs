@@ -391,6 +391,7 @@ mod tests {
             episode_number: None,
             game: None,
             live: None,
+            retro: None,
             data: serde_json::Value::Null,
         }
     }

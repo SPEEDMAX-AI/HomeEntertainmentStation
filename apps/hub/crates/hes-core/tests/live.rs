@@ -64,6 +64,7 @@ fn channel(live: Option<LiveInfo>, offers: Vec<Offer>) -> Item {
         episode_number: None,
         game: None,
         live,
+        retro: None,
         data: serde_json::Value::Null,
     }
 }

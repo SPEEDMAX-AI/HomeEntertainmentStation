@@ -106,6 +106,28 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
   `tvg-id` or `name:<normalised name>` when the playlist gives none. Reordering a playlist or
   re-adding the same URL keeps every channel's id and progress.
 
+`retro` (v0.2, domain 07 §2.3): a ROM root one directory per platform slug (`nes/`, `snes/`, `gba/`,
+`psx/`, ...), EmuDeck/RomM/ES-DE conventions. `options.coresDir` is the hub's libretro cores
+directory (default: a `cores/` sibling of the ROM root; `options.biosDir` likewise defaults to
+`bios/`), never inside the ROM tree.
+
+- **The precheck happens at catalogue time** (domain 07 §1.3): a missing core gives
+  `runnable = missing-core`, a missing BIOS `missing-bios`, and either one means **no play offer**,
+  so no `ActionPlan` can be built for a game this box cannot start. `ItemRef.retro` carries
+  `{ core, coreState, biosState }` - `ready`/`missing` - and a platform that needs no BIOS reads
+  `biosState: ready` ("no BIOS needed" and "BIOS present" are not told apart on the wire).
+- **What is actually checked**: cores by file name (`<core>_libretro.{so,dll,dylib}`, case
+  insensitive, bare `<core>.so` accepted); BIOS by file-name existence in the BIOS directory, which
+  is what RetroArch's own `core_info.c` checks - so a present-but-wrong dump reads as `ready`, and
+  the docs say exactly that instead of implying a hash check.
+- **Platform resolution**: the directory name first (aliases such as `Mega Drive`, `megadrive`,
+  `md` all resolve to `genesis`), the extension only when the directory is not a console name. A
+  file inside a console directory still has to look like a ROM for it (`readme.txt` never becomes a
+  game); `.bin`/`.iso`/`.img` are ambiguous and only count inside a platform directory. Unknown
+  consoles are skipped rather than guessed, zero-byte files are ignored, and a rename keeps the game
+  (D1 fingerprint + the path-derived `native_key`).
+- Empty ROM root -> empty scan (no rows), missing ROM root -> `ConnectorError::Config`.
+
 ## Tests
 
 ```
@@ -116,4 +138,7 @@ Covers rename-keeps-progress, empty-scan-keeps-library, real deletion, folder me
 grouping, the Steam `StateFlags` rule (acceptance 4/5/8 and the Steam part of 9), and for live:
 playlist parsing/grouping, EPG matching (tvg-id then name), the hub-computed `now`/`next` +
 `progressMs` projection, the offline-channel rule, source failure (transient vs config, guide
-failure keeping the channel list) and the store round trip of the live columns (migration v2).
+failure keeping the channel list) and the store round trip of the live columns (migration v2);
+and for retro: platform resolution, title cleaning, the core/BIOS precheck (`missing-core` before
+`missing-bios`), no offer when unplayable, and the store round trip of the retro columns
+(migration v3).
