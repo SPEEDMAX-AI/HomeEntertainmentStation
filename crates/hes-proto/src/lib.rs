@@ -77,6 +77,8 @@ pub enum RowKind {
     State,
     Discovery,
     Input,
+    /// One row per live group (V0.2-WIRE §1).
+    Live,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +131,40 @@ pub struct ItemRef {
     /// `play` / `open` / `actuate` candidates the hub offers for this card.
     #[serde(default)]
     pub actions: Vec<String>,
+    /// Live-channel extras (V0.2-WIRE §1). `now`/`next` and their `progressMs` are computed by
+    /// the hub: the shell never parses EPG and never compares `startsAt` with its own clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<LiveRef>,
+}
+
+/// `ItemRef.live` (V0.2-WIRE §1).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveRef {
+    pub channel_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<Program>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<Program>,
+    /// `hub` when the hub relays the bytes, `external` when the player connects directly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<String>,
+}
+
+/// One programme in a channel's guide. Times are ISO 8601 UTC, same as every other timestamp
+/// on the wire (V0.2-WIRE §1). `progressMs` is how far into the programme we are right now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Program {
+    pub title: String,
+    pub starts_at: String,
+    pub ends_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_ms: Option<u64>,
 }
 
 impl ItemRef {

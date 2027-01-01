@@ -10,6 +10,7 @@ mod identity;
 mod ids;
 mod item;
 mod kind;
+mod live;
 mod user;
 mod wire;
 
@@ -18,6 +19,7 @@ pub use identity::*;
 pub use ids::*;
 pub use item::*;
 pub use kind::*;
+pub use live::*;
 pub use user::*;
 pub use wire::*;
 

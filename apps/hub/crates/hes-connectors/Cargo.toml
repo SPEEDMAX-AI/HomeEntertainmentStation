@@ -12,3 +12,6 @@ hes-core = { path = "../hes-core" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+quick-xml.workspace = true
+unicode-normalization.workspace = true
+ureq.workspace = true

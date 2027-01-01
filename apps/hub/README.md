@@ -12,10 +12,10 @@ projections; no crate under `apps/hub` defines a second copy of `ItemRef`, `Home
 
 | crate | What it owns |
 | --- | --- |
-| `hes-core` | Domain types and rules. No IO, no network. `Item` / `Offer` / `Canonical` / `Profile` / `UserState` / `ErrorCode` (with `http_status` and `to_wire`) / D1 fingerprint + `compare_form` + `canonical_id`. `wire::item_ref` and `wire::runnable_ref` project into the frozen wire shapes. |
+| `hes-core` | Domain types and rules. No IO, no network. `Item` / `Offer` / `Canonical` / `Profile` / `UserState` / `ErrorCode` (with `http_status` and `to_wire`) / D1 fingerprint + `compare_form` + `canonical_id` / `LiveInfo` (guide window + `now_next`). `wire::item_ref` / `wire::item_ref_at` and `wire::runnable_ref` project into the frozen wire shapes. |
 | `hes-store` | SQLite schema and forward-only migrations, repositories, single-writer queue. |
 | `hes-connector-api` | Connector trait, manifest, capability layers, static registry. |
-| `hes-connectors` | `folder` and `steam`. `builtin_connectors()` is the static registry. |
+| `hes-connectors` | `folder`, `steam` and (v0.2) `live`. `builtin_connectors()` is the static registry. |
 
 The shell never depends on any of these - it talks HTTP through `hes-proto` / `hes-client`.
 
@@ -72,6 +72,40 @@ lists only games that have been launched, and `appinfo.vdf` is a binary with no 
 So acceptance 4/5 are verified with fixtures (`StateFlags=6` for a downloading game,
 `StateFlags=1` for an uninstalled one), and the `not-installed` list is a v0.2 topic.
 
+`live` (v0.2, IPTV): the source `location` is an M3U/M3U8 playlist URL; `options.epgUrl` overrides
+the guide the playlist header advertises (`x-tvg-url` / `url-tvg`). Ported from the old launcher's
+IPTV module (`apps/desktop/electron/iptv.cjs`, `apps/desktop/gpui/src/iptv_refresh.rs`) - the rules
+that carry over are the M3U attribute handling (`tvg-id`, `tvg-name`, `tvg-chno`, `group-title`,
+`#EXTGRP`, default group `未分组`), duplicate URLs dropped, VLC `|User-Agent=...` pipe options
+stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (never local time).
+
+- **Guide window**: programmes are kept for `[now-2h, now+24h]` and stored per channel. The
+  connector never computes `now`/`next` - `hes_core::LiveInfo::now_next` does that against the hub's
+  clock, and `item_ref_at` turns it into `ItemRef.live` with ISO 8601 UTC times plus `progressMs`.
+- **EPG matching**: `tvg-id` first, then the normalised display name (NFKC, lower case, spaces and
+  punctuation dropped, so `CCTV-1` matches `CCTV1`). A channel with no guide entry still lists, just
+  with no `now`/`next` - the shell writes `No programme info`, nothing is faked.
+- **Stream kind**: the connector says `stream: "hub"` because these servers expect the hub's own
+  UA/Referer and re-sign their URLs; a hub that hands URLs straight through can override the
+  projection to `external`.
+- **No poster**: live channels project no `artwork` (V0.2-WIRE §1 - the card draws a TV icon, the
+  channel number and the programme title). `tvg-logo` is parsed but deliberately not projected.
+- **Source failure**: an unreachable playlist is `ConnectorError::Transient` (the hub marks the
+  source `degraded` and keeps the last scan's channels, which still play); a 4xx answer, a non-M3U
+  body or an empty playlist is `Config`. A guide that fails or parses wrong is logged and the
+  channel list is returned anyway. `hes_core::live_source_error_copy` builds the designer's copy for
+  the `52-live-error` screen from the source name and the channel count of the last scan.
+- **Source outage vs channel outage**: the connector never probes streams. A channel whose URL is
+  not http(s) (`rtp://`, `udp://`, an empty entry) is stored as `RunnableState::Offline` with no
+  play offer, so the card shows a readable reason instead of a confirm that does nothing. A stream
+  that dies at play time is the media slice's to notice.
+- **Fetching**: blocking `ureq` with a 10 s connect / 60 s read timeout and at least 500 ms between
+  two requests; one refresh per source at a time (the supervisor guarantees that). Poll every 3600 s,
+  which keeps the 24 h guide window populated.
+- **Identity**: `native_key = live:<playlist url hash>:<channel id>`, where the channel id is
+  `tvg-id` or `name:<normalised name>` when the playlist gives none. Reordering a playlist or
+  re-adding the same URL keeps every channel's id and progress.
+
 ## Tests
 
 ```
@@ -79,4 +113,7 @@ cargo test --workspace
 ```
 
 Covers rename-keeps-progress, empty-scan-keeps-library, real deletion, folder metadata + series
-grouping, and the Steam `StateFlags` rule (acceptance 4/5/8 and the Steam part of 9).
+grouping, the Steam `StateFlags` rule (acceptance 4/5/8 and the Steam part of 9), and for live:
+playlist parsing/grouping, EPG matching (tvg-id then name), the hub-computed `now`/`next` +
+`progressMs` projection, the offline-channel rule, source failure (transient vs config, guide
+failure keeping the channel list) and the store round trip of the live columns (migration v2).

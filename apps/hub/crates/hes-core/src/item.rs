@@ -123,6 +123,9 @@ pub struct Item {
     pub episode_number: Option<u16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<GameInfo>,
+    /// Live-channel data (v0.2): channel id, group, guide window, stream kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<crate::LiveInfo>,
     /// Kind-specific extras that do not deserve a first-class field yet.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub data: serde_json::Value,
@@ -134,13 +137,16 @@ impl Item {
         offers.iter().map(|offer| offer.action).collect()
     }
 
-    /// Games are playable only when their `runnable` state says so. Every other kind is judged by
-    /// the actions it declares.
+    /// Games and live channels declare their own runnable state; every other kind is judged by
+    /// the actions it offers.
     pub fn is_runnable(&self) -> bool {
-        match &self.game {
-            Some(game) => game.runnable.is_runnable(),
-            None => self.actions.contains(&ActionKind::Play),
+        if let Some(game) = &self.game {
+            return game.runnable.is_runnable();
         }
+        if let Some(live) = &self.live {
+            return live.runnable.is_runnable();
+        }
+        self.actions.contains(&ActionKind::Play)
     }
 }
 
@@ -178,6 +184,9 @@ pub struct ItemCandidate {
     pub original_language: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<GameInfo>,
+    /// Live-channel data (v0.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<crate::LiveInfo>,
     /// File fingerprint of the byte carrier, when the item is backed by a local file (D1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fingerprint: Option<crate::FileFingerprint>,
@@ -207,6 +216,7 @@ impl ItemCandidate {
             genres: Vec::new(),
             original_language: None,
             game: None,
+            live: None,
             fingerprint: None,
             aliases: Vec::new(),
             data: serde_json::Value::Null,
