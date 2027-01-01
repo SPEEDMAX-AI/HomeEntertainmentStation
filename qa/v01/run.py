@@ -1021,8 +1021,61 @@ def _image_diff_fraction(a: bytes, b: bytes, thresh: int = 5) -> float:
     return moved / max(1, len(a))
 
 
+def _wait_screen(ctx: Ctx, outdir: Path, name: str, ref: bytes, *, want_change: bool,
+                 tol: float = 0.003, timeout: float = 8.0) -> tuple[float, bytes]:
+    """Screenshot until the screen has changed from (or matches) `ref`, or the timeout passes.
+
+    The shell repaints on its own event clock, so a fixed `sleep` before the screenshot is a
+    race: re-capturing until the expected state shows up (or the deadline) keeps a slow repaint
+    from being read as "nothing happened".
+    """
+    deadline = time.time() + timeout
+    diff, data = 0.0, b""
+    while True:
+        ctx.screenshot(outdir / name)
+        _, data = _image_stats(outdir / name) if (outdir / name).exists() else (0.0, b"")
+        diff = _image_diff_fraction(ref, data)
+        moved = diff > tol
+        if (moved if want_change else not moved) or time.time() >= deadline:
+            return diff, data
+        time.sleep(0.8)
+
+
+def _wait_no_mpv(ctx: Ctx, timeout: float = 10.0) -> bool:
+    """True when no mpv is running on the guest (so the screen only shows the shell).
+
+    A screenshot comparison is only about the shell if nothing else covers the screen: an mpv
+    window (our own playback, or another developer's key test on a shared VM) changes 50% of
+    the pixels and would read as "a plugin view opened".
+    """
+    deadline = time.time() + timeout
+    while True:
+        _, out, _ = ctx.guest("pgrep -x mpv | head -1")
+        if not out.strip():
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.8)
+
+
 def _shell_pid(ctx: Ctx) -> str:
     return ctx.guest_ok("pgrep -x hes-shell | head -1").strip()
+
+
+def _focus_kind(ctx: Ctx, want: str, key: int, presses: int = 6) -> str:
+    """Press `key` until the newest `shell:focus` line reports kind=<want> (WIRE §6).
+
+    Keys are the only way to move the TV focus, and the shell's own focus marker is the only
+    machine-readable record of where the focus ended up - so steering the focus uses the same
+    marker the criteria read.
+    """
+    line = _latest_focus_line(ctx)
+    for _ in range(presses):
+        if checks.parse_kv(line).get("kind") == want:
+            break
+        ctx.press(key, settle=0.6)
+        line = _latest_focus_line(ctx)
+    return line
 
 
 def _ensure_item_focus(ctx: Ctx, presses: int = 6) -> str:
@@ -1254,6 +1307,29 @@ def probe_03(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                        "ok": all(progress_ok) if all(p is not None for p in progress_ok) else None,
                        "detail": "progress.positionMs vs mpv's last sampled time-pos (<=2000 ms): "
                                  + str([(r["continue_first_progress_ms"], r["last_time_pos_s"]) for r in runs])})
+
+    # F-23, shell half (architect 2027-01-01): when playback ends on its own (here: mpv is killed,
+    # exactly what the checklist's "BACK" looks like today), the shell must leave the PLAYING page
+    # and render the home screen again by itself - no black screen, no `restart hes-shell`.
+    focus_line = _ensure_item_focus(ctx)
+    _, home_now = ctx.hub_get("/v1/home", outdir / "home-before-f23.json")
+    _seed_play_position(ctx, home_now or {}, checks.parse_kv(focus_line).get("item") or "",
+                        outdir, "f23")
+    focus_before_kill = _latest_focus_line(ctx)
+    ctx.press(28, settle=2.5)  # OK -> the shell shows its PLAYING page, mpv plays
+    ctx.guest("pkill -x mpv >/dev/null 2>&1; true")
+    came_back = False
+    for _ in range(12):  # up to ~10 s for the shell to notice the session is gone
+        time.sleep(0.8)
+        if _latest_focus_line(ctx) != focus_before_kill:
+            came_back = True
+            break
+    checks_out.append({"name": "shell-returns-home-after-mpv-killed",
+                       "ok": came_back,
+                       "detail": f"after `pkill -x mpv` the shell logged a new `shell:focus` line "
+                                 f"(= rendered the home screen again) within 10 s: {came_back}; "
+                                 f"before: {focus_before_kill[:80]!r} after: "
+                                 f"{_latest_focus_line(ctx)[:80]!r}"})
 
     # Criterion 5: the row and the position survive a hub + shell restart.
     if played:
@@ -1648,42 +1724,46 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
         # Start from a known state: an interrupted earlier run can leave the widget switched off.
         ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-ensure-on.json",
                            {"enabled": True}, base=ctx.args.hub_url)
-        time.sleep(2.0)
+        time.sleep(2.5)
+        # A screenshot comparison is only about the shell while nothing else is on the screen.
+        mpv_free = _wait_no_mpv(ctx)
+        if not mpv_free:
+            checks_out.append({"name": "screen-captures-undisturbed", "ok": None,
+                               "detail": "an mpv window is on the screen (our own playback, or another "
+                                         "developer's key test on this shared VM) - the pixel comparisons "
+                                         "would measure that window, so the screen half is not judged "
+                                         "this run; re-run when the VM is free"})
         pid_before = _shell_pid(ctx)
         ctx.screenshot(outdir / "ui-plugins-on.png")
-        on_lum, on_bytes = _image_stats(outdir / "ui-plugins-on.png") \
+        _, on_bytes = _image_stats(outdir / "ui-plugins-on.png") \
             if (outdir / "ui-plugins-on.png").exists() else (0.0, b"")
         ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-off.json",
                            {"enabled": False}, base=ctx.args.hub_url)
-        time.sleep(2.0)
         _, home_widget_off = ctx.hub_get("/v1/home", outdir / "dev-home-widget-off.json")
         off_widgets = [w.get("pluginId") for w in (home_widget_off or {}).get("widgets", [])]
         off_tabs = [t.get("pluginId") for t in (home_widget_off or {}).get("tabs", [])]
-        ctx.screenshot(outdir / "ui-plugins-widget-off.png")
-        _, off_bytes = _image_stats(outdir / "ui-plugins-widget-off.png") \
-            if (outdir / "ui-plugins-widget-off.png").exists() else (0.0, b"")
-        diff_widget = _image_diff_fraction(on_bytes, off_bytes)
+        diff_widget, off_bytes = _wait_screen(ctx, outdir, "ui-plugins-widget-off.png", on_bytes,
+                                              want_change=True)
         ctx.qa_hub_request("PUT", "/v1/plugins/reminders", outdir / "dev-reminders-on.json",
                            {"enabled": True}, base=ctx.args.hub_url)
-        time.sleep(2.0)
-        ctx.screenshot(outdir / "ui-plugins-back-on.png")
-        _, back_bytes = _image_stats(outdir / "ui-plugins-back-on.png") \
-            if (outdir / "ui-plugins-back-on.png").exists() else (0.0, b"")
-        diff_back = _image_diff_fraction(on_bytes, back_bytes)
+        diff_back, back_bytes = _wait_screen(ctx, outdir, "ui-plugins-back-on.png", on_bytes,
+                                             want_change=False)
         checks_out.append({"name": "screen-shows-plugin-on-and-off",
-                           "ok": diff_widget >= 0.003 and off_widgets == [],
+                           "ok": None if not mpv_free else (diff_widget >= 0.003 and off_widgets == []),
                            "detail": f"turning the widget plugin off on the dev hub changed the home screen "
-                                     f"({diff_widget * 100:.2f}% of pixels moved by >5/255; >= 0.30% expected for "
-                                     f"a one-row widget) while the tab stayed: "
-                                     f"tabs={off_tabs} widgets={off_widgets}; screenshots ui-plugins-*.png"})
+                                     f"({diff_widget * 100:.2f}% of pixels moved by >5/255; >= 0.30% expected "
+                                     f"for a one-row widget) while the tab stayed: tabs={off_tabs} "
+                                     f"widgets={off_widgets}; screenshots ui-plugins-*.png"})
         checks_out.append({"name": "screen-returns-when-plugin-back",
-                           "ok": diff_back < diff_widget / 2,
+                           "ok": None if not mpv_free else (diff_back < diff_widget / 2),
                            "detail": f"after enabling reminders again the home screen matches its plugin-on "
                                      f"state again ({diff_back * 100:.2f}% moved vs "
                                      f"{diff_widget * 100:.2f}% for the off state)"})
         checks_out.append({"name": "plugin-screen-without-shell-restart",
                            "ok": bool(pid_before) and pid_before == _shell_pid(ctx),
                            "detail": f"hes-shell pid before={pid_before} after={_shell_pid(ctx)}"})
+        evidence += ["ui-plugins-on.png", "ui-plugins-widget-off.png", "ui-plugins-back-on.png",
+                     "dev-home-widget-off.json"]
 
         # A plugin change must not interrupt playback (D6: no plugin process to crash).
         long_item = _ensure_long_movie(ctx, outdir)
@@ -1717,9 +1797,68 @@ def probe_12(ctx: Ctx, env: Env, outdir: Path) -> tuple[list[dict[str, Any]], li
                                      f"{toggle_us} us: {len(before_t)} time-pos sample(s) before / "
                                      f"{len(after_t)} after, strictly increasing={growing} "
                                      f"({seq[:3]}...{seq[-2:]}); sessions after the toggle={live_mid}"})
-        evidence += ["ui-plugins-on.png", "ui-plugins-widget-off.png", "ui-plugins-back-on.png",
-                     "dev-home-widget-off.json", "dev-sessions-after-toggle.json", "mpv12.json"]
+        evidence += ["dev-sessions-after-toggle.json", "mpv12.json"]
         _drop_long_movie(ctx)
+
+        # Opening a plugin view (architect 2027-01-01, CONTRACT 1.7): v0.1 must render the
+        # declarative view tree, not just print a notice line. The comparison is taken with the
+        # focus already where it has to be, so the only thing that can differ is what ENTER did:
+        # the placeholder notice moves ~0.3% of the pixels, a rendered view moves much more.
+        VIEW_FLOOR = 0.008
+        view_free = _wait_no_mpv(ctx)
+        _ensure_item_focus(ctx)
+        ctx.screenshot(outdir / "ui-home-card.png")
+        _, card_bytes = _image_stats(outdir / "ui-home-card.png") \
+            if (outdir / "ui-home-card.png").exists() else (0.0, b"")
+
+        tab_line = _focus_kind(ctx, "tab", 103)  # Up reaches the top bar
+        ctx.screenshot(outdir / "ui-tab-focus.png")
+        _, tab_focus_bytes = _image_stats(outdir / "ui-tab-focus.png") \
+            if (outdir / "ui-tab-focus.png").exists() else (0.0, b"")
+        ctx.press(28, settle=0.0)
+        tab_diff, _ = _wait_screen(ctx, outdir, "ui-tab-open.png", tab_focus_bytes, want_change=True,
+                                   tol=VIEW_FLOOR)
+        ctx.press(1, settle=1.2)  # Back out of the tab view
+        tab_back_diff, _ = _wait_screen(ctx, outdir, "ui-tab-back.png", card_bytes, want_change=False,
+                                        tol=0.01)
+        tab_back_kind = checks.parse_kv(_latest_focus_line(ctx)).get("kind")
+        checks_out.append({"name": "tab-confirm-opens-plugin-view",
+                           "ok": None if not view_free else (tab_diff >= VIEW_FLOOR),
+                           "detail": f"{tab_line.strip()[-64:]!r} + ENTER on the top-bar tab: "
+                                     f"{tab_diff * 100:.2f}% of the screen changed by >5/255 "
+                                     f"(>= {VIEW_FLOOR * 100:.2f}% means a rendered view, not the "
+                                     f"`TAB <id>` notice line; ui-tab-focus.png -> ui-tab-open.png)"})
+        checks_out.append({"name": "tab-back-returns-home-and-focus",
+                           "ok": None if not view_free else (tab_back_diff <= 0.01 and tab_back_kind == "item"),
+                           "detail": f"BACK from the tab view: screen {tab_back_diff * 100:.2f}% from the "
+                                     f"home baseline, focus kind={tab_back_kind} "
+                                     f"(item = back on the card it left from)"})
+
+        widget_line = _focus_kind(ctx, "widget", 108)  # Down walks into the widget row
+        ctx.screenshot(outdir / "ui-widget-focus.png")
+        _, widget_focus_bytes = _image_stats(outdir / "ui-widget-focus.png") \
+            if (outdir / "ui-widget-focus.png").exists() else (0.0, b"")
+        ctx.press(28, settle=0.0)
+        widget_diff, _ = _wait_screen(ctx, outdir, "ui-widget-open.png", widget_focus_bytes,
+                                      want_change=True, tol=VIEW_FLOOR)
+        ctx.press(1, settle=1.2)
+        widget_back_diff, _ = _wait_screen(ctx, outdir, "ui-widget-back.png", widget_focus_bytes,
+                                           want_change=False, tol=0.01)
+        widget_back_kind = checks.parse_kv(_latest_focus_line(ctx)).get("kind")
+        checks_out.append({"name": "widget-confirm-opens-plugin-view",
+                           "ok": None if not view_free else (widget_diff >= VIEW_FLOOR),
+                           "detail": f"{widget_line.strip()[-64:]!r} + ENTER on the widget row: "
+                                     f"{widget_diff * 100:.2f}% of the screen changed by >5/255 "
+                                     f"(>= {VIEW_FLOOR * 100:.2f}% means the view's data text is on "
+                                     f"screen, not the `WIDGET <id>` notice; ui-widget-focus.png -> "
+                                     f"ui-widget-open.png)"})
+        checks_out.append({"name": "widget-back-returns-home-and-focus",
+                           "ok": None if not view_free else (widget_back_diff <= 0.01 and widget_back_kind == "widget"),
+                           "detail": f"BACK from the widget view: screen {widget_back_diff * 100:.2f}% from "
+                                     f"the widget-row baseline, focus kind={widget_back_kind} "
+                                     f"(widget = back on the widget row it left from)"})
+        evidence += ["ui-home-card.png", "ui-tab-focus.png", "ui-tab-open.png", "ui-tab-back.png",
+                     "ui-widget-focus.png", "ui-widget-open.png", "ui-widget-back.png"]
     finally:
         ctx.guest(f"bash {ctx.guest_dir}/qa_hub.sh stop", timeout=30)
     evidence += ["plugins.json", "home-plugin-on.body", "view-qa-tab.json",
