@@ -473,8 +473,15 @@ impl HubApi for Hub {
 
     fn wallpaper_image(&self) -> Option<WallpaperImage> {
         let appearance = self.appearance.read().unwrap().clone();
-        if appearance.wallpaper.source != hes_proto::WallpaperSource::File {
-            return None;
+        // 内置壁纸（V0.2-MERGE）也从这个端点发字节：壳只认 `appearance.wallpaper.id`，
+        // 不区分「内置」还是「自己传的」。
+        if appearance.wallpaper.source == hes_proto::WallpaperSource::Builtin {
+            return crate::wallpapers::builtin(appearance.wallpaper.id.as_deref()).map(|wallpaper| {
+                WallpaperImage {
+                    content_type: wallpaper.content_type.to_owned(),
+                    bytes: wallpaper.bytes.to_vec(),
+                }
+            });
         }
         // 壳按选项 id 选自己的壁纸（WIRE §10）：`id` 大于 `path`，路径由 hub 从库里拼。
         let path = match &appearance.wallpaper.path {
@@ -791,11 +798,20 @@ impl HubApi for Hub {
     }
 
     fn appearance_options(&self) -> hes_proto::AppearanceOptions {
+        // 内置壁纸：`default` 是纯色底，其余是烘进二进制的图（拼贴 mosaic 是出厂默认，
+        // 见 `wallpapers.rs`）。
         let mut wallpapers = vec![hes_proto::WallpaperOption {
             id: "default".to_owned(),
             name: "默认".to_owned(),
             kind: "builtin".to_owned(),
         }];
+        for wallpaper in crate::wallpapers::BUILTIN {
+            wallpapers.push(hes_proto::WallpaperOption {
+                id: wallpaper.id.to_owned(),
+                name: wallpaper.name.to_owned(),
+                kind: "builtin".to_owned(),
+            });
+        }
         for (id, name) in self.own_assets("wallpapers") {
             wallpapers.push(hes_proto::WallpaperOption {
                 id,

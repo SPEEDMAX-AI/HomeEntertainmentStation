@@ -306,7 +306,14 @@ pub struct Wallpaper {
 
 impl Default for Wallpaper {
     fn default() -> Self {
-        Self { source: WallpaperSource::Builtin, id: None, path: None }
+        // v0.2 (V0.2-MERGE): the factory wallpaper is the built-in mosaic, not a flat colour.
+        // `None` stays meaningful: a hub that does not serve built-in bytes answers 404 and the
+        // shell falls back to the flat theme colour.
+        Self {
+            source: WallpaperSource::Builtin,
+            id: Some("mosaic".to_string()),
+            path: None,
+        }
     }
 }
 

@@ -13,6 +13,7 @@ mod home;
 mod hub;
 mod lock;
 mod plugins;
+mod wallpapers;
 mod supervisor;
 
 use std::path::PathBuf;
