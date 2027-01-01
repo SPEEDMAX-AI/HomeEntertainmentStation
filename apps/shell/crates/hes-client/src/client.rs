@@ -188,15 +188,20 @@ impl HubClient {
         serde_json::from_str::<Appearance>(&text).map_err(|error| ClientError::Decode(error.to_string()))
     }
 
-    /// `PUT /v1/plugins/<id>` - only the enabled flag; the directory stays (§1.5).
-    pub fn set_plugin_enabled(&self, plugin_id: &str, enabled: bool) -> Result<(), ClientError> {
+    /// `PUT /v1/plugins/<id>` - only the enabled flag; the directory stays (§1.5). The hub answers
+    /// with the updated `PluginSummary`.
+    pub fn set_plugin_enabled(&self, plugin_id: &str, enabled: bool) -> Result<PluginSummary, ClientError> {
         let body = serde_json::json!({ "enabled": enabled }).to_string();
-        self.agent
+        let response = self
+            .agent
             .put(&self.url(&format!("{}/{plugin_id}", endpoints::PLUGINS)))
             .set("content-type", "application/json")
             .send_string(&body)
             .map_err(|error| ClientError::Http(error.to_string()))?;
-        Ok(())
+        let text = response
+            .into_string()
+            .map_err(|error| ClientError::Http(error.to_string()))?;
+        serde_json::from_str::<PluginSummary>(&text).map_err(|error| ClientError::Decode(error.to_string()))
     }
 
     fn url(&self, path: &str) -> String {
@@ -375,28 +380,52 @@ mod tests {
         let plan: ActionPlan = serde_json::from_str(
             r#"{
                 "planId": "p1", "action": "play", "itemId": "item-1", "itemKind": "movie",
-                "issuedAt": 1, "expiresAt": 2,
-                "session": {"sessionId": "s1", "mode": "new", "controller": "self", "focusDevice": "self"},
+                "issuedAt": "2027-01-01T12:00:00Z", "expiresAt": "2027-01-01T12:00:30Z",
+                "session": {"sessionId": "s1", "mode": "new", "controller": "hub", "focusDevice": "hub"},
                 "steps": [
-                    {"id": "s1", "target": "self", "op": "play", "params": {"media": {"url": "http://hub/v1/media/s1/stream"}}},
-                    {"id": "s2", "target": "tv-1", "op": "select_input", "params": {"strategy": "native"}}
+                    {"id": "s1", "target": "self", "op": "play", "timeoutMs": 15000, "params": {"media": {"url": "http://hub/v1/media/s1/stream"}}},
+                    {"id": "s2", "target": "tv-1", "op": "select_input", "when": "after:s1", "timeoutMs": 5000, "params": {"strategy": "native"}}
                 ],
                 "onStepFailure": "abort"
             }"#,
         )
         .expect("plan parses");
         assert_eq!(plan.plan_id, "p1");
+        assert_eq!(plan.action, ActionKind::Play);
+        assert_eq!(plan.issued_at, "2027-01-01T12:00:00Z");
         assert_eq!(plan.session.as_ref().unwrap().session_id, "s1");
         let own: Vec<&str> = plan.steps.iter().filter(|step| step.is_self()).map(|s| s.id.as_str()).collect();
         assert_eq!(own, vec!["s1"]);
+        // `when` names the step id, not "the previous step" (WIRE §4.2).
+        assert_eq!(plan.steps[1].when.after_id(), Some("s1"));
+        assert_eq!(plan.steps[0].when, StepWhen::Immediate);
+        assert_eq!(plan.steps[0].timeout_ms, 15000);
         assert_eq!(plan.steps[0].params["media"]["url"], "http://hub/v1/media/s1/stream");
+    }
+
+    #[test]
+    fn a_plan_the_hub_plays_has_no_shell_steps() {
+        // linux dev: in v0.1 the hub starts mpv itself, so a play plan is all `target: "hub"`.
+        let plan: ActionPlan = serde_json::from_str(
+            r#"{
+                "planId": "p3", "action": "play", "itemId": "item-1", "itemKind": "movie",
+                "issuedAt": "2027-01-01T12:00:00Z", "expiresAt": "2027-01-01T12:00:30Z",
+                "session": {"sessionId": "s9", "mode": "new", "controller": "hub", "focusDevice": "hub"},
+                "steps": [{"id": "play", "target": "hub", "op": "play", "timeoutMs": 15000, "params": {}}],
+                "onStepFailure": "abort"
+            }"#,
+        )
+        .expect("plan parses");
+        assert_eq!(plan.action, ActionKind::Play);
+        assert!(plan.steps.iter().all(|step| !step.is_self()));
+        assert!(plan.session.is_some(), "a play plan carries a session, so the shell enters playback");
     }
 
     #[test]
     fn the_confirm_key_gets_a_plan_back() {
         let base = fake_hub(vec![(
             endpoints::ACTION_PLANS,
-            r#"{"planId":"p2","action":"play","itemId":"item-1","itemKind":"movie","steps":[]}"#,
+            r#"{"planId":"p2","action":"play","itemId":"item-1","itemKind":"movie","issuedAt":"2027-01-01T12:00:00Z","expiresAt":"2027-01-01T12:00:30Z","steps":[]}"#,
         )]);
         let client = HubClient::new(&base, temp_cache());
         let plan = client.request_plan("item-1", "play").expect("plan");

@@ -13,7 +13,7 @@
 
 use hes_client::{Artwork, Badge, CardShape, HomeSnapshot, Progress};
 
-use crate::focus::{FocusId, TopBar};
+use crate::focus::FocusId;
 
 /// One focusable place on screen, with everything needed to draw it.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +28,9 @@ pub struct Entry {
     pub dimmed: bool,
     /// The confirm key has something to do here.
     pub actionable: bool,
+    /// Where this entry leads, when the hub sent a route (only `viewAll` does, and v0.1 leaves it
+    /// empty). Data from the hub, not something the shell derives.
+    pub route: Option<String>,
 }
 
 /// One focusable strip, top to bottom.
@@ -85,7 +88,9 @@ pub enum Confirm {
     /// The "connect a source" card: lands in the settings source flow.
     OpenSources,
     /// "View all" for a row (`viewAll` came from the hub, not inferred here).
-    OpenViewAll { row: String, target: String },
+    OpenViewAll { row: String, route: Option<String> },
+    /// The top bar's search entry: opens search (D5).
+    OpenSearch,
     /// Nothing to do: offline (D2), not runnable (PRD rule 7), or an empty slot.
     Nothing,
 }
@@ -115,20 +120,22 @@ impl Screen {
                 progress: None,
                 dimmed: !online,
                 actionable: true,
+                route: None,
             })
             .collect();
-        for entry in [TopBar::Search, TopBar::Settings] {
-            top_bar.push(Entry {
-                focus: FocusId::TopBar(entry),
-                label: entry.label().to_string(),
-                subtitle: None,
-                artwork: None,
-                badges: Vec::new(),
-                progress: None,
-                dimmed: false,
-                actionable: true,
-            });
-        }
+        // The top bar holds the enabled plugin tabs and the search entry - and nothing else
+        // (WIRE-V0.1 §4.1: settings are not in the top bar, the Menu key opens them).
+        top_bar.push(Entry {
+            focus: FocusId::Search,
+            label: "SEARCH".to_string(),
+            subtitle: None,
+            artwork: None,
+            badges: Vec::new(),
+            progress: None,
+            dimmed: false,
+            actionable: true,
+            route: None,
+        });
 
         let mut rows: Vec<VisibleRow> = Vec::new();
         for row in &snapshot.rows {
@@ -153,6 +160,7 @@ impl Screen {
                         progress: item.progress,
                         dimmed: !online || !runnable,
                         actionable: online && runnable && has_action,
+                        route: None,
                     }
                 })
                 .collect();
@@ -166,6 +174,7 @@ impl Screen {
                     progress: None,
                     dimmed: false,
                     actionable: true,
+                    route: view_all.route.clone(),
                 });
             }
             let mut meta = String::new();
@@ -209,6 +218,7 @@ impl Screen {
                         progress: None,
                         dimmed: false,
                         actionable: true,
+                        route: None,
                     })
                     .collect(),
             });
@@ -235,6 +245,7 @@ impl Screen {
                         progress: None,
                         dimmed: !online,
                         actionable: true,
+                        route: None,
                     })
                     .collect(),
             });
@@ -337,12 +348,8 @@ impl Screen {
             FocusId::Tab(plugin) => Confirm::OpenTab(plugin.clone()),
             FocusId::Widget(plugin) => Confirm::EnterWidget(plugin.clone()),
             FocusId::Slot(_) => Confirm::OpenSources,
-            FocusId::ViewAll { row } => Confirm::OpenViewAll {
-                row: row.clone(),
-                target: row.clone(),
-            },
-            FocusId::TopBar(TopBar::Search) => Confirm::Nothing,
-            FocusId::TopBar(TopBar::Settings) => Confirm::Nothing,
+            FocusId::ViewAll { row } => Confirm::OpenViewAll { row: row.clone(), route: entry.route.clone() },
+            FocusId::Search => Confirm::OpenSearch,
             FocusId::Plugin { .. } => Confirm::Nothing,
         }
     }
@@ -506,7 +513,7 @@ mod tests {
             RowKind::Recent,
             items,
             40,
-            Some(ViewTarget { label: "View all".into(), target: "recent".into() }),
+            Some(ViewTarget { label: "View all".into(), route: None }),
         )]);
         let screen = Screen::build(Some(&with), true);
         assert_eq!(screen.rows[0].entries.len(), 3);
@@ -537,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn the_top_bar_holds_tabs_search_and_settings_and_is_never_the_initial_focus() {
+    fn the_top_bar_holds_tabs_and_search_and_never_settings() {
         let mut snapshot = snapshot(vec![row(
             "continue",
             RowKind::Continue,
@@ -547,10 +554,11 @@ mod tests {
         )]);
         snapshot.tabs = vec![HomeTab { plugin_id: "notes".into(), title: "Notes".into() }];
         let screen = Screen::build(Some(&snapshot), true);
-        assert_eq!(screen.top_bar.len(), 3, "one tab plus search and settings");
+        // WIRE-V0.1 §4.1: one tab plus the search entry - settings are not in the top bar.
+        assert_eq!(screen.top_bar.len(), 2);
         assert_eq!(screen.top_bar[0].focus, FocusId::Tab("notes".into()));
-        assert_eq!(screen.top_bar[1].focus, FocusId::TopBar(TopBar::Search));
-        assert_eq!(screen.top_bar[2].focus, FocusId::TopBar(TopBar::Settings));
+        assert_eq!(screen.top_bar[1].focus, FocusId::Search);
+        assert!(screen.top_bar.iter().all(|entry| entry.focus != FocusId::Search || entry.label == "SEARCH"));
 
         let initial = screen.initial_focus().unwrap();
         assert_eq!(initial, Focus::Row { row: 0, col: 0 });
@@ -558,14 +566,18 @@ mod tests {
         let up = screen.step(initial, Step::Up);
         assert_eq!(up, Focus::TopBar(0));
         assert_eq!(screen.confirm(up), Confirm::OpenTab("notes".into()));
+        let right = screen.step(up, Step::Right);
+        assert_eq!(screen.focus_id(right), Some(&FocusId::Search));
+        assert_eq!(screen.confirm(right), Confirm::OpenSearch);
         let back = screen.step(up, Step::Down);
         assert_eq!(back, Focus::Row { row: 0, col: 0 });
 
-        // With no plugin tabs the bar is just search and settings.
+        // With no plugin tabs the bar is just search.
         let mut plain = snapshot.clone();
         plain.tabs = Vec::new();
         let screen = Screen::build(Some(&plain), true);
-        assert_eq!(screen.top_bar.len(), 2);
+        assert_eq!(screen.top_bar.len(), 1);
+        assert_eq!(screen.top_bar[0].focus, FocusId::Search);
     }
 
     #[test]

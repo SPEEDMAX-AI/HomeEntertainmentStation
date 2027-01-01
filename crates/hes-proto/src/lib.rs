@@ -86,13 +86,14 @@ pub enum CardShape {
     Poster,
 }
 
-/// Where "view all" goes; the shell only needs a label and an opaque target.
+/// Where "view all" goes. `route` is the path the hub hands back; v0.1 never sends one, but the
+/// shape is frozen so the hub does not have to change when it does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ViewTarget {
     pub label: String,
-    #[serde(default)]
-    pub target: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
 }
 
 /// One card in a row, and one hit in `/v1/search`: the frozen shape of WIRE-V0.1 §2. The full
@@ -114,7 +115,7 @@ pub struct ItemRef {
     #[serde(default)]
     pub canonical_id: Option<String>,
     /// Other items the same work is offered as (WIRE §2, CONTRACT A8).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related_ids: Vec<String>,
     #[serde(default)]
     pub artwork: Option<Artwork>,
@@ -445,14 +446,16 @@ pub struct PluginView {
 #[serde(rename_all = "camelCase")]
 pub struct ActionPlan {
     pub plan_id: String,
-    pub action: String,
+    pub action: ActionKind,
     pub item_id: String,
+    /// A `hes_core::ItemKind` token: `movie|series|episode|live|video|photo|album|song|file|game|app|inputSource|device`.
     #[serde(default)]
     pub item_kind: String,
+    /// ISO 8601 UTC, second precision (`2027-01-01T12:00:00Z`) - 04 §2.5.0, not an epoch number.
     #[serde(default)]
-    pub issued_at: u64,
+    pub issued_at: String,
     #[serde(default)]
-    pub expires_at: u64,
+    pub expires_at: String,
     #[serde(default)]
     pub session: Option<Session>,
     #[serde(default)]
@@ -461,6 +464,25 @@ pub struct ActionPlan {
     pub on_step_failure: StepFailure,
     #[serde(default)]
     pub ui: PlanUi,
+}
+
+/// The three actions, lowercase on the wire (CONTRACT §1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ActionKind {
+    Play,
+    Open,
+    Actuate,
+}
+
+impl ActionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ActionKind::Play => "play",
+            ActionKind::Open => "open",
+            ActionKind::Actuate => "actuate",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -488,8 +510,9 @@ pub struct Step {
     pub op: String,
     #[serde(default)]
     pub when: StepWhen,
+    /// Always present on the wire; a missing one reads as 0 (no timeout).
     #[serde(default)]
-    pub timeout_ms: Option<u64>,
+    pub timeout_ms: u32,
     #[serde(default)]
     pub params: serde_json::Value,
     #[serde(default)]
@@ -503,17 +526,42 @@ impl Step {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+/// When a step runs (WIRE-V0.1 §4.2): immediately, or `after:sN` where `sN` is another step's
+/// **id** - not "the previous step". It runs only once `sN` succeeded; a failed `sN` stops the
+/// plan (abort) or skips the steps that depend on it (continue).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum StepWhen {
+    #[default]
     Immediate,
-    #[serde(rename = "after")]
-    After,
+    After(String),
 }
 
-impl Default for StepWhen {
-    fn default() -> Self {
-        StepWhen::Immediate
+impl StepWhen {
+    /// The step id this one waits for, when it waits at all.
+    pub fn after_id(&self) -> Option<&str> {
+        match self {
+            StepWhen::Immediate => None,
+            StepWhen::After(id) => Some(id.as_str()),
+        }
+    }
+}
+
+impl Serialize for StepWhen {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            StepWhen::Immediate => serializer.serialize_str("immediate"),
+            StepWhen::After(id) => serializer.serialize_str(&format!("after:{id}")),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for StepWhen {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        match raw.strip_prefix("after:") {
+            Some(id) => Ok(StepWhen::After(id.to_string())),
+            None => Ok(StepWhen::Immediate),
+        }
     }
 }
 
@@ -592,5 +640,39 @@ pub enum Topic {
 pub struct Invalidate {
     #[serde(default)]
     pub topics: Vec<Topic>,
+}
+
+/// Error body of any failed `/v1/*` call: `{ "error": { "code", "message" } }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiError {
+    pub error: ApiErrorBody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiErrorBody {
+    pub code: ErrorCode,
+    #[serde(default)]
+    pub message: String,
+}
+
+/// The hub's error tokens. A code this list does not know reads as [`ErrorCode::Unknown`] so a
+/// newer hub never breaks an older shell.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ErrorCode {
+    NotFound,
+    InvalidArgument,
+    NotInstalled,
+    NotPlayable,
+    PlanExpired,
+    NoCapableDevice,
+    SessionConflict,
+    NotReady,
+    Unavailable,
+    Internal,
+    #[serde(other)]
+    Unknown,
 }
 
