@@ -184,7 +184,7 @@ html, body {
 }
 
 /* focused element sits above its neighbours so its brackets stay whole */
-.card.focus, .entry.focus, .choice.focus, .hit.focus, .remove.focus, .restore.focus { z-index: 5; }
+.card.focus, .entry.focus, .choice.focus, .hit.focus { z-index: 5; }
 
 /* reachable but cannot be played: same brackets, smaller and half strength */
 .weak .bk { opacity: 0.45; }
@@ -405,6 +405,9 @@ html, body {
 }
 
 .remove { position: relative; height: 62px; padding: 0 24px; }
+/* a folder row's subtitle is the hub's state for that source: items, or Error */
+.folder .sub { margin-top: 6px; min-height: 24px; font-size: 20px; color: var(--ink-2); text-shadow: none; }
+.folder .sub.err { color: var(--status-err-ink); }
 /* a source row's focus tag sits above the row, clear of the name and the corner bracket */
 .folder .flag { left: 0; right: auto; top: -36px; }
 
