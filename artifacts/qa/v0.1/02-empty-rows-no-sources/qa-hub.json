@@ -2,7 +2,7 @@
   "mode": "zero",
   "url": "http://127.0.0.1:8788",
   "start_rc": 0,
-  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 117108, mode zero, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":1,\"version\":\"0.1.0\"}",
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 123449, mode zero, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":1,\"version\":\"0.1.0\"}",
   "health_http": 200,
   "health": {
     "ok": true,

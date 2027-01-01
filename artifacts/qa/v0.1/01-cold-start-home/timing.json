@@ -4,34 +4,34 @@
       "run": 1,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 220,
-      "hub_ready_delta_ms": 3,
-      "shell_t_ms": "220",
+      "delta_ms": 380,
+      "hub_ready_delta_ms": 7,
+      "shell_t_ms": "355",
       "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803408453292
+      "first_frame_utc": 1798803673564060
     },
     {
       "run": 2,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 214,
-      "hub_ready_delta_ms": 8,
-      "shell_t_ms": "208",
+      "delta_ms": 225,
+      "hub_ready_delta_ms": 3,
+      "shell_t_ms": "224",
       "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803410653671
+      "first_frame_utc": 1798803675921883
     },
     {
       "run": 3,
       "restart_exit_code": 0,
       "restart_stderr": "",
-      "delta_ms": 228,
-      "hub_ready_delta_ms": 2,
-      "shell_t_ms": "227",
+      "delta_ms": 322,
+      "hub_ready_delta_ms": 7,
+      "shell_t_ms": "325",
       "start_marker": "hub:start t=0",
-      "first_frame_utc": 1798803412280056
+      "first_frame_utc": 1798803677959007
     }
   ],
-  "median_ms": 220,
-  "max_ms": 228,
+  "median_ms": 322,
+  "max_ms": 380,
   "passing_limit_ms": 3000
 }

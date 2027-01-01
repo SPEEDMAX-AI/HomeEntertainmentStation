@@ -1,0 +1,87 @@
+{
+  "mode": "mixed",
+  "url": "http://127.0.0.1:8788",
+  "start_rc": 0,
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 122749, mode mixed, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
+  "health_http": 200,
+  "health": {
+    "ok": true,
+    "revision": 2,
+    "version": "0.1.0"
+  },
+  "home_http": 200,
+  "home": {
+    "revision": 2,
+    "role": "hub",
+    "slots": [],
+    "rows": [
+      {
+        "id": "all",
+        "kind": "DISCOVERY",
+        "title": "全部",
+        "metaCount": 1,
+        "stale": false,
+        "cardShape": "POSTER",
+        "items": [
+          {
+            "id": "b89c7a37-4f02-4c01-bbed-80688e6e6646",
+            "kind": "movie",
+            "title": "QAMixed Video",
+            "sourceId": "folder",
+            "subtitle": null,
+            "canonicalId": "c:h:fe029faa7d4692a4",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": null,
+            "actions": [
+              "play"
+            ]
+          }
+        ],
+        "total": 1,
+        "viewAll": null
+      }
+    ],
+    "widgets": [],
+    "tabs": []
+  },
+  "sources_http": 200,
+  "sources": {
+    "revision": 0,
+    "sources": [
+      {
+        "id": "qa-mixed",
+        "kind": "folder",
+        "displayName": "电影目录",
+        "config": {
+          "root": "/home/arch/qa/v01/fixtures/mixed"
+        },
+        "state": "active",
+        "lastScanAt": "2027-01-01T11:40:17Z",
+        "itemCount": 1
+      }
+    ]
+  },
+  "search_http": 200,
+  "search": {
+    "query": "QA",
+    "items": [
+      {
+        "id": "b89c7a37-4f02-4c01-bbed-80688e6e6646",
+        "kind": "movie",
+        "title": "QAMixed Video",
+        "sourceId": "folder",
+        "subtitle": null,
+        "canonicalId": "c:h:fe029faa7d4692a4",
+        "artwork": null,
+        "badges": [],
+        "progress": null,
+        "runnable": null,
+        "actions": [
+          "play"
+        ]
+      }
+    ]
+  }
+}

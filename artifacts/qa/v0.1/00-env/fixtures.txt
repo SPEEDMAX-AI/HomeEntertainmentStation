@@ -2,8 +2,12 @@ exit_code=0
 --- stdout ---
 fixtures_root=/home/arch/qa/v01/fixtures
 movies=/home/arch/qa/v01/fixtures/movies
+mixed=/home/arch/qa/v01/fixtures/mixed
 steam_steamapps=/home/arch/qa/v01/fixtures/steam/steamapps
 plugins=/home/arch/qa/v01/fixtures/plugins
+/home/arch/qa/v01/fixtures/mixed/QAMixed Photo.jpg 766 bytes
+/home/arch/qa/v01/fixtures/mixed/QAMixed Song.mp3 16553 bytes
+/home/arch/qa/v01/fixtures/mixed/QAMixed Video (2021).mp4 108602 bytes
 /home/arch/qa/v01/fixtures/movies/QARename Movie (2020).mp4 75667 bytes
 /home/arch/qa/v01/fixtures/movies/QATest Movie (2019).mp4 285755 bytes
 /home/arch/qa/v01/fixtures/movies/poster.jpg 1049 bytes

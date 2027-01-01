@@ -2,7 +2,7 @@
   "mode": "fixtures",
   "url": "http://127.0.0.1:8788",
   "start_rc": 0,
-  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 117247, mode fixtures, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
+  "start_output": "qa hub up on http://127.0.0.1:8788 (pid 123497, mode fixtures, data_dir /home/arch/qa/v01/data)\n{\"ok\":true,\"revision\":2,\"version\":\"0.1.0\"}",
   "health_http": 200,
   "health": {
     "ok": true,
@@ -24,7 +24,7 @@
         "cardShape": "LANDSCAPE",
         "items": [
           {
-            "id": "dd30b752-5b4b-4b09-b4f3-bc9087466990",
+            "id": "d6ae547c-2bbb-4abd-b8d1-fc56ff0548a1",
             "kind": "movie",
             "title": "QARename Movie",
             "sourceId": "folder",
@@ -58,7 +58,7 @@
         "cardShape": "LANDSCAPE",
         "items": [
           {
-            "id": "09468c80-3232-4347-bdc2-9bf95f17f4f5",
+            "id": "3c9639b4-a8bb-4ac0-b964-d350700ea9d2",
             "kind": "game",
             "title": "QA Downloading Game",
             "sourceId": "steam",
@@ -75,7 +75,7 @@
             "actions": []
           },
           {
-            "id": "8ba236ae-cdd0-4ba8-99ed-719f8b811304",
+            "id": "93815291-609d-4a22-a08a-9f5d8a15d6de",
             "kind": "game",
             "title": "QA Installed Game",
             "sourceId": "steam",
@@ -94,7 +94,7 @@
             ]
           },
           {
-            "id": "df6e462f-37df-4ed6-9fbc-7b4efbe11d00",
+            "id": "e4ce664d-716b-4555-8072-b58a40f8f2d2",
             "kind": "game",
             "title": "QA Uninstalled Game",
             "sourceId": "steam",
@@ -123,7 +123,7 @@
         "cardShape": "POSTER",
         "items": [
           {
-            "id": "09468c80-3232-4347-bdc2-9bf95f17f4f5",
+            "id": "3c9639b4-a8bb-4ac0-b964-d350700ea9d2",
             "kind": "game",
             "title": "QA Downloading Game",
             "sourceId": "steam",
@@ -140,7 +140,7 @@
             "actions": []
           },
           {
-            "id": "8ba236ae-cdd0-4ba8-99ed-719f8b811304",
+            "id": "93815291-609d-4a22-a08a-9f5d8a15d6de",
             "kind": "game",
             "title": "QA Installed Game",
             "sourceId": "steam",
@@ -159,7 +159,7 @@
             ]
           },
           {
-            "id": "df6e462f-37df-4ed6-9fbc-7b4efbe11d00",
+            "id": "e4ce664d-716b-4555-8072-b58a40f8f2d2",
             "kind": "game",
             "title": "QA Uninstalled Game",
             "sourceId": "steam",
@@ -176,7 +176,7 @@
             "actions": []
           },
           {
-            "id": "dd30b752-5b4b-4b09-b4f3-bc9087466990",
+            "id": "d6ae547c-2bbb-4abd-b8d1-fc56ff0548a1",
             "kind": "movie",
             "title": "QARename Movie",
             "sourceId": "folder",
@@ -198,7 +198,7 @@
             ]
           },
           {
-            "id": "88ee145b-60a7-48ac-8dd1-2ad1140429b1",
+            "id": "2ddb1970-8e75-495a-a1d1-2a2669cd8672",
             "kind": "movie",
             "title": "QATest Movie",
             "sourceId": "folder",
@@ -236,7 +236,7 @@
           "root": "/home/arch/qa/v01/fixtures/movies"
         },
         "state": "active",
-        "lastScanAt": "2027-01-01T11:36:54Z",
+        "lastScanAt": "2027-01-01T11:41:20Z",
         "itemCount": 2
       },
       {
@@ -247,7 +247,7 @@
           "root": "/home/arch/qa/v01/fixtures/steam"
         },
         "state": "active",
-        "lastScanAt": "2027-01-01T11:36:54Z",
+        "lastScanAt": "2027-01-01T11:41:20Z",
         "itemCount": 3
       }
     ]
@@ -257,7 +257,7 @@
     "query": "QA",
     "items": [
       {
-        "id": "09468c80-3232-4347-bdc2-9bf95f17f4f5",
+        "id": "3c9639b4-a8bb-4ac0-b964-d350700ea9d2",
         "kind": "game",
         "title": "QA Downloading Game",
         "sourceId": "steam",
@@ -274,7 +274,7 @@
         "actions": []
       },
       {
-        "id": "8ba236ae-cdd0-4ba8-99ed-719f8b811304",
+        "id": "93815291-609d-4a22-a08a-9f5d8a15d6de",
         "kind": "game",
         "title": "QA Installed Game",
         "sourceId": "steam",
@@ -293,7 +293,7 @@
         ]
       },
       {
-        "id": "df6e462f-37df-4ed6-9fbc-7b4efbe11d00",
+        "id": "e4ce664d-716b-4555-8072-b58a40f8f2d2",
         "kind": "game",
         "title": "QA Uninstalled Game",
         "sourceId": "steam",
@@ -310,7 +310,7 @@
         "actions": []
       },
       {
-        "id": "dd30b752-5b4b-4b09-b4f3-bc9087466990",
+        "id": "d6ae547c-2bbb-4abd-b8d1-fc56ff0548a1",
         "kind": "movie",
         "title": "QARename Movie",
         "sourceId": "folder",
@@ -329,7 +329,7 @@
         ]
       },
       {
-        "id": "88ee145b-60a7-48ac-8dd1-2ad1140429b1",
+        "id": "2ddb1970-8e75-495a-a1d1-2a2669cd8672",
         "kind": "movie",
         "title": "QATest Movie",
         "sourceId": "folder",
@@ -349,5 +349,187 @@
       }
     ]
   },
-  "seed_rc": 0
+  "seed_rc": 0,
+  "short_seed_rc": 0,
+  "home_short_http": 200,
+  "home_short": {
+    "revision": 4,
+    "role": "hub",
+    "slots": [],
+    "rows": [
+      {
+        "id": "recent-games",
+        "kind": "RECENT",
+        "title": "最近玩过",
+        "metaCount": 3,
+        "stale": false,
+        "cardShape": "LANDSCAPE",
+        "items": [
+          {
+            "id": "3c9639b4-a8bb-4ac0-b964-d350700ea9d2",
+            "kind": "game",
+            "title": "QA Downloading Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:2b4f172fba67f969",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": false,
+              "reasonCode": "not-ready",
+              "reason": "still downloading or updating"
+            },
+            "actions": []
+          },
+          {
+            "id": "93815291-609d-4a22-a08a-9f5d8a15d6de",
+            "kind": "game",
+            "title": "QA Installed Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:4b7e8b5c52166c53",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": true,
+              "reasonCode": null,
+              "reason": null
+            },
+            "actions": [
+              "play"
+            ]
+          },
+          {
+            "id": "e4ce664d-716b-4555-8072-b58a40f8f2d2",
+            "kind": "game",
+            "title": "QA Uninstalled Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:83545163e1b78c7e",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": false,
+              "reasonCode": "not-installed",
+              "reason": "not installed"
+            },
+            "actions": []
+          }
+        ],
+        "total": 3,
+        "viewAll": null
+      },
+      {
+        "id": "all",
+        "kind": "DISCOVERY",
+        "title": "全部",
+        "metaCount": 5,
+        "stale": false,
+        "cardShape": "POSTER",
+        "items": [
+          {
+            "id": "3c9639b4-a8bb-4ac0-b964-d350700ea9d2",
+            "kind": "game",
+            "title": "QA Downloading Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:2b4f172fba67f969",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": false,
+              "reasonCode": "not-ready",
+              "reason": "still downloading or updating"
+            },
+            "actions": []
+          },
+          {
+            "id": "93815291-609d-4a22-a08a-9f5d8a15d6de",
+            "kind": "game",
+            "title": "QA Installed Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:4b7e8b5c52166c53",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": true,
+              "reasonCode": null,
+              "reason": null
+            },
+            "actions": [
+              "play"
+            ]
+          },
+          {
+            "id": "e4ce664d-716b-4555-8072-b58a40f8f2d2",
+            "kind": "game",
+            "title": "QA Uninstalled Game",
+            "sourceId": "steam",
+            "subtitle": null,
+            "canonicalId": "c:h:83545163e1b78c7e",
+            "artwork": null,
+            "badges": [],
+            "progress": null,
+            "runnable": {
+              "ok": false,
+              "reasonCode": "not-installed",
+              "reason": "not installed"
+            },
+            "actions": []
+          },
+          {
+            "id": "d6ae547c-2bbb-4abd-b8d1-fc56ff0548a1",
+            "kind": "movie",
+            "title": "QARename Movie",
+            "sourceId": "folder",
+            "subtitle": null,
+            "canonicalId": "c:h:29bd9dbc35f49337",
+            "artwork": {
+              "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+              "backdrop": null,
+              "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+            },
+            "badges": [],
+            "progress": {
+              "positionMs": 5000,
+              "durationMs": 12000
+            },
+            "runnable": null,
+            "actions": [
+              "play"
+            ]
+          },
+          {
+            "id": "2ddb1970-8e75-495a-a1d1-2a2669cd8672",
+            "kind": "movie",
+            "title": "QATest Movie",
+            "sourceId": "folder",
+            "subtitle": null,
+            "canonicalId": "c:h:d41a3563200a2215",
+            "artwork": {
+              "poster": "/home/arch/qa/v01/fixtures/movies/poster.jpg",
+              "backdrop": null,
+              "thumb": "/home/arch/qa/v01/fixtures/movies/poster.jpg"
+            },
+            "badges": [],
+            "progress": null,
+            "runnable": null,
+            "actions": [
+              "play"
+            ]
+          }
+        ],
+        "total": 5,
+        "viewAll": null
+      }
+    ],
+    "widgets": [],
+    "tabs": []
+  }
 }
