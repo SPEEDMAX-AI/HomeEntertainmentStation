@@ -1,0 +1,69 @@
+# QA live fixture — 4 groups, 24 channels. Rendered into $MEDIA_ROOT/live/iptv.m3u by
+# `qa/v02/fetch-media.sh --live-only` (@MEDIA@ -> $MEDIA_ROOT).
+#
+# Deliberately includes the cases the live connector has to survive:
+#  - tvg-id / tvg-name / tvg-chno / group-title as attributes (the normal case)
+#  - one group given through #EXTGRP instead of group-title (Sport)
+#  - one channel with no group at all (falls into 未分组)
+#  - a `|User-Agent=...` suffix that has to be stripped
+#  - two sources that cannot be played from this box: rtp:// and udp:// (runnable = offline)
+#  - a duplicate URL of channel 1 at the end (dedupe by URL keeps the first)
+# Channels in 「新闻」 and 「电影」 have EPG rows in epg.xmltv; 「音乐」 and 「购物」 do not,
+# so those cards must show no programme info rather than a made up one.
+#EXTM3U
+#EXTINF:-1 tvg-id="news.hn1" tvg-name="HN1 News" tvg-chno="1" group-title="新闻",HN1 News
+file://@MEDIA@/live/loop-1.mp4
+#EXTINF:-1 tvg-id="news.hn2" tvg-name="HN2 World" tvg-chno="2" group-title="新闻",HN2 World
+file://@MEDIA@/live/loop-2.mp4
+#EXTINF:-1 tvg-id="news.hn3" tvg-name="HN3 Business" tvg-chno="3" group-title="新闻",HN3 Business
+file://@MEDIA@/live/loop-3.mp4
+#EXTINF:-1 tvg-id="news.hn4" tvg-name="HN4 Weather" tvg-chno="4" group-title="新闻",HN4 Weather
+file://@MEDIA@/live/loop-4.mp4
+#EXTINF:-1 tvg-id="news.hn5" tvg-name="HN5 Talk" tvg-chno="5" group-title="新闻",HN5 Talk
+file://@MEDIA@/live/loop-5.mp4
+#EXTINF:-1 tvg-id="news.hn6" tvg-name="HN6 Documentary" tvg-chno="6" group-title="新闻",HN6 Documentary
+file://@MEDIA@/live/loop-6.mp4|User-Agent=HesQaFixture/0.2
+#EXTINF:-1 tvg-id="movie.cm1" tvg-name="Cinema One" tvg-chno="11" group-title="电影",Cinema One
+file://@MEDIA@/live/loop-2.mp4
+#EXTINF:-1 tvg-id="movie.cm2" tvg-name="Cinema Two" tvg-chno="12" group-title="电影",Cinema Two
+file://@MEDIA@/live/loop-3.mp4
+#EXTINF:-1 tvg-id="movie.cm3" tvg-name="Cinema Classics" tvg-chno="13" group-title="电影",Cinema Classics
+file://@MEDIA@/live/loop-4.mp4
+#EXTINF:-1 tvg-id="movie.cm4" tvg-name="Cinema Action" tvg-chno="14" group-title="电影",Cinema Action
+file://@MEDIA@/live/loop-5.mp4
+#EXTINF:-1 tvg-id="movie.cm5" tvg-name="Cinema Family" tvg-chno="15" group-title="电影",Cinema Family
+file://@MEDIA@/live/loop-6.mp4
+#EXTINF:-1 tvg-id="movie.cm6" tvg-name="Cinema Late" tvg-chno="16" group-title="电影",Cinema Late
+file://@MEDIA@/live/loop-1.mp4
+#EXTINF:-1 tvg-id="music.mu1" tvg-name="MU1 Classics" tvg-chno="21" group-title="音乐",MU1 Classics
+file://@MEDIA@/live/loop-3.mp4
+#EXTINF:-1 tvg-id="music.mu2" tvg-name="MU2 Jazz" tvg-chno="22" group-title="音乐",MU2 Jazz
+file://@MEDIA@/live/loop-4.mp4
+#EXTINF:-1 tvg-id="music.mu3" tvg-name="MU3 Rock" tvg-chno="23" group-title="音乐",MU3 Rock
+file://@MEDIA@/live/loop-5.mp4
+#EXTINF:-1 tvg-id="music.mu4" tvg-name="MU4 Piano" tvg-chno="24" group-title="音乐",MU4 Piano
+file://@MEDIA@/live/loop-6.mp4
+#EXTINF:-1 tvg-id="music.mu5" tvg-name="MU5 Live Stage" tvg-chno="25" group-title="音乐",MU5 Live Stage
+file://@MEDIA@/live/loop-1.mp4
+#EXTINF:-1 tvg-id="shop.sh1" tvg-name="SH1 Store" tvg-chno="31" group-title="购物",SH1 Store
+file://@MEDIA@/live/loop-2.mp4
+#EXTINF:-1 tvg-id="shop.sh2" tvg-name="SH2 Kitchen" tvg-chno="32" group-title="购物",SH2 Kitchen
+file://@MEDIA@/live/loop-3.mp4
+#EXTINF:-1 tvg-id="shop.sh3" tvg-name="SH3 Gadgets" tvg-chno="33" group-title="购物",SH3 Gadgets
+file://@MEDIA@/live/loop-4.mp4
+#EXTGRP:Sport
+#EXTINF:-1 tvg-id="sport.sp1" tvg-name="SP1 Arena" tvg-chno="41",SP1 Arena
+file://@MEDIA@/live/loop-5.mp4
+#EXTINF:-1 tvg-id="sport.sp2" tvg-name="SP2 Motors" tvg-chno="42",SP2 Motors
+file://@MEDIA@/live/loop-6.mp4
+# no group anywhere -> must land in the default group (未分组)
+#EXTINF:-1 tvg-id="misc.x1" tvg-name="X1 Local" tvg-chno="51",X1 Local
+file://@MEDIA@/live/loop-1.mp4
+# unreachable transports: runnable = offline, no play offer
+#EXTINF:-1 tvg-id="misc.rtp" tvg-name="RTP Feed" tvg-chno="52" group-title="未分组",RTP Feed
+rtp://239.0.0.1:1234
+#EXTINF:-1 tvg-id="misc.udp" tvg-name="UDP Feed" tvg-chno="53" group-title="未分组",UDP Feed
+udp://@239.0.0.2:1234
+# duplicate of channel 1 (same URL): dedupe keeps the first entry
+#EXTINF:-1 tvg-id="news.hn1.dup" tvg-name="HN1 News (duplicate)" tvg-chno="99" group-title="新闻",HN1 News (duplicate)
+file://@MEDIA@/live/loop-1.mp4

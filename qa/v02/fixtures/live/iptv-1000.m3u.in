@@ -1,0 +1,4 @@
+# QA live stress fixture — 1000 channels in 20 groups, no EPG, all pointing at the
+# local loops. Used by the 「一千频道不卡」 criterion (PRD §14 budgets: row scroll ≤100 ms,
+# home ≤3 s). Rendered into $MEDIA_ROOT/live/iptv-1000.m3u by fetch-media.sh --live-only.
+# (This file is a placeholder: fetch-media.sh generates the 1000 entries itself.)
