@@ -111,8 +111,12 @@ into `speedtv_settings` (never hardcoded, never logged):
 
 ```bash
 adb -s emulator-5554 shell am start -n com.speedtv.launcher/.MainActivity \
-  --es watching_api_host 0.0.0.0 --es watching_api_token dvt_avd_qa_2027b
+  --es watching_api_host 0.0.0.0 --es watching_api_token <token>
 ```
+
+`<token>` is whatever value is configured on the device (`watching_api_token`); keep the real
+value out of the repository — read it from the device setting or a local env var on the hub
+side.
 
 - `watching_api_host=0.0.0.0` opens the server to the LAN; without a token the service refuses
   that host and stays on `127.0.0.1`.
@@ -126,10 +130,11 @@ adb -s emulator-5554 shell am start -n com.speedtv.launcher/.MainActivity \
 
 **Which address a client on the VM uses.** The AVD sits behind emulator NAT, so the VM cannot
 reach its `10.0.2.x` address. Reach it through the VM's adb server instead (this is what QA's
-`[[devices]] url` should be, together with the same device token):
+`[[devices]] url` should be, together with the same device token; the `token` value is not kept
+in this repository):
 
 ```bash
-adb -s emulator-5556 forward tcp:8788 tcp:8787   # then: url = "http://127.0.0.1:8788"
+adb -s emulator-5554 forward tcp:8788 tcp:8787   # then: url = "http://127.0.0.1:8788"
 ```
 
 A real TV on the LAN is reached directly at `http://<tv-ip>:8787` (that is the case
