@@ -64,6 +64,13 @@ enum Page {
     Candidates { focus: usize },
     /// 12.0·8: appearance. Rows: Theme, Wallpaper, Icons, Restore defaults.
     Appearance { focus: usize },
+    /// V0.2-WIRE §2: the channels of a live row (designer 51), opened from that row's `viewAll`
+    /// card through `GET /v1/items/<rowId>/children`. Back returns home with the focus untouched.
+    Children {
+        title: String,
+        row: String,
+        focus: usize,
+    },
     /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
     /// declarative node tree. Back goes home with the focus untouched.
     PluginView {
@@ -89,6 +96,10 @@ enum Msg {
     Sources(hes_client::SourcesResponse),
     Candidates(hes_client::SourceCandidatesResponse),
     PluginView(hes_client::PluginView),
+    /// V0.2-WIRE §2: the children of a row answered.
+    Children { row: String, title: String, entries: Vec<hes_shell::home::Entry> },
+    /// The hub has no children endpoint (404): the `viewAll` card becomes one that cannot open.
+    ChildrenMissing { row: String },
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -344,6 +355,8 @@ struct Shell {
     appearance: hes_client::Appearance,
     sources: Vec<hes_client::SourceEntry>,
     sources_loaded: bool,
+    /// V0.2-WIRE §2: the children of the row the group page was opened from.
+    children: Vec<hes_shell::home::Entry>,
     /// WIRE §11 candidate folders. `None` until the hub answers (404 keeps "Add folder" as a
     /// not-changeable row).
     candidates: Option<Vec<hes_client::SourceCandidate>>,
@@ -420,6 +433,7 @@ impl Shell {
             },
             sources: Vec::new(),
             sources_loaded: false,
+            children: Vec::new(),
             candidates: None,
             appearance_options: None,
             wallpaper_path: None,
@@ -574,6 +588,26 @@ impl Shell {
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::PluginView(view) => self.plugin_view = Some(view),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
+            Msg::Children { row, title, entries } => {
+                self.children = entries;
+                self.page = Page::Children { title, row, focus: 0 };
+            }
+            Msg::ChildrenMissing { row } => {
+                // V0.2-WIRE §2: no children endpoint -> the card is not openable. It stays on
+                // screen, dimmed, and OK does nothing more.
+                for visible in self.screen.rows.iter_mut() {
+                    for entry in visible.entries.iter_mut() {
+                        let matches_row = matches!(
+                            &entry.focus,
+                            FocusId::ViewAll { row: other } if *other == row
+                        );
+                        if matches_row {
+                            entry.dimmed = true;
+                            entry.actionable = false;
+                        }
+                    }
+                }
+            }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
             Msg::Input(control) => {
                 self.apply_control(control);
@@ -628,6 +662,10 @@ impl Shell {
         }
         if let Page::Candidates { focus } = self.page {
             self.apply_candidates_control(focus, control);
+            return;
+        }
+        if let Page::Children { focus, .. } = self.page {
+            self.apply_children_control(focus, control);
             return;
         }
         if matches!(self.page, Page::PluginView { .. }) {
@@ -1274,7 +1312,9 @@ impl Shell {
             Confirm::EnterWidget(plugin) => {
                 self.open_plugin_view(plugin, hes_client::PluginSurface::Widget)
             }
-            Confirm::OpenViewAll { row, .. } => self.notice = Some(format!("VIEW ALL {row}")),
+            // V0.2-WIRE §2: `viewAll` opens the group page; a hub without the endpoint (404)
+            // turns the card into one that cannot be opened instead of showing an error.
+            Confirm::OpenViewAll { row, .. } => self.open_children(&row),
             Confirm::Nothing => {}
         }
     }
@@ -1282,6 +1322,73 @@ impl Shell {
     /// V0.2-WIRE §2, D5.1: while a session runs the shell takes the keys and the hub makes mpv do
     /// it. Up shows the control bar, OK pauses/resumes, Left -10 s, Right +30 s, Back closes the bar
     /// first and only then stops the session. The bar hides 5 s after the last key.
+    /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
+    fn open_children(&mut self, row: &str) {
+        let title = self
+            .screen
+            .rows
+            .iter()
+            .find(|visible| visible.key == row)
+            .map(|visible| visible.title.clone())
+            .unwrap_or_default();
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        let online = self.online;
+        let row_owned = row.to_string();
+        std::thread::spawn(move || match client.children(&row_owned) {
+            Ok(response) => push(
+                &inbox,
+                Msg::Children {
+                    entries: hes_shell::home::entries_for_items(&row_owned, &response.items, online),
+                    row: row_owned,
+                    title,
+                },
+            ),
+            Err(_) => push(&inbox, Msg::ChildrenMissing { row: row_owned }),
+        });
+    }
+
+    /// V0.2-WIRE §2: one column of cards - the channels of a group - with the focus on one row.
+    /// OK asks the hub for the plan of the channel under the focus, exactly as a home card does;
+    /// Back goes home keeping the focus where it was.
+    fn apply_children_control(&mut self, focus: usize, control: Control) {
+        let (title, row) = match &self.page {
+            Page::Children { title, row, .. } => (title.clone(), row.clone()),
+            _ => (String::new(), String::new()),
+        };
+        let len = self.children.len();
+        match control {
+            Control::Nav(Step::Up) => {
+                self.page = Page::Children { title, row, focus: focus.saturating_sub(1) };
+            }
+            Control::Nav(Step::Down) => {
+                let next = if len == 0 { 0 } else { (focus + 1).min(len - 1) };
+                self.page = Page::Children { title, row, focus: next };
+            }
+            Control::Confirm => {
+                let item = self
+                    .children
+                    .get(focus)
+                    .map(|entry| match &entry.focus {
+                        FocusId::Item { item, .. } => item.clone(),
+                        _ => String::new(),
+                    })
+                    .unwrap_or_default();
+                if !item.is_empty() && self.online {
+                    timeline::emit(&self.timeline.action_sent(&item));
+                    let client = self.client.clone();
+                    let inbox = self.inbox.clone();
+                    std::thread::spawn(move || match client.request_plan(&item, "play") {
+                        Ok(plan) => push(&inbox, Msg::Plan(plan)),
+                        Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                    });
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.page = Page::Home,
+            _ => {}
+        }
+    }
+
     fn apply_playback_control(&mut self, control: Control) {
         use std::time::Duration;
         let hide_at = Instant::now() + Duration::from_secs(5);
@@ -1512,6 +1619,7 @@ impl Render for Shell {
             Page::Apps { focus } => self.render_apps(*focus, u, tokens),
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
+            Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
             Page::Appearance { focus } => self.render_appearance(*focus, u, tokens),
             Page::Home => {
@@ -1750,6 +1858,69 @@ impl Shell {
 
     /// WIRE §11: the folders the hub can see. Names only - the path is never drawn; the empty list
     /// says so instead of leaving a blank page.
+    /// V0.2-WIRE §2 / designer 51: the group page - its title, then the children as one column of
+    /// cards with the focus on one of them. Down/Up move the focus row by row.
+    fn render_children(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let title = match &self.page {
+            Page::Children { title, .. } => title.clone(),
+            _ => String::new(),
+        };
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_h(px(0.0))
+            .gap(u.px(10.0))
+            .px(u.px(metrics::SCREEN_PAD_X))
+            .child(
+                div()
+                    .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.6))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title),
+            );
+        if self.children.is_empty() {
+            return column.child(
+                div().text_color(rgb(tokens.text_muted)).child("Nothing here yet."),
+            );
+        }
+        // Only the cards around the focus are drawn, so a 200-channel group stays one screen.
+        let start = focus.saturating_sub(3);
+        for (index, entry) in self.children.iter().enumerate().skip(start).take(7) {
+            let focused = index == focus;
+            let mut row = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .px(u.px(18.0))
+                .py(u.px(12.0))
+                .rounded(u.px(tokens.card_radius))
+                .bg(rgb(tokens.surface))
+                .when(entry.dimmed, |el| el.opacity(0.45))
+                .child(
+                    div()
+                        .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(entry.label.clone()),
+                )
+                .children(entry.subtitle.clone().map(|subtitle| {
+                    div()
+                        .text_size(u.px(metrics::CARD_SUB_SIZE))
+                        .text_color(rgb(tokens.text_muted))
+                        .child(subtitle)
+                }));
+            if focused {
+                row = row.relative().children(brackets(
+                    u,
+                    tokens.focus_ring,
+                    true,
+                    if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
+                ));
+            }
+            column = column.child(row);
+        }
+        column
+    }
+
     fn render_candidates(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
         use hes_shell::settings;
         let mut column = div()
