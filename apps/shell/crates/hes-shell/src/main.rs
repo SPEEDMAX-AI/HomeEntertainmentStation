@@ -1305,10 +1305,13 @@ impl Shell {
     /// can check the trigger table with `HES_SOUND=0` muting the speakers. Sound is the shell's
     /// own output stream: it never reaches the hub or the wire, and it is not a setting.
     fn chime(&self, sound: hes_shell::sound::Sound) {
-        timeline::emit(&self.timeline.sound(sound.name()));
-        if std::env::var("HES_SOUND").map(|value| value != "0").unwrap_or(true) {
-            hes_shell::sound::play(sound);
+        // Muted (`HES_SOUND=0|off|false`): not a single `shell:sound` line either, so a silent run
+        // looks silent in the log too (MOTION-SOUND.md).
+        if !hes_shell::sound::enabled_now() {
+            return;
         }
+        timeline::emit(&self.timeline.sound(sound.name()));
+        hes_shell::sound::play(sound);
     }
 
     fn confirm(&mut self) {
@@ -3070,8 +3073,8 @@ fn main() {
     let dirty = Arc::new(AtomicBool::new(false));
 
     application().run(move |cx: &mut App| {
-        // V0.2-MERGE: the key sounds are the shell's own output stream, muted by `HES_SOUND=0`.
-        if std::env::var("HES_SOUND").map(|value| value != "0").unwrap_or(true) {
+        // V0.2-MERGE: the key sounds are the shell's own output stream, muted by `HES_SOUND=0|off|false`.
+        if hes_shell::sound::enabled_now() {
             hes_shell::sound::init();
         }
         let inbox = Arc::new(Mutex::new(Vec::new()));
