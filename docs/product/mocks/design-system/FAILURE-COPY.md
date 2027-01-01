@@ -1,0 +1,40 @@
+# 失败态文案表 —— v0.2（壳不自己拼原因）
+
+日期：2027-01-01。依据：PRD §13.2、`docs/product/domains/04-device-protocol.md` §1.2 / §2.4.3、`docs/architecture/V0.2-WIRE.md` §5。
+
+规则：**原因来自 hub**（`runnable.reason`、`error.title` + `error.body`、步骤结果的 error code）；**壳只负责把这句放在哪儿**，不自己写、不拼接、不翻译。
+本表把每个 code / 状态对应的句子定死，hub 和壳对着同一张表，不会跣。
+
+画面形式只有三种：
+
+- **A：对话框** —— 12.0·6 那种：红圈 `!` + 标题 + 一句正文 + 一个按钮（`Back` 或 `Try again`），背景是变暗的启动器。
+- **B：卡片角标** —— 卡上的一致短词（`.state` 胶囊），不弹窗。
+- **C：页面一行字** —— 列表页只有一行，无按钮。
+
+| code / 状态 | 上屏文案（标题 · 正文） | 动作 | 形式 | 帧 |
+|---|---|---|---|---|
+| 格式/设备播不了（v0.1 旧口径） | `Can’t play this file` · `<条目名> uses a format this box can’t play.` | `Back` | A | `06-unsupported` |
+| `missing-core` | 角标 `Missing core`；确定后对话框：`<游戏名> can’t start` · 这个平台需要核心，hub 还没有（编目时已查过，所以卡上已经标了） | `Back` | B → A | `60-retro-row` / `61-retro-blocked` |
+| `missing-bios` | 角标 `Missing BIOS`；确定后对话框：`<游戏名> can’t start` · 需 BIOS 文件且 hub 没有 | `Back` | B → A | `60` / `61` |
+| 不能预览（文件浏览） | 角标 `Can’t preview`；确定后对话框：`Can’t preview this file` · `<文件名> is an archive. This box has no viewer for it, so there is nothing to open here.` | `Back` | B → A | `91` / `92` |
+| `select_input` 的 `strategy = none` | 角标 `Can’t switch`；确定后对话框：`Can’t switch to <label>` ·（一句原因：这台盒子没法改电视的输入）+ 告诉用户用电视遥控器 | `Back`（不打 `Try again`：重试无用） | B → A | `80` / `81` |
+| 直播源刷新失败 | `Live source is not answering` · `<源名> did not answer. The <N> channels and their programmes from the last scan are still here, and they still play.` | `Try again`（= `POST /v1/sources/<id>/refresh`） | A | `52-live-error` |
+| 远端库 / 设备连不上 | `Can’t reach <设备名>` · `The TV did not answer on this network. Check that it is switched on and on the same network as this box.` | `Try again` | A | `72-android-tv-failed` |
+| 不可运行且无对话框（v0.1 那类卡、离线态被拒的确认） | 不弹窗；无声地“按了没用”（`shell:sound name=edge`） | — | — | `04` / `01-home-offline` |
+| **`INTENT_UNRESOLVED`**（GTV deeplink 拉起失败，`04 §2.4.3` / `V0.2-WIRE §5.2`） | `Can’t open this on the TV` · `<条目名> needs an app that is no longer on <设备名>.`（中文口径：**目标应用不在了**） | `Back` | A（不新开屏，沿用 12.0·6 的对话框） | 无新帧（壳照 06 画） |
+| 没有设备能播这条（`NO_CAPABLE_DEVICE`） | 条目上直接标记不可选，**不弹窗** | — | — | v0.1 规则 |
+| `NOT_INSTALLED`（Steam） | 角标 `Not installed`；确定不装、不启动（`edge`） | — | B | `04-game-states` |
+| 离线（hub 不可达） | 顶栏状态位变红点 + `Offline`；卡片变暗、确认无效（`edge`）；超 10 分钟丢快照 → 回到“后端未就绪” | — | — | `01-home-offline` |
+| 没有可加目录（WIRE §11） | 一行 `No folders to add yet.` | — | C | `07-add-folder-empty` |
+| 没有节目单 | 卡片第二行写 `No programme info` | — | B/C | `50` / `51` |
+| 没有视频文件（v0.2） | `No videos in this folder yet.`（弱焦点，无动作） | — | A（居中线） | `22-videos-empty` |
+
+---
+
+## 备注
+
+1. **`INTENT_UNRESOLVED` 不新开屏**：`V0.2-WIRE §5.2` 定的是「落到 v0.1 通用失败文案，不新造屏」。所以壳用 12.0·6 那个对话框（红圈 `!` + 标题 + 一句正文 + `Back`），**背景回到 Launcher（不是黑屏）**；关掉后**焦点留在原来那张卡**（`V0.2-WIRE §5.3` 的 GTV 验收就是这么验的）。
+2. **`Try again` 只在真的可重试时出现**：网络类（源刷新、设备不可达）有；能力问题（`strategy = none`、格式不支持、缺 BIOS）没有——只给 `Back`。
+3. **不写日志/不暴露网络细节**：不出现 IP、端口、token、状态码；`HTTP 503` 这类只在源管理页（`07`）的可诊断字段里，不进失败提示。
+4. **一个错误只用一种形式**：能标记在卡片上就不弹窗；必须解释时才开对话框（12.0·6 规则：图标 + 文字，不只有颜色）。
+5. 新 code 进来时先往这张表加一行，再加代码：没有表的 code 壳不自己编文案。

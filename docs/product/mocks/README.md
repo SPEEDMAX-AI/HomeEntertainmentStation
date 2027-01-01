@@ -178,5 +178,11 @@ No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films a
 - Screens are not copied: `build-play.mjs` reads every frame's `<body>` into `play-frames.js`, and play.html parses it at load, strips the stills' review marks and baked focus, then draws its own. **After editing any frame run `node docs/product/mocks/build-play.mjs`.**
 - Screens with no flow of their own (the reference frames 20–42, 01-home-offline, 04-game-states, 06-unsupported, 11-search, 14-apps, 21/22, 30–36, 40, 42) can still be jumped to from **L** and walked with the arrows; Esc falls back to wherever you jumped from.
 - Not interactive on purpose: the caption strip is hidden, and `82-input-switched` / `05-playback` / `53-live-playing` have nothing focusable because the mocks have nothing focusable there either.
+- It also plays the five key tones through WebAudio with the same numbers as `design-system/MOTION-SOUND.md` (press `s` to mute), so the sound table can be judged by ear without a build.
+
+## Motion, sound and failure copy (v0.2)
+
+- [design-system/MOTION-SOUND.md](design-system/MOTION-SOUND.md) — the motion tokens (focus bracket pop, row scroll spring, page fade, overlay in/out, D-pad repeat) with the numbers gpui can paste, the five key-tone definitions, the full trigger table (what plays `move` / `edge` / `ok` / `back` / `tab` and what stays silent), the `HES_SOUND=0` rule and the `shell:sound name=<…>` log line QA can check without ears.
+- [design-system/FAILURE-COPY.md](design-system/FAILURE-COPY.md) — every failure string the shell shows, pinned to a code, a dialog shape and a frame. That is where the GTV deeplink failure `INTENT_UNRESOLVED` (“the app is not on the TV any more”) is fixed; the shell never writes its own reason.
 
 The top bar's round logo is `apps/web-launcher-mock/design-system/assets/logo_avatar.png` — one copy, shared by the mocks and the shell. The Android TV app keeps its own `res/drawable/logo_avatar.png`.

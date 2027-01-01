@@ -103,6 +103,7 @@
   <span><kbd>m</kbd> menu</span>
   <span><kbd>/</kbd> search</span>
   <span><kbd>L</kbd> screens</span>
+  <span><kbd>s</kbd> <span id="hud-sound">sound on</span></span>
 </div>
 
 <div id="screens" hidden>
@@ -135,6 +136,46 @@
 
   /* the little state the walkthrough carries between screens */
   var state = { pluginOn: true, theme: 'dark', wallpaper: null };
+
+  /* ---------- key tones ----------
+     Same five sounds and the same numbers as design-system/MOTION-SOUND.md: swept frequency,
+     wave, milliseconds, gain. Several tones play one after another, never stacked. */
+  var SOUND = {
+    move: [[880, 1180, 55, 'triangle', 0.05]],
+    edge: [[200, 160, 70, 'square', 0.035]],
+    ok: [[660, 660, 55, 'sine', 0.08], [990, 990, 80, 'sine', 0.08]],
+    back: [[520, 320, 95, 'sine', 0.06]],
+    tab: [[520, 560, 45, 'triangle', 0.05], [700, 760, 45, 'triangle', 0.05], [880, 980, 60, 'triangle', 0.05]]
+  };
+  var audio = null;
+  var soundOn = true;
+  var hudSound = document.getElementById('hud-sound');
+
+  function playSound(name) {
+    if (!soundOn) return;
+    var Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return;
+    if (!audio) audio = new Ctor();
+    if (audio.state === 'suspended') audio.resume();
+    var tones = SOUND[name];
+    if (!tones) return;
+    var at = audio.currentTime + 0.005;
+    tones.forEach(function (t) {
+      var dur = t[2] / 1000;
+      var osc = audio.createOscillator();
+      var gain = audio.createGain();
+      osc.type = t[3];
+      osc.frequency.setValueAtTime(t[0], at);
+      osc.frequency.linearRampToValueAtTime(t[1], at + dur);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.linearRampToValueAtTime(t[4], at + 0.004);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(at);
+      osc.stop(at + dur + 0.01);
+      at += dur;
+    });
+  }
 
   /* which screen the OK key opens. Everything not listed here (20–42, the reference frames)
      can still be reached from the list and walked with the arrows. */
@@ -322,8 +363,8 @@
   }
 
   function move(dx, dy) {
-    if (!stops.length) return;
-    if (idx < 0) { focusAt(0); return; }
+    if (!stops.length) { playSound('edge'); return; }
+    if (idx < 0) { focusAt(0); playSound('move'); return; }
     var cr = stops[idx].getBoundingClientRect();
     var cx = cr.left + cr.width / 2;
     var cy = cr.top + cr.height / 2;
@@ -340,7 +381,8 @@
       var score = primary + perp * 2.2;
       if (score < bestScore) { bestScore = score; best = i; }
     });
-    if (best >= 0) focusAt(best);
+    if (best >= 0) { focusAt(best); playSound('move'); }
+    else playSound('edge');
   }
 
   /* ---------- actions ---------- */
@@ -359,22 +401,31 @@
     var prev = trail.pop();
     var target = explicit || (prev && prev.id);
     if (target && FRAMES[target]) {
+      playSound('back');
       render(target);
       if (!explicit && prev && prev.id === target && typeof prev.idx === 'number') focusAt(Math.min(prev.idx, stops.length - 1));
+    } else {
+      playSound('edge');
     }
   }
 
   function ok() {
     var flow = FLOWS[current];
     var el = idx >= 0 ? stops[idx] : null;
-    if (!flow || !flow.ok) return;
+    if (!flow || !flow.ok) { playSound('edge'); return; }
     var res = flow.ok(el);
-    if (!res) return;
-    if (typeof res === 'string') { go(res); return; }
+    if (!res) { playSound('edge'); return; }
+    if (typeof res === 'string') {
+      if (res === '@same') { playSound('ok'); return; }
+      go(res);
+      playSound('ok');
+      return;
+    }
     if (res.remove) {
       var at = idx;
       res.remove.remove();
       stops = collect();
+      playSound('ok');
       if (!stops.length) { render('07-movie-folders-empty'); return; }
       focusAt(Math.min(at, stops.length - 1));
     }
@@ -417,6 +468,7 @@
 
   function appearance(el) {
     if (!el) return null;
+    var before = state.theme + '|' + state.wallpaper;
     if (el.querySelector('.themeswatch.light')) state.theme = 'light';
     else if (el.querySelector('.themeswatch.dark')) state.theme = 'dark';
     else {
@@ -424,10 +476,11 @@
       var m = sw && (sw.style.backgroundImage || '').match(/url\("?([^")]+)"?\)/);
       if (m) state.wallpaper = m[1];
     }
+    if (state.theme + '|' + state.wallpaper === before) return null;
     var at = idx;
     render(current);
     focusAt(Math.min(at, stops.length - 1));
-    return null;
+    return '@same';
   }
 
   /* ---------- hud + screen list ---------- */
@@ -443,7 +496,7 @@
       var b = document.createElement('button');
       b.type = 'button';
       b.innerHTML = '<span>' + ((FRAMES[id].title || id).replace(/</g, '&lt;')) + '</span><code>' + id + '</code>';
-      b.addEventListener('click', function () { screensEl.hidden = true; trail.push({ id: current, idx: idx }); render(id); });
+      b.addEventListener('click', function () { screensEl.hidden = true; playSound('tab'); trail.push({ id: current, idx: idx }); render(id); });
       li.appendChild(b);
       screensList.appendChild(li);
     });
@@ -451,22 +504,24 @@
 
   function toggleScreens(force) {
     screensEl.hidden = force === undefined ? !screensEl.hidden : !force;
+    playSound('tab');
   }
 
   /* ---------- input ---------- */
 
   window.addEventListener('keydown', function (e) {
     var k = e.key;
-    if (k === 'Escape' && !screensEl.hidden) { screensEl.hidden = true; e.preventDefault(); return; }
+    if (k === 'Escape' && !screensEl.hidden) { screensEl.hidden = true; playSound('back'); e.preventDefault(); return; }
     if (k === 'ArrowRight') { move(1, 0); e.preventDefault(); }
     else if (k === 'ArrowLeft') { move(-1, 0); e.preventDefault(); }
     else if (k === 'ArrowDown') { move(0, 1); e.preventDefault(); }
     else if (k === 'ArrowUp') { move(0, -1); e.preventDefault(); }
     else if (k === 'Enter' || k === ' ') { ok(); e.preventDefault(); }
     else if (k === 'Escape' || k === 'Backspace') { back(); e.preventDefault(); }
-    else if (k === 'm' || k === 'M') { var f = FLOWS[current]; if (f && f.menu) go(f.menu()); }
-    else if (k === '/') { var f2 = FLOWS[current]; if (f2 && f2.search) go(f2.search()); }
+    else if (k === 'm' || k === 'M') { var f = FLOWS[current]; if (f && f.menu) { go(f.menu()); playSound('ok'); } else playSound('edge'); }
+    else if (k === '/') { var f2 = FLOWS[current]; if (f2 && f2.search) { go(f2.search()); playSound('ok'); } else playSound('edge'); }
     else if (k === 'l' || k === 'L' || k === 'Tab') { toggleScreens(); e.preventDefault(); }
+    else if (k === 's' || k === 'S') { soundOn = !soundOn; if (hudSound) hudSound.textContent = soundOn ? 'sound on' : 'sound off'; }
   });
 
   /* clicking a card is the same as moving focus onto it */
