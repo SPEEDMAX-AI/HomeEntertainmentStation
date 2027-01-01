@@ -19,7 +19,7 @@ apps/web-launcher-mock/design-system/
 
 `mock.css` adds only what the frames need on top of that: layout, TV-scale type sizes, and the two annotations above. One deviation is marked in the file: `--wallpaper` in `speed.css` is a URL relative to that sheet, and these pages are opened straight from disk, so `mock.css` points `--frame-wallpaper` at the same file from here.
 
-**Focus** is the design system's four-corner dot-matrix half-bracket: `bk bk-lg` (32 px arms) on a card, panel or dialog, the smaller `bk` (15 px arms) on a button or a choice. One focus per screen. A card that can be reached but not run keeps the same mark smaller and at 45 % (`--focus_weak_alpha`) — the design system has no weak focus, so that rule is ours. **Accent** (`#C7102C`) means “this is it”: the active search entry, the selected option, playback progress. A green `ok-dot` and the word `Online` are the non-focusable network status.
+**Focus** is the design system's four-corner dot-matrix half-bracket: `bk bk-lg` (32 px arms) on a card, panel or dialog, the smaller `bk` (15 px arms) on a button or a choice. One focus per screen. A card that can be reached but not run keeps the same mark smaller and at 45 % (`--focus_weak_alpha`) — the design system has no weak focus, so that rule is ours. **Accent** (`#C7102C`) means “this is it”: the active search entry, the selected option, playback progress. The non-focusable network status in the top bar is a green `ok-dot` with `Online`, and turns a `--status-err-ink` dot with `Offline` when the hub is away.
 
 ## What the frames follow from the v0.1 shell
 
@@ -29,11 +29,25 @@ These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appe
 - A row heading carries the hub's `metaCount` to its right (`5`, `4`, `42`). `STALE` exists in the model but the v0.1 hub never sets it, so it is not drawn.
 - `viewAll` cards are in the contract but v0.1 emits no route and no card; rows scroll sideways. Not drawn.
 - A plugin widget is its own strip, not a content row: the widget's name sits inside its block (`widgets` row has `title: ""`).
-- Empty state copy is the hub's slot strings: `Add content` / `No movie folder is connected yet.`
+- Empty state copy is the hub's slot strings: `Add content` / `No movie folder is connected yet.`, with `Press OK to open Settings › Content sources.` on screen.
+- Offline (D2, `01-home-offline.html`): the cached snapshot draws read-only — every card dims, the confirm key does nothing, so the focused card takes the weak bracket, and the top bar's network status turns `Offline`. After 10 minutes without the hub the snapshot is dropped and the screen shows “backend not ready” instead.
 - An error always carries an icon **and** text (design system rule): the red circled `!` next to the title on 12.0·6. Focus sits on `Back`, and the remote's Back key does the same, so the button is not the only way out.
 - Wallpaper sits under titles and focus brackets. The frames veil it at 80–88 %, which is what the shell's adaptive scrim lands on for this bright collage (D10); the colour is the design system's `--scrim` colour.
 
-Assumptions still ours, printed on each frame's bottom annotation where they matter: progress bars on Continue watching, the sample `Reminders` plugin, and the film/game titles used as placeholder library content.
+## Confirmed by product
+
+1. **Continue watching** keeps the thin progress bar on the card — no percentage, no “xx min left”.
+2. A row heading's right side is **the number only** (`5`, `42`), the hub's `total`, not the number of cards drawn on screen.
+3. **Empty state**: `Add content` is the action, the screen itself says `Press OK to open Settings › Content sources.`, and there is no second button.
+4. **Game states**: the short badges stay `Not installed` / `Downloading 42%`; the downloading card keeps its bar; both non-runnable cards stay focusable but never promise an action (no “press OK to install”).
+5. **Cannot play**: one generic sentence — title `Can’t play this file`, body says this box cannot play the file's format, the only action is `Back`. No missing-core / missing-BIOS wording, no transcoding.
+6. **Content sources**: both notes stay — removing never deletes files and re-adding restores items and progress; paths are entered on the phone, the remote does not type.
+7. **Appearance**: `Dark` (default) and `Light`; three built-in wallpapers plus `Your own image` (`Red` / `Cobalt` / `Pale` are mock labels, not product names); two built-in icon sets plus your own image, with the “source / content row / Settings entry, never app icons” line; `Restore defaults` stays.
+8. **Plugin**: the sample is `Reminders` with `Friday · Movie night at 8:00`; with the plugin off the top bar has no tab.
+9. **Search**: movies and games share one list in v0.1; the `Movie` / `Game` kind labels stay.
+10. **Network status**: the one non-focusable status turns offline (red dot + `Offline`) — drawn as a home top-bar variant, not a new screen and not a dialog.
+
+Assumptions still ours: the film/game titles used as placeholder library content, and the `Reminders` sample data.
 
 ## Checklist for `apps/shell/crates/hes-shell/src/appearance.rs`
 
@@ -95,8 +109,9 @@ Fonts: titles and labels `Instrument Sans` (500 titles, 450 labels, natural case
 | File | 12.0 | What to check |
 | --- | --- | --- |
 | [01-home.html](01-home.html) | 1 | Content rows. Focus on one poster. Settings is not on the home focus path; Menu / Start opens it. |
+| [01-home-offline.html](01-home-offline.html) | 1 (D2) | Same home while the hub is offline: cached snapshot read-only, cards dim, OK does nothing, top bar marks `Offline`. |
 | [02-same-title.html](02-same-title.html) | 2 | One item listed in two rows. Focus stays on its own card. |
-| [03-no-sources.html](03-no-sources.html) | 3 | Only “Add content”. Empty rows are hidden. OK opens Settings › Content sources. |
+| [03-no-sources.html](03-no-sources.html) | 3 | Only “Add content”, with the on-screen OK hint. Empty rows are hidden. OK opens Settings › Content sources. |
 | [04-game-states.html](04-game-states.html) | 4 | Installed, not installed, downloading. Only the first starts; the others dim, carry a short reason badge and the weaker bracket. |
 | [05-playback.html](05-playback.html) | 5 | Fullscreen playback, no persistent controls. |
 | [05-return.html](05-return.html) | 5 | Back returns focus to the card that was playing. |

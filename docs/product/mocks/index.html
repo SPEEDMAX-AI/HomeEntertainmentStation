@@ -40,7 +40,7 @@
   <h1>12.0 · v0.1 screens</h1>
   <p>1920×1080，10 英尺电视界面，遥控器或手柄，默认深色主题。<b>品红条和粉色标签是评审标注，不是界面</b>。</p>
   <p>视觉层用 Speed 设计系统，已随仓库放在 <code>apps/web-launcher-mock/design-system/</code>（speed.css + 字体 + 壁纸 + token）。焦点是<b>四角点阵半包边</b>：卡片、面板、对话框用大号，按钮和选项用小号；能到达但不能运行的卡片用同一套点阵的小号 + 45% 透明度。强调色 #C7102C 表示「就是这个」，绿色小点 + Online 是不可聚焦的网络状态。</p>
-  <p>每个屏幕下面的链接可以打开同一画面的实时 HTML 版。改动说明、与 <code>hes-shell</code> 的对齐点、以及给 <code>appearance.rs</code> 的 token / metrics 对照表写在 README.md 里。</p>
+  <p>每个屏幕下面的链接可以打开同一画面的实时 HTML 版。改动说明、与 <code>hes-shell</code> 的对齐点、产品确认过的 10 条口径、以及给 <code>appearance.rs</code> 的 token / metrics 对照表写在 README.md 里。</p>
 </header>
 <main>
   <section>
@@ -49,13 +49,18 @@
     <figure><img src="01-home.png" alt="12.0 1 Home"><div class="links"><a href="01-home.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
+    <h2><span>12.0 · 1</span>Home — 离线（D2）</h2>
+    <p class="note">hub 离线时用缓存快照只读画首页：卡片压暗、确认键不做任何事（所以焦点那张用弱焦点），顶栏那颗状态位变红点 + Offline。超过 10 分钟没连上 hub 则丢弃快照，改显示「后端没起来」。不是新开一屏，是首页的变体（和 05 的播放/返回同一种做法）。</p>
+    <figure><img src="01-home-offline.png" alt="12.0 1 Home offline"><div class="links"><a href="01-home-offline.html" target="_blank">实时 HTML</a></div></figure>
+  </section>
+  <section>
     <h2><span>12.0 · 2</span>同一片名在两行</h2>
     <p class="note">同一个条目出现在两行里是合法的：焦点身份带行维度。焦点停在自己的那张卡上，不会跳到另一行的副本。</p>
     <figure><img src="02-same-title.png" alt="12.0 2 Same item in two rows"><div class="links"><a href="02-same-title.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
     <h2><span>12.0 · 3</span>没有内容源</h2>
-    <p class="note">空行不显示，只剩一张「Add content」卡；文案是 hub 的 slot 字符串。按 OK 进设置里的内容来源（电影目录列表），不是文件浏览器。</p>
+    <p class="note">空行不显示，只剩一张「Add content」卡；文案是 hub 的 slot 字符串，屏上直接写「Press OK to open Settings ‹ Content sources.」，不靠评审标注。按 OK 进设置里的内容来源（电影目录列表），不是文件浏览器。</p>
     <figure><img src="03-no-sources.png" alt="12.0 3 No sources"><div class="links"><a href="03-no-sources.html" target="_blank">实时 HTML</a></div></figure>
   </section>
   <section>
