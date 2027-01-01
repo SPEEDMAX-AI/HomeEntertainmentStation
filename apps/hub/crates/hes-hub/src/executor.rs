@@ -17,14 +17,58 @@ use crate::hub::Hub;
 #[cfg(unix)]
 mod unix {
     use std::sync::atomic::AtomicBool;
+    use std::path::PathBuf;
     use std::sync::Arc;
+    use std::time::Duration;
 
-    use chrono::Utc;
-    use hes_actions::session::PlaybackSignal;
-    use hes_core::{ItemId, SessionId};
-    use hes_media::{EndReason, MediaEvent, PlayRequest};
+    use chrono::{DateTime, SecondsFormat, Utc};
+    use hes_actions::session::{AdoptedSession, PlaybackSignal, SessionState};
+    use hes_core::{DeviceId, ItemId, ProfileId, SessionId};
+    use hes_media::{EndReason, MediaEvent, MpvConnection, PlayRequest};
+    use serde::{Deserialize, Serialize};
 
     use crate::hub::Hub;
+
+    /// 接管档案（`mpv-<short>.session.json`）：hub 重启后凭它认回还在播的播放器。
+    /// socket 名只取会话 id 的前 16 个字符，所以除了 socket 还得有一份档案记着是谁在播。
+    #[derive(Debug, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct SessionFile {
+        session_id: String,
+        item_id: String,
+        device_id: String,
+        profile_id: String,
+        started_at: String,
+        #[serde(default)]
+        return_to: Option<String>,
+    }
+
+    /// 起播放器时把接管档案写到 socket 旁边；播放器结束（观察线程收工）时删掉。
+    fn write_session_file(hub: &Hub, session_id: &SessionId) -> Option<PathBuf> {
+        let session = hub.session_of(session_id)?;
+        let path = hub.player_config().session_file(session_id.as_str());
+        let file = SessionFile {
+            session_id: session.id.as_str().to_owned(),
+            item_id: session.item_id.as_str().to_owned(),
+            device_id: session.device_id.as_str().to_owned(),
+            profile_id: session.profile_id.as_str().to_owned(),
+            started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
+            return_to: session.return_to.clone(),
+        };
+        match serde_json::to_string(&file) {
+            Ok(text) => match std::fs::write(&path, text) {
+                Ok(()) => Some(path),
+                Err(error) => {
+                    tracing::warn!(%error, path = %path.display(), "could not write the session file");
+                    None
+                }
+            },
+            Err(error) => {
+                tracing::warn!(%error, "could not serialise the session file");
+                None
+            }
+        }
+    }
 
     /// 起播放器，并把它的进度接到 hub 的会话账本上。
     pub fn start_playback(
@@ -62,12 +106,110 @@ mod unix {
         let Some(hub_arc) = crate::hub::arc_of(hub) else {
             return;
         };
+        let session_file = write_session_file(hub, session_id);
         let session_for_thread = session_id.clone();
         let socket = handle.socket.clone();
         let log = handle.log.clone();
         let _ = std::thread::Builder::new()
             .name(format!("mpv-{}", session_id.as_str()))
-            .spawn(move || watch_playback(hub_arc, session_for_thread, socket, log));
+            .spawn(move || watch_playback(hub_arc, session_for_thread, socket, log, session_file));
+    }
+
+    /// hub 重启后的接管（HUB-RUNTIME §3 / 验收 6 第 2、3 条）：运行时目录里每个接管档案，
+    /// 只要它旁边的 socket 还有人应答，就把那个播放器重新纳入会话账本并继续盯进度。
+    ///
+    /// 档案在而 socket 没人应答 = 播放器已经不在了：档案和 socket 文件都是垃圾，删掉。
+    pub fn reattach(hub: &Hub) {
+        let config = hub.player_config().clone();
+        let Ok(entries) = std::fs::read_dir(&config.runtime_dir) else {
+            return;
+        };
+        let mut adopted = 0usize;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("");
+            if !(name.starts_with("mpv-") && name.ends_with(".session.json")) {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(file) = serde_json::from_str::<SessionFile>(&text) else {
+                tracing::warn!(path = %path.display(), "ignoring a malformed session file");
+                let _ = std::fs::remove_file(&path);
+                continue;
+            };
+            let socket = config.socket_path(&file.session_id);
+            let log = config.log_path(&file.session_id);
+
+            // 问一下播放器现在播到哪：能答上来才算活着，答不上来就是旧 socket 文件。
+            let mut conn = match MpvConnection::connect(&socket, Duration::from_millis(400)) {
+                Ok(conn) => conn,
+                Err(_) => {
+                    let _ = std::fs::remove_file(&path);
+                    let _ = std::fs::remove_file(&socket);
+                    continue;
+                }
+            };
+            let seconds = |value: serde_json::Value| {
+                value.as_f64().map(|s| (s.max(0.0) * 1000.0) as u64)
+            };
+            let Some(position_ms) = conn.get_property("time-pos").ok().and_then(seconds) else {
+                // socket 在，但里面没有在播的东西：留着文件只会误导下一次重启。
+                drop(conn);
+                let _ = std::fs::remove_file(&path);
+                let _ = std::fs::remove_file(&socket);
+                continue;
+            };
+            let duration_ms = conn.get_property("duration").ok().and_then(seconds).unwrap_or(0);
+            let paused = conn
+                .get_property("pause")
+                .ok()
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false);
+            drop(conn);
+
+            let now = Utc::now();
+            let started_at = DateTime::parse_from_rfc3339(&file.started_at)
+                .map(|time| time.with_timezone(&Utc))
+                .unwrap_or(now);
+            let session = AdoptedSession {
+                id: SessionId::new(file.session_id.clone()),
+                item_id: ItemId::new(file.item_id.clone()),
+                device_id: DeviceId::new(file.device_id.clone()),
+                profile_id: ProfileId::new(file.profile_id.clone()),
+                state: if paused {
+                    SessionState::Paused
+                } else {
+                    SessionState::Playing
+                },
+                position_ms,
+                duration_ms,
+                started_at,
+                return_to: file.return_to.clone(),
+            };
+            hub.adopt_session(session);
+            tracing::info!(
+                session = %file.session_id,
+                item = %file.item_id,
+                position_ms,
+                duration_ms,
+                "re-attached to a player that outlived the last hub"
+            );
+            adopted += 1;
+
+            let Some(hub_arc) = crate::hub::arc_of(hub) else {
+                return;
+            };
+            let session_id = SessionId::new(file.session_id.clone());
+            let session_file = Some(path.clone());
+            let _ = std::thread::Builder::new()
+                .name(format!("mpv-{}", session_id.as_str()))
+                .spawn(move || watch_playback(hub_arc, session_id, socket, log, session_file));
+        }
+        if adopted > 0 {
+            tracing::info!(adopted, "re-attached players after restart");
+        }
     }
 
     /// 观察一根线程：从 mpv 的 socket 读进度与结束，然后回调 hub。
@@ -76,6 +218,7 @@ mod unix {
         session_id: SessionId,
         socket: std::path::PathBuf,
         log: std::path::PathBuf,
+        session_file: Option<std::path::PathBuf>,
     ) {
         let (tx, rx) = std::sync::mpsc::channel::<MediaEvent>();
         let cancel = Arc::new(AtomicBool::new(false));
@@ -119,6 +262,12 @@ mod unix {
             // 观察线程没收到 end-file 就断了（播放器被杀）：会话也得结掉，不然列表里会挂个幽灵。
             hub.on_playback_signal(&session_id, PlaybackSignal::Ended, Utc::now());
         }
+        // 播放器走了，接管档案和 socket 文件都没用了：留着它们，下一次重启的接管会去撞
+        // 一个死 socket，运行时目录也会越积越多（被 kill 的 mpv 不会自己收走 socket）。
+        if let Some(path) = session_file {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = std::fs::remove_file(&socket);
     }
 
     /// 拉起 Steam 游戏（`steam -applaunch <appid>`）。起完就完成，不追踪游戏进程。
@@ -154,7 +303,7 @@ mod unix {
 }
 
 #[cfg(unix)]
-pub use unix::{launch_steam, start_playback};
+pub use unix::{launch_steam, reattach, start_playback};
 
 /// 非 Unix 开发机构建用的桩：不真起播放器，但把会话正确结掉。
 #[cfg(not(unix))]
@@ -174,3 +323,7 @@ pub fn start_playback(
 pub fn launch_steam(app_id: &str, uri: &str) {
     tracing::warn!(app_id, uri, "steam launch needs a unix host");
 }
+
+/// 非 Unix：没有 mpv socket 可接管（`--input-ipc-server` 是 Unix socket）。
+#[cfg(not(unix))]
+pub fn reattach(_hub: &Hub) {}

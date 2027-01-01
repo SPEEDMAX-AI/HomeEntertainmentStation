@@ -93,6 +93,9 @@ impl Hub {
         });
         hub.rebuild_home();
         hub.refresh_session_view(1);
+        // HUB-RUNTIME §3: a hub restart must pick up the players that are still running
+        // (acceptance 6). Nothing to do when there are none.
+        crate::executor::reattach(&hub);
         Ok(hub)
     }
 
@@ -183,6 +186,32 @@ impl Hub {
                 .collect(),
         };
         *self.sessions_view.write().unwrap() = Arc::new(response);
+    }
+
+    /// 会话的一份拷贝（`executor` 写接管档案要用）。
+    pub fn session_of(&self, session_id: &SessionId) -> Option<hes_actions::session::Session> {
+        self.sessions.lock().unwrap().session(session_id).cloned()
+    }
+
+    /// 认回一个还在播的会话（hub 重启后由 `executor::reattach` 调）。
+    ///
+    /// 会话直接进账本（`Playing`/`Paused`，位置来自播放器的 `time-pos`），进度立刻落盘并
+    /// 重算首页（这样 `/v1/home` 的进度不是重启前那一份），会话列表 bump 一次。
+    pub fn adopt_session(&self, session: hes_actions::session::AdoptedSession) {
+        let update = ProgressUpdate {
+            profile_id: session.profile_id.clone(),
+            item_id: session.item_id.clone(),
+            position_ms: session.position_ms,
+            duration_ms: session.duration_ms,
+            finished: false,
+        };
+        self.sessions.lock().unwrap().adopt(session);
+        if let Err(error) = self.persist_progress(&update, true) {
+            tracing::error!(%error, "could not persist the re-attached session's progress");
+        }
+        let revision = self.bus.sessions_revision() + 1;
+        self.refresh_session_view(revision);
+        self.bus.publish_sessions();
     }
 
     /// 播放器观察线程报上来的信号（`executor` 调）。

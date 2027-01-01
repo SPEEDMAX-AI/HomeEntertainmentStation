@@ -23,6 +23,6 @@ pub use settings::PlayerConfig;
 
 #[cfg(unix)]
 pub use mpv::{
-    classify_failure, mpv_args, start, watch, MediaEvent, MpvConnection, PlayRequest,
-    PlaybackHandle,
+    classify_failure, mpv_args, start, watch, write_input_conf, MediaEvent, MpvConnection,
+    PlayRequest, PlaybackHandle, INPUT_CONF,
 };

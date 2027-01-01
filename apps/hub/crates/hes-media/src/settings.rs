@@ -44,5 +44,17 @@ impl PlayerConfig {
     pub fn log_path(&self, session_id: &str) -> PathBuf {
         self.runtime_dir.join(format!("mpv-{}.log", Self::short_id(session_id)))
     }
+
+    /// 会话的接管档案：hub 重启后凭它（加上同名的 socket）认回还在播的播放器。
+    /// 播放器活着，档案就在；播放器结束，观察线程删掉它。
+    pub fn session_file(&self, session_id: &str) -> PathBuf {
+        self.runtime_dir
+            .join(format!("mpv-{}.session.json", Self::short_id(session_id)))
+    }
+
+    /// 给 mpv 的 `--input-conf` 文件：退出键由它接管（见 `mpv::write_input_conf`）。
+    pub fn input_conf_path(&self) -> PathBuf {
+        self.runtime_dir.join("input.conf")
+    }
 }
 

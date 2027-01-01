@@ -71,6 +71,20 @@ pub struct PlanOpen {
     pub duration_ms: u64,
 }
 
+/// 接管一个还在播的会话时要什么（hub 重启后从接管档案 + 播放器的 `time-pos` 填）。
+#[derive(Debug, Clone)]
+pub struct AdoptedSession {
+    pub id: SessionId,
+    pub item_id: ItemId,
+    pub device_id: DeviceId,
+    pub profile_id: ProfileId,
+    pub state: SessionState,
+    pub position_ms: u64,
+    pub duration_ms: u64,
+    pub started_at: DateTime<Utc>,
+    pub return_to: Option<String>,
+}
+
 /// 进度多久落一次盘。播放器大约每秒报几次位置，5 秒一次写对 SQLite 足够友好。
 const PERSIST_INTERVAL_MS: u64 = 5_000;
 
@@ -147,6 +161,31 @@ impl SessionManager {
         self.active = Some(open.session_id.clone());
 
         persisted
+    }
+
+    /// 接管一个已经在播的会话（hub 重启后凭 socket 认回来的播放器）。
+    ///
+    /// 和 `plan_accepted` 的区别：没有新 plan，会话状态来自播放器本身（`Playing`/`Paused`、
+    /// 当前 `time-pos`）。位置就是「已落盘」的基线，下一次落盘在 5 秒后。
+    pub fn adopt(&mut self, adopted: AdoptedSession) {
+        let now = Utc::now();
+        let session = Session {
+            id: adopted.id,
+            item_id: adopted.item_id,
+            device_id: adopted.device_id,
+            profile_id: adopted.profile_id,
+            state: adopted.state,
+            position_ms: adopted.position_ms,
+            duration_ms: adopted.duration_ms,
+            started_at: adopted.started_at,
+            updated_at: now,
+            return_to: adopted.return_to,
+            persisted_ms: adopted.position_ms,
+        };
+        if session.state != SessionState::Ended {
+            self.active = Some(session.id.clone());
+        }
+        self.sessions.insert(session.id.clone(), session);
     }
 
     /// plan 还在有效期内吗（签发后没被用过就过期了）。
@@ -293,6 +332,40 @@ mod tests {
             return_to: Some("home".into()),
             duration_ms,
         }
+    }
+
+    #[test]
+    fn an_adopted_session_is_live_and_keeps_tracking() {
+        // hub 重启后认回一个还在播的播放器：会话直接是 Playing，位置来自 mpv 的 time-pos，
+        // 而且它成为 active（下一次播放会接管它并落盘进度）。
+        let mut manager = SessionManager::new();
+        let now = Utc::now();
+        let adopted = AdoptedSession {
+            id: SessionId::new("ses_restart"),
+            item_id: ItemId::new("item-9"),
+            device_id: DeviceId::new("hub"),
+            profile_id: ProfileId::new("default"),
+            state: SessionState::Playing,
+            position_ms: 12_000,
+            duration_ms: 90_000,
+            started_at: now - Duration::seconds(30),
+            return_to: Some("home".into()),
+        };
+        manager.adopt(adopted);
+
+        assert_eq!(manager.live_sessions().len(), 1);
+        assert_eq!(manager.active().map(|session| session.id.as_str()), Some("ses_restart"));
+        assert_eq!(manager.session(&SessionId::new("ses_restart")).unwrap().position_ms, 12_000);
+
+        // 观察线程的下一个信号照常推进进度（5 秒后才再落盘）。
+        assert!(manager
+            .playback_signal(&SessionId::new("ses_restart"), PlaybackSignal::Position(13_000), now)
+            .is_none());
+        assert_eq!(manager.session(&SessionId::new("ses_restart")).unwrap().position_ms, 13_000);
+        let update = manager
+            .playback_signal(&SessionId::new("ses_restart"), PlaybackSignal::Position(18_000), now)
+            .expect("5 s later the progress is written again");
+        assert_eq!(update.position_ms, 18_000);
     }
 
     #[test]
