@@ -15,14 +15,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.launch
 import com.speedtv.launcher.runtime.data.RuntimeGraph
-import com.speedtv.launcher.runtime.data.watchingapi.WatchingApi
-import com.speedtv.launcher.runtime.data.watchingapi.WatchingApiServer
-import com.speedtv.launcher.runtime.data.watchingapi.WatchingApiSnapshot
-import com.speedtv.launcher.runtime.data.watchingapi.WatchingAssetStore
-import com.speedtv.launcher.runtime.domain.model.MediaItem
 import com.speedtv.launcher.ui.LauncherAction
 import com.speedtv.launcher.ui.LauncherScreen
 import com.speedtv.launcher.ui.LauncherViewModel
@@ -37,9 +30,6 @@ class MainActivity : ComponentActivity() {
   private val viewModel: LauncherViewModel by viewModels {
     LauncherViewModelFactory(runtimeGraph)
   }
-  private lateinit var watchingApiServer: WatchingApiServer
-  private lateinit var watchingAssetStore: WatchingAssetStore
-  @Volatile private var watchingApiSnapshot = WatchingApiSnapshot()
 
   override fun onResume() {
     super.onResume()
@@ -154,7 +144,7 @@ class MainActivity : ComponentActivity() {
         viewModel.onAction(LauncherAction.CloseOverlay)
       }
     })
-    startWatchingApiServer()
+    startWatchingApi()
     enableEdgeToEdge()
     setContent {
       SpeedTvTheme {
@@ -174,56 +164,12 @@ class MainActivity : ComponentActivity() {
   }
 
   /**
-   * Starts the loopback-only Relay TV Watching API (127.0.0.1:8787) for the lifetime of the
-   * launcher Activity. The desktop UI reaches it through `adb forward tcp:8787 tcp:8787`.
+   * The loopback-only Relay TV Watching API (127.0.0.1:8787) runs in [WatchingApiService]: the
+   * desktop UI reaches it through `adb forward tcp:8787 tcp:8787`, and the foreground service
+   * keeps it answering while another app holds the screen.
    */
-  private fun startWatchingApiServer() {
-    watchingAssetStore = WatchingAssetStore(applicationContext)
-    val server = WatchingApiServer(
-      snapshotProvider = { watchingApiSnapshot },
-      assetResolver = watchingAssetStore,
-      launcherVersion = launcherVersionName(),
-      providerLabel = ::resolveWatchingProviderLabel,
-      onError = { error -> android.util.Log.e("SpeedTV", "Watching API error", error) },
-    )
-    watchingApiServer = server
-    if (server.start()) {
-      android.util.Log.i("SpeedTV", "Watching API listening on ${WatchingApi.baseUrl(server.boundPort ?: WatchingApi.PORT)}/v1")
-    } else {
-      android.util.Log.w("SpeedTV", "Watching API failed to bind ${WatchingApi.HOST}:${WatchingApi.PORT}")
-    }
-    lifecycleScope.launch {
-      viewModel.uiState.collect { state ->
-        val continueWatching = state.watchingContinueWatching.orEmpty()
-        val recommendations = state.watchingRecommendations.orEmpty()
-        watchingAssetStore.update(continueWatching, recommendations)
-        watchingApiSnapshot = WatchingApiSnapshot(
-          ready = state.watchingDataReady,
-          continueWatching = continueWatching,
-          recommendations = recommendations,
-        )
-      }
-    }
-  }
-
-  private fun launcherVersionName(): String = runCatching {
-    packageManager.getPackageInfo(packageName, 0).versionName
-  }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0"
-
-  private fun resolveWatchingProviderLabel(item: MediaItem): String {
-    val fallback = WatchingApi.defaultProviderLabel(item)
-    val pkg = item.sourcePackageName?.trim()?.takeIf { it.isNotEmpty() } ?: return fallback
-    // Known packages / human-readable channel names resolve in the pure mapper already.
-    if (fallback != pkg) return fallback
-    val label = runCatching {
-      packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString().trim()
-    }.getOrNull()
-    return label?.takeIf { it.isNotEmpty() } ?: fallback
-  }
-
-  override fun onDestroy() {
-    if (::watchingApiServer.isInitialized) watchingApiServer.stop()
-    super.onDestroy()
+  private fun startWatchingApi() {
+    WatchingApiService.start(this)
   }
 
   /**

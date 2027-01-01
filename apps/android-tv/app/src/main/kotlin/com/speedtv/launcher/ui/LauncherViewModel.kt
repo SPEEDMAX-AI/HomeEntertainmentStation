@@ -362,12 +362,11 @@ class LauncherViewModel(
 
   private fun applySnapshot(snapshot: LauncherSnapshot) {
     val current = mutableState.value
-    val resolvedApps = snapshot.apps.sectionValue()
     val updatedContent = current.content.copy(
-      libraryApps = resolvedApps.takeIf { it.isNotEmpty() } ?: current.content.libraryApps,
-      dockApps = resolvedApps.takeIf { it.isNotEmpty() }?.take(6) ?: current.content.dockApps,
-      inputs = snapshot.inputs.sectionValue().takeIf { it.isNotEmpty() } ?: current.content.inputs,
-      continueWatching = snapshot.continueWatching.sectionValue().takeIf { it.isNotEmpty() } ?: current.content.continueWatching,
+      libraryApps = snapshot.apps.replacingPlaceholder(current.content.libraryApps),
+      dockApps = snapshot.apps.replacingPlaceholder(current.content.dockApps).take(6),
+      inputs = snapshot.inputs.replacingPlaceholder(current.content.inputs),
+      continueWatching = snapshot.continueWatching.replacingPlaceholder(current.content.continueWatching),
       recommendations = snapshot.recommendations.sectionValue(),
     )
     val staleSections = buildSet {
@@ -376,16 +375,10 @@ class LauncherViewModel(
       if (snapshot.continueWatching.showsStaleContent()) add(LauncherContentSection.CONTINUE_WATCHING)
       if (snapshot.recommendations.showsStaleContent()) add(LauncherContentSection.RECOMMENDED)
     }
-    val realContinue = snapshot.continueWatching.loadedValue()
-    val realRecommended = snapshot.recommendations.loadedValue()
-    val watchingReady = current.watchingDataReady || realContinue != null || realRecommended != null
     var updated = current.copy(
       content = updatedContent,
       staleContentSections = staleSections,
       nowPlaying = (snapshot.nowPlaying as? com.speedtv.launcher.runtime.domain.AsyncValue.Success)?.value,
-      watchingDataReady = watchingReady,
-      watchingContinueWatching = realContinue ?: current.watchingContinueWatching,
-      watchingRecommendations = realRecommended ?: current.watchingRecommendations,
     )
     val focus = updated.focusedId
     val invalidContentFocus = when (focus) {
@@ -640,24 +633,24 @@ private fun <T> AsyncValue<List<T>>.showsStaleContent(): Boolean = when (this) {
   AsyncValue.NotLoaded -> false
 }
 
-/**
- * Real list once loaded (Success or last-known previous); null when no real data exists yet.
- * The repository falls back to the complete mock section for the UI when real providers are
- * empty/failed (sourceId "local-mock-*"); the Watching API must never expose those mock
- * cards, so a mock-sourced section maps to a real empty list instead of its values.
- */
-private fun <T> AsyncValue<List<T>>.loadedValue(): List<T>? = when (this) {
-  is AsyncValue.Success -> if (sourceId.startsWith("local-mock")) emptyList() else value
-  is AsyncValue.Loading -> previous
-  is AsyncValue.Failure -> previous
-  AsyncValue.NotLoaded -> null
-}
-
 private fun <T> AsyncValue<List<T>>.sectionValue(): List<T> = when (this) {
   is AsyncValue.Success -> value
   is AsyncValue.Loading -> previous.orEmpty()
   is AsyncValue.Failure -> previous.orEmpty()
   AsyncValue.NotLoaded -> emptyList()
+}
+
+/**
+ * Section content for the UI. A resolved answer replaces the placeholder even when it is empty:
+ * "nothing to continue watching yet" is the real state and must not keep showing sample cards.
+ * Only a section that is still resolving (or failed with nothing to fall back to) keeps the
+ * placeholder that is already on screen.
+ */
+private fun <T> AsyncValue<List<T>>.replacingPlaceholder(placeholder: List<T>): List<T> = when (this) {
+  is AsyncValue.Success -> value
+  is AsyncValue.Loading -> previous ?: placeholder
+  is AsyncValue.Failure -> previous ?: placeholder
+  AsyncValue.NotLoaded -> placeholder
 }
 
 private class RepositoryWidgetLayoutProvider(

@@ -210,7 +210,7 @@ class AggregatingLauncherRepositoryTest {
   }
 
   @Test
-  fun `fallback_selects_complete_mock_section_for_failure_or_empty_and_never_mixes_items`() = runTest {
+  fun `mock_section_only_replaces_failed_real_sources_and_never_hides_a_real_empty_section`() = runTest {
     val mocks = listOf(media("mock-1"), media("mock-2"), media("mock-3"), media("mock-4"))
     val mock = FakeContentProvider("mock", 1000, isMock = true, flow = flowOf(success("mock", mocks)))
     val denied = FakeContentProvider(
@@ -226,9 +226,11 @@ class AggregatingLauncherRepositoryTest {
     assertEquals(mocks, deniedValue.value)
     assertEquals("mock", deniedValue.sourceId)
 
+    // A real source that answered with zero items is the truth; sample rows must not replace it.
     val emptyValue = repository(listOf(mock, empty), SourceMode.SYSTEM_WITH_MOCK_FALLBACK)
       .observeSnapshot().first().continueWatching as AsyncValue.Success
-    assertEquals(mocks, emptyValue.value)
+    assertEquals(emptyList<MediaItem>(), emptyValue.value)
+    assertEquals("empty", emptyValue.sourceId)
 
     val realValue = repository(listOf(mock, partial), SourceMode.SYSTEM_WITH_MOCK_FALLBACK)
       .observeSnapshot().first().continueWatching as AsyncValue.Success

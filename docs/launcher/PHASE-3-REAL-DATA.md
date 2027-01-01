@@ -8,7 +8,7 @@
 - PackageManager Leanback catalog + real component launcher enabled
 - TvProvider Watch Next + Preview readers enabled
 - TvInputManager inputs enabled
-- Local mock providers remain registered only as whole-section fallback when a real source is empty or denied
+- Local mock providers remain registered only as whole-section fallback when every real source for that section failed to answer
 
 ## Physical TV probe (`Smart_TV_Pro`, Android 14, 4K panel)
 
@@ -28,9 +28,9 @@
 
 ## Fallback behavior
 
-- System app catalog empty/unavailable -> complete local mock section, never mixed cards
-- TvProvider Watch Next empty/denied -> local Continue Watching cards
-- TV inputs empty/unavailable -> local HDMI preview cards
+- System app catalog unavailable -> complete local mock section, never mixed cards
+- TvProvider Watch Next empty -> the real empty Continue Watching state (no sample cards); Watch Next denied/unavailable -> local Continue Watching cards
+- TV inputs unavailable -> local HDMI preview cards
 - Command failures surface safe toasts instead of claiming success
 
 ## Additional real integrations

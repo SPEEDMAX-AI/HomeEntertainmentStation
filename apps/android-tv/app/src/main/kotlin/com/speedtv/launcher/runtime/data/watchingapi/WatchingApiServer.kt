@@ -203,7 +203,7 @@ class WatchingApiServer(
         cursor = query["cursor"],
         nowMs = nowMs(),
         providerLabel = providerLabel,
-        assetBaseUrl = WatchingApi.baseUrl(actualPort.takeIf { it > 0 } ?: port),
+        assetBaseUrl = assetBaseUrlFor(headers["host"], actualPort.takeIf { it > 0 } ?: port),
       )
     } catch (e: WatchingQueryException) {
       respondJson(output, 400, "Bad Request", watchingErrorJson(e.code, e.message ?: "Invalid cursor"))

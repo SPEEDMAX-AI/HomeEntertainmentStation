@@ -1,12 +1,7 @@
-# Windows checkouts use CRLF by default; the files below are copied into (or run
-# inside) the Linux VM, where a CRLF shebang/desktop entry does not work.
-apps/desktop/vm/guest/** text eol=lf
-apps/desktop/vm/host/ssh.sh text eol=lf
-apps/desktop/scripts/vm-pad-bridge-guest.py text eol=lf
-apps/desktop/scripts/tvui-lock-auth.c text eol=lf
-
-# Same reason: qa/v01/guest/* is uploaded to and run on the Linux VM.
-qa/v01/guest/** text eol=lf
+# Shell/python helpers run on Linux hosts and in the Arch VM: keep LF even on Windows checkouts.
+*.sh text eol=lf
+*.py text eol=lf
+*.c text eol=lf
 
 # The SDDM theme ships the same background/font the shell uses; these are binaries
 # and must not go through the LF normalisation above.

@@ -403,6 +403,21 @@ class WatchingApiTest {
     assertNotNull(refused)
   }
 
+  @Test
+  fun `asset base url follows the request host header`() {
+    // The desktop client reaches the server through an adb forward, so the payload must use
+    // the Host it connected to (e.g. 8788 for an emulator), not the listen port.
+    assertEquals("http://127.0.0.1:8788", assetBaseUrlFor("127.0.0.1:8788"))
+    assertEquals("http://192.168.1.88:8787", assetBaseUrlFor(" 192.168.1.88:8787 "))
+    // Missing or malformed Host falls back to the device listen address.
+    assertEquals("http://127.0.0.1:8787", assetBaseUrlFor(null))
+    assertEquals("http://127.0.0.1:8787", assetBaseUrlFor(""))
+    assertEquals("http://127.0.0.1:8787", assetBaseUrlFor("evil/host"))
+    assertEquals("http://127.0.0.1:8787", assetBaseUrlFor("user@host"))
+    assertEquals("http://127.0.0.1:8787", assetBaseUrlFor("bad host"))
+    assertEquals("http://127.0.0.1:9000", assetBaseUrlFor(null, 9000))
+  }
+
   // ---------------------------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------------------------

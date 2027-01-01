@@ -387,7 +387,7 @@ Aggregation uses `supervisorScope` and a per-provider `catch`/query timeout. One
 - Apps: localized label lowercase, component flattened ID.
 - Take four for each M2 card section only after deterministic ranking.
 
-`SourceMode` is `MOCK_ONLY`, `SYSTEM_WITH_MOCK_FALLBACK`, or `SYSTEM_ONLY`. Default is `MOCK_ONLY`; QA/probe builds opt into fallback mode. In fallback mode a denied/unavailable/malformed **or empty** high-priority section selects the complete mock section. Never append mock cards to real cards. `SYSTEM_ONLY` shows the section's real empty/error state instead. Preview recommendations have no v1 mock section, so unavailable/empty hides Recommended.
+`SourceMode` is `MOCK_ONLY`, `SYSTEM_WITH_MOCK_FALLBACK`, or `SYSTEM_ONLY`. Default is `MOCK_ONLY`; device builds opt into fallback mode. In fallback mode a denied/unavailable/malformed high-priority section with no real answer selects the complete mock section; a real section that answered with zero items stays empty, so sample cards never stand in for "nothing to watch yet". Never append mock cards to real cards. `SYSTEM_ONLY` shows the section's real empty/error state instead. Preview recommendations have no v1 mock section, so unavailable/empty hides Recommended.
 
 ### 5.4 Widget layout capability
 
@@ -616,7 +616,7 @@ Own:
 - Registry priority then ID is deterministic across shuffled registration; duplicate registration fails early.
 - One provider throwing/timing out/returning malformed rows does not cancel healthy providers. Deduplication and ranking are stable.
 - Loading/success/failure carry previous data correctly; stale data survives refresh failure; no infinite loading for unsupported capability.
-- Fallback selects a complete mock section on denied/unavailable/empty in fallback mode and never mixes real/mock items. `SYSTEM_ONLY` exposes real empty state.
+- Fallback selects a complete mock section only when real sources failed to answer in fallback mode and never mixes real/mock items; a real empty section stays empty. `SYSTEM_ONLY` exposes real empty state.
 - Fake `WidgetLayoutProvider` verifies capability-off, revision conflict, delayed writes, latest-generation-wins, and cancel-after-in-flight-draft.
 - PackageManager fixture activities map to stable component IDs and explicit launch intents. TvProvider fake cursor tests malformed rows, null metadata, bounded progress, ranking, and observer cancellation.
 

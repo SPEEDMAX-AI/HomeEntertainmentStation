@@ -237,14 +237,16 @@ class AggregatingLauncherRepository(
       return mergeResolved(values, id, rank)
     }
 
-    val hasRealData = system.any { it.value is AsyncValue.Success && it.value.value.isNotEmpty() }
-    if (hasRealData) return mergeResolved(system, id, rank)
+    // A real source that answered wins, including an empty answer: "nothing to watch yet" is the
+    // truth and must not be dressed up as sample content. Only when every real source failed does
+    // a complete mock section stand in, and mock cards are never mixed into real ones.
+    val hasRealAnswer = system.any { it.value is AsyncValue.Success }
+    if (hasRealAnswer) return mergeResolved(system, id, rank)
 
     // Do not flash mock content while at least one real source is still resolving.
     val waitingForRealSource = system.any { it.value is AsyncValue.Loading || it.value is AsyncValue.NotLoaded }
     if (waitingForRealSource) return mergeResolved(system, id, rank)
 
-    // Empty and all terminal failures select a complete mock section, never individual mock cards.
     return if (mocks.isNotEmpty()) mergeResolved(mocks, id, rank) else mergeResolved(system, id, rank)
   }
 
