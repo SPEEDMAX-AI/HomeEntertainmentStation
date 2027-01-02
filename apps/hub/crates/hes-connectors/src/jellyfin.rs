@@ -594,6 +594,30 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
         };
     }
 
+    // A song shows its album's cover, the same way a local song inherits its album's cover file
+    // (O-10: the local music library did, the remote one did not). Jellyfin 12.4 sends
+    // `AlbumPrimaryImageTag` on the song - measured: `e01863f6ΓÇª` for a song whose album's
+    // `ImageTags.Primary` is the same tag, and `/Items/<albumId>/Images/Primary` answers 200.
+    // **Emby 4.10 sends no such tag**, and on that bench the albums have no image at all
+    // (`/Items/<albumId>/Images/Primary` ΓåÆ 404), so no tag means no key - a key here would be a
+    // 404 the shell has to swallow.
+    if kind == ItemKind::Track && !has_primary {
+        let album_has_art = item
+            .get("AlbumPrimaryImageTag")
+            .and_then(Value::as_str)
+            .map(|tag| !tag.trim().is_empty())
+            .unwrap_or(false);
+        let album_id = item
+            .get("AlbumId")
+            .and_then(Value::as_str)
+            .filter(|album| !album.trim().is_empty());
+        if let (true, Some(album_id)) = (album_has_art, album_id) {
+            let key = format!("remote:primary:{album_id}");
+            candidate.artwork.poster = Some(key.clone());
+            candidate.artwork.thumb = Some(key);
+        }
+    }
+
     candidate
         .external_ids
         .insert(connector_id.to_owned(), id.clone());

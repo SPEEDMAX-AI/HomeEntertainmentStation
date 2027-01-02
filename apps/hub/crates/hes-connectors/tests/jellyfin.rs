@@ -830,6 +830,127 @@ fn versions_of_a_title_come_from_the_item_itself_not_from_the_list() {
     assert_eq!(other.offers[0].locator, "item:64");
 }
 
+/// O-10: a remote song shows its album's cover like a local one does. Jellyfin 12.4 sends
+/// `AlbumPrimaryImageTag` on the song (the same tag as the album's `ImageTags.Primary`); Emby 4.10
+/// sends no tag and its albums have no image at all, so there nothing is inherited. Numbers and
+/// keys below are the measured ones (album `446215bfΓÇª`, tag `e01863f6ΓÇª`).
+#[test]
+fn a_song_inherits_its_album_cover_and_emby_sends_nothing_to_inherit() {
+    let album_id = "446215bfa7da25c761b47fee7b7b4e18";
+    let with_album_art = serde_json::json!({
+        "Items": [
+            {
+                "Id": album_id,
+                "Name": "Chopin - Ballades and Impromptus",
+                "Type": "MusicAlbum",
+                "ChildCount": 8,
+                "ImageTags": { "Primary": "e01863f6baec732290f1e3132feaf6b1" }
+            },
+            {
+                "Id": "d21f4c2f3a757c075ba3c172c83bd11c",
+                "Name": "Ballade no. 1 - Op. 23",
+                "Type": "Audio",
+                "AlbumId": album_id,
+                "Album": "Chopin - Ballades and Impromptus",
+                "AlbumPrimaryImageTag": "e01863f6baec732290f1e3132feaf6b1",
+                "IndexNumber": 1,
+                "ImageTags": {},
+                "BackdropImageTags": []
+            },
+            {
+                "Id": "own-art-song",
+                "Name": "A Song With Its Own Cover",
+                "Type": "Audio",
+                "AlbumId": album_id,
+                "AlbumPrimaryImageTag": "e01863f6baec732290f1e3132feaf6b1",
+                "ImageTags": { "Primary": "own-tag" }
+            }
+        ]
+    })
+    .to_string();
+
+    let transport = FakeTransport::new()
+        .get(&items_url(BASE, "user-1"), &with_album_art)
+        .get(
+            &format!("{BASE}/Users/user-1/Items/{album_id}?Fields=MediaSources"),
+            "{}",
+        );
+    let connector = RemoteConnector::new(Flavour::Jellyfin, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+    let by_title = |title: &str| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.title == title)
+            .unwrap_or_else(|| panic!("no candidate titled {title}"))
+    };
+
+    let song = by_title("Ballade no. 1 - Op. 23");
+    assert_eq!(
+        song.artwork.poster.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str()),
+        "the song points at its album's image key, not its own"
+    );
+    assert_eq!(
+        song.artwork.thumb.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str()),
+        "the thumb follows the poster, like a local song's cover does"
+    );
+    assert!(song.artwork.backdrop.is_none());
+
+    // A song that carries its own Primary tag keeps it rather than borrowing the album's.
+    let own = by_title("A Song With Its Own Cover");
+    assert_eq!(
+        own.artwork.poster.as_deref(),
+        Some("remote:primary:own-art-song")
+    );
+
+    // The album card itself is unchanged.
+    let album = by_title("Chopin - Ballades and Impromptus");
+    assert_eq!(
+        album.artwork.poster.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str())
+    );
+}
+
+#[test]
+fn a_song_without_an_album_image_tag_gets_no_cover_key_at_all() {
+    // Emby 4.10.3 sends `AlbumId` but no `AlbumPrimaryImageTag`, and its albums answer 404 for
+    // `/Images/Primary` - so nothing is emitted and nothing can 404.
+    let transport = FakeTransport::new()
+        .get(&items_url(BASE, "user-1"), &items_body())
+        .get(
+            &format!("{BASE}/Users/user-1/Items/movie-1?Fields=MediaSources"),
+            "{}",
+        )
+        .get(
+            &format!("{BASE}/Users/user-1/Items/episode-1?Fields=MediaSources"),
+            "{}",
+        );
+    let connector = RemoteConnector::new(Flavour::Emby, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+    let track = candidates
+        .iter()
+        .find(|candidate| candidate.title == "Track One")
+        .expect("the song is catalogued");
+    assert_eq!(
+        track.parent_native_key.as_deref(),
+        Some("remote:item:album-1")
+    );
+    assert!(
+        track.artwork.poster.is_none() && track.artwork.thumb.is_none(),
+        "no tag, no key: {:?}",
+        track.artwork
+    );
+}
+
 /// Two versions of the same title: the server answers two `MediaSources`, so the connector has to
 /// hand the hub one offer per version, each carrying the quality the badge and the version list
 /// are built from. Shape taken from Emby 4.10.3 (`MediaSources[].Id`, `Bitrate` in bits per

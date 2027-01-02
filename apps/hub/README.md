@@ -307,6 +307,12 @@ them out of `GET /v1/sources`.
   concept. `ChildCount`/`RecursiveItemCount` (requested through `Fields`) become
   `data.trackCount` on an album and `data.episodeCount` on a series when the server sends them,
   which is what `ItemRef.meta` projects.
+- **A song shows its album's cover** (O-10), the same way a local song inherits its album's cover
+  file. Jellyfin 12.4 sends `AlbumPrimaryImageTag` on the song - the same tag as the album's
+  `ImageTags.Primary`, and `/Items/<albumId>/Images/Primary` answers 200 - so the card gets
+  `remote:primary:<albumId>` for poster and thumb. **Emby 4.10 sends no such tag** (and its albums
+  answer 404 for `Images/Primary`), so nothing is emitted: no tag, no key, no 404 for the shell to
+  swallow. A song with its own `ImageTags.Primary` keeps its own key.
 - **Progress is read, not written**: the server's `UserData` becomes `ItemCandidate.resume`, and
   the store folds it into `user_state` for the default profile. A played item stores a full
   position (so continue-watching sees it finished), an untouched one stores nothing, and a
