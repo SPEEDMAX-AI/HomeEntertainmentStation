@@ -86,7 +86,7 @@ PAM lock screen, suspend, gamepad, Steam, AVD-in-VM.
 | Player | `mpv` + `ffmpeg` from the Arch repos (mpv 0.42, ffmpeg 9.1), so the hub can spawn the real player here (`mpv_args`, IPC, session start/stop, `cfg(unix)` tests) and `qa/v02/fetch-media.sh` can clip fixtures. Measured image growth **+565 MB** (5054 -> 5619 MB). **Read "mpv in the container" below before trusting a playback result** |
 | Hub config | `/work/apps/hub/deploy/hub.toml.example` copied to `~/.config/hes/hub.toml` on first start |
 | Data | `~/.local/share/hes`, inside the container |
-| Crate cache | named volume `hes-cargo-registry`; `target/` stays in your checkout |
+| Build cache | named volumes shared by every container on this host: `hes-cargo-registry` (crates) and `hes-cargo-target` (the cargo target dir, `CARGO_TARGET_DIR=/cargo/target`). The checkout is always `/work` inside, so a second container at the same commit finds GPUI and the rest already built (measured: `cargo build --release -p hes-shell` 7.8 s vs 89 s on an empty target volume); another commit rebuilds only what changed. Cargo locks the target dir, so two builds at once wait for each other. `target/` no longer lands in your checkout; `docker volume rm hes-cargo-target` resets the cache |
 | Check entry | `apps/hub/deploy/dev/check.sh` (`run-dev.sh check`) |
 
 Two things that follow from mounting a Delta worktree:

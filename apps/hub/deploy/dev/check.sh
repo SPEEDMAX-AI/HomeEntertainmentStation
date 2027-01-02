@@ -145,7 +145,9 @@ if [ "$skip_api" = 0 ]; then
       echo "== hub: starting a throwaway one"
       if [ -z "$hub_bin" ]; then hub_bin="${HES_CHECK_HUB_BIN:-}"; fi
       if [ -z "$hub_bin" ]; then
-        hub_bin="$repo/apps/hub/target/debug/hes-hub"
+        # The container sets CARGO_TARGET_DIR (shared volume); outside it the workspace
+        # target dir is the default.
+        hub_bin="${CARGO_TARGET_DIR:-$repo/apps/hub/target}/debug/hes-hub"
         # Always run cargo: it is a no-op when nothing changed, and build.rs re-runs when
         # HES_COMMIT changed (rerun-if-env-changed), so the binary's commit= line follows
         # the checkout instead of keeping the sha of the first build.
@@ -191,6 +193,7 @@ PY
 
     if [ -n "$hub_url" ]; then
       export HES_QA_HUB_URL="$hub_url" HES_CHECK_HUB_URL="$hub_url"
+      if [ -n "$hub_bin" ] && [ -x "$hub_bin" ]; then export HES_HUB_BIN="$hub_bin"; fi
       if [ -n "$check_cfg" ]; then
         export HES_CHECK_HUB_CONFIG="$check_cfg" HES_CHECK_HUB_LOG="$check_tmp/hub.log" HES_CHECK_DATA_DIR="$check_tmp/data"
       fi

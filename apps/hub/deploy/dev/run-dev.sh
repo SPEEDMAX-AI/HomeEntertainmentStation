@@ -77,28 +77,39 @@ case "$cmd" in
     want_id=$(dk image inspect -f '{{.Id}}' "$image")
     reuse=0
     if dk ps -a --format '{{.Names}}' | grep -qx "$name"; then
-      if [ "$(dk inspect -f '{{.Image}}' "$name")" = "$want_id" ]; then
-        dk start "$name" >/dev/null
-        reuse=1
-      else
+      have_id=$(dk inspect -f '{{.Image}}' "$name")
+      have_mounts=$(dk inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' "$name")
+      if [ "$have_id" != "$want_id" ]; then
         echo "container: $name (recreating: it was built on another image)"
         dk rm -f "$name" >/dev/null
+      elif ! printf '%s' " $have_mounts " | grep -q ' /cargo/target '; then
+        echo "container: $name (recreating: it has no shared cargo target volume yet)"
+        dk rm -f "$name" >/dev/null
+      else
+        dk start "$name" >/dev/null
+        reuse=1
       fi
     fi
     if [ "$reuse" = 0 ]; then
+      # Caches shared by every container on this host: the crate registry, and the cargo
+      # target dir (hes-cargo-target volume at /cargo/target, via CARGO_TARGET_DIR). The
+      # checkout is always /work inside, so a second container at the same commit finds
+      # GPUI and the rest already built; another commit rebuilds only what changed. Cargo
+      # locks the target dir, so two builds at once wait for each other.
+      cache_args="-v hes-cargo-registry:/root/.cargo/registry -v hes-cargo-target:/cargo/target -e CARGO_TARGET_DIR=/cargo/target"
       # Prefer the host GPU: Docker Desktop exposes it as /dev/dxg plus the WSL driver
       # dir. On a host without it the first run fails, so fall back to software rendering.
       gpu_args="--device /dev/dxg -v /usr/lib/wsl:/usr/lib/wsl"
       if ! dk run -d --name "$name" $gpu_args \
           -v "$workdir:/work" -w /work \
-          -v hes-cargo-registry:/root/.cargo/registry \
+          $cache_args \
           -e HES_COMMIT="$sha" --label "hes.head=$sha" \
           -p "127.0.0.1:$port:6080" \
           "$image" >/dev/null 2>&1; then
         dk rm -f "$name" >/dev/null 2>&1 || true
         dk run -d --name "$name" \
           -v "$workdir:/work" -w /work \
-          -v hes-cargo-registry:/root/.cargo/registry \
+          $cache_args \
           -e HES_COMMIT="$sha" --label "hes.head=$sha" \
           -p "127.0.0.1:$port:6080" \
           "$image" >/dev/null
