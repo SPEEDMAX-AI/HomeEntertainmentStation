@@ -50,3 +50,44 @@ it cannot fight the host bridge. Journal times below are `journalctl -o short-pr
 Note for the next run: `~/pad-bridge.py` kills the previous instance through `/run/pad-bridge.pid`,
 so a second bridge started by hand will silently take the pad away from the host wrapper. The
 checklist pad above avoids the pidfile for exactly that reason.
+
+## 2027-01-02 00:35 — M9: retro precheck on the VM (hub `812c53f`)
+
+Fixture built under `~/hes-fixtures/retro-probe/` (not QA's material): `roms/nes/Test Game.nes`,
+`roms/psx/Test Disc.cue`, `cores/mesen_libretro.so` + `cores/pcsx_rearmed_libretro.so`,
+an empty `bios/`. The source was declared in `~/.config/hes/hub.toml` (the only way to add a
+retro source — `POST /v1/sources` accepts `folder`/`steam`/`live`), the hub restarted, and
+`GET /v1/search?q=Test` read back. Then the fixture and the source were removed again.
+
+**Phase 1 — explicit `options.coresDir` / `options.biosDir`:**
+
+| item | `runnable` | `actions` | `retro` |
+|---|---|---|---|
+| `Test Game` (nes, core present, no BIOS needed) | `ok:true` | `["play"]` | `coreState:ready`, `biosState:ready` |
+| `Test Disc` (psx, core present, BIOS dir empty) | `ok:false`, `reasonCode:"missing-bios"` | **`[]`** | `coreState:ready`, `biosState:missing` |
+
+**Phase 2 — no `options` at all, only `~/.config/retroarch/cores/mesen_libretro.so` on disk
+(the Linux convention from §8):**
+
+| item | `runnable` | `actions` | `retro` |
+|---|---|---|---|
+| `Test Game` | `ok:true` | `["play"]` | `coreState:ready`, `biosState:ready` |
+| `Test Disc` (no `pcsx_rearmed` anywhere) | `ok:false`, `reasonCode:"missing-core"` | **`[]`** | `coreState:missing`, `biosState:missing` |
+
+So §8's two claims hold on the device: the Linux convention directory is found with no
+configuration (`Test Game` stayed playable from `~/.config/retroarch/cores` alone), and a game
+whose core or BIOS is missing carries `missing-core` / `missing-bios` **and no play offer**, so
+no plan can be built for it. Retro items do not appear in any home row yet (the retro row is a
+separate feature), they were read through `/v1/search`.
+
+Cleanup after the run: `DELETE /v1/sources/retro-probe` (204) before removing the `[[sources]]`
+block from `hub.toml` (a source dropped from the config file is not removed from the store by
+itself - the record stays `enabled`, so disable it through the API first), then the fixture
+directories were deleted and the hub restarted. `/v1/sources` is back to `movies` (active) and
+`emby` (error); `/v1/search?q=Test` is empty.
+
+Side observation from the same window: the `emby` source on this VM is in `state:"error"` and
+`GET /v1/sources` carries the error copy
+(`{"title":"Emby is not answering","body":"... The 43 items from the last scan are still listed,
+but they cannot play until it is back.","action":"Try again"}`) - the `SourceEntry.error` contract
+working against a real failing source.
