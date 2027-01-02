@@ -33,3 +33,20 @@ shell itself was only observed in the journal. A playing item was `Blender Short
 - The path QA uses already works and needs no daemon: the virtual **gamepad** (`~/pad-bridge.py`
   + the host wrapper `scripts/vm-pad-bridge.ps1`) sends uinput events the shell reads as a
   controller — D-pad right/left for M5, OK for confirm, BACK for M4/M2.
+
+## 2027-01-02 00:34 — VM at hub/shell `812c53f`, virtual pad driven by the checklist itself
+
+Input came from a virtual pad built with `UInput` (`ABS_HAT0X` for the D-pad, `BTN_SOUTH` = OK,
+`BTN_EAST` = BACK) — the same device shape `~/pad-bridge.py` creates, but without its pidfile so
+it cannot fight the host bridge. Journal times below are `journalctl -o short-precise`.
+
+| # | Result | Evidence |
+|---|---|---|
+| M2 shell keeps input while mpv is fullscreen | **pass** | Short OK on the focused card → `shell:action_sent item=f392bb89…`, `shell:sound name=ok`, session `ses_3488cf5ba138` playing with `mpv` running fullscreen; the next pad press (BACK) still reached the shell and produced `shell:control op=stop` |
+| M4 BACK stops and returns home | **pass** | `shell:control op=stop` at 00:34:19.271, `shell:sound name=back` at 00:34:19.405, `/v1/sessions` `[]`, `pgrep -cf "^mpv "` 0 — the film is gone and the shell is back on the home screen |
+| M5 long-press OK | **pass** | Hold OK 0.8 s → exactly **one** `shell:sound name=ok` (00:34:13.030) and **zero** `shell:action_sent`; a short OK 1.5 s later did send the action (00:34:14.520) |
+| M5 D-pad repeat 320/200 | **not measured here** | my pad's D-pad produced **no** `shell:focus` and no `edge` sound, whether sent as `ABS_HAT0X` ±1 or as `BTN_DPAD_RIGHT` — while the same pad's `BTN_SOUTH`/`BTN_EAST` worked in the same run. So the D-pad half of the mapping is not exercised by this harness. QA's O-1 covers the timing itself (first repeat ≈378 ms, then ≈200 ms, measured on the host pad bridge); re-run that one on this build through the host bridge if the timing is ever in doubt |
+
+Note for the next run: `~/pad-bridge.py` kills the previous instance through `/run/pad-bridge.pid`,
+so a second bridge started by hand will silently take the pad away from the host wrapper. The
+checklist pad above avoids the pidfile for exactly that reason.
