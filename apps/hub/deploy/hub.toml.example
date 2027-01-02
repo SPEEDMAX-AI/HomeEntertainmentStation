@@ -10,3 +10,35 @@
 # trees and every one of their folders shows up as a candidate (folders that already back a
 # source are filtered out).
 # media_roots = ["/home/deck/media", "/run/media/deck/Movies", "/home/deck/photos", "/home/deck/music"]
+
+# Devices the hub can pull content from and send steps to (V0.2-WIRE §5, 04-device-protocol
+# §2.5.8). One entry per TV: the hub builds the `android-tv:<deviceId>` source from it and is the
+# only one that talks to `<url>/d1/execute` (POST, body = the step).
+#
+# `token` is the device's bearer token (the TV requires it on every endpoint when it is bound off
+# loopback). It is a credential: set it in the `hub.toml` on the machine itself, never in git.
+# On the QA AVD it is the `watching_api_token` setting:
+#   adb -s emulator-5554 forward tcp:8788 tcp:8787
+#   adb -s emulator-5554 shell settings get global watching_api_token
+# [[devices]]
+# id = "tv-avd"
+# kind = "android-tv"
+# url = "http://127.0.0.1:8788"
+# token = "<from the device; never commit this>"
+#
+# The inputs the device declares become `inputs:<deviceId>` cards. `switch` is the device's own
+# answer: `system_picker` (Android TV can only raise the system picker), `native`, or `none`
+# (no card and no offer at all). `type` is the card's subtitle.
+# [[devices.inputs]]
+# id = "hdmi1"
+# label = "HDMI 1"
+# type = "hdmi"
+# switch = "system_picker"
+#
+# The hub's own box declares inputs with no kind and no url: `id = "self"`.
+# [[devices]]
+# id = "self"
+# [[devices.inputs]]
+# id = "hdmi1"
+# label = "HDMI 1"
+# switch = "native"

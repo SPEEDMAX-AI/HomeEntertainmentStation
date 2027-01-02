@@ -93,3 +93,30 @@ impl ProfileId {
         Self("default".to_owned())
     }
 }
+
+impl ConnectorId {
+    /// A per-device connector instance: `<connector>:<deviceId>` (domain 09 §2.1 - one TV is one
+    /// connector instance, `android-tv:tv-living-7f3a`).
+    ///
+    /// This is what a device source and its items carry, so `ItemRef.sourceId` names the device
+    /// (V0.2-WIRE §5.1) and a step can tell which device to send it to.
+    pub fn scoped(connector: &str, device_id: &str) -> Self {
+        Self(format!("{connector}{SCOPE}{device_id}"))
+    }
+
+    /// The connector that serves this id: the whole id, or the part before the device scope.
+    pub fn connector(&self) -> &str {
+        self.0.split_once(SCOPE).map(|(base, _)| base).unwrap_or(&self.0)
+    }
+
+    /// The device id when this id is device-scoped.
+    pub fn device(&self) -> Option<&str> {
+        self.0
+            .split_once(SCOPE)
+            .map(|(_, device)| device)
+            .filter(|device| !device.is_empty())
+    }
+}
+
+/// Separates a connector id from the device it is scoped to (`android-tv:tv-living-7f3a`).
+const SCOPE: char = ':';

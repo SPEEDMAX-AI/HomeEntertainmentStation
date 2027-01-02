@@ -316,6 +316,43 @@ declared in its capability document: `[ { id, label, type?, switch? } ]`.
   strategy }, on_failure: null }`. `device_step` refuses any other strategy, so `none` can never
   reach a plan even through a hand-built locator.
 
+## Devices (`[[devices]]`, V0.2-WIRE §5)
+
+`hub.toml` is the one place a device is declared: `{ id, kind, url, token?, inputs = [{ id,
+label, type?, switch? }] }`. `hes-hub::devices` turns it into a `DeviceRegistry`; three consumers
+read it and **no connector reads `hub.toml`**:
+
+- the `android-tv` connector's source - `location` = the device URL, `options = { deviceId, token? }`;
+- the `inputs` connector's source - `location` = the device id (`self` for this box),
+  `options.inputs` = what the device declared, passed through unchanged;
+- the hub's own `POST <device>/d1/execute` client.
+
+**Connector ids are device-scoped.** A device source is `android-tv:<deviceId>` (and
+`inputs:<deviceId>`), `ConnectorId::scoped` writes it, and `ConnectorRegistry::get` resolves it
+to the compiled `android-tv` connector - one connector serves every TV. That is also what makes
+`ItemRef.sourceId` name the device (`V0.2-WIRE` §5.1, QA G1) and what `DeviceRegistry::target_of`
+reads to find where a step goes (inputs read it off `input.deviceId` instead).
+
+**Plan solving**: an offer from a device connector becomes a **device step**, not local playback -
+`hes_actions` calls `Connector::device_step(locator, target_device)` and puts the result in a
+`Step` whose `target` is the device id (never `self`, never the hub) with **no session** (a deeplink
+or an input switch must not interrupt what is playing). `PlanEffect::ExecuteOnDevice` is the
+effect; a `device_step` error (nothing to launch, a strategy the device cannot perform) means
+**no plan at all**, never a plan that can only fail. `system_picker` inputs carry `ui.hint`, as
+`04-device-protocol` §2.4.3(3) requires.
+
+**Execution**: `POST <device>/d1/execute` with the step itself as the JSON body and the device's
+`Authorization: Bearer <token>` (S3). The client only posts to a URL from `hub.toml` (S7), never
+follows a redirect (S11 - `redirects(0)`), and times out on the step's own `timeoutMs`. HTTP 200
+only says the device handled the step; `{ status: succeeded | failed | pending }` is the verdict
+(`pending` = `system_picker` waiting for the user). A `failed` step runs its **step-level
+`onFailure` once** - the hub does that, the device never sees `onFailure` (A2: one hop). If that
+fails too, the confirm is refused instead of the plan being handed over: the shell's existing
+failure dialog is the copy from `FAILURE-COPY.md`, built by `device_failure_copy` - `INTENT_UNRESOLVED`
+(target app gone) and `BACKGROUND_BLOCKED` (the TV blocked a background launch) are plain
+failures, never retried automatically. `target == self` steps are the shell's (CONTRACT §1.2):
+the hub returns that plan and posts nothing.
+
 ## Tests
 
 ```
@@ -343,4 +380,8 @@ keeping the parent's own kind (album / artist / series); and for the files brows
 before files, a folder with no offer, `open` on previewable files, `unsupported-format` and no offer
 on the rest, hidden entries skipped, stable keys; and for `ItemRef.meta` + the generic `runnable`:
 year/duration/counts projected (an empty `meta` is left off the wire) and the store round trip of
-the `runnable_state` column (migration v5).
+the `runnable_state` column (migration v5); and for devices: `[[devices]]` parsing, the
+`android-tv:<deviceId>` / `inputs:<deviceId>` sources, the scoped connector id resolving to its
+connector, a confirm becoming a `open_intent` step on the device with the token in the header,
+the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFailure` fallback
+run exactly once, and a 302 never being followed (S11).

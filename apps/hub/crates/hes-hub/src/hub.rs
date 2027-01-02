@@ -35,6 +35,9 @@ pub struct Hub {
     reader: Reader,
     writer: Writer,
     registry: ConnectorRegistry,
+    /// `hub.toml` 的 `[[devices]]`（V0.2-WIRE §5）：设备源的来源，也是 `POST /d1/execute`
+    /// 能打到哪些地址、带哪个令牌的唯一真相。
+    devices: crate::devices::DeviceRegistry,
     bus: SharedBus,
     snapshot: RwLock<Arc<HomeSnapshot>>,
     sessions_view: RwLock<Arc<SessionsResponse>>,
@@ -76,6 +79,7 @@ impl Hub {
         };
 
         let hub = Arc::new_cyclic(|self_ref| Hub {
+            devices: crate::devices::DeviceRegistry::from_decls(&config.devices),
             config,
             reader,
             writer,
@@ -122,6 +126,10 @@ impl Hub {
 
     pub fn registry(&self) -> &ConnectorRegistry {
         &self.registry
+    }
+
+    pub fn devices(&self) -> &crate::devices::DeviceRegistry {
+        &self.devices
     }
 
     pub fn profile(&self) -> &ProfileId {
@@ -401,7 +409,9 @@ impl Hub {
         };
         hes_proto::SourceEntry {
             id: record.id.as_str().to_owned(),
-            kind: record.connector_id.as_str().to_owned(),
+            // 设备源的连接器 id 带设备作用域（`android-tv:tv-avd`）：线上的 `kind` 还是连接器
+            // 本身，设备是哪一个看 `id`。
+            kind: record.connector_id.connector().to_owned(),
             display_name,
             // 只露 `root`：连接器选项里有 token / password / apiKey 这类密钥
             // （manifest.secrets），`GET /v1/sources` 永远不带它们（v0.1 secrets 规则）。
@@ -734,13 +744,17 @@ impl HubApi for Hub {
             plan_ttl_seconds: self.config.plan_ttl_seconds,
             active_session: active_session.as_ref(),
             probe: &self.probe,
+            connectors: &self.registry,
         };
+        // 设备连接器的条目（一台电视的 Watch Next）不需要本机执行：步骤发给那台设备。
+        let device_target = self.devices.target_of(&item);
         let solved = hes_actions::solve(
             &ctx,
             &SolveRequest {
                 item: &item,
                 user_state: &user_state,
                 action: request.action,
+                device_target: device_target.as_ref(),
             },
         )
         .map_err(api_error)?;
@@ -774,6 +788,12 @@ impl HubApi for Hub {
                 title,
             ),
             PlanEffect::LaunchSteam { app_id, uri } => executor::launch_steam(app_id, uri),
+            // 设备步骤由 hub 发到那台设备（`POST <device>/d1/execute`，V0.2-WIRE §5.2）。
+            // 设备说失败（且退路也失败）时这里就是个 `Err`：那份 plan 不交给壳，一次按下去
+            // 没反应的确认比一次失败更难查（A14 的失败提示走壳的通用对话框）。
+            PlanEffect::ExecuteOnDevice { device_id, step } => {
+                crate::devices::execute(self, device_id, step, &item.title)?;
+            }
         }
 
         // 新会话落账后会话列表变了（WIRE §5：只 bump sessions revision）。
