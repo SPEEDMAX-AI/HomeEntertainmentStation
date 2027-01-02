@@ -61,8 +61,8 @@
 | Menu | Menu 键 | Start 短按 | 打开**快捷菜单**（设置 / 休眠 / 重启 / 关机；重启和关机二次确认，无应用列表、无锁屏、不进 `FocusId`、不进 `ActionPlan`） |
 
 - 启动后初始焦点永远在内容行第一张，不在顶栏、不在设置。
-- **顶栏顺序（老板 2027-01-01 口径）**：品牌字标 → 启用中的插件页签 → `Search`、`Settings`（两个写名字的可聚焦入口，同一个图标 + 文字形状、26 px 间距）→ 不可聚焦的 `Online` 与时钟。**`Settings` 不再只在 Menu 键后面**（普通用户不知道那个键）：任何设置页现在都是「上 + 确定」两下就到。**壳侧要做的是** `FocusId::in_top_bar` 把 `Settings` 一并盖住（现在只有 `Tab` 与 `Search`）并画出这个入口——归 shell 线（R4 #6）。
-- 设置与外观入口**仍不在首页默认焦点路径上**（CONTRACT A23 的本义）：默认焦点还是内容行第一张，顶栏要主动按上才到（和 `Search` 一样）；Menu 键快捷菜单照旧；`12.0·3` 的 `Add content` 卡仍是另一条路。**PRD/CONTRACT 里「Settings is not in the top bar」那句需要产品线改成「顶栏有可聚焦入口（`Search` 右边），默认焦点不变」**（架构线不改产品文档）。设计口径见 `docs/product/mocks/README.md`。
+- **顶栏顺序（老板 2027-01-01 口径）**：品牌字标 → 启用中的插件页签 → `Search`、`Settings`（两个写名字的可聚焦入口，同一个图标 + 文字形状、26 px 间距）→ 不可聚焦的 `Online` 与时钟。**内容来源不加 tab**；插件 tab 只在那个插件启用时才出现（一个插件都没启用 → 顶栏没有 tab）。**`Settings` 不再只在 Menu 键后面**（普通用户不知道那个键）：任何设置页现在都是「上 + 确定」两下就到。**壳侧要做的是** `FocusId::in_top_bar` 把 `Settings` 一并盖住（现在只有 `Tab` 与 `Search`）并画出这个入口——归 shell 线（R4 #6）。
+- 设置与外观入口**仍不在首页默认焦点路径上**（CONTRACT A23 的本义）：默认焦点还是内容行第一张，顶栏要主动按上才到（和 `Search` 一样）；Menu 键快捷菜单照旧；`12.0·3` 的 `Add content` 卡仍是另一条路。**产品线已改产品文档**（PRD §5.3、§12.0 第 12 条与约束、§12.2 规则 9、CONTRACT §1.4 + A23）为「顶栏有可聚焦入口（`Search` 正右边），默认焦点不变；不加来源 tab，插件 tab 只在启用时出现」——等它推上 sha 后入 R4 表；设计口径见 `docs/product/mocks/README.md`。
 - 快捷菜单里「设置」进设置首页（四行：内容来源 / 外观 / 插件 / 应用），子页 `Back` 回设置首页并落在刚才那一行。
 - **Linux/Wayland 上的键名（VM 实测，GPUI 用 xkb keysym 名）**：Menu 键是 `xf86menukb`、摇控器 Home 是 `xf86homepage`、Back 是 `back`；键盘的 `home` / `escape` / `m` 照旧保留。**`KEY_SEARCH`(217) 在 kwin keymap 里不发 keysym** → v0.1 的搜索入口是顶栏 Search 和 `/`，遥控器 Search 键无绑定（不当缺陷记）。
 
