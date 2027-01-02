@@ -218,7 +218,9 @@ series detail + episode list, poster wall, podcast episode list, photo album det
 settings — the eight mislabelled files were removed from `signoff-c580cc5/`. The complete per-screen
 line is `R4-joint-check.md` §0f: 15 screens clean, `#61` closed on `02-01`/`03-02`, open on the build
 = **#76** caption scrim, **#77** photo year, **#78** no focus ring on an action-less detail, the
-phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `e79d5dee`: R6 #3’s design frame
-half `5e01529` **merged** (frame count **68**; hub’s half awaited), **#76 shell half `dce356f` gated
-on code and held on design’s pass**, **#78 fix `bd99266f`** out with design to rule on a ringed `Back`
-chip.
+phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `3fd23000`: R6 #3’s design frame
+half `5e01529` **merged** (frame count **68**; hub’s half in progress), **#76 shell half `dce356f` gated
+on code and held on design’s pass**, **#78 shell half `bd99266` code-gated and held on design’s pass
+only** (hub answered: no `play` offer for a music album), and **#77 `c63221f` gated pending a
+narrowing** — the manager confirmed dropping the `DateTimeDigitized` fallback, so the rule is
+`DateTimeOriginal` or no year; amended sha awaited, `待合` when it lands.
