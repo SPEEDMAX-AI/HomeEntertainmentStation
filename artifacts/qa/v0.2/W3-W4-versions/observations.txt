@@ -1,0 +1,20 @@
+== search badges
+  emby | Caminandes - Llama Drama | [{"text": "1080p", "tone": "neutral"}]
+  emby | Caminandes 3 - Llamigos | []
+  folder | Caminandes 3 Llamigos | []
+  folder | Caminandes Llama Drama | []
+  folder | Caminandes Llama Drama | []
+  jellyfin | Caminandes: Llama Drama | [{"text": "1080p", "tone": "neutral"}]
+  jellyfin | Caminandes: Llamigos | []
+== detail emby
+  top keys: ['item', 'versions', 'primary']
+  primary: {"action": "play", "itemId": "838741df-2720-4b7b-b556-cab17e433ff4", "offerId": "of_00b08360", "label": "Play"}
+  versions: [{"offerId": "of_00b08360", "label": "Version 1", "resolution": "1080p", "default": true}, {"offerId": "of_01b084f3", "label": "Version 2", "resolution": "720p", "default": false}]
+  artwork: {"poster": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:78", "backdrop": null, "thumb": null}
+  plan(offerId=of_01b084f3): 200 offerId="of_01b084f3" startPositionMs=0
+  plan(unknown offerId): 400 {"error":{"code":"INVALID_ARGUMENT","message":"这个条目没有这个版本：of_deadbeef"}}
+== detail jellyfin
+  top keys: ['item', 'versions', 'primary']
+  primary: {"action": "play", "itemId": "412db01d-91c8-40b1-9f09-347db576b16b", "offerId": "of_ab679334", "label": "Play"}
+  versions: [{"offerId": "of_ab679334", "label": "Version 1", "resolution": "1080p", "default": true}, {"offerId": "of_1e970150", "label": "Version 2", "resolution": "720p", "default": false}]
+  artwork: {"poster": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:primary:e8301c4098a159b2ba4ddd2035b66a95", "backdrop": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:backdrop:e8301c4098a159b2ba4ddd2035b66a95", "thumb": null}
