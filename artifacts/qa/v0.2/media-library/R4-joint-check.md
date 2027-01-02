@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `9f00cbde` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `83c16660` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -507,7 +507,7 @@ needs the #61 shell half installed.
 | **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **closed — verified on device `70e75c9`** (`## 0e`). The four shell-only rows went through on the manager-authorised fallback; design has confirmed all four |
 | **#73** `4fc63f3` → `2d67994` | **verified on device `8516bbe`** — see `## 0d` |
 | **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** — see `## 0d`; the `S`-tile shot is no longer owed |
-| **#61** shell half `2f46b17` → merged `505f140` | **REOPENED** — installed on `505f140`, but its closure shot **cannot be taken**: no route on this build opens a single photo's detail, so the dialog is unreachable (`## 0e`). The shell half does what it says (`Play` withheld when there is no action, a slideshow plan chimes `edge`); the fix is for `hold::search_target` / `hold::list_target` to open a non-runnable item's detail (shell) |
+| **#61** shell half `2f46b17` → merged `505f140` | **REOPENED** — installed on `505f140`, but its closure shot **cannot be taken**: no route on this build opens a single photo's detail, so the dialog is unreachable (`## 0e`). The shell half does what it says (`Play` withheld when there is no action, a slideshow plan chimes `edge`); the fix is for `hold::search_target` / `hold::list_target` to open a non-runnable item's detail (shell). **Route fix `83cf098` is gated and in `待合`** (`origin/dev` `83c16660`, the architect's docs-only gate commit; trial merge on `ddd4bfe` zero conflicts, `apps/shell` 22 + 129 and `apps/hub` 41 green): **a card that is not runnable still opens its detail** — `hold::search_target` / `list_target` yield the item (so hold OK on a `beach` photo result opens the photo detail instead of chiming `edge`; `edge` now only when offline, `Nothing` for no card), Enter on an action-less search result opens the detail instead of being silent, and Enter on a child-list leaf (photo / track / file) opens its detail instead of fetching children and leaving the screen unchanged. The next build installs it with #75 and #65 |
 | **#71** `ab3f983` → merged `c26b838` | design, **docs-only** — in the `505f140` build |
 | **#75** `27f1930` → merged `e98f87d` | **hub, merged, not installed** — `missing-core` / `missing-bios` 409s now carry the English `title` / `body` from `FAILURE-COPY.md` note 14 (`<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.`). **Still owed: a `curl` of the 409 body (`title` / `body` / `message`)** |
 | **#63**, **#70** | installed, **still not exercised** — the cheap close (one failing plan plus one screen carrying a known plan failure) was not done in this round |
@@ -519,9 +519,10 @@ needs the #61 shell half installed.
 1. **#75's `curl`** of a `missing-core` / `missing-bios` 409 body (`title` / `body` / `message`);
 2. a cheap **#63 / #70** close: one failing plan (an item whose file is missing, so `plan` refuses)
    plus one screen carrying a known plan failure;
-3. **#61** once a shell fix opens a photo's detail from search: the dialog shot — route is search
-   `beach` → hold OK → photo detail → Enter (`01 - Red Roof` is not on this VM's fixtures: `red roof`
-   returns `No results.`);
+3. **#61** once the route fix `83cf098` is installed: the dialog shot — **two ways in**, both worth
+taking in the same pass: (a) search `beach` → hold OK → photo detail → Enter (`01 - Red Roof` is not on
+   this VM's fixtures: `red roof` returns `No results.`), (b) the album children route: `Bathing Boxes`
+   → a photo → Enter;
 4. the **15-screen sign-off walk** at 1920×1080 on the sign-off build, per-screen sha and mode
    (see the requirement at the end of `## 0e`).
 
@@ -614,7 +615,7 @@ open on that build, at minimum:
 - **photo view blocked on the phase-2 slideshow**;
 - anything else still unmerged at walk time — **#65 `59b5b3c` → `9f00cbd` is merged, not installed** (mocks only), so it goes off the list once the sign-off build carries `9f00cbd` and stays open only on a build that predates it.
 
-**Merged, not installed** at `9f00cbde`: **#75** `27f1930` → `e98f87d` (hub) · **#65** `59b5b3c` → `9f00cbd` (docs / mocks). `待合` is empty; the next build is shell's `search_target` / `list_target` route fix on top of it.
+**Merged, not installed** at `83c16660`: **#75** `27f1930` → `e98f87d` (hub) · **#65** `59b5b3c` → `9f00cbd` (docs / mocks). **`待合` holds #61's route fix `83cf098`** (gated by the architect); the next build installs all three.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
