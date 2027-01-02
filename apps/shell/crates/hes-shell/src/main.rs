@@ -4470,7 +4470,11 @@ impl Shell {
                     .child(error.body),
             );
         if let Some(label) = button {
+            // P1-14 (visual design review): the dialog's button is **compact and left-aligned**,
+            // not a full-width red bar. A flex column stretches its children to the panel width, so
+            // the button sits in a plain row of its own and keeps its own width.
             panel = panel.child(
+                div().flex().child(
                 div()
                     .relative()
                     .flex()
@@ -4493,6 +4497,7 @@ impl Shell {
                         1.0,
                         u,
                     )),
+                ),
             );
         }
         // `OVERLAY_IN` / `OVERLAY_OUT` (F-44): the scrim fades, the panel fades and rises the last
@@ -4810,8 +4815,13 @@ impl Shell {
         column
     }
 
-    /// 12.0·7: the sources the hub scans
     /// 12.0·6: an error always carries an icon **and** text, and the only way out is Back.
+    ///
+    /// P1-14 (visual design review, 2027-01-01): "build error surfaces are full-screen ... Mocks:
+    /// centred dialog, compact left-aligned button, red circled `!`". `FAILURE-COPY.md` form A is
+    /// the same shape as the 52 dialog: a panel over the dimmed screen with the red circled `!` +
+    /// title, one body line, and the compact `Back` button. It used to be a full-screen paragraph
+    /// with a stretched button.
     fn render_error(
         &self,
         title: String,
@@ -4819,13 +4829,17 @@ impl Shell {
         u: U,
         tokens: appearance::Tokens,
     ) -> Div {
-        div()
-            .flex_1()
-            .w_full()
+        let mut panel = div()
             .flex()
             .flex_col()
-            .justify_center()
-            .px(u.px(metrics::SCREEN_PAD_X))
+            .max_w(u.px(880.0))
+            .gap(u.px(18.0))
+            .px(u.px(40.0))
+            .py(u.px(36.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.surface))
+            .border_1()
+            .border_color(rgb(tokens.panel_border))
             .child(
                 div()
                     .flex()
@@ -4850,39 +4864,47 @@ impl Shell {
                             .text_size(u.px(metrics::PAGE_TITLE_SIZE))
                             .child(title),
                     ),
-            )
-            // F-39: when the hub's message is already one sentence there is nothing to put
-            // underneath it, so no empty line is drawn.
-            .when(!body.is_empty(), |el| {
-                el.child(
-                    div()
-                        .mt(u.px(18.0))
-                        .text_size(u.px(metrics::DIALOG_BODY_SIZE))
-                        .text_color(rgb(tokens.text_secondary))
-                        .child(body),
-                )
-            })
-            .child(
+            );
+        // F-39: when the hub's message is already one sentence there is nothing to put underneath
+        // it, so no empty line is drawn.
+        if !body.is_empty() {
+            panel = panel.child(
                 div()
-                    .mt(u.px(34.0))
-                    .flex()
-                    .items_center()
-                    .h(u.px(64.0))
-                    .px(u.px(28.0))
-                    .rounded(u.px(tokens.surface_radius))
-                    .text_size(u.px(24.0))
-                    .child("Back")
-                    // Back is the page's one focus stop: the small bracket, popping in.
-                    .relative()
-                    .child(self.focus_ring(
-                        "ring:error:back".to_string(),
-                        true,
-                        false,
-                        tokens.focus_ring,
-                        1.0,
-                        u,
-                    )),
-            )
+                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                    .text_color(rgb(tokens.text_secondary))
+                    .child(body),
+            );
+        }
+        // The button is compact and left-aligned: a flex column stretches its children to the panel
+        // width, so it sits in a plain row of its own and keeps its own width (P1-14).
+        panel = panel.child(div().flex().child(
+            div()
+                .flex()
+                .items_center()
+                .h(u.px(64.0))
+                .px(u.px(28.0))
+                .rounded(u.px(tokens.surface_radius))
+                .text_size(u.px(24.0))
+                .child("Back")
+                // Back is the page's one focus stop: the small bracket, popping in.
+                .relative()
+                .child(self.focus_ring(
+                    "ring:error:back".to_string(),
+                    true,
+                    false,
+                    tokens.focus_ring,
+                    1.0,
+                    u,
+                )),
+        ));
+        div()
+            .flex_1()
+            .w_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(0x000000a8))
+            .child(panel)
     }
 
     /// 12.0·11: the query line, the results of the last submit, and the on-screen keyboard.
