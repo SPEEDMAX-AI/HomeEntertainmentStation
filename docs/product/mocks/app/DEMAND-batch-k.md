@@ -1,7 +1,7 @@
 # Batch k — `player` (33, 35, 36) + `album` (34)
 
 Family owner per `API.md` §9. Branch `design/mocks-react/k`, based on
-`origin/design/screens-2` @ `d8f40cf`.
+`origin/design/screens-2` @ `3c865fa` (pushed to `origin/design/mocks-react/k`).
 
 ## Files this branch adds
 
@@ -31,8 +31,7 @@ font size, radius or geometry number.
 ## Acceptance numbers
 
 `node scripts/export.mjs 33-player 34-album-tracks 35-player-subtitles 36-player-audio`
-at this branch with the two view registrations below applied locally (then
-reverted, not in the branch):
+on this branch at `3c865fa`, views registered by file, no local edits:
 
 ```
 33-player              differing pixels 0 of 2073600, max channel delta 0
@@ -42,21 +41,14 @@ reverted, not in the branch):
 01-home                differing pixels 0 of 2073600, max channel delta 0
 ```
 
-## The one shared-file change still needed: view registration
+## View registration — no shared edit needed
 
-`src/views/index.js` at `d8f40cf` is still the hardcoded map — the §9
-`./*.jsx` glob has not landed. My two views default-export the component and are
-named for the §3 views (`PlayerView.jsx` → `player`, `AlbumView.jsx` → `album`).
-Until the writer lands the glob or these two entries, all four frames render
-`App`'s "names view …" message:
-
-```js
-import PlayerView from './PlayerView.jsx';
-import AlbumView from './AlbumView.jsx';
-// VIEWS: { rows: RowsView, player: PlayerView, album: AlbumView }
-```
-
-The numbers above were measured with exactly that edit applied in the worktree.
+`src/views/index.js` at `3c865fa` globs `./*.jsx` and registers a file named
+`<Name>View.jsx` under both `<Name>View` and `<name>`, so `PlayerView.jsx` →
+`player` and `AlbumView.jsx` → `album` register themselves. The export above ran
+with the branch as committed and nothing reverted. (Before `3c865fa` the map was
+hardcoded; the numbers were first taken with a temporary local registration,
+then reverted — history now, not a pending ask.)
 
 ## Findings for the writer / design line
 
@@ -80,11 +72,10 @@ sibling `flag: 'Focus'` on the element that draws it (play/pause in 33, the
 selected option in 35/36, track 3 in 34). Note `src/fixtures/01-home.js` at
 `d8f40cf` still carries the withdrawn `focus: { id, flag }` object (batch a's
 to switch back) — nothing of mine depends on it.
-5. **`player-session.js` stays in `fixtures/shared/`.** `registry.js` at
-`d8f40cf` still maps `module.default.id`, so a flat non-frame module in
-`fixtures/` blanks the index and every frame (reproduced at `1e6c146`). §8 A4
-sanctions `fixtures/shared/` and the glob does not cross a `/`. When the
-`module.default?.id` guard lands, flattening is one `git mv` plus three imports.
+5. **`player-session.js` lives in `fixtures/shared/`.** `registry.js` at
+`3c865fa` documents that as the home for a shared data module (the glob does not
+cross a `/`) and skips a file with no default `id`, so the earlier flat-placement
+failure is closed. The session stays where the convention puts it.
 6. **34 is in this family.** Restored from `f773bb6` and adapted to A1; the
 fixture and `AlbumTracks` are the ones measured above.
 
@@ -157,5 +148,6 @@ and `01-home` still 0.
 files (grep of `src/components/player`, `src/views/PlayerView.jsx`,
 `src/views/AlbumView.jsx` and the fixtures).
 - Fixture captions and `documentTitle` equal the HTML frames' verbatim.
-- `src/views/index.js` reverted to the base version after measuring — the branch
-adds new files only.
+- Re-ran after the `3c865fa` rebase with the branch as committed (views registered
+by file): same four lines, 0 differing pixels. The branch is additions only —
+14 new files vs `3c865fa`.
