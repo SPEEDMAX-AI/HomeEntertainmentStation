@@ -59,7 +59,10 @@ export default {
       head: {
         title: 'Season 1',
         meta: 9,
-        specTag: 'Episode rows are focusable · OK plays the episode',
+        // v0.2: the detail page's episode list is read-only (nothing can focus
+        // into it); focusable episode rows with OK to play are a v0.3
+        // interaction candidate, not a v0.2 behaviour. Focus sits on the action.
+        specTag: 'Episode rows are read-only in v0.2',
       },
       items: [
         {
