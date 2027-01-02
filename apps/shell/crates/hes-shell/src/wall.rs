@@ -5,7 +5,7 @@
 //! plugin tab view (the wallpaper mosaic behind it), not here, so the ratio is pinned by a test
 //! rather than by a screenshot from now on.
 
-use crate::appearance::metrics;
+use crate::appearance::{self, metrics};
 
 /// The width one wall column gets, in design units, for a viewport that wide.
 pub fn column_width(viewport_w: f32) -> f32 {
@@ -20,21 +20,43 @@ pub fn card_size(viewport_w: f32) -> (f32, f32) {
     (w, w * metrics::POSTER_ASPECT)
 }
 
-/// How many wall rows fit the 1080-unit design height at that viewport width.
-pub fn visible_rows(viewport_w: f32) -> usize {
-    let (_, art_h) = card_size(viewport_w);
-    let row_h = art_h + metrics::WALL_TITLE_H;
+/// R4 #43: the text block under one wall poster - the gap under the art, the title clamped to at
+/// most `CARD_TITLE_LINES` lines (`title_lines` is what that title measured), and the subtitle
+/// when the card has one. This is what takes the row height past the art alone: before the clamp
+/// a two-line title and its subtitle were drawn outside the row box and landed on the next row.
+pub fn tile_text_h(title_lines: usize, has_sub: bool) -> f32 {
+    metrics::CARD_TEXT_GAP
+        + appearance::card_title_h(title_lines)
+        + if has_sub { metrics::CARD_SUB_H } else { 0.0 }
+}
+
+/// A wall row's height: the art plus the tallest text block in that row.
+pub fn row_height(viewport_w: f32, text_h: f32) -> f32 {
+    card_size(viewport_w).1 + text_h
+}
+
+/// R4 #43: how many wall rows fit the 1080-unit design height, walking the rows' own heights
+/// (`text_h` per row, in draw order) with a `WALL_GAP_Y` between them and the heading above.
+/// At least one row is always drawn. The old `row_height` constant could say "two rows" only by
+/// leaving the subtitle out of the box; a row that carries its own text block is taller.
+pub fn rows_that_fit(viewport_w: f32, text_h: &[f32]) -> usize {
     let heading_h = metrics::ROW_TITLE_SIZE + metrics::WALL_TOP;
     let available = metrics::DESIGN_H
         - metrics::SCREEN_PAD_TOP
         - metrics::SCREEN_PAD_BOTTOM
         - heading_h;
-    (((available + metrics::WALL_GAP_Y) / (row_h + metrics::WALL_GAP_Y)).floor() as usize).max(1)
-}
-
-/// A wall poster row's height in design units: the art plus its title line.
-pub fn row_height(viewport_w: f32) -> f32 {
-    card_size(viewport_w).1 + metrics::WALL_TITLE_H
+    let mut used = 0.0_f32;
+    let mut fits = 0usize;
+    for (index, text) in text_h.iter().enumerate() {
+        let row = row_height(viewport_w, *text);
+        let needed = if index == 0 { row } else { row + metrics::WALL_GAP_Y };
+        if index > 0 && used + needed > available {
+            break;
+        }
+        used += needed;
+        fits += 1;
+    }
+    fits.max(1).min(text_h.len().max(1))
 }
 
 #[cfg(test)]
@@ -67,12 +89,31 @@ mod tests {
     }
 
     #[test]
-    fn two_rows_of_six_fit_the_design_height() {
-        // The mock's "6 across \u{b7} 12 drawn": the wall shows two rows at 1080p.
-        assert_eq!(visible_rows(1920.0), 2);
-        assert!(row_height(1920.0) > card_size(1920.0).1, "the title sits under the art");
+    fn a_wall_row_carries_its_own_text_block() {
+        // R4 #43: the row box is the art plus that row's text block - the gap, the clamped title
+        // and the sub when there is one - so nothing is drawn outside the row.
+        let art = card_size(1920.0).1;
+        assert!(row_height(1920.0, tile_text_h(1, false)) > art, "the title sits under the art");
+        assert!(tile_text_h(2, false) > tile_text_h(1, false), "a two-line title takes a line more");
+        assert!(tile_text_h(1, true) > tile_text_h(1, false), "a sub takes its box");
+        // Four lines is not a thing: the clamp is two.
+        assert_eq!(tile_text_h(4, false), tile_text_h(2, false));
+    }
+
+    #[test]
+    fn the_wall_fits_as_many_rows_as_their_own_heights_allow() {
+        // R4 #43: two rows of six still fit at 1080p when the tiles carry a one-line title and no
+        // sub - the case the mock's own `wallTile` draws - and a carrying row costs its space.
+        let one_line = tile_text_h(1, false);
+        assert_eq!(rows_that_fit(1920.0, &[one_line, one_line]), 2);
+        // With a subtitle in the box, the second row no longer fits: the wall draws one row of six
+        // instead of overlapping the second onto the first.
+        let with_sub = tile_text_h(1, true);
+        assert_eq!(rows_that_fit(1920.0, &[with_sub, with_sub]), 1);
         // A narrower window gives the column less width, so the 2:3 art is shorter and more rows fit.
         assert!(card_size(1200.0).1 < card_size(1920.0).1);
-        assert!(visible_rows(1200.0) >= visible_rows(1920.0));
+        assert!(rows_that_fit(1200.0, &[with_sub, with_sub]) >= rows_that_fit(1920.0, &[with_sub, with_sub]));
+        // A wall with one row never asks for a second.
+        assert_eq!(rows_that_fit(1920.0, &[one_line]), 1);
     }
 }
