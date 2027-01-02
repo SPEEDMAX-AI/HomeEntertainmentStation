@@ -4,10 +4,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readPng, comparePng } from './png.mjs';
 
-// One command, on a clean checkout (API.md §6):
+// One command, on a clean checkout (API §6, §8 A6):
 //
-//   node scripts/export.mjs                    # every fixture
-//   node scripts/export.mjs 01-home 02-same-title
+//   node scripts/export.mjs                      # every fixture
+//   node scripts/export.mjs --frame 01-home
+//   node scripts/export.mjs --frame 01-home 02-same-title
+//   node scripts/export.mjs 01-home              # same thing without the flag
 //
 // It installs the app's dependencies if they are missing, builds the app, has
 // Chrome render each fixture to app/out/<frame>.png with the frames' own render
@@ -21,10 +23,23 @@ const mocks = resolve(app, '..');
 const fixtureDir = join(app, 'src', 'fixtures');
 
 const ported = readdirSync(fixtureDir).filter((name) => name.endsWith('.js')).map((name) => name.slice(0, -3));
-const frames = process.argv.slice(2);
+const frames = framesFromArgs(process.argv.slice(2));
 const missing = frames.filter((id) => !ported.includes(id));
 if (missing.length) fail(`no fixture src/fixtures/<frame>.js for: ${missing.join(', ')}\nPorted frames: ${ported.join(', ')}`);
 if (!frames.length) frames.push(...ported);
+
+// `--frame a b c`, `--frame a --frame b` and a bare list name the same frames:
+// every argument that is not an option is a frame id.
+function framesFromArgs(args) {
+  const ids = [];
+  for (const arg of args) {
+    if (arg === '--frame') continue;
+    if (arg.startsWith('--frame=')) ids.push(arg.slice('--frame='.length));
+    else if (arg.startsWith('-')) fail(`unknown option ${arg}\nusage: node scripts/export.mjs [--frame <id> ...]`);
+    else ids.push(arg);
+  }
+  return ids;
+}
 
 const CHROME_CANDIDATES = [
   process.env.CHROME,

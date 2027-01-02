@@ -54,15 +54,19 @@ app/
   vite.config.js          base './' so the build renders from file://
   package.json            React 19 + Vite 7 + @vitejs/plugin-react, as apps/web-launcher-mock
   src/
-    main.jsx              mounts App, imports mock.css
+    main.jsx              mounts App; base.css.js then families.css.js
+    base.css.js           imports docs/product/mocks/mock.css
+    families.css.js       eagerly imports src/css/*.css (family stylesheets)
     App.jsx               picks the fixture, injects its extra sheets
     registry.js           globs src/fixtures/*.js
     assets.js             'artwork/x.jpg' → the bundled URL
     sheets.js             the per-frame stylesheets (v02.css, live.css, …)
     components/           TopBar RowHead Row Card Poster ProgressBar FocusRing
                           EntryCard Dialog Keypad ListItem Caption Frame Screen icons
+    components/<family>/  a family's own components and icons.jsx
+    css/<family>.css      a family's own stylesheet
     hooks/useClock.js     the wall clock a frame without a pinned clock follows
-    views/               the frame shapes (rows) a fixture can name
+    views/<view>.jsx      one view per file; the file name is the view name
     fixtures/            01-home.js and every frame after it
   scripts/
     export.mjs            install → build → render → compare, one line per frame
@@ -92,6 +96,24 @@ app/
   Vite's CSS pipeline, which is what rewrites the design system's `url()`s for
   the exported build. The v0.2 sheets carry no `url()` and are linked per frame
   from `sheets` in the fixture, in the order the HTML frame links them.
+- **Registration is a file drop** (API §9, the parallel build). Six things
+  register by file name, so a family adds a frame shape, a component, a glyph or
+  a stylesheet without touching a shared file:
+  - a view is `src/views/<view>.jsx`, default-exporting one component that takes
+    `{ frame }`; the fixture names it `view: '<view>'`. A file named
+    `<Name>View.jsx` also registers as `<name>` (`LiveGroupView.jsx` → `liveGroup`), so
+    the component keeps the house name and the fixture keeps the view word —
+  - a family's components and glyphs live in `src/components/<family>/`, and its
+    stylesheet in `src/css/<family>.css` (imported eagerly, after `mock.css`);
+  - a fixture is `src/fixtures/<frame>.js`, the frame id is its file name.
+  What stays shared is `registry.js`, `assets.js`, `main.jsx`, the primitives in
+  `components/`, `views/index.js`, `sheets.js` and `mock.css` — families ask the
+  stage-0 writer for those.
+- **Icons** are named, never inlined in a fixture. `components/icons.jsx` holds
+  the shared base glyphs; a family adds its own to
+  `components/<family>/icons.jsx`, which the shared file globs in. `icon('tv')`
+  resolves a name to the frame's own SVG. Note the two TV glyphs: `tv` is the
+  `.row-ico` device glyph (12a, 70), `live-tv` the `.lv-ico` channel glyph (50).
 
 ## State
 

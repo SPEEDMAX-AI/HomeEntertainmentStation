@@ -91,7 +91,9 @@
   overflow: hidden;
   background: var(--track-bg);
 }
-.lv-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
+/* the fill is the same --progress-fill token as a card bar (mock.css), so the
+   deferred B look is one edit for both */
+.lv-bar i { display: block; height: 100%; border-radius: 99px; background: var(--progress-fill); }
 .lv-next { text-align: right; min-width: 0; }
 .lv-next .lbl {
   font-family: var(--font-label);
