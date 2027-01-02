@@ -25,7 +25,7 @@
 | I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
 | I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | linux dev + ip tv dev |
 | I3 | 不出现应用图标 | **pass** | headless `I3`（`/v1/apps` 空） | linux dev |
-| I4 | `shell:focus kind=input` | `unrun` | 本窗待跑（壳画不画 INPUT 行先看实测） | gpui dev |
+| I4 | `shell:focus kind=input` | **pass** | `window-3ffd4bc/i4-input/`：`shell:focus kind=input row=inputs` | gpui dev |
 | R1 | 远端库加源、有封面、就绪、无凭证 | **pass** | `R1-emby-source/`（旧 build）；本窗复验中 | ip tv dev + linux dev |
 | R2 | 远端库开播、不落盘不转码 | **pass** | `R2-emby-play/`（旧 build）；本窗复验中 | linux dev |
 | R3 | 远端库掉线：error 文案 + Try again | **pass** | headless `R3`（数据）+ `R3-emby-offline/` | linux dev + ip tv dev |
@@ -38,15 +38,15 @@
 | S5 | 软项：`tab` / 复古卡 `ok` | `unrun` | 本窗待跑 | gpui dev |
 | S6 | 动画 tick | **pass**（tick） | `S6-motion/` | gpui dev |
 | G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | ip tv dev + linux dev |
-| G2 | deeplink 真拉起 | **pass**（plan 形状） / 端到端本窗待补 | `window-3ffd4bc/`：方案对（`open_intent` 到 `tv-avd`），拉起未观测到 | Android TV dev + linux dev |
+| G2 | deeplink 真拉起 | **pass**（`3ffd4bc`，端到端） | `window-3ffd4bc/g-shell/`：AVD 起在 launcher → ENTER → `topResumedActivity` 翻成 `com.haystack.android/.tv.ui.activities.MainActivity` | Android TV dev + linux dev |
 | G3 | package 不存在 → 409 + 12.0·6 文案 | **pass** | headless `G3`（409 + title/body）+ 壳半 `bdf8de7`；剩 F-41 | linux dev + gpui dev |
 | G4 | 关掉 AVD：error + 52 + Try again | **pass** | `fff0bdc`（F-38 复测）+ headless `G4` | linux dev + ip tv dev |
 | G5 | 掉线时条目还在 | **pass** | headless `G5` | linux dev |
 | K1 | 默认无 PIN 提示 | **pass** | headless `K1` + `--reset-lock` 基准 | linux dev |
-| K2 | 开锁 + 设 PIN → 重启壳停在锁屏 | `blocked` | 以前阻断；`lock.json` 已清，本窗待跑 | linux dev + gpui dev |
+| K2 | 开锁 + 设 PIN → 重启壳停在锁屏 | **pass** | `window-3ffd4bc/k-lock/`：`shell:lock state=locked t=1036` + 画出 PIN 屏；测完已删 `lock.json` 回 K1 基线 | linux dev + gpui dev |
 | K3 | 错 PIN 401 / 第 5 次 429 | **pass**（数据） / 壳侧 `unrun` | headless `K3` | linux dev + gpui dev |
-| K4 | 锁屏期间无 `action_sent` / `focus` | `unrun` | 本窗待跑 | gpui dev |
-| K5 | 对 PIN → `locked=false` | **pass**（数据） / 壳侧 `unrun` | headless `K5` | linux dev + gpui dev |
+| K4 | 锁屏期间无 `action_sent` / `focus` | **pass** | 锁开着的那段：`action_sent` 0 行、`focus` 0 行、`shell:lock` 1 行 | gpui dev |
+| K5 | 对 PIN → `locked=false` | **pass** | 壳侧：键盘输 PIN → `POST /v1/lock/unlock` 204 → `shell:lock state=unlocked` → 回首页；headless `K5` 也 pass | linux dev + gpui dev |
 | K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
 | K7 | 休眠唤醒不重新上锁 | `blocked` | VM 无唤醒源（同 v0.1 验收 13） | linux dev + gpui dev |
 | K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
@@ -60,13 +60,23 @@
 
 | 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
 |---|---|---|---|
-| `pass`（整条） | 23 | **21** | L1 L2 L3 L6 · I1 I3 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K6 · （W2 W5 不算） |
-| `pass` 数据/API 半，壳侧未跑 | 6 | **4** | I2 K3 K5 K8 · （W3 W4 不算） |
+| `pass`（整条） | 27 | **25** | L1 L2 L3 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
+| `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
 | `fail` | 1 | 0 | **W1**（F-35 / F-36） |
-| `blocked` | 2 | 2 | K2（本窗重跑候选）、K7（无唤醒源） |
-| `criteria-tbd` | 1 | 1 | S2 |
-| `unrun` | 6 | 6 | L4 L5 I4 S4 S5 K4 |
-| **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但本版不收口，W3/W4 数据半但 UI 被 F-37 挡） |
+| `blocked` | 1 | 1 | K7（VM 无唤醒源） |
+| `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
+| `unrun` | 4 | 4 | L4 L5 S4 S5 |
+| **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但不收口，W3/W4 数据半但 UI 被 F-37 挡） |
+
+**本窗在 `3ffd4bc` 上新翻绿的**：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）·
+G2（端到端拉起，`g-shell/`）· L3 · G1 · O-15 · S1 · F-42。逐条见
+`artifacts/qa/v0.2/window-3ffd4bc/writeoff-run.md`。
+
+**读这张表要知道的两个保留**：
+- **R1/R2/R4/R5** 的 `pass` 来自早前的轮次（旧 build），**本窗没在 `3ffd4bc` 上重验真服务器**（它们的 API 半在
+  headless 25/25 里）。写 write-off 时写成「早前已过，本版未重验」而不是「本版新过」。
+- **F-41 与 O-17** 是已合但**未验证**的缺陷修复（需在子页里造一次失败）；本窗没跑到 → 记在 R3 候选中。
+  **G3 / G4 / G5 的壳侧 52 对话框**本窗也没重跑（数据/API 半都在 headless 里）。
 
 另有 **F-42**（mpv 冻死）已在本版 `3ffd4bc` 上验 `pass`：位置跑过 42 s 到 67.9 s、
 `bad rendering 24` 0 行、`op=stop` 204/13 ms；显式 `--vo=gpu-next` 对照在 ~35.7 s 冻结（23 行）。
@@ -100,8 +110,9 @@
 
 **write-off 时必须明写“未证/未过”的**：
 - **W 组（W1–W5）未过、转 v0.3**：W1 `fail`（F-35 / F-36），W3/W4 的 UI 半被 F-37 挡；W2/W5 观察到的好结果**不转成 v0.2 通过**。
-- 本窗未跑完的整机项（以本文件计数器为准）：L4 L5 I4 S4 S5 K4；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
-- K7 / v0.1 验收 13：VM 无唤醒源，`blocked`。K2 若本窗仍未跑完，同样记 `blocked`，不得当 pass。
+- 本窗未跑完的整机项（以本文件计数器为准）：**L4 L5 S4 S5**；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
+- **F-41 与 O-17 未验**（已合但未验的缺陷修复）；**R1/R2/R4/R5 本版未重验真服务器**；**G3/G4/G5 壳侧 52** 本窗没重跑（数据/API 半在 headless 里）。
+- K7 / v0.1 验收 13：VM 无唤醒源，`blocked`。
 - **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
 
 ## 怎么重跑
