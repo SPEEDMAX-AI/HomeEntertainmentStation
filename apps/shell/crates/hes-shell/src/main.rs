@@ -2321,10 +2321,17 @@ impl Shell {
     fn apply_detail_control(&mut self, focus: usize, control: Control) {
         let seasons = self.detail.as_ref().map(|detail| detail.seasons.len()).unwrap_or(0);
         let versions = self.detail.as_ref().map(|detail| detail.versions.len()).unwrap_or(0);
-        let season_base = 1;
-        let version_base = season_base + seasons;
-        let last = seasons + versions;
-        let on_season_tab = focus >= season_base && focus < version_base;
+        // R4 #78: the stops come from `hes_shell::detail` - with no primary button the chips start
+        // at index 0, so focus lands on a real control instead of the absent button.
+        let primary = self
+            .detail
+            .as_ref()
+            .map(hes_shell::detail::has_primary)
+            .unwrap_or(false);
+        let stops = hes_shell::detail::DetailFocus::new(primary, seasons, versions);
+        let season_base = stops.season_base();
+        let last = stops.last().unwrap_or(0);
+        let on_season_tab = stops.season_at(focus).is_some();
         match control {
             Control::Nav(Step::Right) | Control::Nav(Step::Down) if on_season_tab => {
                 let tab = (focus - season_base + 1).min(seasons.saturating_sub(1));
@@ -2366,11 +2373,8 @@ impl Shell {
                     .map(|primary| primary.item_id.clone())
                     .filter(|item| !item.is_empty())
                     .unwrap_or_else(|| detail.item.id.clone());
-                let offer = if focus >= version_base {
-                    detail
-                        .versions
-                        .get(focus - version_base)
-                        .map(|version| version.offer_id.clone())
+                let offer = if let Some(index) = stops.version_at(focus) {
+                    detail.versions.get(index).map(|version| version.offer_id.clone())
                 } else {
                     None
                 };
@@ -2469,12 +2473,15 @@ impl Shell {
         // no actions) drew a red button labelled `Play` that did nothing. The button is only
         // drawn when there is an action behind it, and its label is the hub's own
         // (`Play`, `Open`, ...) - `Play` is the fallback for an action the hub sent without one.
-        let primary_action = detail
-            .primary
-            .as_ref()
-            .map(|primary| primary.action.clone())
-            .filter(|action| !action.is_empty())
-            .or_else(|| detail.item.actions.first().cloned());
+        let has_primary = hes_shell::detail::has_primary(detail);
+        // R4 #78: the focus stops the page has - the button when there is one, then the chips,
+        // then the versions. `focus` indexes this list, so with no button index 0 is the first
+        // chip and the ring still lands on a real control.
+        let stops = hes_shell::detail::DetailFocus::new(
+            has_primary,
+            detail.seasons.len(),
+            detail.versions.len(),
+        );
         let primary = detail
             .primary
             .as_ref()
@@ -2587,7 +2594,7 @@ impl Shell {
         // the mock's `.actions { margin-top: 24px }`, which is also what lifts the button's 12 px
         // focus bracket clear of the line above.
         // R4 #61: only when there is an action behind it.
-        if primary_action.is_some() {
+        if has_primary {
             column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
         }
         // R4 #68 (design line, `afd8513` walk): a live channel's detail drew nothing about what is
@@ -2604,8 +2611,11 @@ impl Shell {
         // and the episode list under them. The list is read-only: nobody can focus into it, and the
         // episode being watched carries its progress bar. A film has no seasons at all, so the
         // whole block is skipped rather than leaving an empty heading.
-        let season_base = 1usize;
-        let version_base = season_base + detail.seasons.len();
+        // R4 #78: a page with no control at all (a single photo's detail) has no focus stop yet -
+        // what visible focus indicator it carries is a design ruling; until it lands the page
+        // draws none and OK stays the F-39 notice.
+        let season_base = stops.season_base();
+        let version_base = stops.version_base();
         if !detail.seasons.is_empty() {
             let mut tabs = div().flex().gap(u.px(12.0));
             for (index, season) in detail.seasons.iter().enumerate() {
