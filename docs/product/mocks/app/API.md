@@ -111,3 +111,17 @@ Each pass: the single writer commits on `design/mocks-react`; the design line re
 **A6. Export CLI** is `node scripts/export.mjs --frame <id> [...]` (all fixtures when no id is given).
 
 **A7. Pass map.** Pass 2 = `underDialog`, `quickMenu`, `settings`, `appearance`, `search`, `pinPage`, `lock`, `stage` and their components (`PageHead`, `Hint`, `Switch`, `WidgetStrip`, `ChoiceGroup`/`ChoiceTile`, `QuickMenu`, `PinDots`, `LockMessage`, `LockHeader`/`DotClock`, `QueryBox`, the `Keypad` additions, `Dialog` variants, `IconCard`, `EntryCard` if not in pass 1). Pass 3 = `item-detail`, `videos` (`rows` `vlist`), `photos`, `music`, `nowPlaying`, `player`, `album`, `livePlaying`, `liveGroup`, `files` and their components.
+
+## 9. Parallel build (manager ruling - supersedes "one writer for everything")
+
+- **Step 1 (stage-0 writer, first): make adding a view or a component a file drop.** `views/index.js` globs `./*.jsx` (the view registers by file name); `main.jsx` globs `src/css/*.css` (eager) so a family ships its own stylesheet; icons live per family in `components/<family>/icons.jsx`. After that the only shared files are `registry.js`, `assets.js`, `main.jsx`. Tokens stay in the design system; B-E stay one-token switches.
+- **One owner per family**: a view file `src/views/<Name>.jsx` plus its own `components/<family>/` (view, components, icons, css). New files only.
+- **Never edit an existing shared file**: `Card`, `RowHead`, `TopBar`, `Frame`, `Screen`, `Row`, `Dialog`, `Keypad`, `Poster`, `ProgressBar`, `FocusRing`, `Caption`, `ListItem`, `EntryCard`, `icons`, `views/index.js`, `registry.js`, `sheets.js`, `assets.js`, `mock.css`, `speed.css`. Ask the stage-0 writer for those. New files are always fair game.
+- **Registration**: the view owner sends the writer the view name for `views/index.js` and any glyph ids for `icons.jsx`; the writer lands them in his own commit.
+- **Acceptance**: `node scripts/export.mjs <frames>` prints 0 differing pixels for the owner's frames, or the owner reports the diff box when a shared-file change is still pending. No colour, font size or radius literal in a view or fixture - B/C/D/E stay tokens.
+
+Owners (dispatched 2025): `settings` -> batch c (07, 07-empty, 07-add-folder, 12, 12a, 13, 14, 70, 70a, 110) | `pinPage` -> batch h (112, 113) | `search` -> batch m (11, 11-keyboard) | `appearance` -> batch e (08) | `underDialog` -> batch b (06, 52, 61, 72, 81, 92) | `quickMenu` + `stage` -> batch d (15, 15-confirm, 05-playback) | `lock` -> batch g (100-103) | `wall` + `videos` + `item-detail` -> batch i (20, 22, 21) | `photos` + `music` + `nowPlaying` -> batch j (30, 31, 32) | `player` + `album` -> batch k (33, 35, 36, 34) | `liveGroup` + `livePlaying` -> batch l (51, 53) | `files` -> batch n (91).
+
+**Shared-file work stays with the stage-0 writer** (existing files only; anything new belongs to its family): `Card` icon-art (`icon`, `number`, `sub`, no `art`), `Dialog` `variant: 'plain' | 'cover'` + `body`/`icon`, `Keypad` `confirm`/`weak`/`disabled`/`size`, `TopBar` exporting `DotClock`, the extra list-row shapes, `Poster` `zoom`/`badge`, `ProgressBar` `kind` variants, `RowsView` (`screen.widgets`, `vlist`, `page`, `hint`), `icons.jsx` glyphs, `views/index.js` registration.
+
+Batch a keeps porting on pass 1 (`a606ea5`) - it needs no shared change.
