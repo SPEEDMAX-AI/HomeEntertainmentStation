@@ -463,6 +463,14 @@ fn all_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
                         // 输入源有自己那一行（ROW_INPUT）；「全部」是影视与游戏。
                         | ItemKind::InputSource
                 )
+                // R4 #44: an episode that belongs to a series is **not** a wall card - it is
+                // that series' child, and its `Primary` image is a 16:9 still, not a 2:3 poster
+                // (the shell could only crop it). Same rule podcast episodes already follow; the
+                // series card is what the wall shows, and the episodes are reached through it.
+                // An episode with **no** parent (a server that has no series entity, e.g. the
+                // Android TV watching feed) has no series card to hide behind, so it stays a
+                // top-level card.
+                && !(entry.item.kind == ItemKind::Episode && entry.item.parent_ref.is_some())
         })
         .collect();
     all.sort_by(|a, b| hes_core::children::by_title(a, b));
@@ -1079,6 +1087,50 @@ mod tests {
         // The Steam game never lands in the retro row (`all` still lists games, as in v0.1).
         let all = snapshot.rows.iter().find(|row| row.id == ROW_ALL).unwrap();
         assert!(all.items.iter().any(|item| item.title == "INSIDE"));
+    }
+
+    /// R4 #44: episodes that belong to a series are children, not poster-wall cards. The wall
+    /// used to carry their 16:9 episode stills in 2:3 poster slots (and doubled every episode
+    /// title once per source). An episode with no series (nothing to open instead) stays.
+    #[test]
+    fn episodes_of_a_series_stay_out_of_the_all_wall() {
+        let series = item("s1", "Bad Monkey", ItemKind::Series);
+        let mut episode = child(
+            "e1",
+            "A Hundred Bucks Says You",
+            ItemKind::Episode,
+            "s1",
+            serde_json::Value::Null,
+        );
+        // What the server sends for an episode: its Primary image is the 16:9 still.
+        episode.artwork.poster = Some("remote:primary:ep-1".to_owned());
+        episode.artwork.thumb = Some("remote:primary:ep-1".to_owned());
+        let orphan = item("e2", "Orphan Episode", ItemKind::Episode);
+        let movie = item("m1", "Alpha", ItemKind::Movie);
+        let snapshot = build(&[plain(series), plain(episode), plain(orphan), plain(movie)], true);
+
+        let all = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_ALL)
+            .expect("all row");
+        let titles: Vec<&str> = all.items.iter().map(|card| card.title.as_str()).collect();
+        assert!(titles.contains(&"Bad Monkey"), "the series card is the wall card: {titles:?}");
+        assert!(titles.contains(&"Alpha"), "{titles:?}");
+        assert!(
+            !titles.contains(&"A Hundred Bucks Says You"),
+            "an episode of a series must not be a wall card: {titles:?}"
+        );
+        assert!(
+            titles.contains(&"Orphan Episode"),
+            "an episode with no series has no card to hide behind: {titles:?}"
+        );
+        assert!(
+            all.items
+                .iter()
+                .all(|card| !(card.kind == "episode" && card.id == "e1")),
+            "no series-owned episode reaches the wall"
+        );
     }
 
     #[test]

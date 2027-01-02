@@ -689,7 +689,9 @@ mod tests {
         let titles: Vec<&str> = all.items.iter().map(|item| item.title.as_str()).collect();
         assert!(titles.contains(&"Big Buck Bunny"), "{titles:?}");
         assert!(titles.contains(&"Blender Shorts"), "{titles:?}");
-        assert_eq!(all.items.len(), 4);
+        // R4 #44: the two episodes are the series' children, not wall cards - the row holds the
+        // series and the film.
+        assert_eq!(all.items.len(), 2, "{titles:?}");
         // 多版本角标在 children 的卡上也一样有（同一条投影规则）。
         let film = all.items.iter().find(|item| item.id == film_id).expect("the film");
         assert_eq!(film.badges.len(), 1);
