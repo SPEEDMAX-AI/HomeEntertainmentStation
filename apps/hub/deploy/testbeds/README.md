@@ -6,7 +6,7 @@ packages.
 
 | server | port | unit | status on the VM |
 |---|---|---|---|
-| Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 4 libraries, `/Items` returns Movie 10 / Audio 15 / Photo 12 |
+| Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
 | Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
 
 Ports are the other way round than the first plan: **both packages default to 8096**, and Emby
