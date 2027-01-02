@@ -1,8 +1,8 @@
-// Frame fixture - data only. No markup, no classes, no sizes.
+// Frame fixture - data only. No markup, no classes, no sizes, no colour.
 //
 // This is the template for the other frames: copy its shape, change the data.
 // The words are the words the frame shows; every decision about how they look
-// belongs to the component that draws them and to mock.css.
+// belongs to the component that draws them and to mock.css (API.md §1).
 //
 //   id             the frame's file name without .html; it is the `?frame=` key
 //   documentTitle  the HTML frames' <title>
@@ -10,11 +10,17 @@
 //   sheets         extra stylesheets the HTML frame links, in its order
 //                  (mock.css is always loaded); see src/sheets.js
 //   caption        { tag, num, name, note } - the review strip; see Caption.jsx
-//   screen         { variant, topBar, rows } - see Screen.jsx, TopBar.jsx, Row.jsx
+//   screen         { variant, topBar, empty, rows } - see Screen.jsx, TopBar.jsx,
+//                  EntryCard.jsx, Row.jsx
 //
 // A row is { title, meta, cards } and a card is Card's props (Card.jsx):
-// art, title, sub, kind, progress, state, flag, focus, weak, inert, loading.
+// art, title, sub, kind, progress, state, weak, inert, loading, same, inertTag.
 // `meta` is the hub's own count for the row, not the number of cards drawn.
+//
+// Focus is data on the element that draws it: `focus: { id, flag }` (API.md §2).
+// The id carries its row - continue-watching/the-last-of-us - because one item
+// can sit in two rows and focus stays on its own copy; the flag is the pill text
+// ('Focus', 'Focus · OK does nothing').
 export default {
   id: '01-home',
   documentTitle: '12.0 · 1 Home',
@@ -39,7 +45,12 @@ export default {
         meta: 5,
         cards: [
           { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32 },
-          { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us', progress: 68, focus: true, flag: 'Focus' },
+          {
+            art: 'artwork/the-last-of-us.jpg',
+            title: 'The Last of Us',
+            progress: 68,
+            focus: { id: 'continue-watching/the-last-of-us', flag: 'Focus' },
+          },
           { art: 'artwork/the-batman.jpg', title: 'The Batman', progress: 61 },
           { art: 'artwork/interstellar.jpg', title: 'Interstellar', progress: 74 },
           { art: 'wallpapers/city.jpg', title: 'Night Signal', progress: 15 },
