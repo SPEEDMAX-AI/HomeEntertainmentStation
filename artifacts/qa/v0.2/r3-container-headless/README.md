@@ -9,7 +9,10 @@ Per the manager's window rule, the headless re-run for R3 runs **in the dev cont
 - **where:** the dev container — `apps/hub/deploy/dev/run-dev.sh up` then `run-dev.sh check`
   (Docker 29.10.2 on the release-line host; container `hes-dev-2163135060`, image
   `hes-dev:local-9b6eccdfd5f2`)
-- **log:** `check-48d29d9.log` (sha256 `4cf50ad179c6331005ddc8a235e0dcd697acee6cad520813ecbd588cb36e9f10`)
+- **log:** `check-48d29d9.log.txt` (sha256 `4cf50ad179c6331005ddc8a235e0dcd697acee6cad520813ecbd588cb36e9f10`)
+  — the `.txt` suffix is deliberate: the repo's `.gitignore` has `*.log`, so the first commit
+  (`0edf69f`) carried only this README and the log was silently left out. Renamed, not
+  force-added, so it needs no ignore fight.
 - **result:** `25/25 passed`; `PASS cargo test apps/hub`, `PASS cargo test apps/shell`,
   `PASS python3 qa/v02/api/run.py`; exit 0
 

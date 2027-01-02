@@ -1,0 +1,993 @@
+checkout: /work
+cargo:    cargo 1.101.0 (6b5fa4792 2026-12-16) (Arch Linux rust 1:1.101.0-1)
+python3:  Python 3.14.10
+
+== cargo test (apps/hub)
+warning: unused import: `std::os::unix::io::FromRawFd`
+   --> crates/hes-media/src/mpv.rs:155:9
+    |
+155 |     use std::os::unix::io::FromRawFd;
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `hes-media` (lib) generated 1 warning (run `cargo fix --lib -p hes-media` to apply 1 suggestion)
+warning: `hes-media` (lib test) generated 1 warning (1 duplicate)
+warning: method `get_err` is never used
+  --> crates/hes-connectors/tests/android_tv.rs:34:8
+   |
+17 | impl FakeTransport {
+   | ------------------ method in this implementation
+...
+34 |     fn get_err(self: &Arc<Self>, url: &str, error: ConnectorError) -> Arc<Self> {
+   |        ^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `find` is never used
+  --> crates/hes-connectors/tests/retro.rs:42:4
+   |
+42 | fn find<'a>(candidates: &'a [ItemCandidate], title: &str) -> &'a ItemCandidate {
+   |    ^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `unknown`
+   --> crates/hes-connectors/tests/inputs.rs:118:9
+    |
+118 |     let unknown = connector.device_step("item:abc", "tv").unwrap_err();
+    |         ^^^^^^^ help: if this is intentional, prefix it with an underscore: `_unknown`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `player_tracks`
+   --> crates/hes-hub/src/executor.rs:639:42
+    |
+639 |     control, launch_retro, launch_steam, player_tracks, reattach, start_playback, stop,
+    |                                          ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `player_tracks` is never used
+   --> crates/hes-hub/src/executor.rs:454:12
+    |
+454 |     pub fn player_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
+    |            ^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `bus` is never used
+   --> crates/hes-hub/src/hub.rs:157:12
+    |
+ 63 | impl Hub {
+    | -------- method in this implementation
+...
+157 |     pub fn bus(&self) -> &SharedBus {
+    |            ^^^
+
+warning: field `path` is never read
+  --> crates/hes-hub/src/lock.rs:23:5
+   |
+21 | pub struct InstanceLock {
+   |            ------------ field in this struct
+22 |     _file: File,
+23 |     path: PathBuf,
+   |     ^^^^
+   |
+   = note: `InstanceLock` has a derived impl for the trait `Debug`, but this is intentionally ignored during dead code analysis
+
+warning: method `path` is never used
+  --> crates/hes-hub/src/lock.rs:27:12
+   |
+26 | impl InstanceLock {
+   | ----------------- method in this implementation
+27 |     pub fn path(&self) -> &Path {
+   |            ^^^^
+
+warning: field `unavailable` is never read
+  --> crates/hes-hub/src/plugins.rs:39:5
+   |
+32 | struct InstalledPlugin {
+   |        --------------- field in this struct
+...
+39 |     unavailable: Option<String>,
+   |     ^^^^^^^^^^^
+
+warning: `hes-connectors` (test "android_tv") generated 1 warning
+warning: `hes-connectors` (test "retro") generated 1 warning
+warning: `hes-connectors` (test "inputs") generated 1 warning (run `cargo fix --test "inputs" -p hes-connectors` to apply 1 suggestion)
+warning: `hes-hub` (bin "hes-hub" test) generated 6 warnings (run `cargo fix --bin "hes-hub" -p hes-hub --tests` to apply 1 suggestion)
+warning: unused dependency `serde`
+ --> crates/hes-media/Cargo.toml:8:1
+  |
+8 | serde.workspace = true
+  | ^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `serde`
+warning: `hes-media` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.86s
+     Running unittests src/lib.rs (target/debug/build/hes-actions/83853d731a079658/out/hes_actions-83853d731a079658)
+
+running 44 tests
+test plan::tests::item_without_a_play_offer_is_not_playable ... ok
+test plan::tests::opening_something_without_a_slideshow_yields_no_plan ... ok
+test plan::tests::not_installed_game_is_refused_without_a_plan ... ok
+test plan::tests::a_retro_game_without_a_core_gets_no_plan ... ok
+test plan::tests::an_offer_id_that_is_not_this_items_is_refused ... ok
+test plan::tests::an_entry_the_device_cannot_be_told_to_open_yields_no_plan ... ok
+test plan::tests::downloading_game_is_refused_without_a_plan ... ok
+test plan::tests::a_photo_is_never_played ... ok
+test plan::tests::a_system_picker_input_asks_the_hub_for_a_hint ... ok
+test plan::tests::unsupported_format_is_refused_before_a_plan_exists ... ok
+test playability::tests::extension_comes_off_urls_and_paths ... ok
+test playability::tests::external_urls_are_not_judged_by_extension ... ok
+test playability::tests::missing_file_is_unreadable_not_unsupported ... ok
+test playability::tests::unknown_containers_are_unsupported ... ok
+test session::tests::an_adopted_session_is_live_and_keeps_tracking ... ok
+test session::tests::pause_and_end_always_persist ... ok
+test session::tests::a_song_played_from_an_album_keeps_its_queue_on_the_session ... ok
+test session::tests::a_takeover_closes_the_previous_session_and_persists_its_progress ... ok
+test session::tests::plan_opens_a_session_and_tracks_position ... ok
+test playability::tests::existing_file_plays ... ok
+test playability::tests::a_file_url_is_judged_as_the_file_it_points_at ... ok
+test session::tests::plans_expire ... ok
+test plan::tests::a_hub_relayed_live_channel_plays_through_the_hub_stream_endpoint ... ok
+test plan::tests::external_offer_keeps_its_own_url ... ok
+test plan::tests::no_offer_id_plays_the_hub_default_and_the_plan_names_it ... ok
+test plan::tests::an_external_live_channel_keeps_its_own_url ... ok
+test plan::tests::finished_or_untouched_content_starts_from_zero ... ok
+test session::tests::playing_to_the_end_persists_the_full_duration ... ok
+test plan::tests::a_chosen_offer_id_plays_that_version ... ok
+test plan::tests::an_actuate_input_becomes_a_select_input_step_on_the_device ... ok
+test plan::tests::a_song_played_from_an_album_carries_the_album_queue ... ok
+test session::tests::progress_endpoint_records_position_for_the_active_session ... ok
+test plan::tests::installed_game_launches_steam_without_a_session ... ok
+test plan::tests::a_live_channel_written_as_a_file_url_solves_to_a_play_plan ... ok
+test plan::tests::a_single_song_without_an_album_has_no_queue ... ok
+test plan::tests::a_device_offer_becomes_one_step_on_that_device_with_no_session ... ok
+test plan::tests::continue_watching_resumes_from_the_saved_position ... ok
+test plan::tests::play_produces_one_hub_step_and_a_session ... ok
+test session::tests::watching_to_the_end_marks_it_finished ... ok
+test plan::tests::opening_a_photo_album_carries_the_slideshow_order ... ok
+test plan::tests::playing_while_a_session_runs_takes_it_over ... ok
+test plan::tests::a_ready_retro_game_becomes_a_launch_step_with_platform_core_and_rom ... ok
+test plan::tests::a_live_channel_ignores_a_saved_position_and_a_movie_still_resumes ... ok
+test session::tests::stopping_early_keeps_the_last_position ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/hes-connector-api/33346be57eaee871/out/hes_connector_api-33346be57eaee871)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/hes-connectors/4390cc42bb0618a6/out/hes_connectors-4390cc42bb0618a6)
+
+running 9 tests
+test retro::core_dir_tests::bios_uses_the_same_linux_conventions_retroarch_uses ... ok
+test steam::tests::a_non_empty_location_is_used_when_there_is_no_steam_root_option ... ok
+test steam::tests::steam_root_in_options_wins_over_location ... ok
+test steam::tests::a_tilde_root_is_expanded_against_home ... ok
+test retro::core_dir_tests::without_a_convention_the_sibling_directory_is_still_the_default ... ok
+test steam::tests::no_location_no_option_and_no_steam_installed_is_a_configuration_error ... ok
+test retro::core_dir_tests::the_configured_directory_wins_over_every_convention ... ok
+test retro::core_dir_tests::a_retroarch_config_dir_is_found_without_any_configuration ... ok
+test steam::tests::an_empty_location_falls_back_to_the_platforms_default_steam_directory ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/android_tv.rs (target/debug/build/hes-connectors/be0d2f5e6f8e3868/out/android_tv-be0d2f5e6f8e3868)
+
+running 12 tests
+test other_connectors_have_no_device_steps ... ok
+test a_device_without_an_id_or_url_is_a_configuration_error ... ok
+test an_unreachable_tv_is_an_offline_remote_error ... ok
+test device_step_refuses_locators_it_did_not_produce ... ok
+test a_cover_on_another_host_is_still_a_device_asset_and_other_urls_pass_through ... ok
+test a_token_is_sent_when_the_device_asks_for_one ... ok
+test an_app_only_launch_has_no_fallback_package_step ... ok
+test an_intent_uri_is_passed_through_untouched ... ok
+test native_keys_are_device_scoped ... ok
+test watch_next_entries_become_ordinary_cards ... ok
+test a_deeplink_offer_becomes_an_open_intent_step_with_an_app_fallback ... ok
+test the_step_shape_is_the_documented_one ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/connectors.rs (target/debug/build/hes-connectors/8fb0e2dfa2c0d3b4/out/connectors-8fb0e2dfa2c0d3b4)
+
+running 7 tests
+test folder_reads_title_year_poster_and_skips_empty_files ... ok
+test every_file_is_its_own_movie_and_the_scan_order_is_stable ... ok
+test a_season_layout_series_still_finds_the_shows_poster ... ok
+test a_series_card_takes_the_poster_from_its_own_directory ... ok
+test a_series_without_a_cover_file_gets_no_artwork ... ok
+test folder_groups_episodes_under_a_series ... ok
+test steam_only_offers_launch_for_fully_installed_games ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests/folder_files.rs (target/debug/build/hes-connectors/54c54d467d404763/out/folder_files-54c54d467d404763)
+
+running 5 tests
+test a_files_root_that_is_missing_is_a_config_error ... ok
+test previewable_files_open_and_the_rest_are_unsupported_format ... ok
+test nested_entries_point_at_their_folder_and_hidden_entries_are_skipped ... ok
+test directories_come_before_files_and_only_files_carry_offers ... ok
+test file_keys_are_relative_so_the_same_tree_has_stable_ids ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/folder_media.rs (target/debug/build/hes-connectors/1bddbac701c895e8/out/folder_media-1bddbac701c895e8)
+
+running 5 tests
+test an_empty_music_or_photo_root_is_an_empty_scan ... ok
+test movie_sources_keep_their_behaviour ... ok
+test photos_become_an_album_per_directory_with_a_parent_link ... ok
+test music_becomes_an_artist_an_album_per_directory_and_one_song_per_file ... ok
+test a_series_container_is_identified_by_its_directory_not_by_the_source_root ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/inputs.rs (target/debug/build/hes-connectors/de6298dc2cfe4f37/out/inputs-de6298dc2cfe4f37)
+
+running 6 tests
+test a_source_without_an_input_list_is_a_configuration_error ... ok
+test a_strategy_of_none_can_never_reach_a_plan ... ok
+test a_native_input_becomes_a_select_input_step ... ok
+test declared_inputs_become_cards_with_the_devices_own_strategy ... ok
+test an_empty_location_means_the_hub_box_itself ... ok
+test the_hub_owns_the_device_id_in_a_step_not_the_connector ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/jellyfin.rs (target/debug/build/hes-connectors/b8b11af18bc202af/out/jellyfin-b8b11af18bc202af)
+
+running 18 tests
+test credentials_are_required_and_a_missing_pair_is_a_configuration_error ... ok
+test a_source_url_that_is_not_http_is_refused ... ok
+test an_unreachable_server_and_a_rejected_token_are_told_apart ... ok
+test tagged_songs_point_at_their_album_and_the_album_counts_its_tracks ... ok
+test jellyfin_12_4_lists_every_version_and_ids_its_primary_source_after_the_item ... ok
+test versions_of_a_title_come_from_the_item_itself_not_from_the_list ... ok
+test a_song_without_an_album_image_tag_gets_no_cover_key_at_all ... ok
+test progress_comes_from_the_server_and_a_finished_item_reads_as_finished ... ok
+test the_user_id_is_asked_for_when_the_config_has_none ... ok
+test a_token_source_falls_back_to_the_user_list_when_me_fails ... ok
+test several_media_sources_become_one_offer_per_version_with_its_quality ... ok
+test emby_is_the_same_client_under_its_own_id ... ok
+test the_sign_in_request_uses_the_modern_authorization_header_too ... ok
+test a_username_and_password_signs_in_and_uses_the_returned_token ... ok
+test a_token_lists_items_and_maps_every_kind ... ok
+test a_song_inherits_its_album_cover_and_emby_sends_nothing_to_inherit ... ok
+test a_song_borrows_its_album_cover_even_when_the_server_sends_no_album_tag ... ok
+test resolve_token_hands_the_hub_the_configured_token_without_a_request ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/live.rs (target/debug/build/hes-connectors/3a0bdd0f8cd48e3f/out/live-3a0bdd0f8cd48e3f)
+
+running 19 tests
+test a_file_url_keeps_an_absolute_path_absolute_on_every_platform ... ok
+test a_playlist_url_that_is_not_http_is_refused_without_fetching ... ok
+test an_unreachable_playlist_is_a_temporary_failure ... ok
+test a_playlist_that_is_not_an_m3u_is_a_configuration_error ... ok
+test an_empty_playlist_is_a_configuration_error ... ok
+test ext_group_applies_to_the_next_entry_only ... ok
+test a_file_url_channel_is_playable_and_udp_is_offline ... ok
+test duplicates_are_dropped_by_channel_identity_not_by_url ... ok
+test a_broken_guide_keeps_the_channel_list ... ok
+test a_guide_with_a_wrong_root_element_keeps_the_channel_list ... ok
+test guide_matches_by_tvg_id_and_falls_back_to_the_channel_name ... ok
+test playlist_yields_channels_with_group_number_and_stream ... ok
+test a_playlist_may_lead_with_comment_lines_before_the_header ... ok
+test a_channel_with_an_unplayable_url_is_offline_and_carries_no_offer ... ok
+test each_source_gets_its_own_native_keys_and_they_are_stable ... ok
+test an_explicit_guide_url_overrides_the_playlist_header ... ok
+test guide_url_from_the_playlist_header_is_used_when_no_option_is_set ... ok
+test a_playlist_on_disk_is_read_without_any_network ... ok
+test a_local_guide_in_the_playlist_header_is_used ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/retro.rs (target/debug/build/hes-connectors/ed05567b76e03433/out/retro-ed05567b76e03433)
+
+running 11 tests
+test a_missing_rom_root_is_a_configuration_error ... ok
+test unknown_platforms_are_skipped_rather_than_guessed ... ok
+test a_missing_core_is_reported_before_a_missing_bios ... ok
+test a_missing_core_is_found_at_catalogue_time_and_refuses_the_play_offer ... ok
+test the_platform_comes_from_the_directory_and_falls_back_to_the_extension ... ok
+test every_rom_of_a_platform_shares_one_precheck_and_native_keys_are_stable ... ok
+test a_rom_becomes_a_game_on_its_platform_directory_and_gets_a_play_offer ... ok
+test a_missing_bios_is_found_at_catalogue_time_and_refuses_the_play_offer ... ok
+test an_empty_rom_root_is_an_empty_scan_not_an_error ... ok
+test cores_are_matched_by_name_with_any_platform_suffix_and_case ... ok
+test cores_and_bios_directories_can_be_configured ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/steam.rs (target/debug/build/hes-connectors/5942e52dc9249ede/out/steam-5942e52dc9249ede)
+
+running 9 tests
+test without_credentials_the_installed_half_still_scans_and_nothing_is_requested ... ok
+test an_unreachable_or_nonsense_api_answer_only_costs_the_owned_half ... ok
+test owned_games_that_were_never_installed_become_not_installed_cards_without_offers ... ok
+test the_api_key_is_declared_a_secret_and_only_the_configured_options_are_used ... ok
+test a_steam_root_that_does_not_exist_is_a_configuration_error ... ok
+test the_manifest_path_and_install_dir_survive_a_scan_without_a_steam_client ... ok
+test steam_root_in_options_overrides_a_stale_location ... ok
+test installed_games_carry_the_manifest_details_and_the_public_cdn_artwork ... ok
+test libraryfolders_points_at_two_roots_and_a_missing_one_does_not_break_the_scan ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/hes-core/6d1bb628c350c023/out/hes_core-6d1bb628c350c023)
+
+running 13 tests
+test locator::tests::file_urls_are_local_paths ... ok
+test children::tests::an_item_with_no_children_answers_empty ... ok
+test children::tests::an_artist_lists_its_albums_by_title_and_a_folder_puts_folders_before_files ... ok
+test children::tests::album_photos_come_out_in_taken_order_and_title_breaks_ties ... ok
+test children::tests::album_songs_come_out_in_track_order_with_unnumbered_last ... ok
+test offer::tests::resolution_reads_as_2160p_and_falls_back_to_a_16_9_width ... ok
+test offer::tests::the_hub_picks_the_highest_resolution_as_the_default ... ok
+test offer::tests::an_offer_id_is_derived_from_what_identifies_the_offer ... ok
+test locator::tests::absolute_paths_are_local_paths_and_everything_else_is_not ... ok
+test offer::tests::only_a_multi_version_item_gets_a_badge ... ok
+test source_error::tests::a_device_that_did_not_answer_gets_the_reach_copy_from_the_table ... ok
+test source_error::tests::the_config_copy_names_the_missing_setting_and_invents_no_item_count ... ok
+test source_error::tests::the_config_tag_round_trips_and_never_matches_a_plain_error ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/inputs.rs (target/debug/build/hes-core/1b9d67fc327021c8/out/inputs-1b9d67fc327021c8)
+
+running 2 tests
+test an_input_source_projects_its_device_and_label ... ok
+test non_input_items_carry_no_input_block ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/live.rs (target/debug/build/hes-core/d68a57c81a30fa98/out/live-d68a57c81a30fa98)
+
+running 5 tests
+test a_programme_that_already_ended_is_not_now_and_the_guide_can_run_out ... ok
+test now_is_the_programme_on_air_and_next_is_the_one_after_it ... ok
+test a_live_channel_with_no_playable_url_is_offline_and_not_playable ... ok
+test the_source_failure_copy_quotes_the_channels_the_last_scan_kept ... ok
+test the_wire_card_carries_the_guide_with_iso_utc_times_and_progress ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/meta.rs (target/debug/build/hes-core/5985548a8faaf730/out/meta-5985548a8faaf730)
+
+running 4 tests
+test an_unpreviewable_file_says_unsupported_format_on_the_card ... ok
+test a_previewable_file_is_runnable_through_its_open_offer ... ok
+test meta_is_left_off_the_card_when_nothing_is_known ... ok
+test meta_carries_year_duration_and_counts_that_already_exist ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/progress.rs (target/debug/build/hes-core/98f86109d29939f8/out/progress-98f86109d29939f8)
+
+running 4 tests
+test a_short_clip_watched_into_is_not_untouched ... ok
+test finishing_and_then_rewatching_brings_the_card_back ... ok
+test ten_seconds_into_a_feature_film_is_still_untouched ... ok
+test the_last_five_percent_counts_as_watched ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/remote.rs (target/debug/build/hes-core/8504a6c810571b05/out/remote-8504a6c810571b05)
+
+running 3 tests
+test an_unreachable_server_and_a_rejected_sign_in_read_differently ... ok
+test the_three_source_error_rows_match_failure_copy_md_verbatim ... ok
+test a_missing_setting_is_never_described_as_the_server_not_answering ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/retro.rs (target/debug/build/hes-core/66aa297735fc0479/out/retro-66aa297735fc0479)
+
+running 4 tests
+test a_missing_core_projects_the_existing_missing_core_reason ... ok
+test a_missing_bios_projects_the_existing_missing_bios_reason ... ok
+test a_ready_retro_game_projects_core_and_bios_states ... ok
+test non_retro_items_carry_no_retro_block ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/wire.rs (target/debug/build/hes-core/cd23055c8f58bec4/out/wire-cd23055c8f58bec4)
+
+running 5 tests
+test wire_tokens_match_the_frozen_spellings ... ok
+test a_photo_projects_to_not_runnable_because_this_box_has_no_viewer ... ok
+test movie_projects_to_a_runnable_card_with_play ... ok
+test a_downloading_game_projects_to_not_ready_and_no_actions ... ok
+test quality_serialises_its_bitrate_in_kbit_per_second ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/hes-http/8dd253765ce6ec61/out/hes_http-8dd253765ce6ec61)
+
+running 6 tests
+test media::tests::range_length_is_inclusive ... ok
+test media::tests::parses_an_open_ended_range ... ok
+test media::tests::parses_a_closed_range_and_clamps_the_end ... ok
+test media::tests::rejects_unusable_ranges ... ok
+test media::tests::parses_a_suffix_range ... ok
+test error_tests::an_error_with_copy_carries_title_and_body_and_the_envelope_is_unchanged ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/hes-hub/af6e1cdec37816a5/out/hes_hub-af6e1cdec37816a5)
+
+running 96 tests
+test config::tests::missing_file_falls_back_to_defaults ... ok
+test devices::tests::the_copy_comes_from_the_failure_table ... ok
+test artwork::tests::image_keys_are_remote_primary_or_backdrop_plus_device_assets ... ok
+test bus::tests::home_and_session_revisions_move_independently ... ok
+test detail::tests::an_item_with_nothing_to_offer_has_no_primary_button ... ok
+test devices::tests::the_hub_box_declares_inputs_without_an_address ... ok
+test devices::tests::devices_become_device_scoped_sources ... ok
+test config::tests::an_empty_environment_value_counts_as_missing ... ok
+test config::tests::a_dollar_brace_variable_is_read_from_the_environment_and_dropped_when_missing ... ok
+test bus::tests::subscribers_get_the_topic_they_care_about ... ok
+test home::tests::a_barely_started_short_clip_is_not_continue_watching ... ok
+test detail::tests::a_film_plays_its_default_version_and_lists_them_only_when_there_are_several ... ok
+test home::tests::a_downloading_game_carries_the_not_ready_token ... ok
+test home::tests::a_finished_movie_comes_back_to_continue_when_watched_again ... ok
+test home::tests::continue_row_orders_by_last_watched_and_keeps_total ... ok
+test home::tests::empty_rows_are_never_emitted ... ok
+test detail::tests::an_unwatched_series_continues_its_first_episode ... ok
+test home::tests::every_row_carries_a_view_all_pointing_at_its_own_id ... ok
+test home::tests::a_row_page_returns_the_whole_row_in_the_home_order ... ok
+test home::tests::an_installed_game_is_runnable_on_the_wire ... ok
+test detail::tests::a_series_lists_its_seasons_in_order_and_continues_the_watched_episode ... ok
+test home::tests::all_row_order_is_stable_and_does_not_depend_on_input_order ... ok
+test home::tests::photo_albums_and_music_albums_are_told_apart_by_their_children ... ok
+test home::tests::a_live_channel_is_never_continue_watching_even_with_a_legacy_position ... ok
+test home::tests::no_items_yields_the_connect_source_slot_and_no_rows ... ok
+test home::tests::the_retro_row_is_retro_games_only_and_its_id_says_so ... ok
+test home::tests::a_photo_never_shows_up_in_continue_watching_and_never_looks_playable ... ok
+test home::tests::the_input_row_lists_device_inputs_and_only_exists_when_there_are_some ... ok
+test home::tests::the_input_row_sits_between_the_live_rows_and_the_retro_row ... ok
+test home::tests::the_files_row_holds_the_top_level_with_folders_first ... ok
+test hub::error_copy_tests::only_failures_with_a_frozen_sentence_carry_title_and_body ... ok
+test hub::playback_takeover_tests::a_video_or_a_game_stops_what_is_playing_but_a_device_step_and_a_slideshow_do_not ... ok
+test hub::hub_probe_tests::remote_locators_are_playable_and_local_paths_still_go_through_the_extension_probe ... ok
+test hub::artwork_proxy_tests::a_device_asset_key_becomes_a_hub_url_with_the_device_in_the_source_slot ... ok
+test hub::artwork_proxy_tests::remote_keys_become_hub_proxy_urls_and_local_ones_are_left_alone ... ok
+test hub::hub_probe_tests::a_file_url_channel_is_probed_as_the_file_it_points_at ... ok
+test hub::source_entry_tests::a_device_that_did_not_answer_gets_the_reach_copy ... ok
+test hub::source_entry_tests::a_remote_source_error_says_which_problem_it_is_and_never_quotes_the_credentials ... ok
+test hub::source_entry_tests::a_source_that_was_never_set_up_does_not_read_as_the_server_not_answering ... ok
+test hub::source_entry_tests::a_remote_image_source_matches_the_connector_id_or_the_instance_id ... ok
+test hub::source_entry_tests::a_source_config_carries_root_and_nothing_that_could_be_a_secret ... ok
+test hub::source_options_tests::everything_but_root_and_location_is_kept_as_connector_options ... ok
+test hub::source_options_tests::re_adding_without_options_keeps_the_ones_already_stored ... ok
+test live_rows::tests::a_non_ascii_group_name_still_gets_a_path_safe_id ... ok
+test live_rows::tests::channels_group_by_their_group_name_and_rows_have_stable_ids ... ok
+test live_rows::tests::favourites_and_recent_only_appear_when_there_is_something_in_them ... ok
+test live_timer::tests::no_guide_or_only_past_programmes_means_no_boundary ... ok
+test live_relay::tests::a_source_without_headers_still_identifies_the_hub ... ok
+test live_relay::tests::configured_user_agent_and_referer_are_sent ... ok
+test lock_pin::tests::a_fresh_hub_has_the_lock_off_and_no_pin ... ok
+test live_timer::tests::the_next_boundary_is_the_earliest_start_or_end_after_now ... ok
+test lock::tests::second_lock_on_the_same_file_is_refused ... ok
+test lock_pin::tests::enabling_without_a_pin_is_refused ... ok
+test lock_pin::tests::sha256_matches_the_known_vectors ... ok
+test lock_pin::tests::five_wrong_pins_throttle_the_next_try ... ok
+test lock_pin::tests::the_pin_is_stored_as_a_salted_hash_and_never_as_plain_text ... ok
+test lock_pin::tests::the_stored_state_survives_a_restart_and_locks_again ... ok
+test plugins::tests::a_missing_view_is_drawn_as_unavailable_not_blank ... ok
+test config::tests::broken_file_is_an_error_not_a_silent_default ... ok
+test config::tests::sources_are_declared_in_the_config_file ... ok
+test config::tests::partial_file_keeps_other_defaults ... ok
+test config::tests::devices_are_declared_with_their_inputs ... ok
+test config::tests::a_source_carries_its_connector_options_from_the_config_file ... ok
+test plugins::tests::a_data_permission_fills_in_placeholders_from_data_json ... ok
+test plugins::tests::the_shipped_examples_are_valid_plugins ... ok
+test remote::tests::credentials_never_appear_in_the_url ... ok
+test plugins::tests::disabling_persists_and_removes_the_home_entry ... ok
+test remote::tests::locators_are_item_or_item_with_a_media_source ... ok
+test remote::tests::stream_urls_name_the_media_source_only_when_there_is_more_than_one ... ok
+test supervisor::tests::a_configuration_error_is_tagged_so_it_never_reads_as_not_answering ... ok
+test plugins::tests::scanning_registers_valid_plugins_and_skips_broken_ones ... ok
+test supervisor::tests::a_rename_rebound_counts_as_a_change ... ok
+test supervisor::tests::a_failed_source_is_retried_sooner_than_the_full_scan_interval ... ok
+test supervisor::tests::an_empty_rescan_does_not_rebuild_the_home ... ok
+test supervisor::tests::a_failed_refresh_puts_the_connector_sentence_in_the_log ... ok
+test wallpapers::tests::the_default_wallpaper_is_mosaic_and_its_bytes_are_a_png ... ok
+test plugins::tests::without_the_data_permission_placeholders_are_left_alone ... ok
+test devices::tests::a_pending_step_is_not_a_failure ... ok
+test devices::tests::a_step_goes_to_d1_execute_with_the_device_token ... ok
+test devices::tests::a_failed_step_keeps_the_devices_error_code ... ok
+test devices::tests::a_redirect_is_never_followed ... ok
+test supervisor::tests::configured_options_reach_the_connector_but_never_leave_the_hub ... ok
+test hub::device_artwork_proxy_tests::the_proxy_carries_the_device_bearer_and_returns_the_bytes ... ok
+test devices::tests::a_failed_confirm_returns_the_failure_copy_and_runs_the_fallback_once ... ok
+test supervisor::tests::a_source_without_credentials_reads_as_not_set_up_yet_not_as_not_answering ... ok
+test hub::device_artwork_proxy_tests::a_rejected_asset_is_simply_not_available_and_no_token_leaks ... ok
+test hub::device_source_tests::a_disconnected_device_source_reports_the_reach_copy_and_clears_it_when_back ... ok
+test devices::tests::a_confirm_on_the_tv_becomes_a_step_the_hub_posts_to_the_device ... ok
+test hub::error_copy_tests::a_plan_that_cannot_play_the_format_answers_with_title_and_body ... ok
+test detail::tests::the_item_endpoint_builds_the_detail_page ... ok
+test hub::progress_guard_tests::a_short_stop_does_not_wipe_a_bigger_resume_point ... ok
+test hub::revision_tests::the_home_revision_never_goes_backwards_across_a_restart ... ok
+test hub::progress_guard_tests::a_failed_playback_keeps_the_stored_progress_and_never_starts_mpv_for_a_photo ... ok
+test detail::tests::children_answers_any_row_id_with_the_whole_row ... ok
+test hub::live_progress_tests::a_live_channel_never_resumes_while_a_movie_in_the_same_store_still_does ... ok
+test supervisor::tests::two_sources_over_one_show_share_a_single_series_card ... ok
+
+test result: ok. 96 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running unittests src/lib.rs (target/debug/build/hes-media/70ff10d5e2a9c88b/out/hes_media-70ff10d5e2a9c88b)
+
+running 22 tests
+test mpv::tests::windowed_config_omits_fullscreen ... ok
+test mpv::tests::args_put_the_url_last_after_double_dash ... ok
+test protocol::tests::converts_seconds_to_ms ... ok
+test error::tests::classifies_missing_file ... ok
+test error::tests::audio_output_failure_is_not_a_source_problem ... ok
+test mpv::tests::failure_classification_uses_the_player_log ... ok
+test error::tests::classifies_format_errors_before_io_errors ... ok
+test error::tests::an_audio_device_failure_alone_stays_playback_failed ... ok
+test error::tests::classifies_decoder_failure ... ok
+test mpv::tests::args_carry_start_position_and_title ... ok
+test error::tests::falls_back_to_playback_failed ... ok
+test error::tests::classifies_hub_stream_404 ... ok
+test error::tests::audio_probe_noise_does_not_hide_a_source_failure ... ok
+test protocol::tests::parses_reply ... ok
+test mpv::tests::socket_name_stays_short_for_long_session_ids ... ok
+test protocol::tests::parses_property_change ... ok
+test protocol::tests::property_change_with_null_data_survives ... ok
+test protocol::tests::unknown_events_and_garbage_are_ignored ... ok
+test protocol::tests::parses_end_file_with_error ... ok
+test mpv::tests::missing_binary_is_reported_as_binary_missing ... ok
+test mpv::connect_deadline_tests::connect_to_a_socket_nobody_accepts_returns_within_the_deadline ... ok
+test mpv::connect_deadline_tests::connect_to_a_missing_socket_gives_up_after_the_wait ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running unittests src/lib.rs (target/debug/build/hes-store/4ec23f2fb3b7e32d/out/hes_store-4ec23f2fb3b7e32d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/actions.rs (target/debug/build/hes-store/02dca8fa26eae499/out/actions-02dca8fa26eae499)
+
+running 2 tests
+test fingerprint_is_recorded_for_local_files ... ok
+test items_come_back_with_the_actions_their_offers_imply ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/files.rs (target/debug/build/hes-store/7f5f87f0f4e0b9d4/out/files-7f5f87f0f4e0b9d4)
+
+running 2 tests
+test an_unpreviewable_file_keeps_its_state_and_its_open_sibling_does_not ... ok
+test a_series_keeps_its_episode_count_for_the_details_page ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/identity.rs (target/debug/build/hes-store/bd2a0ad2463a6cff/out/identity-bd2a0ad2463a6cff)
+
+running 3 tests
+test a_file_that_is_really_gone_is_removed ... ok
+test empty_scan_keeps_existing_items ... ok
+test rename_keeps_the_same_item_and_its_progress ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/inputs.rs (target/debug/build/hes-store/effee17a4a4f026a/out/inputs-effee17a4a4f026a)
+
+running 1 test
+test input_fields_round_trip_through_the_store ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/live.rs (target/debug/build/hes-store/33e36331fd727ab7/out/live-33e36331fd727ab7)
+
+running 1 test
+test live_fields_round_trip_through_the_store ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/media_parents.rs (target/debug/build/hes-store/b3fc98dc394539f1/out/media_parents-b3fc98dc394539f1)
+
+running 2 tests
+test episodes_keep_their_season_and_episode_numbers_for_the_detail_page ... ok
+test an_album_parent_keeps_its_own_kind_on_a_song ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/remote.rs (target/debug/build/hes-store/96b2354842a5b66a/out/remote-96b2354842a5b66a)
+
+running 3 tests
+test a_finished_remote_item_reads_as_finished ... ok
+test a_remote_position_becomes_user_state_progress ... ok
+test a_newer_local_position_is_not_overwritten_by_an_older_remote_one ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/retro.rs (target/debug/build/hes-store/05cb05ebaeb645fd/out/retro-05cb05ebaeb645fd)
+
+running 1 test
+test retro_fields_round_trip_through_the_store ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/revision.rs (target/debug/build/hes-store/9188979d019d74c4/out/revision-9188979d019d74c4)
+
+running 1 test
+test the_home_revision_is_stored_and_never_goes_backwards ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/sources.rs (target/debug/build/hes-store/b75432cc92c8370a/out/sources-b75432cc92c8370a)
+
+running 3 tests
+test disabling_one_source_leaves_the_other_visible ... ok
+test disabling_a_source_hides_its_items_but_keeps_them_and_their_progress ... ok
+test re_adding_the_same_root_reuses_the_source_and_the_item_ids ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+   Doc-tests hes_actions
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_connector_api
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_connectors
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_http
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_media
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== cargo test (apps/shell)
+   Compiling serde_core v1.0.230
+   Compiling log v0.4.35
+   Compiling serde v1.0.230
+   Compiling uuid v1.30.1
+   Compiling serde_json v1.0.158
+   Compiling tracing v0.1.45
+   Compiling wayland-sys v0.31.11
+   Compiling wgpu-types v31.0.1
+   Compiling naga v31.0.1
+   Compiling zcheapstr v1.4.0
+   Compiling zvariant_utils v4.2.2
+   Compiling enumflags2 v0.7.12
+   Compiling wayland-backend v0.3.17
+   Compiling zbus_utils v6.2.2
+   Compiling gpu-allocator v0.28.0
+   Compiling accesskit v0.24.1
+   Compiling yeslogic-fontconfig-sys v6.0.2
+   Compiling zvariant v5.15.3
+   Compiling zruntime v0.3.1
+   Compiling simplecss v0.2.2
+   Compiling fontdb v0.24.0
+   Compiling smol_str v0.3.7
+   Compiling wayland-client v0.31.15
+   Compiling serde_urlencoded v0.7.1
+   Compiling schemars v1.2.3
+   Compiling usvg v0.49.0
+   Compiling tiny-skia v0.12.0
+   Compiling zed-font-kit v0.3.0
+   Compiling gpui_http_client v0.3.0
+   Compiling rustls v0.23.49
+   Compiling pathfinder_geometry v0.5.1
+   Compiling fontdb v0.23.0
+   Compiling zbus v6.11.1
+   Compiling gpui_util v0.3.0
+   Compiling accesskit_consumer v0.38.0
+   Compiling serde_bytes v0.11.19
+   Compiling wayland-protocols v0.32.13
+   Compiling gpui_shared_string v0.3.0
+   Compiling zbus_names v4.3.5
+   Compiling zgvariant v2.0.0
+   Compiling cosmic-text v0.19.0
+   Compiling num-bigint-dig v0.9.1
+   Compiling hes-proto v0.1.0 (/work/crates/hes-proto)
+   Compiling calloop v0.14.5
+   Compiling zbus_xml v5.2.1
+   Compiling zbus v5.19.3
+   Compiling zed-xim v0.3.0
+   Compiling wayland-cursor v0.31.14
+   Compiling gilrs-core v0.6.8
+   Compiling resvg v0.49.0
+   Compiling calloop-wayland-source v0.4.2
+   Compiling gilrs v0.11.2
+   Compiling zbus-lockstep v0.5.2
+   Compiling gpui v0.3.0
+   Compiling ureq v2.12.1
+   Compiling hes-client v0.1.0 (/work/apps/shell/crates/hes-client)
+   Compiling wgpu-naga-bridge v31.0.1
+   Compiling wgpu-hal v31.0.1
+   Compiling wayland-protocols-wlr v0.3.12
+   Compiling wayland-protocols-plasma v0.3.12
+   Compiling atspi-common v0.13.0
+   Compiling ashpd v0.13.13
+   Compiling ashpd v0.14.3
+   Compiling notify-rust v4.19.1
+   Compiling wgpu-core-deps-linux-android-bsd v31.0.1
+   Compiling wgpu-core v31.0.1
+   Compiling oo7 v0.7.3
+   Compiling atspi-proxies v0.13.0
+   Compiling accesskit_atspi_common v0.19.1
+   Compiling atspi v0.29.0
+   Compiling accesskit_unix v0.22.1
+   Compiling wgpu v31.0.1
+   Compiling gpui_renderer_wgpu v0.3.0
+   Compiling gpui_platform_linux v0.3.0
+   Compiling gpui_platform v0.3.0
+   Compiling hes-shell v0.1.0 (/work/apps/shell/crates/hes-shell)
+warning: variable does not need to be mutable
+   --> crates/hes-shell/src/main.rs:531:17
+    |
+531 |         let mut shell = Self {
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> crates/hes-shell/src/main.rs:2277:17
+     |
+2277 |         let mut left = div()
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+    --> crates/hes-shell/src/main.rs:4692:17
+     |
+4692 |         let mut viewport = div()
+     |             ----^^^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: `hes-shell` (bin "hes-shell" test) generated 3 warnings (run `cargo fix --bin "hes-shell" -p hes-shell --tests` to apply 3 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 15s
+     Running unittests src/lib.rs (target/debug/build/hes-client/7e8ec1f6322ab991/out/hes_client-7e8ec1f6322ab991)
+
+running 21 tests
+test revision::tests::a_moved_revision_asks_for_a_new_snapshot ... ok
+test client::tests::the_default_poll_interval_is_five_seconds ... ok
+test revision::tests::the_first_poll_is_due_and_the_next_waits_for_the_interval ... ok
+test detail::tests::seasons_versions_and_a_resolution_parse_as_the_wire_names_them ... ok
+test detail::tests::the_frozen_detail_shape_parses_with_the_optional_parts_missing ... ok
+test detail::tests::a_single_version_item_serialises_without_seasons_or_versions ... ok
+test client::tests::a_plan_the_hub_plays_has_no_shell_steps ... ok
+test client::tests::the_action_plan_keeps_only_the_shells_own_steps ... ok
+test sse::tests::only_invalidate_events_name_topics ... ok
+test snapshot::tests::an_unknown_cache_version_is_ignored ... ok
+test sse::tests::named_events_and_comments_are_read ... ok
+test sse::tests::an_event_without_a_name_is_a_message_and_data_lines_join ... ok
+test snapshot::tests::a_saved_snapshot_comes_back_with_its_fetch_time ... ok
+test snapshot::tests::a_clock_that_went_backwards_is_not_freshness ... ok
+test snapshot::tests::the_offline_snapshot_expires_after_ten_minutes ... ok
+test client::tests::the_confirm_key_gets_a_plan_back ... ok
+test client::tests::search_encodes_the_query ... ok
+test client::tests::the_home_snapshot_parses_and_is_cached_for_offline ... ok
+test client::tests::an_unreachable_hub_fails_the_fetch_but_keeps_the_cache ... ok
+test client::tests::health_appearance_plugins_and_the_plugin_view_are_read ... ok
+test client::tests::a_refused_plan_carries_the_hubs_own_code_and_message ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/debug/build/hes-shell/6d2949aba4250fb6/out/hes_shell-6d2949aba4250fb6)
+
+running 85 tests
+test appearance::tests::contrast_matches_the_wcag_reference_points ... ok
+test appearance::tests::blending_is_the_identity_at_zero_and_the_top_colour_at_one ... ok
+test appearance::tests::a_bright_wallpaper_gets_a_heavier_scrim_than_a_dark_one ... ok
+test appearance::tests::the_dark_theme_carries_the_speed_design_system_values ... ok
+test appearance::tests::dark_is_the_default_and_an_unknown_id_falls_back_to_it ... ok
+test appearance::tests::the_focus_bracket_is_an_l_of_dots_on_the_design_systems_grid ... ok
+test appearance::tests::the_scrim_always_reaches_the_text_target ... ok
+test home::tests::a_row_scrolls_sideways_so_the_focused_card_stays_on_screen ... ok
+test home::tests::no_snapshot_means_backend_not_ready_and_nothing_to_focus ... ok
+test home::tests::a_fresh_install_offers_slot_cards_instead_of_a_blank_page ... ok
+test failure::tests::a_hub_refusal_is_shown_in_the_hubs_own_words ... ok
+test home::tests::empty_rows_do_not_render_and_the_first_card_has_the_initial_focus ... ok
+test home::tests::a_channel_without_epg_says_no_programme_info_and_has_no_bar ... ok
+test home::tests::a_live_card_shows_now_and_no_poster_and_reports_its_own_focus_kind ... ok
+test home::tests::offline_cards_are_dimmed_and_the_confirm_key_does_nothing ... ok
+test home::tests::every_v0_2_row_reports_its_own_focus_kind ... ok
+test home::tests::a_stale_row_shows_stale_in_its_meta_line ... ok
+test home::tests::a_game_that_is_not_runnable_cannot_be_confirmed ... ok
+test home::tests::a_plain_item_keeps_its_subtitle_and_poster ... ok
+test home::tests::shortcuts_keep_the_column_close_when_moving_between_rows ... ok
+test home::tests::the_clock_and_the_network_mark_are_status_not_focus_targets ... ok
+test home::tests::the_home_list_scrolls_just_far_enough_to_show_the_focused_row ... ok
+test home::tests::the_same_film_in_two_rows_is_two_focus_targets ... ok
+test home::tests::every_widget_gets_its_own_row_named_after_its_plugin ... ok
+test keymap::tests::a_dpad_reported_as_buttons_and_one_reported_as_a_hat_both_move_the_focus ... ok
+test home::tests::the_top_bar_holds_tabs_and_search_and_never_settings ... ok
+test home::tests::live_progress_survives_bad_times_by_dropping_the_bar ... ok
+test keymap::tests::guide_only_does_home_on_a_long_press_and_b_is_back ... ok
+test keymap::tests::only_the_four_directions_repeat ... ok
+test keymap::tests::start_is_menu_short_and_home_long ... ok
+test keymap::tests::a_held_direction_repeats_after_320ms_and_then_every_200ms ... ok
+test keymap::tests::the_pad_moves_and_confirms ... ok
+test home::tests::view_all_is_drawn_only_when_the_hub_sent_it ... ok
+test lock::tests::a_wrong_pin_clears_the_dots_and_puts_the_focus_back_on_1 ... ok
+test lock::tests::four_digits_do_not_submit_on_their_own_and_ok_submits_once ... ok
+test keymap::tests::the_pads_start_and_guide_follow_d5 ... ok
+test lock::tests::ok_with_fewer_than_four_digits_submits_nothing ... ok
+test lock::tests::backspace_takes_one_dot_off_and_the_focus_stops_at_both_ends ... ok
+test keymap::tests::the_remote_buttons_map_straight_through ... ok
+test lock::tests::the_cooldown_counts_down_from_the_hub_value_and_ignores_keys_meanwhile ... ok
+test lock::tests::the_countdown_rounds_a_part_second_up_so_it_never_shows_zero_while_locked ... ok
+test lock::tests::the_cooldown_clock_counts_real_time_not_loop_turns ... ok
+test lock::tests::the_lock_line_is_a_bare_key_value_pair ... ok
+test lock::tests::the_screen_only_shows_when_the_hub_has_it_on_with_a_pin ... ok
+test menu::tests::back_leaves_the_confirm_state_first_then_the_menu ... ok
+test menu::tests::the_menu_opens_on_settings_and_walks_the_four_items ... ok
+test menu::tests::only_restart_and_power_off_ask_again ... ok
+test motion::tests::the_focus_pop_comes_in_from_the_wide_inset_and_lands_on_the_rest_inset ... ok
+test motion::tests::the_page_fade_and_the_overlay_both_end_where_they_start_from ... ok
+test menu::tests::the_settings_home_has_the_five_rows_in_order ... ok
+test playback::tests::a_capsule_opens_on_the_track_that_is_playing_and_ok_selects_it ... ok
+test plan::tests::only_self_steps_run_and_a_dependency_waits_for_its_own_id ... ok
+test plan::tests::a_dependency_must_name_a_real_step_and_may_not_chain_or_loop ... ok
+test playback::tests::down_walks_the_capsules_and_ok_on_the_pause_button_pauses ... ok
+test plan::tests::a_failed_dependency_skips_its_dependent_and_abort_ends_the_plan ... ok
+test playback::tests::back_closes_the_list_then_the_capsule_then_hands_the_bar_to_the_shell ... ok
+test playback::tests::the_audio_capsule_sends_the_audio_kind_the_hub_expects ... ok
+test playback::tests::with_no_tracks_the_focus_never_leaves_the_pause_button ... ok
+test plugin_view::tests::a_view_the_hub_could_not_render_is_not_usable ... ok
+test plugin_view::tests::the_focus_lands_on_the_first_focusable_node_when_the_view_arrives ... ok
+test plugin_view::tests::focus_steps_stop_at_the_ends_and_do_nothing_on_an_empty_view ... ok
+test plugin_view::tests::the_host_walks_the_tree_in_draw_order_and_takes_only_focusable_nodes ... ok
+test poster::tests::a_card_whose_picture_is_not_cached_yet_is_a_placeholder_not_a_broken_image ... ok
+test poster::tests::a_card_with_its_picture_draws_the_poster ... ok
+test poster::tests::a_card_without_artwork_draws_a_placeholder_with_its_initial ... ok
+test poster::tests::a_live_channel_draws_its_own_glyph_whatever_else_is_true ... ok
+test poster::tests::the_artwork_url_prefers_poster_then_backdrop_then_thumb ... ok
+test poster::tests::the_placeholder_initial_is_one_character_and_never_empty ... ok
+test search::tests::the_grid_focus_stays_inside_each_row ... ok
+test search::tests::the_grid_is_qwerty_and_covers_what_a_remote_can_reach ... ok
+test settings::tests::a_notice_without_an_action_has_no_button_and_ok_does_nothing ... ok
+test settings::tests::a_source_in_error_raises_screen_52 ... ok
+test settings::tests::a_source_row_reads_its_item_count_or_error_and_never_says_off ... ok
+test search::tests::typing_qa_matches_walking_to_the_keys ... ok
+test settings::tests::the_candidate_list_shows_names_and_only_names ... ok
+test settings::tests::the_theme_flips_and_restore_defaults_goes_back_to_dark_builtin ... ok
+test settings::tests::wallpaper_and_icons_are_only_editable_when_the_options_answered ... ok
+test sound::tests::every_sound_has_its_own_log_name ... ok
+test sound::tests::hes_sound_zero_off_and_false_mute_and_anything_else_does_not ... ok
+test timeline::tests::a_control_line_names_the_op ... ok
+test timeline::tests::an_item_id_with_spaces_cannot_break_the_field ... ok
+test timeline::tests::the_focus_line_carries_the_row_and_the_item ... ok
+test timeline::tests::the_lines_are_bare_key_value_pairs ... ok
+test timeline::tests::the_clock_counts_up ... ok
+test plugin_view::tests::the_hubs_example_views_parse_into_the_node_tree ... ok
+
+test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/debug/build/hes-shell/b0c2cd109d452bfd/out/hes_shell-b0c2cd109d452bfd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_client
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests hes_shell
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+== hub: starting a throwaway one
+hub: http://127.0.0.1:37875 (pid 27470, data /tmp/hes-check.7IJPxc/data, log /tmp/hes-check.7IJPxc/hub.log)
+
+== python3 qa/v02/api/run.py
+hes-headless: hub /work/apps/hub/target/debug/hes-hub
+  temp dir /tmp/hes-headless-hssx9mtn
+  port 46679  device http://127.0.0.1:50245
+  hub up after 0.6 s
+[pass] L1             L1 首页有 LIVE 行  (0.0s)
+[pass] L2             L2 有节目单的频道有 now/next  (0.0s)
+[pass] L6             L6 没有节目单的频道不说假话  (0.0s)
+[pass] O-13           O-13 直播频道不写进度  (1.2s)
+[pass] I1             I1 首页有 INPUT 行  (0.0s)
+[pass] I2             I2 确认切输入源  (0.0s)
+[pass] I3             I3 不再出现 app 图标  (0.0s)
+[pass] G1             G1 Google TV 源的形状  (0.0s)
+[pass] G2             G2 设备步骤由 hub 发出  (0.0s)
+[pass] G3             G3 设备步骤失败  (0.0s)
+[pass] O-15           O-15 设备封面过 hub 代理  (0.0s)
+[pass] G4             G4 设备掉线  (0.8s)
+[pass] G5             G5 设备掉线不丢条目  (0.3s)
+[pass] O-14           O-14 剧集不重复  (0.0s)
+[pass] photo          照片卡没有 play  (0.0s)
+[pass] progress       进度写入规则  (0.0s)
+[pass] K1             K1 锁屏默认关  (0.0s)
+[pass] K5             K5 对 PIN 解锁  (0.0s)
+[pass] K3             K3 PIN 限流  (0.0s)
+[pass] K6             K6 PIN 不明文落盘  (0.0s)
+[pass] K8             K8 Restore defaults 不关锁屏  (0.0s)
+[pass] O-16           O-16 revision 不倒退  (1.9s)
+[pass] steam          Steam 本机库  (0.0s)
+[pass] steam-config   Steam 没配置时的文案  (0.0s)
+[pass] R3             远端库连不上的文案  (0.0s)
+
+--- headless v0.2 criteria ---
+pass  L1             L1 首页有 LIVE 行
+pass  L2             L2 有节目单的频道有 now/next
+pass  L6             L6 没有节目单的频道不说假话
+pass  O-13           O-13 直播频道不写进度
+pass  I1             I1 首页有 INPUT 行
+pass  I2             I2 确认切输入源
+pass  I3             I3 不再出现 app 图标
+pass  G1             G1 Google TV 源的形状
+pass  G2             G2 设备步骤由 hub 发出
+pass  G3             G3 设备步骤失败
+pass  O-15           O-15 设备封面过 hub 代理
+pass  G4             G4 设备掉线
+pass  G5             G5 设备掉线不丢条目
+pass  O-14           O-14 剧集不重复
+pass  photo          照片卡没有 play
+pass  progress       进度写入规则
+pass  K1             K1 锁屏默认关
+pass  K5             K5 对 PIN 解锁
+pass  K3             K3 PIN 限流
+pass  K6             K6 PIN 不明文落盘
+pass  K8             K8 Restore defaults 不关锁屏
+pass  O-16           O-16 revision 不倒退
+pass  steam          Steam 本机库
+pass  steam-config   Steam 没配置时的文案
+pass  R3             远端库连不上的文案
+
+25/25 passed
+
+== summary
+PASS  cargo test apps/hub
+PASS  cargo test apps/shell
+PASS  python3 qa/v02/api/run.py
