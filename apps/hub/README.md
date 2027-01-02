@@ -181,6 +181,12 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
   `HomeEntertainmentStation/0.2`) and `Referer` (the source's `config.referer`; never invented).
   A channel whose stream is `external` still gets its own URL directly. A local `file://` channel
   URL is served as a local file.
+- **A channel is never "continued"** (QA O-13): a broadcast has no "where was I", so the
+  `play` plan for a live channel always carries `startPositionMs: 0` (mpv gets no `--start`) even
+  when the store still holds a position for it, and the hub writes no resumable progress for a
+  channel - only `lastWatchedAt`, which is what `live:recent` sorts on. A channel therefore never
+  appears in continue-watching either, while films, episodes and songs keep resuming exactly as
+  before. `hes_core::Item::is_live_channel` is the one predicate behind all three places.
 - **Programme boundary**: `now`/`next`/`progressMs` are computed from the hub's clock when the
   snapshot is built, so `hes-hub::live_timer` sleeps until the next programme `startsAt`/`endsAt`
   across all channels and rebuilds the snapshot (`rebuild_home`, which bumps the home revision and

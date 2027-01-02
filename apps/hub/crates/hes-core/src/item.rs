@@ -165,6 +165,16 @@ impl Item {
             (None, None, state) => state,
         }
     }
+
+    /// A live channel (WIRE's `live` kind, or an item carrying a `live` block).
+    ///
+    /// One rule for every caller that needs to know what a channel is *not*: there is no
+    /// "where was I" for a broadcast, so a channel has no resumable position and never belongs
+    /// in continue-watching (QA O-13). Used by `hes-actions` (plan start position) and `hes-hub`
+    /// (progress writes, continue row).
+    pub fn is_live_channel(&self) -> bool {
+        self.kind == ItemKind::Channel || self.live.is_some()
+    }
 }
 
 /// What a connector hands to the hub. Same fields as [`Item`] minus the identity the hub owns

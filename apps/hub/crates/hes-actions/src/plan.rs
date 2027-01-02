@@ -314,11 +314,19 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     };
 
     // 继续观看：看过的、没看完的，从上次的位置接着放；看完的或刚开头的从 0 开始。
-    let start_at_ms = match &req.user_state.progress {
-        Some(progress) if !progress.is_finished() && !progress.is_untouched() => {
-            progress.position_ms
+    //
+    // **直播频道没有「看到哪」**（QA O-13）：一个频道下次打开就是现在这一刻，上一次会话
+    // 留在库里的位置（甚至可能是别的播放器报上来的）不能变成 mpv 的 `--start`。频道恒从 0
+    // 开始；电影 / 剧集 / 音乐的续播不变。
+    let start_at_ms = if item.is_live_channel() {
+        0
+    } else {
+        match &req.user_state.progress {
+            Some(progress) if !progress.is_finished() && !progress.is_untouched() => {
+                progress.position_ms
+            }
+            _ => 0,
         }
-        _ => 0,
     };
 
     // 契约 1.2：`play.params.media.url` 是唯一字节来源。自有资产经 hub 的流端点，
@@ -932,6 +940,50 @@ mod tests {
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("offline"));
         assert!(err.to_string().starts_with("读不到文件"), "{err}");
+    }
+
+    #[test]
+    fn a_live_channel_ignores_a_saved_position_and_a_movie_still_resumes() {
+        // QA O-13：同一个频道两次 plan，第二次不得拿上一次的位置当 `--start`；
+        // 同一份 user_state 给电影，续播照旧（电影/剧集/音乐的行为不变）。
+        let probe = ExtensionProbe;
+        let ctx = context(&probe, None);
+        // 频道没有时长（durationMs 0）：这 21.4 s 既不 finished 也不 untouched，
+        // 正是 QA 实测第二次 plan 拿到 21417 的那个形状。
+        let mut saved = UserState::empty(hes_core::ProfileId::default_profile());
+        saved.progress = Some(Progress::new(21_417, 0));
+
+        let channel = live_channel(hes_core::LiveStreamKind::Hub);
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &channel, user_state: &saved, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .expect("live plan");
+        assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
+        match solved.effect {
+            PlanEffect::StartPlayback { start_at_ms, .. } => assert_eq!(start_at_ms, 0),
+            other => panic!("unexpected effect: {other:?}"),
+        }
+        // 没存过任何进度的频道也一样起于 0（两次 plan 都稳态）。
+        let fresh = user_state(0, 0);
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &channel, user_state: &fresh, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .expect("live plan");
+        assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
+
+        let movie = movie_item(&temp_movie());
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &movie, user_state: &saved, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .expect("movie plan");
+        assert_eq!(solved.plan.steps[0].params["startPositionMs"], 21_417);
+        match solved.effect {
+            PlanEffect::StartPlayback { start_at_ms, .. } => assert_eq!(start_at_ms, 21_417),
+            other => panic!("unexpected effect: {other:?}"),
+        }
     }
 
     #[test]
