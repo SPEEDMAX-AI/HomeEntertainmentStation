@@ -521,4 +521,93 @@ mod tests {
         );
         assert_eq!(error.action, None);
     }
+
+    /// QA O-14：一个 `movie` 库 + 一个指向剧集目录的 `series` 库看同一批文件。
+    ///
+    /// 集的条身份靠指纹共享（D1），所以两部容器里总有一部 children = 0。修在目录容器
+    /// 的键上（`folder` 连接器）：容器属于**磁盘上那个目录**，不隶属于哪个源根，两个源
+    /// 因此认出同一个剧集、同一批 4 集，与扫的顺序无关。
+    #[tokio::test]
+    async fn two_sources_over_one_show_share_a_single_series_card() {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+
+        for series_first in [false, true] {
+            let root = std::env::temp_dir().join(format!(
+                "hes-supervisor-o14-{series_first}-{}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&root);
+            let movies = root.join("movies");
+            let season = movies.join("Blender Shorts").join("Season 01");
+            std::fs::create_dir_all(&season).unwrap();
+            for episode in 1..=4 {
+                std::fs::write(
+                    season.join(format!("Blender Shorts - S01E0{episode}.mp4")),
+                    vec![b'x'; 64 + episode],
+                )
+                .unwrap();
+            }
+            std::fs::write(movies.join("Sintel.mp4"), vec![b'y'; 100]).unwrap();
+
+            let config = HubConfig {
+                data_dir: root.join("data"),
+                ..HubConfig::default()
+            };
+            std::fs::create_dir_all(&config.data_dir).unwrap();
+            let store = hes_store::Store::open(config.db_path()).unwrap();
+            let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+            let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+            let movie_source = SourceDecl {
+                id: "movies".to_owned(),
+                connector: "folder".to_owned(),
+                location: movies.to_string_lossy().into_owned(),
+                kind: None,
+                library_kind: Some("movie".to_owned()),
+                options: None,
+                enabled: true,
+            };
+            let series_source = SourceDecl {
+                id: "series".to_owned(),
+                connector: "folder".to_owned(),
+                location: movies.join("Blender Shorts").to_string_lossy().into_owned(),
+                kind: None,
+                library_kind: Some("series".to_owned()),
+                options: None,
+                enabled: true,
+            };
+            let decls = if series_first {
+                vec![series_source, movie_source]
+            } else {
+                vec![movie_source, series_source]
+            };
+            apply_config_sources(&hub, &decls);
+            refresh_all(hub.clone()).await;
+
+            // 搜 `Blender`：只能有一张 `series` 卡，它的 4 集都在它下面。
+            let found: Vec<hes_core::ItemWithUserState> =
+                hub.reader().search(hub.profile(), "Blender").unwrap();
+            let series: Vec<_> = found
+                .iter()
+                .filter(|entry| entry.item.kind == hes_core::ItemKind::Series)
+                .collect();
+            assert_eq!(
+                series.len(),
+                1,
+                "one show directory is one series card (series_first={series_first})"
+            );
+            let children = hes_core::children::ordered_children(&series[0].item, &found);
+            assert_eq!(
+                children.len(),
+                4,
+                "the series card always owns its four episodes (series_first={series_first})"
+            );
+            assert!(
+                children.iter().all(|child| child.item.kind == hes_core::ItemKind::Episode),
+                "the shared items stay episodes whatever order the scans run in"
+            );
+        }
+    }
 }

@@ -161,7 +161,17 @@ impl Connector for FolderConnector {
                     .parent()
                     .map(|p| p.to_string_lossy().replace('\\', "/"))
                     .unwrap_or_default();
-                let series_key = format!("series:{}", normalize_path_key(&series_dir));
+                // A series container's identity is the **directory on disk**, not the path relative
+                // to the source root. Two sources can look at the same files - a `movie` library
+                // over `media/` plus a `series` library pointing at `media/Blender Shorts`, which
+                // is how QA verifies `series -> episode` (O-14) - and they must resolve to the
+                // **same** series: the episode items are one set (D1 shares them by fingerprint),
+                // so two containers meant one card always had no children (whichever scan ran
+                // last won the parent link).
+                let series_key = format!(
+                    "series:{}",
+                    normalize_path_key(&absolute.parent().unwrap_or(&root).to_string_lossy())
+                );
                 let index = *series_seen.entry(series_key.clone()).or_insert_with(|| {
                     let mut series = ItemCandidate::new(
                         series_key.clone(),

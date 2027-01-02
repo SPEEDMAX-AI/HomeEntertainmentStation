@@ -90,6 +90,14 @@ not left to Jellyfin/Emby):
 - Parent links are real: `album → song`, `album → photo`, `artist → album`, `series → episode`,
   `folder → file`. The store used to write every `parent_ref.kind` as `series`; it now reads the
   parent row's own kind (a correlated subquery on `items`, so no join has to change).
+- **A series is a directory on disk, not a source root** (QA O-14): the series container's native
+  key is the episode directory's **absolute** path, so a `movie` library over `media/` and a
+  `series` library pointed at `media/Blender Shorts` recognise the same show as **one** series.
+  The episodes are one set of items either way (D1 shares them by fingerprint), so two containers
+  meant one card always had `children = 0` - whichever scan ran last won the parent link, and
+  `/v1/search` listed the show twice with different children. Both roots have to spell the same
+  directory path (same root, same case-insensitive name), which is what pointing two sources at
+  one tree does anyway.
 - **Cover art is one rule everywhere**: a directory card (series, album, photo album) takes
   `poster.jpg` / `poster.png` / `folder.jpg` / `folder.png` / `cover.jpg` / `cover.png` from its own
   directory, plus `fanart.*` as a backdrop, and none of those files ever becomes a card of its own.

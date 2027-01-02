@@ -221,3 +221,62 @@ fn an_empty_music_or_photo_root_is_an_empty_scan() {
     assert!(scan(&root, "photo").unwrap().is_empty());
     assert!(scan(&root, "music").unwrap().is_empty());
 }
+
+#[test]
+fn a_series_container_is_identified_by_its_directory_not_by_the_source_root() {
+    // QA O-14：同一个剧集目录被两个源扫到（一个 `movie` 库指到 `movies/`、一个 `series` 库
+    // 指到 `movies/Blender Shorts`）时，容器得是**同一个**剧集——集的指纹是共享的，两张
+    // 容器意味着总有一张 children = 0。
+    let movies = temp_dir("series-identity");
+    for episode in 1..=4 {
+        write(
+            &movies.join(format!(
+                "Blender Shorts/Season 01/Blender Shorts - S01E0{episode}.mp4"
+            )),
+            &vec![episode as u8; 128 + episode as usize],
+        );
+    }
+
+    let from_parent = scan(&movies, "movie").unwrap();
+    let from_show_dir = scan(&movies.join("Blender Shorts"), "series").unwrap();
+    let container = |candidates: &[ItemCandidate]| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.kind == ItemKind::Series)
+            .expect("series container")
+            .clone()
+    };
+    let a = container(&from_parent);
+    let b = container(&from_show_dir);
+    assert_eq!(a.title, "Blender Shorts");
+    assert_eq!(b.title, "Blender Shorts");
+    assert_eq!(
+        a.native_key, b.native_key,
+        "the same show directory must be one series, whatever the source root is"
+    );
+
+    // 集本身仍是 4 条，且挂在同一个容器下（每边自己的相对路径键不同，但都指向同一个 key）。
+    let episodes = |candidates: &[ItemCandidate]| -> Vec<ItemCandidate> {
+        candidates
+            .iter()
+            .filter(|candidate| candidate.kind == ItemKind::Episode)
+            .cloned()
+            .collect()
+    };
+    let episodes_a = episodes(&from_parent);
+    let episodes_b = episodes(&from_show_dir);
+    assert_eq!(episodes_a.len(), 4);
+    assert_eq!(episodes_b.len(), 4);
+    for episode in episodes_a.iter().chain(episodes_b.iter()) {
+        assert_eq!(episode.parent_native_key.as_deref(), Some(a.native_key.as_str()));
+    }
+    // 同一批文件 → 同一指纹（store 靠它把两边的集认成同一组条目）。
+    let mut prints: Vec<String> = episodes_a
+        .iter()
+        .chain(episodes_b.iter())
+        .map(|episode| format!("{:?}", episode.fingerprint))
+        .collect();
+    prints.sort();
+    prints.dedup();
+    assert_eq!(prints.len(), 4, "four files, four fingerprints");
+}
