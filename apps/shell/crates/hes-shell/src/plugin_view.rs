@@ -94,8 +94,10 @@ mod tests {
     fn the_hubs_example_views_parse_into_the_node_tree() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../apps/hub/plugins/examples");
         for (file, expected_title) in [
-            ("reminders/view.widget.json", "提醒"),
-            ("library-tab/view.tab.json", "全部影片"),
+            // R4 #54: the hub's example plugins are English now - they were the two Chinese
+            // strings left in an English UI, and design flagged the tab title.
+            ("reminders/view.widget.json", "Reminders"),
+            ("library-tab/view.tab.json", "Library"),
         ] {
             let Ok(text) = std::fs::read_to_string(root.join(file)) else {
                 continue; // the examples are optional for a standalone checkout
