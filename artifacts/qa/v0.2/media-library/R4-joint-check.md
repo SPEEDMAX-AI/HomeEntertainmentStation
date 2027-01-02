@@ -158,7 +158,7 @@ What the sign-off walk has to cover (each on `afd8513`):
 
 | screen | shot in `shots-signoff-afd8513/` | read |
 |---|---|---|
-| **display mode** | `xrandr` on `vm-qa`: **1817×1251 (aspect 1.453)**; every frame is 1568×1079 (×0.863) | **the whole walk is on this mode, not 1920×1080** — record the mode in the frame notes; the right-edge items (#62 title, the keyboard's last column, #57 overlap) are re-measured once **#66** lands |
+| **display mode** | the `afd8513` frames below are all **1817×1251 (aspect 1.453)**, 1568×1079 (×0.863) | **#66 fixed — the display is pinned to 1920×1080 on `vm-qa`** (kiosk `kscreen-doctor output.Virtual-1.mode.1920x1080@60`), so the re-measures of #62's right edge, the keyboard's last column and #57's overlap come from **new frames at 1920×1080** — state the mode in those frame notes |
 | cheap facts (no shot) | — | `/v1/plugins` = `[]` and `~/.local/share/hes/plugins` has 0 entries (both example plugins gone); `/v1/items/all/children` = **63 cards — movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** |
 | home top | `01-01-home-top.png` | **not clean — 4 `查` view-all tiles in frame** (one per visible row: Continue watching, Recently played, Live TV · Animation, Live TV · Classic). Otherwise: top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction`), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`). All titles one line and clear of the row heads in this settled frame. |
 | wall | `02-02-wall.png` | **clean** — `All 63`; **12 tiles, two rows of six** (before #43 the wall fitted fewer) with **one-line ellipsized titles** (`Aakasamlo Ok…`, `Avengers: Doo…`, `Backyard Frien…`, `Between 2 Fam…`, `Blender Shorts…`, `Bad Monkey`, `Balatro` …) and **no subtitle under the tiles**; focus ring on tile 1; **no `B` placeholder** — `Backyard Frien…` now carries a real 2:3 poster, the Steam tiles show CDN posters. One frame covers #43's clamp on the wall side, 0 poster-less at 63 cards, 12-tile density |
@@ -342,18 +342,30 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
-| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **open** — opened by the architect from `03-03-podcast-show.png`; it also settles `04-10` on `95e1daf` as a real defect |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **code-gated `088a06d`, held on design's `pass`** — root cause: the title's wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles came out 30 units short); the fix uses gpui's `shape_text`. Once design passes it joins the install list, and the **podcast detail + scrolled-home re-takes happen on a build that has it** |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
 | **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
-| **#66** | the VM display is **1817×1251 (aspect 1.453)**, not 1920×1080 | **environment line, awaited** — put `vm-qa` on 1920×1080 or document the kept mode; then QA **re-measures on that mode**: #62's right edge, the keyboard's last column, the #57 overlap — and records the mode in the frame notes. #62 stays open regardless (the code has no clamp in `render_detail`) |
+| **#66** | the VM display is **1817×1251 (aspect 1.453)**, not 1920×1080 | **DONE — pinned to 1920×1080** (`0db9456` on `fix/vm-qa-display-1920x1080`, gated, in `待合`; the **guest session on `vm-qa` already carries the pin**, no install needed — verified across an `sddm` restart and a VM reboot, still 1920×1080 with `commit=afd8513`). Cause: the **host QEMU window** — a 2420×1668 panel at 200 % scaling against 150 % system DPI gave virtio-gpu's preferred mode 2420×1668 × 150/200 = 1817×1251; not GRUB, not the kiosk script. Re-assert without a rebuild: `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 kscreen-doctor output.Virtual-1.mode.1920x1080@60` (or `sudo systemctl restart sddm`); capture `capture-vdd.ps1 -ResizeWidth 1920 -ResizeHeight 1080`. **Caveat**: the golden image still has the older `~/tvui-session.sh`, so a `run-vm.ps1 -Reset` overlay loses the pin until `install-guest.sh` is re-run. **Now owed**: the re-measure on 1920×1080 — #62's right edge (the `Dune Part Three …` title and the live detail title in `20`), the keyboard's last column (`P`/`L`/backspace/`Done`), #57's row overlap settled frame (`#57`'s gate is still design's `pass`, so this is evidence, not the close) |
 | **#67** | the artless detail renders **two ways** on one build (`04` dimmed wallpaper + ≈44 px title vs `20` full-brightness mosaic + ≈1.7× title; retake byte-identical) | **open, shell** — contradicts #53's "veil was already drawn", so shell investigates first, then screenshot + design `pass` |
 | **#68** | the live detail draws **no EPG** although `/v1/items/<id>` returns `live.now`/`live.next` | **open, shell** (the card draws it — `15`, `22`) |
 | **#69** | the `Continue watching` `Sintel` card is a **blank white rectangle** although its poster URL returns 200 / 720×1080 JPEG | **open, shell** — triage: shell artwork cache/decode vs the hub-proxied bytes (the same card drew its poster in `01`, and the detail `19` draws it) |
 
 **Recorded without a row:** `steam` `active` with 6 items but home only `Recently played 2` / **no all-games row** — noted against **R6 #3** (the live caps + Films/Series rows row); and the **lock screen is the one screen not shot** on `afd8513` (needs PIN + lock enabled, then `lock.json` delete + hub restart) — it stays on the shoot list.
+
+**Rows opened after this round (post-walk; not in the `afd8513` table):**
+
+| row | what | state |
+|---|---|---|
+| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`); shell half awaited**. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
+| **#63** | every plan failure the hub sends is English (`d7c6b1a`) | **merged** (`3a07bf3`), not installed — the `NOT_PLAYABLE` notice in Chinese (`11`) comes from here |
+| **#70** | the remaining Chinese the hub puts on the wire — `hub.rs`, `executor.rs`, `hes-http/media.rs`, `lock_pin.rs`, `plugins.rs`, `supervisor.rs`, the `未分组` group label, connectors' `config_schema` descriptions | hub. **If `未分组` appears as a row name on a live build, or a Chinese wallpaper name in Settings, that is #70 — not a new finding** |
+| **#71** | design — `FAILURE-COPY.md`'s `missing-core` / `missing-bios` bodies | design |
+
+**`live_rows.rs` (+5) is recorded by the architect as a phantom signal, not a defect** — it is not folded
+into any findings row here; if it ever shows a real diff on the VM it gets its own row.
 
 **Design line is back** (`design/screens-2` `e6e41d3` gated, 67/67 frames identical on re-run), so **design `pass` is the normal gate again** for new shell layout/art rows (#62, #67, #69 …); the manager's copy ruling above still stands for the strings it named.
 
@@ -364,13 +376,18 @@ zero-content hub only, not in any frame yet): `Connect a source` ·
 `No content in the connected sources yet` · `Add a movie folder in Settings, or connect this machine's
 Steam library`.
 
-**`dev` state at this writing**: `45b38572` (docs tip). **Merged and not installed — eight commits**
-on `3353ca6`: #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56 shell `3f1ec59` →
-`deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` → `c54c5e4`,
-#58 `76c4808` → `3353ca6`, #64 design mocks `d6f50e9` (mock tree only). `vm-qa` stays on `afd8513`
-and the table above is the slate for that build. The manager's plan is **one rebuild after #57/#62
-(shell) and #61/#63/#60s (hub) land**, so the next install is the one that carries #57 (row
-placement), #58 (podcast cards), #60 (#60s), #62 (detail width), #56, #53 and the rest.
+**`dev` state at this writing**: `a14ba2b` (architect's docs tip). **Merged and not installed — ten
+commits on `3a07bf3`**: nine code — #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56
+shell `3f1ec59` → `deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` →
+`c54c5e4`, #58 `76c4808` → `3353ca6`, **#61 `d4c207c` → `95ae799`**, **#63 `d7c6b1a` → `3a07bf3`** —
+plus #64 design mocks `d6f50e9` (mock tree only). **`待合` is empty**; **#57 `088a06d` is code-gated
+and held on design's `pass`, not merged** — the podcast-detail and scrolled-home re-takes need a
+build that carries it. `vm-qa` stays on `afd8513` and the table above is the slate for that build.
+
+**Expected on the next install, not a new defect**: the photo album will read `actions: ["open"]`
+and `primary {action: "open", label: "Open"}` (hub #61), a single photo `actions: []` with
+`runnable.unsupported-format` — and **the detail page still presses into nothing silently** until
+#61's shell half lands.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
