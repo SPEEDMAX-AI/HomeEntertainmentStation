@@ -14,8 +14,8 @@
 | code / 状态 | 上屏文案（标题 · 正文） | 动作 | 形式 | 帧 |
 |---|---|---|---|---|
 | 格式/设备播不了（v0.1 旧口径） | `Can’t play this file` · `<条目名> uses a format this box can’t play.` | `Back` | A | `06-unsupported` |
-| `missing-core` | 角标 `Missing core`；确定后对话框：`<游戏名> can’t start` · 这个平台需要核心，hub 还没有（编目时已查过，所以卡上已经标了） | `Back` | B → A | `60-retro-row` / `61-retro-blocked` |
-| `missing-bios` | 角标 `Missing BIOS`；确定后对话框：`<游戏名> can’t start` · 需 BIOS 文件且 hub 没有 | `Back` | B → A | `60` / `61` |
+| `missing-core` | 角标 `Missing core`；确定后对话框：`<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` | `Back` | B → A | `60-retro-row` / `61-retro-blocked` |
+| `missing-bios` | 角标 `Missing BIOS`；确定后对话框：`<game name> can’t start` · `This game needs a BIOS file the hub doesn’t have yet.` | `Back` | B → A | `60` / `61` |
 | 不能预览（文件浏览） | 角标 `Can’t preview`；确定后对话框：`Can’t preview this file` · `<文件名> is an archive. This box has no viewer for it, so there is nothing to open here.` | `Back` | B → A | `91` / `92` |
 | `select_input` 的 `strategy = none` | 角标 `Can’t switch`；确定后对话框：`Can’t switch to <label>` ·（一句原因：这台盒子没法改电视的输入）+ 告诉用户用电视遥控器 | `Back`（不打 `Try again`：重试无用） | B → A | `80` / `81` |
 | 直播源刷新失败 | `Live source is not answering` · `<源名> did not answer. The <N> channels and their programmes from the last scan are still here, and they still play.` | `Try again`（= `POST /v1/sources/<id>/refresh`） | A | `52-live-error` |
@@ -54,3 +54,4 @@
 11. **三条远端源错误是一族**（`is not answering` / `rejected the sign-in` / `isn’t set up yet`）：同一个句式——源名打头 → 上次扫到的 N 条还在、但现在放不了 → 要不要给按钮。区别只在「修得动吗」：不应答等它回来（`Try again`）、凭证被拒改凭证（`Try again`，服务器上改了密码/令牌过期时重扫就能回来）、**配置错改 `hub.toml` / 环境变量并重启 hub（没有按钮能治它 → 只有 `Back`）**。
 12. **配置错这一行是按 hub 已经实现的输出定稿的**（`hes-core::source_config_error_copy`，`/v1/sources` 的 `SourceEntry.error`）：壳不拼，照 hub 返回的 `title` / `body` 画，`action = None` 时就只画 `Back`。三点不变：① `<hub 给的那半句原因>` 是**连接器自己写的那句话**（如 `this source needs a token, or a username and password`），设计不代写、不翻译；`<detail>` 为空时 hub 退成 `The hub is missing a setting it needs for <源名>.`，不出现半截话。② **不许编条数**：从没扫出过就写 `Nothing has been scanned from it yet.`，不能承诺根本不存在的条目数。③ 源名为空时：title 用 `This source isn’t set up yet`、正文里写 `this source`（远端库那两行没名字时用 `The media server`）。
 13. **撇号**：表里的句子用弯撇号 `’`（`can’t`、`Isn’t`）；hub 的配置错 title 现在是直撇号 `isn't`。下次动这个函数时顺手改成 `isn’t` 就行，**不阻塞 QA**（同为英语、同义，不影响判定）。
+14. **缺核心 / 缺 BIOS 的英文半（R4 #71）**：两句共用标题 `<game name> can’t start`，正文各一句——`This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.`。用 hub 自己的词（`emulator core`、`BIOS file`，见 `hes-core::reason_text` 与 `plan.rs` 的 `no emulator core is set for this platform`）；**只解释为什么起不来，不写装什么、去哪装**：这两种状态在编目阶段就查过（领域 07 §1.3），卡上本来就带着 `Missing core` / `Missing BIOS` 角标，对话框是解释、不是首次告知。hub 拿到这两句后走 `with_copy` 接上（与其余 reason 同一形状）。
