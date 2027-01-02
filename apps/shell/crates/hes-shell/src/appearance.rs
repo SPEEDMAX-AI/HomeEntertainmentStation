@@ -364,6 +364,24 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const DETAIL_OVERVIEW_SIZE: f32 = 26.0;
     pub const DETAIL_OVERVIEW_LINE_H: f32 = 39.0;
     pub const DETAIL_OVERVIEW_MAX_W: f32 = 860.0;
+    /// R4 #78: the inline reason a detail page shows when it draws no primary button - the F-39
+    /// dialog's two lines, in the action slot, with the dialog's own icon and type sizes
+    /// (design's shape for the single-photo detail): `err-ico` 46 px in `--status-err-ink`, the
+    /// title 30 px at `--ink` (the `.hit` label size it replaces), the body 26 px on a 1.4 line
+    /// at `--ink-2`, 20 px between the icon and the words, 8 px between the two lines.
+    pub const DETAIL_REASON_GAP: f32 = 20.0;
+    pub const DETAIL_REASON_ICON: f32 = 46.0;
+    pub const DETAIL_REASON_ICON_GLYPH: f32 = 26.0;
+    pub const DETAIL_REASON_TITLE_SIZE: f32 = 30.0;
+    pub const DETAIL_REASON_BODY_SIZE: f32 = 26.0;
+    pub const DETAIL_REASON_BODY_LINE_H: f32 = 36.4;
+    pub const DETAIL_REASON_BODY_MT: f32 = 8.0;
+    /// `mock.css .hit` geometry, the shape the detail's primary action wears: 78 tall, 34 side
+    /// padding, 30 px label. The `Back` chip on a page with no other focus stop is one of these
+    /// in `.btn-secondary` (`border-strong`, transparent fill).
+    pub const HIT_H: f32 = 78.0;
+    pub const HIT_PAD_X: f32 = 34.0;
+    pub const HIT_LABEL_SIZE: f32 = 30.0;
 
     // 屏幕边距
     /// The viewport height every metric is written against: `ui_scale` is the live height over this,

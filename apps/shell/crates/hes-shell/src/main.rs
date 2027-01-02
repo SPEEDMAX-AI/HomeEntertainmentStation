@@ -2333,6 +2333,18 @@ impl Shell {
         let last = stops.last().unwrap_or(0);
         let on_season_tab = stops.season_at(focus).is_some();
         match control {
+            // R4 #78 (option 1): a page with no control at all - the single-photo detail - has one
+            // focus stop, the `Back` chip the window draws there, and OK takes it. The reason is
+            // on the page already (inline in the action slot), so no dialog is raised on entry;
+            // the 12.0·6 dialog stays for a runnable item whose plan fails at OK.
+            Control::Confirm if stops.total() == 0 => {
+                self.page = self
+                    .detail_from
+                    .take()
+                    .map(|page| *page)
+                    .unwrap_or(Page::Home);
+                self.detail = None;
+            }
             Control::Nav(Step::Right) | Control::Nav(Step::Down) if on_season_tab => {
                 let tab = (focus - season_base + 1).min(seasons.saturating_sub(1));
                 self.detail_season = tab;
@@ -2596,6 +2608,92 @@ impl Shell {
         // R4 #61: only when there is an action behind it.
         if has_primary {
             column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
+        }
+        // R4 #78 (manager's option 1): a page with no primary button still owes the reader the
+        // reason the hub gave - the same two lines the 12.0·6 dialog draws
+        // (`failure::unsupported_format_copy`), here inline in the action slot where the button
+        // would be, and **non-focusable**: the D-pad never lands on it and it wears no ring. The
+        // dialog itself stays for a runnable item whose plan fails at OK.
+        if !has_primary {
+            if let Some((title, body)) = hes_shell::failure::unsupported_format_copy(&detail.item) {
+                column = column.child(
+                    div()
+                        .flex()
+                        .mt(u.px(metrics::DETAIL_PLAY_MT))
+                        .gap(u.px(metrics::DETAIL_REASON_GAP))
+                        .child(
+                            // The design system's `err-ico`: the dialog's own art, not a new icon.
+                            div()
+                                .flex()
+                                .flex_none()
+                                .items_center()
+                                .justify_center()
+                                .size(u.px(metrics::DETAIL_REASON_ICON))
+                                .rounded_full()
+                                .border_2()
+                                .border_color(rgb(tokens.danger_ink))
+                                .text_size(u.px(metrics::DETAIL_REASON_ICON_GLYPH))
+                                .text_color(rgb(tokens.danger_ink))
+                                .child("!"),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .max_w(u.px(metrics::DETAIL_OVERVIEW_MAX_W))
+                                // Both lines wrap freely: they are the whole message, so no clamp
+                                // and no ellipsis.
+                                .child(
+                                    div()
+                                        .text_size(u.px(metrics::DETAIL_REASON_TITLE_SIZE))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .child(title),
+                                )
+                                .child(
+                                    div()
+                                        .mt(u.px(metrics::DETAIL_REASON_BODY_MT))
+                                        .text_size(u.px(metrics::DETAIL_REASON_BODY_SIZE))
+                                        .line_height(u.px(metrics::DETAIL_REASON_BODY_LINE_H))
+                                        .text_color(rgb(tokens.text_secondary))
+                                        .child(body),
+                                ),
+                        ),
+                );
+            }
+        }
+        // R4 #78: a page with no focus stop at all (the single-photo detail) draws the `Back` chip
+        // as its one stop - `.hit` geometry in `.btn-secondary` - and OK on it is Back (see
+        // `apply_detail_control`). It is drawn **only** when `stops.total() == 0`.
+        if stops.total() == 0 {
+            column = column.child(
+                div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .h(u.px(metrics::HIT_H))
+                        .px(u.px(metrics::HIT_PAD_X))
+                        .rounded(u.px(tokens.surface_radius))
+                        .border_1()
+                        .border_color(rgba(
+                            (tokens.border_strong << 8)
+                                | ((tokens.border_strong_alpha * 255.0) as u32),
+                        ))
+                        .text_size(u.px(metrics::HIT_LABEL_SIZE))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(tokens.text_primary))
+                        .child("Back")
+                        // A button is a choice: the small bracket, popped in on `FOCUS_POP`.
+                        .relative()
+                        .child(self.focus_ring(
+                            "ring:detail:back".to_string(),
+                            true,
+                            false,
+                            tokens.focus_ring,
+                            1.0,
+                            u,
+                        )),
+                ),
+            );
         }
         // R4 #68 (design line, `afd8513` walk): a live channel's detail drew nothing about what is
         // on, though `/v1/items/<id>` already carries `live.now` / `live.next` and the card and the
