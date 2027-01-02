@@ -72,7 +72,7 @@ pub fn tile_art(entry: &Entry, image: bool) -> TileArt {
 /// Leading punctuation, symbols and whitespace are skipped so `"(500) Days of Summer"` still
 /// gives `5`; a label with nothing to monogram gives `None` (the neutral dot), never an empty
 /// string.
-fn initial_of(label: &str) -> Option<String> {
+pub fn initial_of(label: &str) -> Option<String> {
     label
         .chars()
         .find(|c| c.is_alphanumeric())
