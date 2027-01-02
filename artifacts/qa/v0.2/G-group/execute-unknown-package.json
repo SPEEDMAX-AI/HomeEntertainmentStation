@@ -1,0 +1,21 @@
+{
+  "with_token": {
+    "status": 200,
+    "body": {
+      "status": "failed",
+      "error": {
+        "code": "INTENT_UNRESOLVED",
+        "message": "No activity matched the intent"
+      }
+    }
+  },
+  "without_token": {
+    "status": 401,
+    "body": {
+      "error": {
+        "code": "UNAUTHORIZED",
+        "message": "Device token required"
+      }
+    }
+  }
+}
