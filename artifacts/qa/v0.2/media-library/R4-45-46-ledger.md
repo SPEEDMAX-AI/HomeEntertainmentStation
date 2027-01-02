@@ -142,3 +142,11 @@ On the reset DB the wall carries no duplicate title at all. The remaining duplic
 (`emby` vs `jellyfin`) were removed by deleting Jellyfin's libraries; the cross-source merge is
 R6 #2, and the one genuine within-source duplicate (`Caminandes Llama Drama` ×2 in
 `src_b96034e4`) is R4 #50.
+
+**Still open on the reset DB (`95e1daf`) — the same 4 + 2 placeholders:** the four personal-video
+clips got 2:3 posters (`media-outputs.tsv` folders + `posterfrom:`) and Emby rescanned → `emby`
+movies 54/54 with poster; the **two old Emby fixture albums** (`Chopin - Ballades and Impromptus`,
+`Chopin - Nocturnes`) still draw `C` placeholders on the home music rows — their 600×600
+`cover.jpg` + `folder.jpg` are already in the fixture and Emby 4.10 reports no image for them
+(`jellyfin.rs`: `/Items/<albumId>/Images/Primary` → 404 on that bench), so the fix there is to drop
+the Emby `Music` library, not another cover file. Detail: `R4-joint-check.md` §0.

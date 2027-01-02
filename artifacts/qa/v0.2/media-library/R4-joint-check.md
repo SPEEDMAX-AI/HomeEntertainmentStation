@@ -90,15 +90,64 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
 - **Design verdicts received so far**: `01-04-detail.png` — the **artless** fixture-game detail —
   **fail** (no veil, no poster column); a shell row was requested. `07-06-series-detail.png` —
   season tabs **accepted**.
+- **New fixture defect, same class as `Backyard`** — the two old Emby fixture albums
+  (`Chopin - Ballades and Impromptus`, `Chopin - Nocturnes`) draw `C` letter placeholders on the
+  home music rows (`03-10-podcast-show.png` is that home frame — the QA library's 6 Deezer albums
+  with 600×600 covers are in the same rows with real art). **The fixture art is already there**:
+  `media-outputs.tsv` writes `music/<album>/cover.jpg` **and** `music/<album>/folder.jpg`, both
+  600×600 (photos `p11` / `p06`). Emby 4.10 still reports no image for them — the connector's own
+  measurement in `hes-connectors/src/jellyfin.rs` says so: *“Emby 4.10 sends no such tag, and on
+  that bench the albums have no image at all (`/Items/<albumId>/Images/Primary` → 404)”*, and the
+  testbed's Audio items come back with `AlbumId: null`. So **another cover file in
+  `media-outputs.tsv` cannot fix it**; the fix is to **drop those albums from the Emby testbed** —
+  remove the `Music` library in `apps/hub/deploy/testbeds/jellyfin-emby.sh` (env line, one tuple)
+  and delete the library on the VM (Emby's `DELETE /Library/VirtualFolders?name=…` answers 500 —
+  delete by `Id`), then rescan. The music rows would then show the 6 QA-library albums only.
+  Awaiting the env line / manager on that one; nothing for QA's fixture side to change.
 
 ### Per-screen status for `95e1daf` (walk in progress)
-
 | screen | shot on `95e1daf` | read |
 |---|---|---|
 | wall hold → detail | `shots-joint-95e1daf/01-08-after-wall-hold.png` | #52 verified (above) |
 | top bar | `shots-joint-95e1daf/02-09-home-topbar.png` | `STATION · Search · Settings · Online · 18:18`, no plugin tabs (plugins removed) — **caveat**: the wall behind is the pre-restart snapshot (`All 61`, `Backyard` placeholder), needs a re-take after the shell refetches |
+| home rows after the steps | `shots-joint-95e1daf/03-10-podcast-show.png` | **a home frame, not the podcast detail** (the filename is misleading): top bar without `全部影片`, `All 63` (matches 54 + 6 + 3), Podcasts row with three real 1:1 covers (Hard Fork, Huberman Lab, The Daily) + 查看全部, **music rows show `C` placeholders for the two Emby fixture albums** — the fixture defect above; the `all` row still shows `Blender Shorts S01E01–E03` |
+| home rows, scrolled | `shots-joint-95e1daf/04-10-podcast-detail.png` | **also a home frame, not a podcast detail** (the hold landed on the row's view-all card again): top bar `STATION · Search · Settings · Online · 18:19`, music artists/albums rows, Podcasts row (3 real covers + `查 · 查看全部`), `All 63` row. **Row heads and card titles are drawn over the previous row's cards** — in this frame the `Music · Albums 8` label sits across the artist cards and `Podcasts 3` / `All 63` cut into the album cards. Not called a defect from this frame: it looks like a mid-scroll capture; needs a settled re-take (and #43's clamp is not in this build). |
 | the ten remaining screens (podcast show, photos album + photo view, music, live + EPG, games, search, settings, lock, continue-watching, top bar) | pending | not looked at on this build |
 | the `9d8b2df` screens (`06-05`, `07-06`, `02-03`) | — | clean where walked on `9d8b2df`; re-shoot on `95e1daf` not done — the numbers have moved (63, 0 poster-less), so they cannot be carried over |
+
+## 0b. Sign-off build — `afd8513`, installed 10:21Z; walk starting
+
+`#43` (`fix/card-title-clamp-v2` `d1bdf97`) merged as **`afd8513`** on `dev` (`a185018e`), nothing
+left in `待合` — and the release line has **installed `afd8513` on `vm-qa`** as the sign-off build:
+
+```
+hub:start         t=0   commit=afd8513
+shell:first_frame t=186 commit=afd8513   (backup ~/hes-backup/afd8513-20270102-102131)
+```
+
+It carries **#43** (card-title clamp) on top of **#51** and **#52**. The `95e1daf` slate is
+superseded from here; the release line remains the operator (it can keep taking turns), QA verifies
+and writes up, and the report says per screen who drove it and on which build. Shots go to
+`shots-joint-afd8513/`.
+
+What the sign-off walk has to cover (each on `afd8513`):
+
+- the **15 screens** — home top · home scrolled · poster wall · movie detail (QA library) · series
+  detail + episode list · podcast show · photos album + photo view · music album · live + EPG ·
+  games row · search · settings · lock · continue-watching · top bar. Ten of them have not been
+  looked at at all yet (podcast show, photos ×2, music, live + EPG, games, search, settings, lock,
+  continue-watching);
+- **re-takes on this build**: the **wall read** (63 = 54 movie + 6 game + 3 series, 0 poster-less,
+  0 duplicate titles) and the **home cards** — `#43`'s clamp is in now, so the two-line-title case
+  and the `Aakasamlo Oka` truncation are looked at fresh (the wall is 12 tiles, one-line titles);
+- a **settled home-scroll re-take** — the `04-10` frame's row heads drawn across the previous row's
+  cards is a mid-scroll capture until a settled one says otherwise;
+- the **Emby `Music` library drop** (env line's tuple + the release line's delete-by-`Id` + rescan)
+  is a VM step **after** this walk — so the sign-off walk's music rows will still show the two
+  `Chopin` `C` placeholders and are recorded as such rather than as a surprise;
+- the podcast detail is only reachable from a **podcast card**, not the row's view-all card (the
+  hold on the view-all card opens the wall) — two attempts landed on the view-all card, so the
+  shot should carry a `shell:focus` line naming a podcast card.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
