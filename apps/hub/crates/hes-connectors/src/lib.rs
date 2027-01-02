@@ -5,6 +5,7 @@
 //! Registration is static: no dynamic loading, no third-party connector API (D-HUB/ARCHITECT A7).
 
 pub mod android_tv;
+pub mod exif;
 pub mod folder;
 pub mod inputs;
 pub mod jellyfin;
