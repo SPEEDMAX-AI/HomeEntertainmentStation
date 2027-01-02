@@ -1,0 +1,57 @@
+children of all: 20
+['Movie', 'Movie', 'Movie']
+--- shell journal (markers)
+shell:first_frame t=602 commit=916a4c9
+shell:focus kind=live row=live:group_a item=fc60e500-37bf-41d2-9fae-51dfe01cad19 t=686
+shell:sound name=move t=18289
+shell:focus kind=live row=live:group_b item=4a872704-75a6-4cd5-86c0-19b9cf3cb087 t=18290
+shell:sound name=move t=20040
+shell:focus kind=live row=live:group_c item=1347433e-3bb7-4a71-91dc-89bf990598e0 t=20046
+shell:sound name=move t=21809
+shell:focus kind=live row=live:group_d item=f5b32f8f-a300-463a-bf6c-2d416e2dd098 t=21815
+shell:sound name=move t=23657
+shell:focus kind=live row=live:group_e item=f10f5160-4b5c-475b-80ab-da02528be796 t=23662
+shell:sound name=move t=25405
+shell:focus kind=live row=live:group_f item=4d9ef89c-17c0-4554-a361-f34fdeb6123b t=25406
+shell:sound name=move t=27140
+shell:focus kind=music row=photo:albums item=44db2a54-d373-4a09-8482-951104bc6802 t=27146
+shell:sound name=move t=28935
+shell:focus kind=item row=all item=0256de68-ac2b-40a2-9dad-cbcf2124d884 t=28942
+shell:sound name=move t=37000
+shell:focus kind=item row=all item=03f37591-c219-42cb-9e10-b297680878da t=37006
+shell:sound name=move t=37678
+shell:focus kind=item row=all item=23e1f5c5-920b-49b2-b20d-a214cfc23920 t=37685
+shell:sound name=move t=38329
+shell:focus kind=item row=all item=2a944e3b-864b-456a-8b08-fea9917af7ad t=38334
+shell:sound name=move t=38964
+shell:focus kind=item row=all item=2c698cde-88fe-4582-9d21-832a701e1483 t=38970
+shell:sound name=move t=39665
+shell:focus kind=item row=all item=470ba0e2-5d2d-4802-b212-fc3a5d6a9fac t=39672
+shell:sound name=move t=40314
+shell:focus kind=item row=all item=65715975-4e00-487c-8e82-32439bda4e06 t=40318
+shell:sound name=move t=41036
+shell:focus kind=item row=all item=6663161b-c23a-4af4-9f3a-7486b0eea717 t=41038
+shell:sound name=move t=41673
+shell:focus kind=item row=all item=6680491e-57a4-4757-9a04-98cffc7fc5aa t=41678
+shell:sound name=move t=42338
+shell:focus kind=item row=all item=6e9fa918-23b7-4623-bf55-c68c05c56178 t=42344
+shell:sound name=move t=43015
+shell:focus kind=item row=all item=8609d679-954a-4442-af10-2b8bcfcfad43 t=43022
+shell:sound name=move t=43696
+shell:focus kind=item row=all item=a7d29dca-eed7-4576-8d38-b8de9d7ca993 t=43703
+shell:sound name=move t=44371
+shell:focus kind=viewall row=all item=- t=44378
+shell:sound name=ok t=49062
+shell:focus kind=item row=all item=0256de68-ac2b-40a2-9dad-cbcf2124d884 t=49102
+shell:sound name=move t=95423
+shell:focus kind=item row=all item=03f37591-c219-42cb-9e10-b297680878da t=95429
+shell:sound name=move t=96339
+shell:focus kind=item row=all item=23e1f5c5-920b-49b2-b20d-a214cfc23920 t=96346
+shell:sound name=move t=97988
+shell:focus kind=item row=all item=6680491e-57a4-4757-9a04-98cffc7fc5aa t=97994
+shell:sound name=move t=98895
+shell:focus kind=item row=all item=6663161b-c23a-4af4-9f3a-7486b0eea717 t=98901
+shell:sound name=move t=99837
+shell:focus kind=item row=all item=03f37591-c219-42cb-9e10-b297680878da t=99838
+shell:sound name=back t=105914
+shell:focus kind=viewall row=all item=- t=105918
