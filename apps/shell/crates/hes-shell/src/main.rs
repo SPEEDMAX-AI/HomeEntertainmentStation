@@ -426,6 +426,13 @@ struct Shell {
     /// True once the lock question has an answer (locked or not). Until then no `shell:focus`
     /// line goes out, so a start-up that lands on the lock screen prints none at all.
     lock_checked: bool,
+    /// Whether the window was made transparent for playback on the last frame.
+    was_playing: bool,
+    /// `PAGE_FADE` bookkeeping: which page the animation was last started for, and when. The
+    /// shell repaints on events, so the 340 ms fade needs a frame source of its own - the wake-up
+    /// tick spins at 16 ms only while this window is open, then drops back to 33 ms.
+    fade_page: String,
+    fade_started: Instant,
     /// Whether the hub has a PIN (`12a`/`110`: the row reads `Set PIN` until one exists).
     lock_pin_set: bool,
     /// O-1: the remote arrives as a keyboard, so its held direction is repeated here at the same
@@ -531,6 +538,9 @@ impl Shell {
             lock: None,
             lock_on: false,
             lock_checked: false,
+            fade_page: String::new(),
+            fade_started: Instant::now() - Duration::from_secs(10),
+            was_playing: false,
             lock_pin_set: false,
             key_repeat: keymap::Repeat::new(),
             started: Instant::now(),
@@ -719,9 +729,13 @@ impl Shell {
     /// screen at all.
     fn spawn_wake_up(&self, cx: &mut Context<Self>) {
         let inbox = self.inbox.clone();
-        cx.spawn(async move |this, cx| loop {
+        cx.spawn(async move |this, cx| {
+            // 16 ms while a page fade is running (so the animation has frames to advance on),
+            // 33 ms otherwise - never a permanent fast loop.
+            let mut period_ms = 33u64;
+            loop {
             cx.background_executor()
-                .timer(Duration::from_millis(33))
+                .timer(Duration::from_millis(period_ms))
                 .await;
             let waiting = inbox.lock().map(|guard| !guard.is_empty()).unwrap_or(false);
             // The playback control bar also hides itself 5 s after the last key, which needs a
@@ -768,8 +782,24 @@ impl Shell {
                     expired || ticked
                 })
                 .unwrap_or(false);
+            // A running `PAGE_FADE` needs frames of its own: the repaint loop is event driven, so
+            // without this the fade freezes wherever the last frame left it.
+            let fading = this
+                .update(cx, |shell, cx| {
+                    if shell.fade_started.elapsed()
+                        < Duration::from_millis(hes_shell::motion::PAGE_FADE_MS)
+                    {
+                        cx.notify();
+                        true
+                    } else {
+                        false
+                    }
+                })
+                .unwrap_or(false);
+            period_ms = if fading { 16 } else { 33 };
             if waiting && !expired {
                 this.update(cx, |_, cx| cx.notify()).ok();
+            }
             }
         })
         .detach();
@@ -2804,12 +2834,20 @@ impl Render for Shell {
         // V0.2-WIRE §2: while a session runs the shell owns the keys, so mpv cannot own the
         // window; the picture comes from mpv that sits *under* us, which only works if our
         // window has nothing opaque in it. Playing = transparent surface, control bar only.
+        //
+        // The call is made only when the state changes: gpui's Windows backend has no
+        // `set_background_appearance` at all (`gpui_platform_windows/src/graphics.rs` takes the
+        // appearance and ignores it), so calling it every frame in the other states is just
+        // noise - and on Wayland it is what actually switches the surface.
         let playing_now = self.playing.is_some();
-        window.set_background_appearance(if playing_now {
-            WindowBackgroundAppearance::Transparent
-        } else {
-            WindowBackgroundAppearance::Opaque
-        });
+        if playing_now != self.was_playing {
+            self.was_playing = playing_now;
+            window.set_background_appearance(if playing_now {
+                WindowBackgroundAppearance::Transparent
+            } else {
+                WindowBackgroundAppearance::Opaque
+            });
+        }
         let root = div()
             .relative()
             .size_full()
@@ -2987,18 +3025,34 @@ impl Render for Shell {
             }
         };
         // MOTION-SOUND.md §3: every page fades in and rises the last 16 px (`PAGE_FADE`, 340 ms
-        // ease_out_quint). The id is the page's own name, so moving the focus inside a page does
-        // not restart it and moving to another page does.
-        let body = body.with_animation(
-            ElementId::from(format!("page-{}", self.page_name())),
-            Animation::new(Duration::from_millis(hes_shell::motion::PAGE_FADE_MS))
-                .with_easing(gpui::ease_out_quint()),
-            |el, t: f32| {
-                let (opacity, offset) = hes_shell::motion::page_fade(Some(t));
-                // `relative` so `top` moves it: the page starts 16 px low and rises into place.
-                el.relative().opacity(opacity).top(px(offset))
-            },
-        );
+        // ease_out_quint).
+        //
+        // The animation is only attached while the fade is actually running: a `with_animation`
+        // element left on a page that gets no further repaints freezes at whatever `t` the last
+        // frame had - the lock screen stayed at 45 % opacity for good. Starting the fade when the
+        // page name changes and stopping the element once 340 ms are gone keeps that from
+        // happening, and the wake-up tick drives the frames in between.
+        let name = self.page_name();
+        if name != self.fade_page {
+            self.fade_page = name.to_string();
+            self.fade_started = Instant::now();
+        }
+        let body = if self.fade_started.elapsed() < Duration::from_millis(hes_shell::motion::PAGE_FADE_MS)
+        {
+            body.with_animation(
+                ElementId::from(format!("page-{name}")),
+                Animation::new(Duration::from_millis(hes_shell::motion::PAGE_FADE_MS))
+                    .with_easing(gpui::ease_out_quint()),
+                |el, t: f32| {
+                    let (opacity, offset) = hes_shell::motion::page_fade(Some(t));
+                    // `relative` so `top` moves it: the page starts 16 px low and rises into place.
+                    el.relative().opacity(opacity).top(px(offset))
+                },
+            )
+            .into_any_element()
+        } else {
+            body.into_any_element()
+        };
         let notice = self.notice.clone().map(|text| {
             div()
                 .absolute()
