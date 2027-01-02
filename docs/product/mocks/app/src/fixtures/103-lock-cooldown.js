@@ -51,7 +51,7 @@ export default {
         { id: 'ok', label: 'OK', kind: 'confirm' },
       ],
       focus: '1',
-      focusEmphasis: 'weak', // brackets at 45 %; the Focus flag stays full strength
+      weak: true, // brackets at 45 %; the Focus flag stays full strength
       disabled: true, // dimmed pad: keys stay on screen, focus still moves, OK does nothing
     },
   },

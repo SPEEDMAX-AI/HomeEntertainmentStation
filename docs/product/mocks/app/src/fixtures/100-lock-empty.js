@@ -47,7 +47,7 @@ export default {
         { id: 'ok', label: 'OK', kind: 'confirm' },
       ],
       focus: '1',
-      focusEmphasis: 'full', // 'full' | 'weak' (weak = brackets at 45 %)
+      weak: false, // true = brackets at 45 % (API.md: Keypad.weak)
       disabled: false, // true while the hub is cooling down
     },
   },

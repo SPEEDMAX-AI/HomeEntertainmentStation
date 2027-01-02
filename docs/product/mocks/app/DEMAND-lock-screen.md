@@ -1,13 +1,29 @@
 # Component demand — lock screen frames (batch g: 100–103)
 
-Phase A deliverable, re-cut onto the `origin/design/screens-2` base (`40d6fd9`, the
-stage-0 app). Frames: `100-lock-empty`, `101-lock-typed`, `102-lock-wrong`,
-`103-lock-cooldown` (`docs/product/mocks/<frame>.html` + `.png`). Their CSS is
-`lock.css` on top of `mock.css`. Data-only fixtures sit in
-`docs/product/mocks/app/src/fixtures/<frame>.js` in the `01-home.js` shape
-(`id`, `documentTitle`, `view`, `sheets`, `caption { tag, num, name, note }`,
-`screen`), with the lock-specific state under `screen`. `view: 'lock'` is my
-proposed shape name; the frozen API decides it.
+Phase A deliverable, re-cut onto the frozen API base `origin/design/screens-2`
+@ `1e6c146` (`docs/product/mocks/app/API.md`). Frames: `100-lock-empty`,
+`101-lock-typed`, `102-lock-wrong`, `103-lock-cooldown`
+(`docs/product/mocks/<frame>.html` + `.png`). Their CSS is `lock.css` on top of
+`mock.css`. Data-only fixtures sit in `docs/product/mocks/app/src/fixtures/<frame>.js`
+in the `01-home.js` shape (`id`, `documentTitle`, `view`, `sheets`,
+`caption { tag, num, name, note }`, `screen`), with the lock-specific state under
+`screen`. `view: 'lock'` is final (API.md A3).
+
+## 0. Frozen-API outcome (API.md at `1e6c146` + A1-A7 in `eda0614`)
+
+Settled in my favour: the `lock` view (A3); `LockHeader` + `DotClock` (one
+`.dcolon` shared with `TopBar`); `PinDots`; `LockMessage` with a `tone` prop and
+`icon` absent until v0.3 E; `Keypad` with `keys` (id, label, kind) / `focus` /
+`weak` / `disabled` / `size`, delete glyph U+232B as the character; `sheets:
+['lock']`; pinned `clock: '21:15'`. The fixtures now use `keypad.weak: true`
+only on 103 (it was called `focusEmphasis` in Phase A).
+
+Open against API.md, raised to the design line: (a) the lock view's own field
+names under `screen` - I use `brand`, `clock`, `pin { length, filled }`,
+`message { text, tone }`, `keypad`; (b) whether `Keypad.size` is chosen by the
+view (172x100 PIN pad, so no geometry in fixtures per S1) or passed from the
+fixture; (c) A1's `focus: true` + `flag` shape vs S4's `Keypad.focus` key id -
+I use the key id.
 
 ## 1. What the four frames draw
 
@@ -90,9 +106,9 @@ Built from `mock.css`'s `.key` chip, sized up by `lock.css`:
 - **Confirm key** (`kind: 'confirm'`): the only accent key on the pad — accent
   background, `--accent-ink` text, accent border. Intrinsic to the kind, and
   suppressed when the pad is disabled.
-- **Focus**: `focus` (key id) + `focusEmphasis: 'full' | 'weak'`. Weak = the
-  brackets at 45 % (mock.css's `.weak .bk`, used by 103 while the pad is disabled).
-  The `Focus` flag stays at full strength in both states.
+- **Focus**: `focus` (key id) + `weak: boolean`. Weak = the brackets at 45 %
+  (mock.css's `.weak .bk`, used by 103 while the pad is disabled). The `Focus`
+  flag stays at full strength in both states.
 - **Disabled** (`disabled: true`, `lock.css`'s `.pin-pad.off`): every key label drops
   to `--ink-3`; the focused key and the confirm key drop to `--chip-bg`
   background, `--ink-3` text, `--border` border. Keys stay on screen (no reflow) and
@@ -122,8 +138,8 @@ Built from `mock.css`'s `.key` chip, sized up by `lock.css`:
   renders the `flag` pill after it at the `top: −34px` centred position, and the
   flag stays full strength in both focus states.
 - The weak state is CSS only: mock.css `.weak .bk { opacity: 0.45 }`. So the one
-  missing bit is the `weak` class on the focused key when `focusEmphasis` is
-  `weak` (103), which the pad's container can also apply (`pin-pad off`). No new
+  missing bit is the `weak` class on the focused key when `keypad.weak` is true
+  (103), which the pad's container can also apply (`pin-pad off`). No new
   `FocusRing` prop is needed if the frozen `Key` accepts it.
 
 ## 3. Explicitly not needed
