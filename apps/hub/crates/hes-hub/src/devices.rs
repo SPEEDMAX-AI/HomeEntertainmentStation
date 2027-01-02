@@ -127,12 +127,14 @@ impl DeviceRegistry {
                     .map(str::trim)
                     .filter(|url| !url.is_empty())
                     .map(str::to_owned),
+                // 令牌可以写成 `${VAR}`（和 `[[sources]].options` 同一条规矩，见 `config`）：
+                // 明文凭证不必落在 hub.toml 里；取不到就是没配令牌。
                 token: decl
                     .token
                     .as_deref()
-                    .map(str::trim)
-                    .filter(|token| !token.is_empty())
-                    .map(str::to_owned),
+                    .and_then(crate::config::resolve_env_text)
+                    .map(|token| token.trim().to_owned())
+                    .filter(|token| !token.is_empty()),
                 inputs: decl.inputs.clone(),
             });
         }

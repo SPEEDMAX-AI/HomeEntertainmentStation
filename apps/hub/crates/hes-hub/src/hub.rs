@@ -1375,12 +1375,23 @@ fn source_config(location: &str) -> serde_json::Value {
 
 /// `SourceEntry.error` 的文案（V0.2-WIRE §3/§4）：壳只画 hub 给的这几句，自己不拼。
 ///
-/// 直播和远端库各有一套文案（`hes-core`）；别的连接器没有这套（v0.1 的 folder/steam 出错时
-/// 壳只看到 `state: "error"`），所以回 `None`。
+/// 配置类错误（连接器配置缺字段/配置错，QA F-33）先判：**任何一个连接器**的配置错都不能读成
+/// 「服务器没应答」——那是网络/服务类，两种问题的修法不一样。剩下直播和远端库各有一套文案
+/// （`hes-core`）；别的连接器没有这套（v0.1 的 folder/steam 出错时壳只看到 `state: "error"`），
+/// 所以回 `None`。
 fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_proto::SourceError> {
     let stored = record.last_error.as_deref()?;
     let items = record.item_count as usize;
-    match record.connector_id.as_str() {
+    if let Some(detail) = hes_core::config_error_detail(stored) {
+        let copy = hes_core::source_config_error_copy(display_name, items, detail);
+        return Some(hes_proto::SourceError {
+            title: copy.title,
+            body: copy.body,
+            // 重试治不了缺配置：没有主按钮。
+            action: None,
+        });
+    }
+    match record.connector_id.connector() {
         "live" => {
             let copy = hes_core::live_source_error_copy(display_name, items);
             Some(hes_proto::SourceError {
@@ -1391,11 +1402,11 @@ fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_pr
         }
         "jellyfin" | "emby" => {
             let kind = hes_core::remote_error_kind_from(stored);
-            let copy = hes_core::remote_source_error_copy(display_name, kind, items);
+            let copy = hes_core::remote_source_error_copy(display_name, kind, items, stored);
             Some(hes_proto::SourceError {
                 title: copy.title,
                 body: copy.body,
-                action: Some(copy.action.to_owned()),
+                action: copy.action.map(str::to_owned),
             })
         }
         _ => None,
@@ -1584,6 +1595,41 @@ mod source_entry_tests {
         // 没有错误、或者不是这两家连接器：不给文案。
         assert!(source_error_copy(&record("jellyfin", None, 0), "x").is_none());
         assert!(source_error_copy(&record("folder", Some("boom"), 0), "x").is_none());
+    }
+
+    #[test]
+    fn a_source_that_was_never_set_up_does_not_read_as_the_server_not_answering() {
+        // F-33：`emby-toml` 没配凭证，连接器报配置错；它不能被说成「Emby is not answering」。
+        let config = record(
+            "emby",
+            Some("config: this source needs a token, or a username and password"),
+            0,
+        );
+        let copy = source_error_copy(&config, "emby-toml").expect("copy");
+        assert_eq!(copy.title, "emby-toml isn't set up yet");
+        assert!(
+            copy.body.contains("needs a token, or a username and password"),
+            "{}",
+            copy.body
+        );
+        assert!(!copy.body.contains("did not answer"), "{}", copy.body);
+        assert_eq!(copy.action, None, "retrying cannot fix a missing setting");
+
+        let offline =
+            source_error_copy(&record("emby", Some("offline: unreachable"), 0), "emby-toml")
+                .expect("copy");
+        assert_ne!(copy.title, offline.title);
+        assert_ne!(copy.body, offline.body);
+
+        // 直播的配置错（播放列表 URL 写错 / 本地文件不在）也一样，不说成「源没应答」。
+        let live = record(
+            "live",
+            Some("config: playlist must be an http(s) URL or a local path"),
+            0,
+        );
+        let copy = source_error_copy(&live, "IPTV").expect("copy");
+        assert_eq!(copy.title, "IPTV isn't set up yet");
+        assert_eq!(copy.action, None);
     }
 
     #[test]

@@ -40,8 +40,9 @@ impl RemoteResume {
     }
 }
 
-/// Why a remote source could not be scanned. The two cases get different copy because "the server
-/// is down" and "the password is wrong" need different fixes.
+/// Why a remote source could not be scanned. The cases get different copy because "the server
+/// is down", "the password is wrong" and "the hub was never given the credentials" need
+/// different fixes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RemoteErrorKind {
@@ -49,6 +50,9 @@ pub enum RemoteErrorKind {
     Offline,
     /// Reached, but it rejected the credentials.
     Unauthorized,
+    /// The connector's own configuration is wrong or incomplete (no credentials configured, a
+    /// URL that is not http(s)) - not a network problem and never "not answering" (F-33).
+    Config,
 }
 
 impl RemoteErrorKind {
@@ -57,11 +61,12 @@ impl RemoteErrorKind {
         match self {
             RemoteErrorKind::Offline => "offline",
             RemoteErrorKind::Unauthorized => "unknown",
+            RemoteErrorKind::Config => crate::CONFIG_ERROR_TAG,
         }
     }
 }
 
-/// 存进 `SourceRecord.last_error` 的前缀：`Remote { kind }` 的两种症状要靠它区分，
+/// 存进 `SourceRecord.last_error` 的前缀：`Remote { kind }` 的几种症状要靠它区分，
 /// 而 `last_error` 是一列文本（不为它加 migration）。写在这里一处，读也只读这一处。
 pub fn remote_error_tag(kind: RemoteErrorKind) -> &'static str {
     kind.reason_code()
@@ -72,29 +77,42 @@ pub fn remote_error_kind_from(stored: &str) -> RemoteErrorKind {
     let (prefix, _) = stored.split_once(": ").unwrap_or((stored, ""));
     match prefix.trim() {
         "unknown" => RemoteErrorKind::Unauthorized,
+        prefix if prefix == crate::CONFIG_ERROR_TAG => RemoteErrorKind::Config,
         _ => RemoteErrorKind::Offline,
     }
 }
 
 /// The copy the shell draws when a remote source errors (`SourceEntry.state == "error"`, WIRE §4
-/// and the `52-live-error` pattern). Same shape as [`crate::live_source_error_copy`].
+/// and the `52-live-error` pattern). Same shape as [`crate::live_source_error_copy`], except
+/// that a configuration mistake has **no action button** (`None`): "Try again" cannot fix a
+/// missing setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteSourceErrorCopy {
     pub title: String,
     pub body: String,
-    pub action: &'static str,
+    pub action: Option<&'static str>,
 }
 
 pub const REMOTE_SOURCE_ERROR_ACTION: &str = "Try again";
 
 /// `items_from_last_scan` is how many items the last successful scan stored (0 when there has
 /// never been one). A failed scan never deletes anything, so the body can promise the items are
-/// still listed - but it must not promise items that do not exist.
+/// still listed - but it must not promise items that do not exist. `detail` is the connector's
+/// own sentence for a [`RemoteErrorKind::Config`] error and is ignored otherwise.
 pub fn remote_source_error_copy(
     source_name: &str,
     kind: RemoteErrorKind,
     items_from_last_scan: usize,
+    detail: &str,
 ) -> RemoteSourceErrorCopy {
+    if kind == RemoteErrorKind::Config {
+        let copy = crate::source_config_error_copy(source_name, items_from_last_scan, detail);
+        return RemoteSourceErrorCopy {
+            title: copy.title,
+            body: copy.body,
+            action: None,
+        };
+    }
     let name = if source_name.trim().is_empty() {
         "The media server"
     } else {
@@ -123,10 +141,12 @@ pub fn remote_source_error_copy(
                 )
             },
         ),
+        // Handled above.
+        RemoteErrorKind::Config => unreachable!(),
     };
     RemoteSourceErrorCopy {
         title,
         body,
-        action: REMOTE_SOURCE_ERROR_ACTION,
+        action: Some(REMOTE_SOURCE_ERROR_ACTION),
     }
 }

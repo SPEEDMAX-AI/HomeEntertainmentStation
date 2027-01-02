@@ -62,9 +62,9 @@ pub struct AppDecl {
 pub struct SourceDecl {
     /// 稳定的 source id（存数据库，改了就成一个新源）。
     pub id: String,
-    /// 连接器 id：`folder` | `steam`。
+    /// 连接器 id：`folder` | `steam` | `live` | `jellyfin` | `emby` | `retro`。
     pub connector: String,
-    /// 连接器自己的定位子：目录路径或 Steam 根。
+    /// 连接器自己的定位子：目录路径、Steam 根、直播播放列表 URL、媒体服务器 URL、ROM 根。
     pub location: String,
     /// 连接器内部的源类型（folder 默认 `folder`）。
     #[serde(default)]
@@ -72,8 +72,91 @@ pub struct SourceDecl {
     /// folder 源的内容类别：`movie` | `series` | `video`（域 05：声明，不猜）。
     #[serde(default)]
     pub library_kind: Option<String>,
+    /// 连接器自己的选项（V0.2-WIRE §4）：远端库的 `token`/`username`/`password`/`userId`、
+    /// 直播的 `userAgent`/`referer`、复古的 `coresDir`/`biosDir`。
+    ///
+    /// 写入 `SourceRecord.options`，**永不进 `GET /v1/sources`**（那里只投影 `root`）。
+    /// 字符串值写成 `${VAR_NAME}` 时从进程环境取值（见 [`resolve_options`]），所以明文凭证
+    /// 不必落在 `hub.toml` 里。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<toml::Value>,
     #[serde(default = "default_true")]
     pub enabled: bool,
+}
+
+impl SourceDecl {
+    /// `options` 的 JSON 形式，`${VAR}` 已经换成环境变量的值（没设/空 → 这个键不写，
+    /// 连接器看到的和「没配这个字段」一样）。没有 `options` 就是 `null`（v0.1 的老形状）。
+    pub fn resolved_options(&self) -> serde_json::Value {
+        resolve_options(self.options.as_ref())
+    }
+}
+
+/// `[[sources]].options` → `SourceRecord.options` 的 JSON：字符串值整个就是 `${NAME}`
+/// 时从进程环境取值；取不到（没设或空）就把这个键删掉，别拿一个空令牌去试。
+/// 嵌套对象/数组里的字符串同样处理；不做字符串内插值（嵌在句中的 `${...}` 原样保留，
+/// 免得意外的 URL 拼出一个半截凭证）。
+pub fn resolve_options(options: Option<&toml::Value>) -> serde_json::Value {
+    let Some(value) = options else {
+        return serde_json::Value::Null;
+    };
+    let json = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
+    resolve_with(&json, &|name| {
+        std::env::var(name).ok().filter(|value| !value.is_empty())
+    })
+}
+
+/// 测试用的纯版本：`${VAR}` 的展开规则和环境变量的来源分开。
+pub fn resolve_with(
+    value: &serde_json::Value,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> serde_json::Value {
+    match value {
+        serde_json::Value::String(text) => match env_reference(text) {
+            Some(name) => match lookup(name) {
+                Some(resolved) => serde_json::Value::String(resolved),
+                // 取不到 → 视为缺少该字段（上层键也不写）。
+                None => serde_json::Value::Null,
+            },
+            None => serde_json::Value::String(text.clone()),
+        },
+        serde_json::Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (key, value) in map {
+                let resolved = resolve_with(value, lookup);
+                if !resolved.is_null() {
+                    out.insert(key.clone(), resolved);
+                }
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(list) => serde_json::Value::Array(
+            list.iter()
+                .map(|value| resolve_with(value, lookup))
+                .filter(|value| !value.is_null())
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+/// `"${NAME}"` → `Some("NAME")`；不是整个值都是占位符（或名字不像变量名）就是 `None`。
+pub fn env_reference(text: &str) -> Option<&str> {
+    let inner = text.strip_prefix("${")?.strip_suffix('}')?;
+    let mut chars = inner.chars();
+    let first = chars.next()?;
+    let valid = (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+    valid.then_some(inner)
+}
+
+/// 单个字符串值的 `${NAME}` 展开（`[[devices]].token` 用；它不是 options 表）。
+/// 取不到就是 `None`（令牌当作没配）；不是占位符就原样返回。
+pub fn resolve_env_text(text: &str) -> Option<String> {
+    match env_reference(text) {
+        Some(name) => std::env::var(name).ok().filter(|value| !value.is_empty()),
+        None => Some(text.to_owned()),
+    }
 }
 
 fn default_true() -> bool {
@@ -233,5 +316,72 @@ mod tests {
         assert_eq!(tv.inputs[0].label, "HDMI 1");
         assert_eq!(tv.inputs[0].kind.as_deref(), Some("hdmi"));
         assert_eq!(tv.inputs[0].switch.as_deref(), Some("system_picker"));
+    }
+
+    #[test]
+    fn a_source_carries_its_connector_options_from_the_config_file() {
+        // F-33：远端库的凭证、直播的 UA/Referer、复古的 cores 目录都从 `hub.toml` 的
+        // `[[sources]].options` 给，以前这个字段不存在，一律写 null。
+        let dir = std::env::temp_dir().join("hes-hub-config-source-options");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hub.toml");
+        std::fs::write(
+            &path,
+            "[[sources]]\nid = \"emby\"\nconnector = \"emby\"\nlocation = \"http://127.0.0.1:8096\"\noptions = { token = \"t0k\", userId = \"u1\" }\n\n[[sources]]\nid = \"iptv\"\nconnector = \"live\"\nlocation = \"http://provider/playlist.m3u\"\n[sources.options]\nuserAgent = \"VLC/3.0\"\nreferer = \"http://provider/\"\n",
+        )
+        .unwrap();
+        let cfg = HubConfig::load(&path).unwrap();
+        assert_eq!(cfg.sources[0].resolved_options()["token"], "t0k");
+        assert_eq!(cfg.sources[0].resolved_options()["userId"], "u1");
+        assert_eq!(cfg.sources[1].resolved_options()["userAgent"], "VLC/3.0");
+        assert_eq!(cfg.sources[1].resolved_options()["referer"], "http://provider/");
+
+        // 没写 options 的源（v0.1 的老写法）还是 null。
+        let path = dir.join("plain.toml");
+        std::fs::write(
+            &path,
+            "[[sources]]\nid = \"movies\"\nconnector = \"folder\"\nlocation = \"/media/movies\"\n",
+        )
+        .unwrap();
+        let cfg = HubConfig::load(&path).unwrap();
+        assert_eq!(cfg.sources[0].resolved_options(), serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_dollar_brace_variable_is_read_from_the_environment_and_dropped_when_missing() {
+        // 明文凭证不必落在 hub.toml：`${NAME}` 从环境取；取不到就当作没有这个字段。
+        let lookup = |name: &str| match name {
+            "HES_TEST_TOKEN" => Some("s3cr3t".to_owned()),
+            _ => None,
+        };
+        let options = serde_json::json!({
+            "token": "${HES_TEST_TOKEN}",
+            "password": "${HES_TEST_MISSING}",
+            "userId": "u1",
+            "nested": { "userAgent": "${HES_TEST_TOKEN}", "keep": "${not a name}" },
+        });
+        assert_eq!(
+            resolve_with(&options, &lookup),
+            serde_json::json!({
+                "token": "s3cr3t",
+                "userId": "u1",
+                "nested": { "userAgent": "s3cr3t", "keep": "${not a name}" },
+            }),
+            "the missing variable's key is absent, not empty"
+        );
+
+        // 嵌在句中的占位符不是引用（不做字符串内插值）。
+        assert_eq!(env_reference("${HES_TEST_TOKEN}"), Some("HES_TEST_TOKEN"));
+        assert_eq!(env_reference("prefix-${HES_TEST_TOKEN}"), None);
+        assert_eq!(env_reference("${1BAD}"), None);
+        assert_eq!(env_reference("plain"), None);
+    }
+
+    #[test]
+    fn an_empty_environment_value_counts_as_missing() {
+        // 设了但是空（systemd `Environment=FOO=`）不能当成一个空令牌拿去试。
+        let lookup = |_name: &str| Some(String::new()).filter(|value| !value.is_empty());
+        let options = serde_json::json!({ "token": "${HES_TEST_EMPTY}" });
+        assert_eq!(resolve_with(&options, &lookup), serde_json::json!({}));
     }
 }

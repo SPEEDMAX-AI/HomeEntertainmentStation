@@ -361,6 +361,68 @@ declared in its capability document: `[ { id, label, type?, switch? } ]`.
   `actuate` means in CONTRACT 1.2 - `open` is for showing content. The solver matches an offer's
   action strictly, and the acceptance criteria for the input row say `action: "actuate"`.
 
+## Sources in `hub.toml` (`[[sources]].options`, V0.2-WIRE §4)
+
+`hub.toml` is the one place a **source** is declared (`POST /v1/sources` deliberately accepts only
+`folder` / `steam` / `live`, and there is no settings screen for adding a directory or a server):
+
+```toml
+[[sources]]
+id = "emby"
+connector = "emby"            # also: jellyfin | live | retro | folder | steam
+location = "http://127.0.0.1:8096"
+options = { token = "${HES_EMBY_TOKEN}", userId = "u1" }
+
+[[sources]]
+id = "iptv"
+connector = "live"
+location = "http://provider/playlist.m3u"
+
+[sources.options]
+userAgent = "VLC/3.0"
+referer = "http://provider/"
+
+[[sources]]
+id = "roms"
+connector = "retro"
+location = "/home/hes/roms"
+options = { coresDir = "/home/hes/cores", biosDir = "/home/hes/bios" }
+```
+
+- `options` is the connector's own table and reaches it unchanged as `SourceRecord.options`:
+  `jellyfin`/`emby` take `token` / `username` / `password` / `userId`, `retro` takes `coresDir` /
+  `biosDir`, `live` takes `epgUrl` (the connector) plus `userAgent` / `referer` (read by the hub's
+  own stream relay, `hes_hub::live_relay`). A source with no `options` (every v0.1 entry) stores
+  none. Before this field existed the hub always wrote `null`, so an `emby` source declared here
+  could never authenticate (QA F-33).
+- **`${VAR}` is read from the process environment**, so a token or a password need not sit in the
+  file. Only a value that is *exactly* `${NAME}` is a reference (`NAME` must look like a variable:
+  `[A-Za-z_][A-Za-z0-9_]*`); nested tables and arrays are walked the same way. A variable that is
+  unset or empty means **the field is not there** - never an empty token - and an embedded
+  placeholder such as `"http://${HOST}/"` is left literal on purpose. Expansion happens once at
+  startup, when `[[sources]]` is upserted into SQLite: change the environment and restart the hub.
+  `[[devices]].token` follows the same rule.
+- **Credentials stay local.** `hub.toml` and the environment are the only places they live. Keep
+  the file `0600`, owned by the user the hub runs as, outside the repository; no real credential
+  is ever committed.
+- **The wire boundary is unchanged.** `GET /v1/sources` still projects `config = { root }` from
+  `location` and nothing else - `options` is never serialized into a response, whatever a
+  connector's `manifest.secrets` lists, so a token, a password or a userId cannot leak through this
+  new path (`hes-hub::supervisor` and `hub::source_entry_tests` unit tests).
+- **A configuration error is not an outage.** When a connector refuses a source because a field is
+  missing or wrong (`ConnectorError::Config`), `last_error` is stored as `config: <the connector's
+  sentence>` and `GET /v1/sources` gets its own copy: title `<name> isn't set up yet`, a body that
+  names what is missing, `state: "error"`, and **no `action`** - a Try-again button cannot fix a
+  missing setting (`hes_core::source_config_error_copy`). An unreachable server and rejected
+  credentials keep `Emby is not answering` / `Emby rejected the sign-in` with `Try again`. A source
+  that was never given a token therefore no longer reads like a server that is down (QA F-33).
+- **A failed scan is retried sooner than the next full scan** (QA O-8). Every source is scanned at
+  startup and then every `source_refresh_seconds` (default 900). A source whose scan failed is
+  retried after 30 s, then 60, 120, 240, 480 s, and after that one normal cycle apart at most - so
+  a hub that came up a second or two before the media server (or a server that restarts) recovers
+  on its own instead of staying `error` for 15 minutes. One good scan puts the source back on the
+  normal cycle; `POST /v1/sources/<id>/refresh` still works at any time.
+
 ## Devices (`[[devices]]`, V0.2-WIRE §5)
 
 `hub.toml` is the one place a device is declared: `{ id, kind, url, token?, inputs = [{ id,
