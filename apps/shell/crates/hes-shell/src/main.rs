@@ -423,6 +423,9 @@ struct Shell {
     lock: Option<hes_shell::lock::LockScreen>,
     /// What `GET /v1/lock` said the switch is, and what it became on `PUT /v1/lock`.
     lock_on: bool,
+    /// True once the lock question has an answer (locked or not). Until then no `shell:focus`
+    /// line goes out, so a start-up that lands on the lock screen prints none at all.
+    lock_checked: bool,
     /// Whether the hub has a PIN (`12a`/`110`: the row reads `Set PIN` until one exists).
     lock_pin_set: bool,
     /// O-1: the remote arrives as a keyboard, so its held direction is repeated here at the same
@@ -527,6 +530,7 @@ impl Shell {
             edge_muted: false,
             lock: None,
             lock_on: false,
+            lock_checked: false,
             lock_pin_set: false,
             key_repeat: keymap::Repeat::new(),
             started: Instant::now(),
@@ -564,9 +568,10 @@ impl Shell {
             wallpaper_for: None,
             logo,
         };
-        // V0.2-WIRE §6: read the hub's lock state once at start-up. No answer (404 or hub down)
-        // leaves the screen off and nothing is logged, which is the default-off behaviour.
-        shell.load_lock();
+        // The lock fetch is NOT started here: `Shell::new` still carries its own inbox, and the
+        // caller swaps in the shared one right after (`shell.inbox = inbox.clone()`). A message
+        // pushed before that swap lands in an inbox nobody reads - which is exactly why the lock
+        // screen never came up. The window closure calls `load_lock()` once the inbox is shared.
         shell
     }
 
@@ -914,6 +919,7 @@ impl Shell {
             }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
             Msg::Lock(state) => {
+                self.lock_checked = true;
                 // V0.2-WIRE §6: only `enabled && pinSet` brings the screen up, and only then is
                 // `shell:lock state=locked` printed - a default-off hub prints nothing.
                 if let Some(state) = state {
@@ -2767,7 +2773,11 @@ impl Render for Shell {
         }
         // One `shell:focus` line per focus change, initial focus included (acceptance 3, 7, 12).
         let focus_id = self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned());
-        if !self.focus_logged || self.logged_focus != focus_id {
+        // K-group: while the lock screen is up there is no `shell:focus` at all - and none before
+        // the lock question is answered either, or a start-up that locks would print one first.
+        if self.lock_checked && self.lock.is_none()
+            && (!self.focus_logged || self.logged_focus != focus_id)
+        {
             match &focus_id {
                 Some(id) => match hes_shell::home::focus_kind(&self.screen, id) {
                     // V0.2-WIRE §3: `live` / `photo` / `music` for those cards, `item` otherwise.
@@ -4531,6 +4541,10 @@ fn main() {
                     let timeline = timeline.clone();
                     let mut shell = Shell::new(window, cx, client, timeline, art_dir.clone());
                     shell.inbox = inbox.clone();
+                    // V0.2-WIRE §6: read the hub's lock state once at start-up - after the inbox is
+                    // the shared one, or the answer would be pushed into the inbox `Shell::new`
+                    // made for itself and never read.
+                    shell.load_lock();
                     shell.spawn_wake_up(cx);
                     shell
                 });
