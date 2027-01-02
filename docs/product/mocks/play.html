@@ -125,8 +125,10 @@
   var screensEl = document.getElementById('screens');
   var screensList = document.getElementById('screens-list');
 
-  /* what the remote can land on; a card's focus brackets wrap its tile, everything else wraps itself */
-  var FOCUSABLE = '.card, .set-row, .folder, .picker, .fl-row, .lv-ch, .choice, .hit, .key, .qm-row, .switch-wrap, .restore, .entry';
+  /* what the remote can land on; a card's focus brackets wrap its tile, everything else wraps itself.
+     The top bar's two named entries are here too (Search, Settings): they are reached by an explicit
+     Up from the first row, so they are stops but never the frame's starting focus. */
+  var FOCUSABLE = '.card, .set-row, .folder, .picker, .fl-row, .lv-ch, .choice, .hit, .key, .qm-row, .switch-wrap, .restore, .entry, .tv-search, .tv-settings';
 
   var current = null;
   var stops = [];
@@ -287,7 +289,9 @@
 
     applyState(screen);
     stops = collect();
-    focusAt(stops.length ? 0 : -1);
+    /* the frame opens on its content, never on the top bar */
+    var firstInPage = startsInPage();
+    focusAt(stops.length ? firstInPage : -1);
     if (location.hash.slice(1) !== id) window.history.replaceState(null, '', '#' + id);
   }
 
@@ -322,6 +326,15 @@
   }
 
   function fileName(url) { return String(url).split('/').pop(); }
+
+  /* the first stop that is not a top-bar entry (falls back to 0 when the bar is all there is) */
+  function startsInPage() {
+    for (var i = 0; i < stops.length; i++) {
+      if (stops[i].closest && stops[i].closest('.tv-top')) continue;
+      return i;
+    }
+    return 0;
+  }
 
   function collect() {
     var frame = stage.querySelector('.frame');
@@ -422,6 +435,11 @@
   function ok() {
     var flow = FLOWS[current];
     var el = idx >= 0 ? stops[idx] : null;
+    /* the top bar's named entries open their pages from any frame */
+    if (el && el.closest && el.closest('.tv-top')) {
+      if (el.classList.contains('tv-settings')) { playSound('ok'); go('12a-settings-lock'); return; }
+      if (el.classList.contains('tv-search')) { playSound('ok'); go('11-search'); return; }
+    }
     if (!flow || !flow.ok) { playSound('edge'); return; }
     var res = flow.ok(el);
     if (!res) { playSound('edge'); return; }

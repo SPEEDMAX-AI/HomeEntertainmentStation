@@ -29,7 +29,7 @@ apps/web-launcher-mock/design-system/
 
 These match `apps/shell/crates/hes-shell` (model in `home.rs`, `focus.rs`, `appearance.rs`, `plugin_view.rs`) and the architect's decisions, not guesses:
 
-- Top bar: brand wordmark, the enabled plugin tab(s), the `Search` entry, then the non-focusable network status and clock. `FocusId::in_top_bar` covers only `Tab` and `Search`; Settings is **not** in the top bar — the Menu key opens it (D5), and the `Add content` card on 12.0·3 is the other way in.
+- Top bar: brand wordmark, the enabled plugin tab(s), then the two named entries `Search` and `Settings` (same icon + label shape, 26 px apart), then the non-focusable network status and clock. **`Settings` in the top bar is an owner decision (2027-01-01)** — it supersedes the earlier v0.1 line that Settings lived only behind the Menu key: every settings page is now one D-pad Up + OK away instead of a button a viewer has to be told about. The PRD rule it has to respect is "settings are not on the **default** focus path": the default is still the first content card and its row, and the bar is only reached by an explicit Up (the same as `Search`). The Menu key still opens the quick menu. `FocusId::in_top_bar` has to cover `Settings` as well as `Tab` and `Search` (shell work, not done yet); the `Add content` card on 12.0·3 is still the other way in.
 - A row heading carries the hub's `metaCount` to its right (`5`, `4`, `42`). `STALE` exists in the model but the v0.1 hub never sets it, so it is not drawn.
 - `viewAll` cards: v0.1 emits no route and no card, so they were not drawn. **v0.2 turns them on and they route by row type** (V0.2-WIRE §7): `DISCOVERY` / the `All` row → the poster wall (`20`), `LIVE` → that group's channels (`51`), `FILES` → the folder contents (`91`). The live rows on `50` end with one (`All 5` / `All 4` / `All 42`); it is not a universal “everything goes to 51” entry.
 - A plugin widget is its own strip, not a content row, and it carries its own dot-matrix row title (`REMINDERS`, 12.0·9) like the content rows do. WIRE §8 now agrees: one widget per row, `key = widget:<pluginId>`, `title = widget.title`. `home.rs` still builds the old aggregated `widgets` row until gpui dev catches up.
@@ -115,7 +115,7 @@ PRD §12.0 lists **15 v0.1 screens**; with the variants (offline home, keyboard,
 
 | File | 12.0 | What to check |
 | --- | --- | --- |
-| [01-home.html](01-home.html) | 1 | Content rows. Focus on one poster. Settings is not on the home focus path; Menu / Start opens it. |
+| [01-home.html](01-home.html) | 1 | Content rows. Focus on one poster. `Settings` sits in the top bar, one D-pad Up away (Menu / Start still opens it too); the default focus path is still the content rows. |
 | [01-home-offline.html](01-home-offline.html) | 1 (D2) | Same home while the hub is offline: cached snapshot read-only, cards dim, OK does nothing, top bar marks `Offline`. |
 | [02-same-title.html](02-same-title.html) | 2 | One item listed in two rows. Focus stays on its own card. |
 | [03-no-sources.html](03-no-sources.html) | 3 | Only “Add content”, with the on-screen OK hint. Empty rows are hidden. OK opens Settings › Content sources. |
