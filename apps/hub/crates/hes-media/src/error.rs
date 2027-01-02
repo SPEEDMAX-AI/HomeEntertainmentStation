@@ -56,7 +56,8 @@ impl MediaFailure {
     /// 从播放器的诊断文本里归类原因码。播放器（mpv）的错误只有一行文本，
     /// 归类规则集中在这里，别散到调用方去。
     pub fn classify(diagnostics: &str) -> MediaFailure {
-        let text = diagnostics.to_ascii_lowercase();
+        // F-43：音频输出的探测噪声不是内容出问题的证据（见 `content_diagnostics`）。
+        let text = content_diagnostics(diagnostics);
         let has = |needle: &str| text.contains(needle);
         let failureish = has("failed")
             || has("error")
@@ -80,16 +81,6 @@ impl MediaFailure {
         {
             return MediaFailure::UnsupportedFormat;
         }
-        // 音频输出打不开（没声卡、HDMI 断、设备被占）不是字节的问题：
-        // ALSA 的报错里也会带 "No such file or directory"，所以必须在下面那组之前判。
-        if has("couldn't open play stream")
-            || has("could not open audio device")
-            || has("failed to open audio device")
-            || has("audio device")
-            || has("audio output")
-        {
-            return MediaFailure::PlaybackFailed;
-        }
         if has("failed to open")
             || has("no such file")
             || has("connection refused")
@@ -104,6 +95,47 @@ impl MediaFailure {
         }
         MediaFailure::PlaybackFailed
     }
+}
+
+/// 把音频输出探测写进日志的那些行去掉（F-43）。
+///
+/// 没有声卡的机器（验收 VM、容器）上，mpv 会把它的 `ao` 驱动逐个试一遍：pulse、alsa、oss、
+/// jack、sndio……每个都往日志里吐几行，最后 `--audio-fallback-to-null=yes` 接管、片子照放。
+/// 其中 sndio 吐的是 **`couldn't open play stream: No such file or directory`**——这句不是
+/// mpv 的解复用错误、跟片子本身没关系，却带着最像「字节取不到」的词。
+///
+/// 后果（F-43）：这些行总是在音频初始化时出现，而音频初始化在解复用成功之后——所以**任何**
+/// 播放中途的源失效（流断了、hub 的 `/v1/media/<sid>/stream` 回 404），日志里都是「sndio
+/// 那句 + 真正的错误」。原来按音频关键词先判的规则会把它们统统归成 `PLAYBACK_FAILED`，
+/// 壳按原因码选的文案就不对了。所以先去掉这些行，剩下什么就归什么；什么都不剩才是
+/// `PLAYBACK_FAILED`（这也是 F-12 要的：纯音频输出噪声不把一部好片子归成源不可读）。
+fn content_diagnostics(diagnostics: &str) -> String {
+    diagnostics
+        .lines()
+        .map(str::to_ascii_lowercase)
+        .filter(|line| !is_audio_probe_line(line))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// 这一行是音频输出初始化的噪声（不是内容的问题）。关键词按实际日志取：ALSA 的
+/// `ALSA lib …` 行、mpv 的 `[ao/…]` / `[ao]` 行、sndio 的 `couldn't open play stream`、
+/// pulse 与 jack 的 shim 行，以及 mpv 自己的音频总结句。
+fn is_audio_probe_line(line: &str) -> bool {
+    const NEEDLES: [&str; 11] = [
+        "[ao",
+        "alsa lib",
+        "couldn't open play stream",
+        "audio device",
+        "audio output",
+        "audio driver",
+        "audio: no audio",
+        "cannot connect to server socket",
+        "cannot connect to server request channel",
+        "jack server is not running",
+        "jackshmreadwriteptr",
+    ];
+    NEEDLES.iter().any(|needle| line.contains(needle))
 }
 
 #[cfg(test)]
@@ -157,5 +189,45 @@ couldn't open play stream: No such file or directory";
     fn falls_back_to_playback_failed() {
         assert_eq!(MediaFailure::classify("some unexpected mpv complaint"), MediaFailure::PlaybackFailed);
         assert_eq!(MediaFailure::classify(""), MediaFailure::PlaybackFailed);
+    }
+
+    /// 没有声卡的机器（验收 VM、容器）上，每个 mpv 日志里都有 sndio 的
+    /// `couldn't open play stream: No such file or directory`（音频探测，F-43）。它不能把
+    /// 真正的源失效遮住：这两句同时出现时，结尾是 SOURCE_UNREADABLE，不是 PLAYBACK_FAILED。
+    #[test]
+    fn audio_probe_noise_does_not_hide_a_source_failure() {
+        let text = "couldn't open play stream: No such file or directory\n\
+Failed to open http://127.0.0.1:8787/v1/media/ses_1/stream (HTTP error 404)";
+        assert_eq!(MediaFailure::classify(text), MediaFailure::SourceUnreadable);
+
+        // 一次真实的「播到一半流断了」：前面一整块音频探测噪声 + 真正的错误行。
+        let mid_playback = "[ao/pulse] Init failed: Timeout\n\
+ALSA lib pcm.c:2722 Unknown PCM default\n\
+[ao/alsa] Playback open error: No such file or directory\n\
+[ao/oss] Can't open audio device /dev/dsp: No such file or directory\n\
+Cannot connect to server socket err = No such file or directory\n\
+jack server is not running or cannot be started\n\
+couldn't open play stream: No such file or directory\n\
+[ao/sndio] Can't open audio device default.\n\
+[ao] Failed to initialize audio driver 'sndio'\n\
+Could not open/initialize audio device -> no sound.\n\
+Audio: no audio\n\
+[ffmpeg] tcp: Connection reset by peer\n\
+Failed to read from the stream";
+        assert_eq!(MediaFailure::classify(mid_playback), MediaFailure::SourceUnreadable);
+    }
+
+    /// 音频输出本身的问题仍然是 PLAYBACK_FAILED（F-12 的行为不变），哪怕它只出现在一行
+    /// 里、没带 `[ao]` 前缀。
+    #[test]
+    fn an_audio_device_failure_alone_stays_playback_failed() {
+        assert_eq!(
+            MediaFailure::classify("Failed to open audio device 'default': No such file or directory"),
+            MediaFailure::PlaybackFailed
+        );
+        assert_eq!(
+            MediaFailure::classify("Could not open/initialize audio device -> no sound.\nAudio: no audio"),
+            MediaFailure::PlaybackFailed
+        );
     }
 }
