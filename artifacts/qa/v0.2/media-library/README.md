@@ -31,7 +31,48 @@ time) against the new library at `<checkout>/qa/.media/` shared over SMB.
   The connector's own test only has one season (`folder_media.rs:226`).
 - The 17 Superman shorts have no `tmdb_id` in the dataset → no sidecars → placeholder cards.
 
-## What works
+## Second pass — recent catalogue (`shots-v2/`, `qa/v02/media/build_recent_library.py`)
+
+The 1910s–1960s public-domain set was replaced by **recent TMDB titles** (2022–2026), built by
+`qa/v02/media/build_recent_library.py`:
+
+- **40 movies** (2026 popular/now-playing, e.g. *Club Kid*, *Michael*, *The Angry Birds Movie 3*):
+  `poster.jpg` 720×1080 (2:3), `fanart.jpg` 1920×1080 (16:9), `.nfo` with title/year/plot/runtime/
+  genres/tmdb id/rating.
+- **3 shows / 6 seasons / 46 episodes** (*FROM*, *Tulsa King*, *Bad Monkey*): show poster + backdrop
+  + `tvshow.nfo`; per season `Season NN/` with `poster.jpg`; per episode `<stem>.nfo` (title, plot,
+  air date, runtime) + `<stem>-poster.jpg` 640×360 (16:9 still). Episodes or shows without an
+  overview/still on TMDB are **dropped**, not shipped (`skipped: 39` in the report).
+- **Unique fake files** — every `.mp4` is a `-c copy` remux of `_source/fake_template.mp4`
+  (0.49 MB, 1080p h264 + aac, 60 s) with a per-item `title`/`comment` tag, so the bytes differ:
+  **86 mp4 files, 86 distinct sha256**. That fixes the fingerprint collapse from the first pass.
+
+Completeness after the rescan (hub DB, `qa/v02/media/completeness.py`):
+
+| source | kind | total | poster | backdrop | overview | year |
+|---|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode | 46 | 46 | 0 | 46 | 46 |
+| `qa-library-shows` | series | 6 | 6 | 0 | **0** | **0** |
+| `emby` | movie / episode / series | 54 / 46 / 3 | 50 / 46 / 3 | 40 / 0 / 3 | 43 / 46 / 3 | 48 / 46 / 3 |
+| `jellyfin` | movie / episode / series | 54 / 46 / 3 | 54 / 46 / 3 | 48 / 0 / 3 | 50 / 46 / 3 | 49 / 46 / 3 |
+
+The `emby`/`jellyfin` movie rows include the **14 old fixture movies** (`hes-fixtures/media`), which
+is where the remaining poster/overview misses come from — the QA library itself is complete.
+
+Still wrong, and reported rather than worked around:
+
+- **Series overview/year is missing on the folder route** (`qa-library-shows` series 0/6): the folder
+  connector does not read `tvshow.nfo` for the series container — only per-episode `.nfo`. The
+  same shows through `emby`/`jellyfin` have 3/3 overview + backdrop.
+- **Series are still keyed per `Season NN`** → `qa-library-shows` reports **6 series for 3 shows**
+  (one per season directory). That is the hub-side finding from the first pass; the architect has
+  it as R4 #40 (hub line).
+- The `all` wall also still carries old fixture items (e.g. photos), so a few placeholder cards in
+  the screenshot are fixture items, not the new library.
+
+
+## What worked (first pass, still true regardless of catalogue)
 
 - `qa/.media/` (211 movies, 17 shorts, 6 series / 221 episodes, 6 real sample clips) on the
   Windows host, bind-mounted read-only into a samba container on `127.0.0.1:1445`,

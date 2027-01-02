@@ -66,6 +66,48 @@ world-readable (`0644/0755`) — Jellyfin runs as `jellyfin` and Emby as a dynam
   `/mnt/hes-qa-media/library` in `media_roots`. Restart the hub (`systemctl --user restart
   hes-hub`); the config sources are scanned on start.
 
+## The catalogue (recent titles, 2022–2026)
+
+`qa/v02/media/build_recent_library.py` builds the movie/series part from TMDB's popular/now-playing
+lists, filtered to 2022+ and to items that actually have the metadata:
+
+| type | layout | artwork slot sizes |
+|---|---|---|
+| movie | `library/Movies/<Title (Year)> [tmdbid-N]/<Title (Year)>.mp4` + `.nfo` | `poster.jpg` 720×1080 (2:3), `fanart.jpg` 1920×1080 (16:9) |
+| series | `library/Shows/<Name> [tmdbid-N>/poster.jpg` + `fanart.jpg` + `tvshow.nfo` | poster 720×1080, backdrop 1920×1080 |
+| season | `Shows/<Name>/Season NN/` | `poster.jpg` 720×1080 where TMDB has one |
+| episode | `Shows/<Name>/Season NN/<Show> - SxxEyy - <Episode>.mp4` + `.nfo` | `<stem>-poster.jpg` 640×360 (16:9 still) |
+
+Every fake `.mp4` is a `-c copy` remux of `_source/fake_template.mp4` (0.49 MB, 1080p h264 +
+aac, 60 s) with a per-item `title`/`comment` tag, so **every file has different bytes** — the hub's
+identity is a content fingerprint and byte-identical files collapse into one item (measured in the
+first pass: 211 hardlinked fakes → 1 item).
+
+No placeholders: an item without a poster, overview, backdrop (movies/shows) or overview + still
+(episodes) is **dropped**, not shipped — every drop is listed in
+`_source/recent-library-report.json` under `skipped` with its reason.
+
+## Reading it back — completeness
+
+`qa/v02/media/completeness.py /home/arch/.local/share/hes/hub.db` prints per source/kind totals
+and how many carry poster, backdrop, overview and year. Last measured after the rescan:
+
+| source | kind | total | poster | backdrop | overview | year |
+|---|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode | 46 | 46 | 0 | 46 | 46 |
+| `qa-library-shows` | series | 6 | 6 | 0 | 0 | 0 |
+| `emby` | movie / episode / series | 54 / 46 / 3 | 50 / 46 / 3 | 40 / 0 / 3 | 43 / 46 / 3 | 48 / 46 / 3 |
+| `jellyfin` | movie / episode / series | 54 / 46 / 3 | 54 / 46 / 3 | 48 / 0 / 3 | 50 / 46 / 3 | 49 / 46 / 3 |
+
+The `emby`/`jellyfin` movie rows include the 14 old fixture movies, which is where the remaining
+misses come from. Two known gaps on the folder route, reported not worked around:
+
+- **series overview/year is 0/6** — the folder connector does not read `tvshow.nfo` for the series
+  container (per-episode `.nfo` is read). The same shows via emby/jellyfin are 3/3.
+- **one series per `Season NN` directory** — the connector builds the series key from the episode's
+  own directory, so 3 shows with 2 seasons each come back as 6 series (hub-side row, R4 #40).
+
 ## What each route reads today
 
 | reader | layout it reads | today |
