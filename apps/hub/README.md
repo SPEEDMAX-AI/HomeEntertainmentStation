@@ -58,6 +58,12 @@ The sessions and sources revisions are still in-memory only - the shell reads th
 items that disappeared from that source. If a scan comes back empty for a source that already had
 items, nothing is deleted - a disconnected mount must not wipe the library.
 
+**When an item entered the library is its own column** (migration v6, R6 #3): `items.added_at` is
+written once, on the insert that creates the row, and `ON CONFLICT` leaves it alone; `updated_at`
+keeps tracking the last scan. Rows that existed before the migration take their `updated_at` as
+the best value there is. The Films / Series rows sort on it (newest first), because "when it was
+added" cannot be read off a rescan time or a release year.
+
 ## Progress writes
 
 Every progress write goes through `Hub::persist_progress`; `user_state` is the only place "how
@@ -655,7 +661,8 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   resolves that offer's locator - which is how `item:<id>#<MediaSourceId>` reaches the stream URL.
 - **`GET /v1/items/<id>/children`** takes either a **row id** or an **item id**. Row ids: every
   home row (`continue`, `recent-games`, `all` for the poster wall's `viewAll` grid, `inputs`,
-  `retro:games`, `photo:albums`, `music:artists`, `music:albums`, `files:root`) and every `live:*`
+  `retro:games`, `photo:albums`, `music:artists`, `music:albums`, `files:root`, `movies`,
+  `series`) and every `live:*`
   group. Item ids:
   an album's songs or photos, an artist's albums, a folder's entries, a series' episodes. Both
   answer the whole row/parent (not the 12 cards of the home snapshot), one page, no cursor, in the
@@ -677,11 +684,39 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   `[[devices]].inputs` means no row** - an empty row is never sent. It sits after the live rows and
   before `retro:games`; `inputSource` cards no longer appear in the `all` row, which is films and
   games.
-- **The row-end tile** (`HomeRow.viewAll`) is hub data, not a shell guess: every content row
+- **The row-end tile** (`HomeRow.viewAll`) is hub data, not a shell guess: every
+  content row
   carries `{ label: "All <total>", route: <row id> }`, with the row's whole count (twelve cards of
   sixty - `All 60`), the same spelling every design frame draws (R4 #56: the label was a hardcoded
   Chinese constant and `home.rs` keeps no Chinese string now). The shell draws that tile as the
   design frames' `va` card and opens `route` with `GET /v1/items/<rowId>/children`.
+  **`Films` and `Series` are the exception** (v0.3, R6 #3): they carry **no** `viewAll` - the `All`
+  row at the foot of the home is the whole library and a films-only page does not exist (design
+  frame `64-films-series-rows`). `viewAll` is `null`/absent on those two rows only.
+
+## Home rows (v0.3, R6 #3)
+
+`docs/product/mocks/design-system/ROW-TITLES.md` (the v0.3 table) and frames `64-films-series-rows`
+/ `50-live-rows` fix the contract; the hub half is this:
+
+- **Two new rows** right after `Recently played`: `movies` (`kind: MOVIES`, title `Films`, 16:9
+  `LANDSCAPE` cards) and `series` (`kind: SERIES`, title `Series`, the wall's 2:3 `POSTER` tiles).
+  Each is **Top 12, newest first** - ordered by `Item.added_at` (when the item entered the library,
+  migration v6), an item without the stamp sorts last, ties go to the title so restarts do not
+  move a card. `metaCount` is the whole row's count (`Films 42`), not the twelve drawn, and
+  `GET /v1/items/movies/children` / `.../series/children` answer all of them in that order.
+  Episodes and seasons are not cards here: they are their series' children.
+- **Live rows are capped**: the home keeps `Live TV · Favourites`, `Live TV · Recent` and the
+  **three** groups with the most channels; a tie in channel count goes to **playlist order** - the
+  group whose first channel comes earliest in the m3u, read from `data.playlistIndex` (the `live`
+  connector writes each channel's slot). The kept groups keep their name order, so a restart does
+  not move them. Every other group is still a group: `GET /v1/live/groups` is not capped and any
+  group's row id still opens through `/v1/items/<rowId>/children` (that is the Live TV page's
+  list).
+- **Home order**: `Continue watching` → `Recently played` → `Films` → `Series` → the live rows →
+  `Inputs` → `Retro games` → `Photo albums` → `Music · Artists` → `Music · Albums` → `Podcasts` →
+  `Files` → `All`. The two source-conditional rows (`Retro games`, `Files`) are not in design's
+  v0.3 order list; they keep the slots they have today.
 
 ## Tests
 
@@ -713,7 +748,10 @@ keeping the parent's own kind (album / artist / series); and for the files brows
 before files, a folder with no offer, `open` on previewable files, `unsupported-format` and no offer
 on the rest, hidden entries skipped, stable keys; and for `ItemRef.meta` + the generic `runnable`:
 year/duration/counts projected (an empty `meta` is left off the wire) and the store round trip of
-the `runnable_state` column (migration v5); and for devices: `[[devices]]` parsing, the
+the `runnable_state` column (migration v5); and for the v0.3 home rows: `Films` / `Series` as
+Top 12 newest first by `added_at` with no `viewAll` (and `added_at` stamped once and kept across a
+rescan, migration v6), the live cap (Favourites + Recent + the three biggest groups, a tie broken
+in playlist order, the rest still groups) and the home order; and for devices: `[[devices]]` parsing, the
 `android-tv:<deviceId>` / `inputs:<deviceId>` sources, the scoped connector id resolving to its
 connector, a confirm becoming a `open_intent` step on the device with the token in the header,
 the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFailure` fallback

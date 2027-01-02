@@ -91,6 +91,10 @@ pub enum RowKind {
     Retro,
     /// The file browser's top level (V0.2-WIRE §1).
     Files,
+    /// Films on the home (v0.3, R6 #3): Top 12, newest first, no `viewAll` card.
+    Movies,
+    /// Series on the home (v0.3, R6 #3): Top 12, newest first, no `viewAll` card.
+    Series,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

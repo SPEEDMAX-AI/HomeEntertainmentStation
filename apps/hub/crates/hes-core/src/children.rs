@@ -215,6 +215,7 @@ mod tests {
                 input: None,
                 runnable: None,
                 data,
+                added_at: None,
             },
             user_state: UserState::empty(ProfileId::default_profile()),
             item_id: ItemId::new(id),

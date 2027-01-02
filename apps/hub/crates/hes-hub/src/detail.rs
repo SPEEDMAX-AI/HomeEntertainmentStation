@@ -314,6 +314,7 @@ mod tests {
             input: None,
             runnable: None,
             data: serde_json::Value::Null,
+            added_at: None,
         }
     }
 

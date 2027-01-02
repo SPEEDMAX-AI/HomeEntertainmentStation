@@ -33,6 +33,7 @@ fn item(kind: ItemKind, title: &str, offers: Vec<Offer>) -> Item {
         input: None,
         runnable: None,
         data: serde_json::Value::Null,
+        added_at: None,
     }
 }
 

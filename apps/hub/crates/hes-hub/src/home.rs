@@ -43,6 +43,10 @@ pub const ROW_MUSIC: &str = "music:albums";
 /// 播客节目行（v0.3 契约，Option A）：一本卡 = 一个 `podcast` 节目，分集在它的 children 里。
 pub const ROW_PODCAST: &str = "podcast:shows";
 pub const ROW_FILES: &str = "files:root";
+/// 电影与剧集两行（v0.3，R6 #3）：`Films` / `Series`，Top 12、新入库的优先、**行尾没有
+/// `viewAll`**（没有「只看电影」那一页；首页脚下的 `All` 就是整个库）。
+pub const ROW_MOVIES: &str = "movies";
+pub const ROW_SERIES: &str = "series";
 /// 接入来源那张卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
 /// `HomeRow.viewAll.label`（V0.2-WIRE §7.1、R4 #56）：每行都有，`route` 是行自己的
@@ -80,6 +84,8 @@ fn area_label(kind: RowKind) -> &'static str {
         RowKind::MusicArtist => "Music",
         RowKind::Files => "Files",
         RowKind::Discovery => "All",
+        RowKind::Movies => "Films",
+        RowKind::Series => "Series",
         // hub 今天不建这种行（`make_row` 没人传它）；设计线的表里也没有它，
         // 先按 proto 的名字给一个，真发出去之前得让设计线定字。
         RowKind::State => "Status",
@@ -148,11 +154,37 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         rows.push(row);
     }
 
+    // 电影与剧集（v0.3，R6 #3）：紧跟在「最近玩过」后面，Top 12、新入库的优先
+    // （`Item.added_at`，存储的钟），行尾**不发 `viewAll`**——设计线在 `64-films-series-rows`
+    // 里定的：没有只装电影的页，首页脚下的 `All` 就是整个库。
+    if let Some(row) = make_row_without_view_all(
+        ROW_MOVIES,
+        RowKind::Movies,
+        None,
+        CardShape::Landscape,
+        &films_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row_without_view_all(
+        ROW_SERIES,
+        RowKind::Series,
+        None,
+        CardShape::Poster,
+        &series_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+
     // 直播：一组一行（V0.2-WIRE §1）。收藏/最近两个伪分组由 hub 自己算，频道按 `live.group`
     // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，行尾的 `viewAll` 卡
     // （`All <n>`）拿整组。
+    // v0.3（R6 #3）：首页只留收藏、最近和**三个**频道最多的分组（并列按播单顺序）；
+    // 其余分组在 Live TV 页，组 id 没变。
     // 标题是 `Live TV · <组名>`（R4 #9a）：今天「Live」这个词根本不到用户眼前。
-    for group in crate::live_rows::groups(input.items) {
+    for group in crate::live_rows::home_groups(input.items) {
         if let Some(row) = make_row(
             &group.id,
             RowKind::Live,
@@ -304,6 +336,10 @@ pub fn row_entries(
         podcast_entries(items)
     } else if row_id == ROW_FILES {
         files_entries(items)
+    } else if row_id == ROW_MOVIES {
+        films_entries(items)
+    } else if row_id == ROW_SERIES {
+        series_entries(items)
     } else if row_id == ROW_ALL {
         all_entries(items)
     } else {
@@ -352,6 +388,39 @@ fn recent_game_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
         game_last_played(b)
             .cmp(&game_last_played(a))
             .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
+}
+
+/// 电影行与剧集行（v0.3，R6 #3）：`movie` 条目 / `series` 条目，**新入库的在前**。
+/// 「新」是 `Item.added_at`（存储的钟，只在新建那一行时写，重扫不动它），不是发行年份也
+/// 不是标题目录序；时戳相同或没有的就按标题。分集与季不进这两行，它们在剧集的 children 里。
+fn films_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    newest_added_first(
+        items
+            .iter()
+            .filter(|entry| entry.item.kind == ItemKind::Movie)
+            .collect(),
+    )
+}
+
+fn series_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    newest_added_first(
+        items
+            .iter()
+            .filter(|entry| entry.item.kind == ItemKind::Series)
+            .collect(),
+    )
+}
+
+/// 新入库的在前（`added_at` 降序），没有时戳的排到最后，并列按标题——所以重启后顺序不变
+/// （验收 8 的焦点稳定性）。
+fn newest_added_first(mut entries: Vec<&ItemWithUserState>) -> Vec<&ItemWithUserState> {
+    entries.sort_by(|a, b| {
+        b.item
+            .added_at
+            .cmp(&a.item.added_at)
+            .then_with(|| hes_core::children::by_title(a, b))
     });
     entries
 }
@@ -529,6 +598,32 @@ fn make_row(
     entries: &[&ItemWithUserState],
     now: DateTime<Utc>,
 ) -> Option<HomeRow> {
+    build_row(id, kind, group, card_shape, entries, now, true)
+}
+
+/// 行尾**不**放 `viewAll` 卡的行（v0.3，R6 #3：`Films` / `Series`）。设计线在
+/// `64-films-series-rows` 里定的：没有只装电影的页，首页脚下的 `All` 就是整个库；
+/// 数据里的 `viewAll` 缺省，壳也就不画那张卡。
+fn make_row_without_view_all(
+    id: &str,
+    kind: RowKind,
+    group: Option<&str>,
+    card_shape: CardShape,
+    entries: &[&ItemWithUserState],
+    now: DateTime<Utc>,
+) -> Option<HomeRow> {
+    build_row(id, kind, group, card_shape, entries, now, false)
+}
+
+fn build_row(
+    id: &str,
+    kind: RowKind,
+    group: Option<&str>,
+    card_shape: CardShape,
+    entries: &[&ItemWithUserState],
+    now: DateTime<Utc>,
+    view_all: bool,
+) -> Option<HomeRow> {
     if entries.is_empty() {
         return None;
     }
@@ -548,10 +643,10 @@ fn make_row(
         card_shape,
         items,
         total,
-        // V0.2-WIRE §7.1：每一行都能整页打开——壳拿行自己的 id 打
+        // V0.2-WIRE §7.1：带 `viewAll` 的行能整页打开——壳拿行自己的 id 打
         // `GET /v1/items/<rowId>/children`。行尾卡片是 hub 给的数据（含标签上的计数），
         // 不是壳按 `total` 推算出来的（CONTRACT 1.4）。
-        view_all: Some(hes_proto::ViewTarget {
+        view_all: view_all.then(|| hes_proto::ViewTarget {
             label: view_all_label(total),
             route: Some(id.to_owned()),
         }),
@@ -603,6 +698,7 @@ mod tests {
             input: None,
             runnable: None,
             data: serde_json::Value::Null,
+            added_at: None,
         }
     }
 
@@ -800,7 +896,9 @@ mod tests {
         let snapshot = build(&[entry(movie, finished)], true);
         assert!(snapshot.slots.is_empty());
         let ids: Vec<&str> = snapshot.rows.iter().map(|row| row.id.as_str()).collect();
-        assert_eq!(ids, vec![ROW_ALL]);
+        // 一部看完了的电影只出现在「电影」行和「全部」行里；收藏、最近、直播、相册……都没
+        // 内容，一行也不多发。
+        assert_eq!(ids, vec![ROW_MOVIES, ROW_ALL]);
     }
 
     #[test]
@@ -808,6 +906,8 @@ mod tests {
         // V0.2-WIRE §7.1: `viewAll` is data from the hub. The shell picks the page from the row
         // kind (DISCOVERY → poster wall) and loads it with `GET /v1/items/<rowId>/children`, so
         // `route` has to be the row's own id on every row.
+        // Exception (v0.3, R6 #3): `Films` / `Series` carry no `viewAll` card - the `All` row at
+        // the foot of the home is the whole library (frame `64-films-series-rows`).
         let movie = entry(
             item("m1", "Alpha", ItemKind::Movie),
             UserState::empty(ProfileId::default_profile()),
@@ -819,7 +919,12 @@ mod tests {
         let snapshot = build(&[movie, played], true);
         assert!(!snapshot.rows.is_empty());
         for row in &snapshot.rows {
-            let view_all = row.view_all.as_ref().expect("every content row is openable");
+            if matches!(row.kind, RowKind::Movies | RowKind::Series) {
+                assert!(row.view_all.is_none(), "{} has no viewAll", row.id);
+                continue;
+            }
+            let view_all = row.view_all.as_ref().expect("every content row is o
+penable");
             assert_eq!(view_all.label, view_all_label(row.total));
             assert_eq!(view_all.route.as_deref(), Some(row.id.as_str()));
         }
@@ -1330,5 +1435,132 @@ mod tests {
         assert_eq!(page.len(), 15);
         assert_eq!(page[0].id, "m00");
         assert!(row_entries("no-such-row", &items, Utc::now()).is_none());
+    }
+
+    /// v0.3 (R6 #3): one film row and one series row, right after `Recently played`; titles
+    /// `Films` / `Series`, Top 12 newest first by when the item entered the library, a 16:9 card
+    /// for a film and the wall's 2:3 poster for a series, and **no** `viewAll` card.
+    #[test]
+    fn the_films_and_series_rows_are_top_twelve_newest_first_without_a_view_all() {
+        let mut items: Vec<ItemWithUserState> = Vec::new();
+        // 十四部电影，一部比一部新入库（m00 最早）。
+        for index in 0..14 {
+            let mut film = item(
+                &format!("m{index:02}"),
+                &format!("Film {index:02}"),
+                ItemKind::Movie,
+            );
+            film.added_at = Some(Utc::now() - chrono::Duration::minutes(100 - index));
+            items.push(entry(film, empty_state()));
+        }
+        let mut series = item("s1", "Borrowed Light", ItemKind::Series);
+        series.added_at = Some(Utc::now());
+        items.push(entry(series, empty_state()));
+        // 分集不是剧集卡，它在剧集的 children 里。
+        let mut episode = item("e1", "S01E01", ItemKind::Episode);
+        episode.added_at = Some(Utc::now());
+        items.push(entry(episode, empty_state()));
+
+        let snapshot = build(&items, true);
+        let ids: Vec<&str> = snapshot.rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(ids, vec![ROW_MOVIES, ROW_SERIES, ROW_ALL], "{ids:?}");
+
+        let films = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_MOVIES)
+            .expect("films row");
+        assert_eq!(films.title, "Films");
+        assert_eq!(films.kind, RowKind::Movies);
+        assert_eq!(films.card_shape, CardShape::Landscape, "a film is the 16:9 row card");
+        assert_eq!(films.total, 14);
+        assert_eq!(films.meta_count, Some(14), "the count is the library's, not the twelve drawn");
+        assert_eq!(films.items.len(), 12, "Top 12");
+        assert_eq!(films.items[0].id, "m13", "newest first");
+        assert_eq!(films.items[11].id, "m02");
+        assert!(films.view_all.is_none(), "no viewAll card on Films");
+
+        let series_row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_SERIES)
+            .expect("series row");
+        assert_eq!(series_row.title, "Series");
+        assert_eq!(series_row.kind, RowKind::Series);
+        assert_eq!(series_row.card_shape, CardShape::Poster, "2:3 poster tiles");
+        assert_eq!(
+            series_row.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            vec!["s1"],
+            "an episode is not a series card"
+        );
+        assert!(series_row.view_all.is_none());
+
+        // 行的整页也是这一份顺序（`GET /v1/items/movies/children`），不截到 12 张。
+        let page = row_entries(ROW_MOVIES, &items, Utc::now()).expect("films row page");
+        assert_eq!(page.len(), 14);
+        assert_eq!(page[0].id, "m13");
+        assert_eq!(page[13].id, "m00");
+    }
+
+    /// 没带入库时戳的条目排在有时戳的后面，并列按标题——顺序稳定，重启后不动。
+    #[test]
+    fn a_film_without_an_added_stamp_sorts_last_and_ties_go_by_title() {
+        let mut newest = item("m1", "Zulu", ItemKind::Movie);
+        newest.added_at = Some(Utc::now());
+        let unstamped = item("m2", "Alpha", ItemKind::Movie);
+        let mut older = item("m3", "Bravo", ItemKind::Movie);
+        older.added_at = Some(Utc::now() - chrono::Duration::hours(2));
+
+        let snapshot = build(
+            &[
+                entry(unstamped, empty_state()),
+                entry(older, empty_state()),
+                entry(newest, empty_state()),
+            ],
+            true,
+        );
+        let films = snapshot.rows.iter().find(|row| row.id == ROW_MOVIES).unwrap();
+        assert_eq!(
+            films.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            vec!["m1", "m3", "m2"]
+        );
+    }
+
+    /// v0.3 首页顺序（ROW-TITLES.md，R6 #3）：Continue watching → Recently played → Films →
+    /// Series → 直播行 → Inputs → … → All。直播行被截到三条（见 `live_rows`）。
+    #[test]
+    fn films_and_series_sit_after_recently_played_and_before_the_live_rows() {
+        let mut channel = item("c1", "CCTV-1", ItemKind::Channel);
+        channel.live = Some(hes_core::LiveInfo {
+            channel_id: "cctv1".to_owned(),
+            number: Some(1),
+            group: Some("News".to_owned()),
+            stream: hes_core::LiveStreamKind::External,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        });
+        let played = game("304430", "INSIDE", RunnableState::Ready, Some(10));
+        let film = item("m1", "Alpha", ItemKind::Movie);
+        let series = item("s1", "Borrowed Light", ItemKind::Series);
+        let snapshot = build(
+            &[
+                entry(channel, empty_state()),
+                entry(played, empty_state()),
+                entry(film, empty_state()),
+                entry(series, empty_state()),
+                entry(input_item("i1", "tv-living", "HDMI 1", "hdmi1"), empty_state()),
+            ],
+            true,
+        );
+        let ids: Vec<&str> = snapshot.rows.iter().map(|row| row.id.as_str()).collect();
+        let recent = ids.iter().position(|id| *id == ROW_RECENT_GAMES).expect("recent row");
+        let movies = ids.iter().position(|id| *id == ROW_MOVIES).expect("films row");
+        let series = ids.iter().position(|id| *id == ROW_SERIES).expect("series row");
+        let live = ids.iter().position(|id| id.starts_with("live:")).expect("live row");
+        let input = ids.iter().position(|id| *id == ROW_INPUT).expect("input row");
+        assert!(
+            recent < movies && movies < series && series < live && live < input,
+            "{ids:?}"
+        );
     }
 }

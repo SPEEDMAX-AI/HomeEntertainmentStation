@@ -38,6 +38,7 @@ fn game_item(runnable: RunnableState, retro: RetroInfo, offers: Vec<Offer>) -> I
         input: None,
         runnable: None,
         data: serde_json::Value::Null,
+        added_at: None,
     }
 }
 
