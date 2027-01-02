@@ -79,10 +79,17 @@ The parent QA thread keeps the criteria set, the evidence and the §0 table.
 ## 4. State on the VM (re-checked 2027-01-02; superseded by the round READMEs)
 
 **The current state is in the release line's own round README** — latest:
-`artifacts/qa/v0.2/round-197cea3/README.md` (dev `197cea3` installed, hub+shell both
-`commit=197cea3`, `apps/hub/deploy/vm-install.sh --reset-lock` cleared the leftover `lock.json`,
-rollback point `~/hes-backup/197cea3-20270102-041029/`, 7.0 G free after deleting the abandoned
-`~/gpui/target`). Read that first; what follows is only what keeps being true.
+`artifacts/qa/v0.2/round-3ffd4bc/README.md` (dev `3ffd4bc` installed = R1 `197cea3` + F-42
+`--vo=gpu`, hub+shell both `commit=3ffd4bc`; round 28's `artifacts/qa/v0.2/round-197cea3/` has the
+five-branch R1 merge and the seven check defects it triaged). Rounds 28–29 also cleared the golden
+image's leftover PIN (`--reset-lock` → `/v1/lock = {enabled:false,pinSet:false,locked:false}`, 0
+`shell:lock` lines) and left rollback points in `~/hes-backup/<sha>-<timestamp>/`. Read that first;
+what follows is only what keeps being true.
+
+- **`dev` carries the *older* `qa/v02/api`** (round 28's, from the R1 merge of `qa/v0.2-acceptance`
+  `a95970c`). The seven fixes are two commits later on `qa/v0.2-acceptance` and need their own
+  approved merge; until then run the set from that branch (the release line kept a copy in
+  `~/qa-api/`), or `~/hes-dev-src/qa/v02/api` will give you the stale checks.
 
 - Both workspaces build with `CARGO_BUILD_JOBS=2 HES_COMMIT=<sha>`; `~/hes-dev-src` is the checkout
   used on the VM, `~/hub-target` / `~/shell-target` are the reused target dirs.
