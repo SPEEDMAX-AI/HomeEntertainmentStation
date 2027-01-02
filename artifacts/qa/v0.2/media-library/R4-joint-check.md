@@ -132,7 +132,8 @@ can go ahead: `steam` 4 → 6, the `all` wall 61 → 63.
 | 5 | movie detail from a **home** card | `04-05-movie-detail.png` | `Caminandes - Llama Drama`, `2013 · Movie`, 2:3 poster left, `Play` focused, `Versions` → `Version 1 1080p` / `Version 2 720p` (multi-version data half visible), top bar `STATION · 全部影片 · Search · Settings · Online · 18:03`. **An Emby fixture movie**: no overview, no genres, no year line beyond `2013` — the QA-library detail with the synopsis is still to come |
 | 5 | movie detail, QA library | `05-05-movie-detail-qa.png` | **still a fixture**: `Blender Shorts S01E04`, `2015 · Movie` — one step left of Caminandes on the `all` row is another Emby fixture, no overview/genres |
 | 5 | movie detail, QA library (the screen) | `06-05-movie-detail-library.png` | **clean** — `Aakasamlo Oka Tara`, `2026 · Movie · Drama, Romance` (genres present), overview paragraph in the serif ("A girl from a remote village dreams of becoming an astronaut…"), 2:3 poster on the left, `Play` focused with the ring, "Track choice happens in the playback menu.", top bar `STATION · 全部影片 · Search · Settings · Online · 18:06`, veil behind the panel. R4 #39 / #45 clean on this screen; the two Emby-fixture detail shots (`04`, `05`) stay as the "no overview because the fixture has none" reference |
-| — | home top · home scrolled · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
+| 6 | series detail + episode list | `07-06-series-detail.png` | **clean** — `Bad Monkey` · `2024 · Series · 2 seasons · Comedy, Crime`, overview in the serif, `Continue S01E01` focused with the bracket ring, `Season 1` / `Season 2` tabs (S01 active), the eight Season 1 titles listed; the library's Season 01 holds exactly 8 episodes and Season 02 six, so the list is complete, nothing cut. 2:3 show poster left, top bar `STATION · 全部影片 · Search · Settings · Online · 18:07` |
+| — | home top · home scrolled · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
 
 ### How to land on a QA-library movie detail (one route only)
 
@@ -152,9 +153,9 @@ wall page (2b).
 
 ## 5. Still to do on this build / before the final walk
 
-1. the rest of the 15-shot sweep (series detail + episode list, podcast show, photos, music, live
-   + EPG, games, search, settings, lock, continue-watching, top bar) — the movie detail is in
-   (`06-05-movie-detail-library.png`, clean);
+1. the rest of the 15-shot sweep (podcast show, photos, music, live + EPG, games, search, settings,
+   lock, continue-watching, top bar) — the movie detail and the series detail are in
+   (`06-05-movie-detail-library.png`, `07-06-series-detail.png`, both clean);
 2. the `steam` source re-point → rescan (`steam` 4 → 6, wall 61 → 63), games row re-shot, one
    game's `/v1/items/<id>` with overview / genres / `releaseYear` / `people`;
 3. `completeness.py` on the reset DB (replaces the pre-cleanup per-kind table in
