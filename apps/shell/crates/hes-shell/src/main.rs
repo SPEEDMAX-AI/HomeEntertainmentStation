@@ -2572,22 +2572,7 @@ impl Shell {
                         Page::PosterWall { title, meta, .. } => (title.clone(), meta.clone()),
                         _ => (String::new(), String::new()),
                     };
-                    let mut head = div()
-                        .flex()
-                        .items_center()
-                        .gap(u.px(14.0))
-                        .text_size(u.px(metrics::ROW_TITLE_SIZE))
-                        .font_weight(FontWeight::BOLD)
-                        .child(title);
-                    if !meta.is_empty() {
-                        head = head.child(
-                            div()
-                                .text_size(u.px(metrics::KIND_SIZE))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(rgb(tokens.text_muted))
-                                .child(meta),
-                        );
-                    }
+                    let head = row_head(title, meta, u, tokens);
                     head
                 },
             );
@@ -3275,6 +3260,10 @@ impl Render for Shell {
             .size_full()
             .flex()
             .flex_col()
+            // P1-6: Instrument Sans is the shell's default voice - titles, row heads, labels, body.
+            // Doto is set explicitly on the wordmark and the clock, the only two places it is for.
+            // CJK falls through to the platform's CJK face, as the design system's own stack does.
+            .font_family(metrics::FAMILY_TITLE)
             .text_color(rgb(tokens.text_primary));
         // The wallpaper sits under everything; without bytes the theme colour is the backdrop.
         // Neither is painted while playing, or the surface would stop being see-through.
@@ -3773,6 +3762,10 @@ impl Shell {
                     .child(
                         div()
                             .flex_none()
+                            // P1-6: the wordmark is Doto (design system `.tv-brand .wm`: 34 px,
+                            // weight 800, the dot-matrix voice) - one of the three places Doto is
+                            // for.
+                            .font_family(metrics::FAMILY_DOT)
                             .text_size(u.px(metrics::BRAND_SIZE))
                             .font_weight(FontWeight::EXTRA_BOLD)
                             .child("STATION"),
@@ -3866,9 +3859,12 @@ impl Shell {
                 )
                 // speed.css `.tv-clock` is the ink colour, not the muted one: the clock is status
                 // read from across the room, and muted grey never reaches `TEXT_CONTRAST` over a
-                // bright wallpaper even with the veil behind it.
+                // bright wallpaper even with the veil behind it. P1-6: Doto for the clock, the
+                // second of the three Doto places, and Doto's digits are one advance each -
+                // what `font-variant-numeric: tabular-nums` buys in the CSS.
                 .child(
                     div()
+                        .font_family(metrics::FAMILY_DOT)
                         .text_size(u.px(metrics::CLOCK_SIZE))
                         .text_color(rgb(tokens.text_primary))
                         .child(clock),
@@ -4871,12 +4867,8 @@ impl Shell {
             .flex()
             .flex_col()
             .px(u.px(metrics::SCREEN_PAD_X))
-            .child(
-                div()
-                    .text_size(u.px(metrics::ROW_TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child("RESULTS"),
-            )
+            // The results head is a row head like any other (P1-6): Instrument Sans 500, 28 px.
+            .child(row_head("RESULTS".to_string(), String::new(), u, tokens))
             .child(
                 div()
                     .mt(u.px(14.0))
@@ -5016,26 +5008,14 @@ impl Shell {
                 .flex_col()
                 .h(u.px(row_h));
             if !row.title.is_empty() {
-                let mut head = div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(u.px(metrics::ROW_HEAD_H))
-                    .px(u.px(metrics::SCREEN_PAD_X))
-                    .gap(u.px(14.0))
-                    .text_size(u.px(metrics::ROW_TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child(row.title.clone());
-                if !row.meta.is_empty() {
-                    head = head.child(
-                        div()
-                            .text_size(u.px(metrics::KIND_SIZE))
-                            .font_weight(FontWeight::NORMAL)
-                            .text_color(rgb(tokens.text_muted))
-                            .child(row.meta.clone()),
-                    );
-                }
-                block = block.child(head);
+                // P1-6: the row head is the shell's one shared row-head shape (Instrument Sans 500
+                // 28 px, count 20 px in `--ink-2`); the home list only adds its own block layout.
+                let head = row_head(row.title.clone(), row.meta.clone(), u, tokens);
+                block = block.child(
+                    head.flex_none()
+                        .h(u.px(metrics::ROW_HEAD_H))
+                        .px(u.px(metrics::SCREEN_PAD_X)),
+                );
             }
             // F-37 ②: the row's cards scroll sideways inside their own clip box, which spans the
             // whole window so the focus brackets (12 outside a card) are not cut off at an edge.
@@ -5408,6 +5388,34 @@ fn control_bar_motion(until: Instant) -> Option<bool> {
     hes_shell::motion::timed_overlay_motion(left_ms, CONTROL_BAR_VISIBLE_MS)
 }
 
+/// A content-row head (design system README "Type roles", visual design review P1-6): the hub's
+/// own title in **Instrument Sans 500 at 28 px in `--ink`** - sentence case, never upper-cased
+/// here - and the row's count beside it at **20 px in `--ink-2`**. Doto is not used for row heads:
+/// it belongs to the wordmark, the clock and at most one hero per screen.
+///
+/// Only the type is set here; a caller adds its own layout (`flex_none`, height, inset).
+fn row_head(title: String, meta: String, u: U, tokens: appearance::Tokens) -> Div {
+    let mut head = div()
+        .flex()
+        .items_center()
+        .gap(u.px(14.0))
+        .font_family(metrics::FAMILY_TITLE)
+        .text_size(u.px(metrics::ROW_TITLE_SIZE))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(tokens.text_primary))
+        .child(title);
+    if !meta.is_empty() {
+        head = head.child(
+            div()
+                .font_weight(FontWeight::NORMAL)
+                .text_size(u.px(metrics::ROW_META_SIZE))
+                .text_color(rgb(tokens.text_secondary))
+                .child(meta),
+        );
+    }
+    head
+}
+
 /// The focus ring: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
 ///
 /// `large` is the node's own bracket - the large one for cards and rows, the small one for
@@ -5507,6 +5515,15 @@ fn kind_label(kind: &str) -> String {
 const LOGO_PNG: &[u8] =
     include_bytes!("../../../../web-launcher-mock/design-system/assets/logo_avatar.png");
 
+    /// P1-6: the two typefaces the design system sets type in, embedded by path the way the logo is,
+    /// so the shell keeps no second copy of them. Both are variable fonts (weight 100..900): Doto for
+    /// the wordmark and the clock, Instrument Sans for everything else.
+    const DOTO_TTF: &[u8] =
+    include_bytes!("../../../../web-launcher-mock/design-system/fonts/Doto/Doto.ttf");
+    const INSTRUMENT_SANS_TTF: &[u8] = include_bytes!(
+    "../../../../web-launcher-mock/design-system/fonts/Instrument-Sans/InstrumentSans_wdth-wght.ttf"
+    );
+
 fn write_logo(dir: &std::path::Path) -> PathBuf {
     let path = dir.join("logo_avatar.png");
     let already = std::fs::read(&path)
@@ -5574,6 +5591,16 @@ fn main() {
     let dirty = Arc::new(AtomicBool::new(false));
 
     application().run(move |cx: &mut App| {
+        // P1-6: the design system's two typefaces. The shell shipped without them, so every string
+        // fell back to the platform's sans - the wordmark a bold sans and the row heads a plain one,
+        // which is what the visual design review saw. Doto is the dot-matrix voice (wordmark, clock,
+        // at most one hero) and Instrument Sans everything else.
+        if let Err(error) = cx
+            .text_system()
+            .add_fonts(vec![DOTO_TTF.into(), INSTRUMENT_SANS_TTF.into()])
+        {
+            eprintln!("shell: fonts not loaded: {error}");
+        }
         // V0.2-MERGE: the key sounds are the shell's own output stream, muted by `HES_SOUND=0|off|false`.
         if hes_shell::sound::enabled_now() {
             hes_shell::sound::init();

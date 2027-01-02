@@ -227,17 +227,16 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const TAB_ACTIVE_DOT: f32 = 6.0;
     pub const SEARCH_LABEL_SIZE: f32 = 20.0;
     /// 行标题右侧的数字（只写数字，不写单位）。
-    pub const ROW_META_SIZE: f32 = 20.0;
-    /// 顶栏那颗状态点的直径（speed.css `.ok-dot` / `.off-dot`）。
+    pub const ROW_META_SIZE: f32 = 20.0;    /// 顶栏那颗状态点的直径（speed.css `.ok-dot` / `.off-dot`）。
     pub const STATUS_DOT: f32 = 8.0;
 
     // 内容行与卡片
-    // 内容行标题（`CONTINUE WATCHING` / `RECENTLY PLAYED` / `ALL` / `RESULTS`）是 Doto 大写点阵
-    // （design system 的 `.dot-txt` / `--font-dot`）；卡片标题、页面标题、分组标题仍是
-    // Instrument Sans 500 自然大小写（mocks README “Titles keep two voices”）。
-    pub const ROW_TITLE_SIZE: f32 = 26.0;
-    /// Dense 行（行数多、卡片矮）。
-    pub const ROW_TITLE_SIZE_DENSE: f32 = 23.0;
+    // P1-6（外部视觉设计评审 2027-01-01，design system README “Type roles”）：**Doto 只用于三处**——
+    // 字标（`STATION`，34）、时钟（26）和每屏至多一个 hero；**行标题不用 Doto**。内容行标题是
+    // Instrument Sans 500、自然大小写、28 px、`--ink`；右侧计数 20 px、`--ink-2`。
+    pub const FAMILY_DOT: &str = "Doto";
+    pub const FAMILY_TITLE: &str = "Instrument Sans";
+    pub const ROW_TITLE_SIZE: f32 = 28.0;
     pub const CARD_W: f32 = 300.0;
     pub const CARD_ART_H: f32 = 156.0;
 
@@ -509,5 +508,20 @@ mod tests {
         let dark = theme("dark").tokens;
         let bright = luminance(blend(0xffffff, dark.background, TOP_BAR_VEIL_ALPHA));
         assert!(contrast(luminance(dark.text_muted), bright) < TEXT_CONTRAST);
+    }
+
+    #[test]
+    fn the_type_roles_are_doto_for_the_wordmark_and_clock_and_instrument_sans_everywhere_else() {
+        // P1-6 (visual design review): the family names are the design system's `@font-face` names -
+        // a typo here and gpui silently falls back to the platform sans, which is the build the
+        // review looked at.
+        assert_eq!(metrics::FAMILY_DOT, "Doto");
+        assert_eq!(metrics::FAMILY_TITLE, "Instrument Sans");
+        // Doto keeps the two sizes the README names: the wordmark (34) and the clock (26).
+        assert_eq!(metrics::BRAND_SIZE, 34.0);
+        assert_eq!(metrics::CLOCK_SIZE, 26.0);
+        // Row heads are Instrument Sans 500 at 28 px, the count beside them 20 px and no smaller.
+        assert_eq!(metrics::ROW_TITLE_SIZE, 28.0);
+        assert!(metrics::ROW_META_SIZE >= 20.0, "count got {}", metrics::ROW_META_SIZE);
     }
 }
