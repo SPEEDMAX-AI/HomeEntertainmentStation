@@ -130,7 +130,24 @@ can go ahead: `steam` 4 → 6, the `all` wall 61 → 63.
 | 3 | poster wall (`all`, 61) | `02-03-wall-61.png` | `All 61`, 6 columns, ring on `Aakasamlo Oka`; 4 poster-less cards (emby fixture movies, fixture defect); `Blender Shorts S01Exx` cards are Emby **movies** (see above) |
 | 5 | movie detail from the wall | `03-05-movie-detail.png` | **not a detail page** — the wall again: hold-OK on a wall card does nothing (2b) |
 | 5 | movie detail from a **home** card | `04-05-movie-detail.png` | `Caminandes - Llama Drama`, `2013 · Movie`, 2:3 poster left, `Play` focused, `Versions` → `Version 1 1080p` / `Version 2 720p` (multi-version data half visible), top bar `STATION · 全部影片 · Search · Settings · Online · 18:03`. **An Emby fixture movie**: no overview, no genres, no year line beyond `2013` — the QA-library detail with the synopsis is still to come |
+| 5 | movie detail, QA library | `05-05-movie-detail-qa.png` | **still a fixture**: `Blender Shorts S01E04`, `2015 · Movie` — one step left of Caminandes on the `all` row is another Emby fixture, no overview/genres |
 | — | home top · home scrolled · QA-library movie detail · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
+
+### How to land on a QA-library movie detail (one route only)
+
+The home `all` row carries the **same entries in the same order as the wall, cut at 12**
+(`hes-hub/src/home.rs`: `MAX_ROW_ITEMS = 12`; `children("all")` is `row_entries("all")` untruncated).
+The wall's first 12 cards are the `all` row's 12 cards, in this order (`02-03-wall-61.png`):
+
+1 `Aakasamlo Oka Tara` · 2 `Avengers:` · 3 `Avengers: Secret Wars` · 4 `Backyard Friends` ·
+5 `Bad Monkey` · 6 `Between 2 Families` · 7 `Big Buck Bunny` · 8–11 `Blender Shorts S01E01…E04` ·
+12 `Caminandes - Llama Drama`.
+
+So from `Caminandes` (card 12) **11 Left presses** land on card 1, `Aakasamlo Oka Tara` — a QA-library
+movie with poster, overview and year. **`Search` is not a route**: a held Enter is captured only on
+`Page::Home | Page::PosterWall` (`on_key`), and `fire_detail` refuses any other page — on a search
+result Enter is a tap (plays it). The wall stays closed until the shell fixes `fire_detail` on the
+wall page (2b).
 
 ## 5. Still to do on this build / before the final walk
 
