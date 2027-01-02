@@ -195,19 +195,26 @@ them out of `GET /v1/sources`.
 
 - **The connector never hands out a key**: artwork is an **opaque key** - `remote:primary:<itemId>`
   for a poster, `remote:backdrop:<itemId>` for a backdrop - and the play offer locator is opaque
-  too (`item:<id>`). The hub builds `/v1/remote/<sourceId>/image/<key>` for images (adding
-  `X-Emby-Token` itself) and `<base>/Videos|Audio/<id>/stream?static=true&api_key=<token>` at plan
-  time, so the shell never sees a server address or a token. Playback is direct: no download, no
-  transcode. When the hub needs a token for a username/password source it calls
+  too (`item:<id>`). The hub builds `/v1/remote/<sourceId>/image/<key>` for images (adding the
+  server's own auth header itself) and `<base>/Videos|Audio/<id>/stream?static=true&api_key=<token>`
+  at plan time, so the shell never sees a server address or a token. Playback is direct: no
+  download, no transcode. When the hub needs a token for a username/password source it calls
   `jellyfin::resolve_token(base_url, options)` instead of re-implementing the sign-in; tokens are
   never stored on an item or sent on the wire.
+- **Auth header: `Authorization: MediaBrowser ... Token="..."`** - checked against both servers.
+  **Jellyfin 12.4 answers HTTP 401 to `X-Emby-Token` and to `X-Emby-Authorization`** (the modern
+  header is the only one it accepts), while Emby 4.10 takes either; the connector therefore sends
+  the modern `Authorization` header *and* the legacy `X-Emby-Token`, so one code path works on
+  both. Sign-in (`POST /Users/AuthenticateByName`) sends the same header with no token.
 - **Checked against a live Emby 4.10.3**: `/Users/{id}/Items?Recursive=true` answers
   `{ Items, TotalRecordCount }`; `StartIndex`/`Limit` paginate; `UserData` carries
-  `PlaybackPositionTicks` / `Played` (no `LastPlayedDate` until the item has been played, no
-  `PlayedPercentage` at all); `ImageTags` is `{}` for items without art; `MediaSources` is null
-  unless asked for. **`/Users/Me` answers HTTP 500 on that build**, so a token-only source falls
-  back to the first account `/Users` lists (or `options.userId`). Jellyfin 12.4 has not been
-  checked yet - the same fields are expected, not verified.
+  `PlaybackPositionTicks` / `Played` (no `LastPlayedDate` until the item has been played; no
+  `PlayedPercentage` until something is watched); `ImageTags` is `{}` for items without art;
+  `MediaSources` is null unless asked for. **`/Users/Me` answers HTTP 500 on that build**, so a
+  token-only source falls back to the first account `/Users` lists (or `options.userId`).
+  Jellyfin 12.4.0 answers `{ Items, TotalRecordCount }` the same way and its `/Users/Me` and
+  `/Users` work with the modern header - but its library was still empty on the testbed, so the
+  item fields are expected, not yet compared.
 - **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
   season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
   persons, folders and other server item types are not cards.

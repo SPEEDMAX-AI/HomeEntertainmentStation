@@ -260,18 +260,27 @@ impl RemoteConnector {
     }
 
     /// The client header both servers expect on the sign-in call.
-    fn client_header(&self) -> (String, String) {
-        (
-            "X-Emby-Authorization".to_owned(),
-            format!(
-                "MediaBrowser Client=\"HomeEntertainmentStation\", Device=\"hub\", DeviceId=\"hes-hub\", Version=\"{API_VERSION}\""
-            ),
-        )
+    fn authorization(&self, token: Option<&str>) -> String {
+        let base = format!(
+            "MediaBrowser Client=\"HomeEntertainmentStation\", Device=\"hub\", DeviceId=\"hes-hub\", Version=\"{API_VERSION}\""
+        );
+        match token {
+            Some(token) => format!("{base}, Token=\"{token}\""),
+            None => base,
+        }
     }
 
+    fn client_header(&self) -> (String, String) {
+        ("Authorization".to_owned(), self.authorization(None))
+    }
+
+    /// Headers for an authenticated call. Jellyfin 12.4 rejects `X-Emby-Token` (and
+    /// `X-Emby-Authorization`) with **HTTP 401** - only `Authorization: MediaBrowser ... Token=...`
+    /// is accepted - while Emby 4.10 takes either. Both are sent: the modern header carries the
+    /// token, the legacy one keeps older servers working.
     fn auth_headers(&self, token: &str) -> Vec<(String, String)> {
         vec![
-            self.client_header(),
+            ("Authorization".to_owned(), self.authorization(Some(token))),
             ("X-Emby-Token".to_owned(), token.to_owned()),
             ("Accept".to_owned(), "application/json".to_owned()),
         ]

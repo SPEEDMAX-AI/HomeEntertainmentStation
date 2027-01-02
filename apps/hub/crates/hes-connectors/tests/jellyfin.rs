@@ -408,6 +408,48 @@ fn a_username_and_password_signs_in_and_uses_the_returned_token() {
             .as_deref(),
         Some("fresh-token")
     );
+    // Jellyfin 12.4 answers 401 to the legacy `X-Emby-Token` alone, so the token also travels in
+    // the header that both servers accept: `Authorization: MediaBrowser ... Token="..."`.
+    let authorization = transport
+        .header_for(&items_url(BASE, "signed-in-user"), "Authorization")
+        .expect("an Authorization header is sent");
+    assert!(
+        authorization.starts_with("MediaBrowser")
+            && authorization.contains("Token=\"fresh-token\""),
+        "got {authorization}"
+    );
+    assert!(authorization.contains("Client=\"HomeEntertainmentStation\""));
+}
+
+#[test]
+fn the_sign_in_request_uses_the_modern_authorization_header_too() {
+    // The sign-in itself worked on both servers with a bare client header; what matters is that
+    // the header *name* is `Authorization`, not the legacy `X-Emby-Authorization` that Jellyfin
+    // 12.4 rejects.
+    let transport = FakeTransport::new()
+        .post(
+            &format!("{BASE}/Users/AuthenticateByName"),
+            &serde_json::json!({
+                "AccessToken": "fresh-token",
+                "User": { "Id": "signed-in-user" }
+            })
+            .to_string(),
+        )
+        .get(&items_url(BASE, "signed-in-user"), &items_body());
+    let connector = RemoteConnector::new(Flavour::Jellyfin, transport.clone());
+    scan(
+        &connector,
+        serde_json::json!({ "username": "alice", "password": "hunter2" }),
+    )
+    .unwrap();
+    let header = transport
+        .header_for(&format!("{BASE}/Users/AuthenticateByName"), "Authorization")
+        .expect("the sign-in carries an Authorization header");
+    assert!(header.starts_with("MediaBrowser"), "got {header}");
+    assert!(
+        !header.contains("Token="),
+        "no token is sent before signing in: {header}"
+    );
 }
 
 #[test]
