@@ -30,7 +30,7 @@ export default {
         meta: 4,
         cards: [
           { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32 },
-          { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us', progress: 68, focus: true, flag: 'Focus' },
+          { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us', progress: 68, focus: { id: 'continue-watching/the-last-of-us', flag: 'Focus' } },
           { art: 'artwork/the-batman.jpg', title: 'The Batman', progress: 61 },
           { art: 'artwork/interstellar.jpg', title: 'Interstellar', progress: 74 },
         ],

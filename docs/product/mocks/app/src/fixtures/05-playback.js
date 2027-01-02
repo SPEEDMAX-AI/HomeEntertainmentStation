@@ -6,10 +6,9 @@
 // the review strip is the only thing drawn over it, and the media runs full
 // height under that strip.
 //
-// `view: 'stage'` is still open against API.md: §3 has no view for a full-bleed
-// still with no chrome (`player` is 33 with its control bar, `livePlaying` is 53
-// with its LIVE strip, both pass 3), and batch b is pass 2. See
-// app/DEMAND-batch-b.md - the name is free to change, the data is one asset path.
+// API.md A3: `view: 'stage'` - 05-playback, one full-bleed image and no chrome,
+// confirmed for pass 2. `screen.stage` holds the one asset path; the media runs
+// full height and the review strip is the only thing drawn over it.
 export default {
   id: '05-playback',
   documentTitle: '12.0 · 5 Playback',

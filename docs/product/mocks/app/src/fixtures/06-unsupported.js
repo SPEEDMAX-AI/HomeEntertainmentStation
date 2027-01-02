@@ -5,11 +5,13 @@
 // which stays behind - never black. Focus is on Back (the remote's Back key does
 // the same). v0.1 does not transcode.
 //
-// API.md §3: `view: 'underDialog'` - launcher layer dimmed + Dialog. §2: the
-// dimmed launcher carries `dimmed` so a panel's backdrop-filter samples dimmed
-// pixels, and it draws no ring, no weak mark and no flag - so no card here has
-// `focus`. The dialog is Dialog's own prop set (cover variant, the red circled
-// !, title, one sentence, one action).
+// API.md A3/A4: `view: 'underDialog'` - `screen.behind` (the launcher layer) +
+// `screen.dialog`. A1: the single focus is on the dialog action, as
+// `focus: { id, flag }` - no standalone flag. A2: the layer behind carries
+// `dimmed: true` (the 0.42 is mock.css `.behind`'s value, not fixture data), and
+// per A1 a layer behind an overlay draws no focus of its own - so no card in
+// `behind` carries `focus`. The dialog is Dialog's own prop set (cover variant,
+// the red circled !, title, one sentence, one action).
 export default {
   id: '06-unsupported',
   documentTitle: '12.0 · 6 Cannot play',
@@ -21,8 +23,8 @@ export default {
     note: "Cover + message, launcher stays behind — never black. Focus on Back (the remote's Back key does the same). v0.1 does not transcode.",
   },
   screen: {
-    launcher: {
-      dimmed: 0.42,
+    behind: {
+      dimmed: true,
       topBar: {
         wordmark: 'Station',
         search: {},
@@ -58,7 +60,7 @@ export default {
       icon: 'error',
       title: 'Can’t play this file',
       body: 'Interstellar uses a format this box can’t play.',
-      action: { label: 'Back', flag: 'Focus', focus: true },
+      action: { label: 'Back', focus: { id: 'dialog:back', flag: 'Focus' } },
     },
   },
 };
