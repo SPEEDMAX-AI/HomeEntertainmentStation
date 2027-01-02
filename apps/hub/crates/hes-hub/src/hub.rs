@@ -685,24 +685,51 @@ impl HubApi for Hub {
     }
 
     fn remote_image(&self, source_id: &str, key: &str) -> Option<hes_http::WallpaperImage> {
-        let parsed = crate::remote::parse_image_key(key)?;
+        let parsed = crate::artwork::parse_image_key(key)?;
         let records = self.reader.sources().ok()?;
         let record = pick_source(&records, source_id)?;
-        let token = self
-            .remote_tokens
-            .token(record.id.as_str(), &record.location, &record.options)
-            .ok()?;
-        let url = crate::remote::image_url(&record.location, &parsed);
-        match crate::remote::fetch_image(&url, &token) {
-            Ok(image) => Some(hes_http::WallpaperImage {
-                content_type: image.content_type,
-                bytes: image.bytes,
-            }),
-            Err(error) => {
-                // 凭据/图片路径可能都被拒：丢掉缓存的 token，下次重新登录再试一次。
-                self.remote_tokens.forget(record.id.as_str());
-                tracing::warn!(%error, source = %record.id, "remote image not available");
-                None
+        match parsed {
+            crate::artwork::ImageKey::Remote { .. } => {
+                let token = self
+                    .remote_tokens
+                    .token(record.id.as_str(), &record.location, &record.options)
+                    .ok()?;
+                let url = crate::artwork::image_url(&record.location, &parsed);
+                match crate::artwork::fetch_image(&url, &token) {
+                    Ok(image) => Some(hes_http::WallpaperImage {
+                        content_type: image.content_type,
+                        bytes: image.bytes,
+                    }),
+                    Err(error) => {
+                        // 凭据/图片路径可能都被拒：丢掉缓存的 token，下次重新登录再试一次。
+                        self.remote_tokens.forget(record.id.as_str());
+                        tracing::warn!(%error, source = %record.id, "remote image not available");
+                        None
+                    }
+                }
+            }
+            crate::artwork::ImageKey::Device { .. } => {
+                // 设备资源（QA O-15）：设备只跟带 bearer 的请求给图，壳拿不到令牌，
+                // 所以由 hub 拿 `[[devices]].token` 去取。不是设备连接器的源不代取。
+                if record.connector_id.connector() != "android-tv" {
+                    return None;
+                }
+                let token = record
+                    .options
+                    .get("token")
+                    .and_then(serde_json::Value::as_str);
+                let url = crate::artwork::image_url(&record.location, &parsed);
+                match crate::artwork::fetch_device_image(&url, token) {
+                    Ok(image) => Some(hes_http::WallpaperImage {
+                        content_type: image.content_type,
+                        bytes: image.bytes,
+                    }),
+                    Err(error) => {
+                        // 401/403/404 都到这里：壳回退占位图，不泄露是哪个（令牌不外泄）。
+                        tracing::warn!(%error, source = %record.id, "device image not available");
+                        None
+                    }
+                }
             }
         }
     }
@@ -1458,21 +1485,23 @@ fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_pr
     }
 }
 
-/// 远端库的 `artwork` 从前是连接器给的 **key**（`remote:primary:<id>`），不是 URL。
+/// `artwork` 里的 key 不是 URL：壳不能带 token 取图、也不该自己拼 hub 的地址，所以投影时
+/// 把 key 改写成 `<hub 基地址>/v1/remote/<sourceId>/image/<key>`（WIRE §4 / §5，
+/// `hes-hub::artwork` 是 key 与上游地址的唯一一份规则）。
 ///
-/// 壳不能带 token 取图、也不该自己拼 hub 的地址：投影时把它改写成
-/// `<hub 基地址>/v1/remote/<sourceId>/image/<key>`（WIRE §4 的「hub 给一个内部代理路径」）。
-/// 别的（本地 file:// 路径、http 地址、None）照原样透传。
+/// 两种 key 都走这一条：远端库的 `remote:primary:<id>` 与设备源的 `device:asset:<file>`
+/// （Google TV 的封面要 bearer 才 200，QA O-15）。别的（本地路径、http 地址、None）照原样
+/// 透传，比如文件库里自己的海报图。
 ///
-/// URL 里那一段是 `ItemRef.sourceId`，也就是**连接器 id**（`jellyfin`/`emby`），不是源实例
-/// 的 `record.id`（`src_<8hex>`）——所以取图时用 [`pick_remote_source`] 两种都认。
+/// URL 里那一段是 `ItemRef.sourceId`（连接器 id 如 `jellyfin`/`emby`，或带作用域的
+/// `android-tv:tv-avd`）——取图时 [`pick_source`] 两种都认。
 pub(crate) fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef) {
     let Some(artwork) = item.artwork.as_mut() else {
         return;
     };
     for slot in [&mut artwork.poster, &mut artwork.backdrop, &mut artwork.thumb] {
         if let Some(key) = slot.as_ref() {
-            if crate::remote::parse_image_key(key).is_some() {
+            if crate::artwork::parse_image_key(key).is_some() {
                 *slot = Some(format!(
                     "{}/v1/remote/{}/image/{key}",
                     media_base.trim_end_matches('/'),
@@ -1555,6 +1584,146 @@ mod artwork_proxy_tests {
             local.artwork.expect("artwork").poster.as_deref(),
             Some("/media/movies/x/poster.jpg")
         );
+    }
+
+    #[test]
+    fn a_device_asset_key_becomes_a_hub_url_with_the_device_in_the_source_slot() {
+        // QA O-15：GTV 的封面要 bearer 才 200，所以壳拿到的必须是 hub 的代理 URL，
+        // 不是设备地址（URL 里也不带 token）。
+        let mut device = item(
+            "android-tv:tv-avd",
+            Some("device:asset:thumb1.jpg"),
+            Some("device:asset:back1.jpg"),
+        );
+        proxy_one_artwork("http://127.0.0.1:8787", &mut device);
+        let artwork = device.artwork.expect("artwork");
+        assert_eq!(
+            artwork.poster.as_deref(),
+            Some("http://127.0.0.1:8787/v1/remote/android-tv:tv-avd/image/device:asset:thumb1.jpg")
+        );
+        assert_eq!(
+            artwork.backdrop.as_deref(),
+            Some("http://127.0.0.1:8787/v1/remote/android-tv:tv-avd/image/device:asset:back1.jpg")
+        );
+    }
+}
+
+#[cfg(test)]
+mod device_artwork_proxy_tests {
+    //! QA O-15：hub 代取设备封面——请求带 `Authorization: Bearer <token>`，401/404 一律回
+    //! `None`（壳的 404，不泄露到底是令牌错还是图不在）。
+
+    use super::Hub;
+    use crate::config::HubConfig;
+    use hes_core::{ConnectorId, SourceId, SourceState};
+    use hes_http::HubApi;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    /// 一台假电视：接一个请求，记下它长什么样，回一段固定的响应。
+    fn fake_tv(status: &'static str, body: &'static [u8]) -> (String, Arc<Mutex<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let sink = seen.clone();
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 1024];
+                while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    match stream.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => request.extend_from_slice(&buffer[..read]),
+                    }
+                }
+                *sink.lock().unwrap() = String::from_utf8_lossy(&request).into_owned();
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes());
+                let _ = stream.write_all(body);
+                let _ = stream.flush();
+            }
+        });
+        (format!("http://{addr}"), seen)
+    }
+
+    fn hub_with_device(device_url: &str, token: Option<&str>) -> Arc<Hub> {
+        let dir = std::env::temp_dir().join(format!(
+            "hes-hub-device-art-{}-{}",
+            std::process::id(),
+            device_url.rsplit(':').next().unwrap_or("0")
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry =
+            hes_connector_api::ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, Arc::new(crate::bus::Bus::new())).unwrap();
+        let mut options = serde_json::Map::new();
+        options.insert("deviceId".to_owned(), serde_json::json!("tv-avd"));
+        if let Some(token) = token {
+            options.insert("token".to_owned(), serde_json::json!(token));
+        }
+        hub.writer()
+            .upsert_source(hes_store::SourceRecord {
+                id: SourceId::new("android-tv:tv-avd"),
+                connector_id: ConnectorId::new("android-tv:tv-avd"),
+                kind: "android-tv".to_owned(),
+                location: device_url.to_owned(),
+                library_kind: None,
+                options: serde_json::Value::Object(options),
+                enabled: true,
+                state: SourceState::Ready,
+                last_error: None,
+                last_attempt_at: None,
+                last_success_at: None,
+                item_count: 3,
+            })
+            .unwrap();
+        hub
+    }
+
+    #[test]
+    fn the_proxy_carries_the_device_bearer_and_returns_the_bytes() {
+        let (base, seen) = fake_tv("200 OK", b"JPEGBYTES");
+        let hub = hub_with_device(&base, Some("t0k"));
+        let image = HubApi::remote_image(hub.as_ref(), "android-tv:tv-avd", "device:asset:thumb1.jpg")
+            .expect("the device image is proxied");
+        assert_eq!(image.bytes, b"JPEGBYTES");
+        assert_eq!(image.content_type, "image/jpeg");
+
+        let request = seen.lock().unwrap().clone();
+        assert!(
+            request.starts_with("GET /v1/assets/thumb1.jpg "),
+            "the asset path is built from the key: {request}"
+        );
+        assert!(
+            request.to_ascii_lowercase().contains("authorization: bearer t0k"),
+            "the device's bearer token is added by the hub: {request}"
+        );
+    }
+
+    #[test]
+    fn a_rejected_asset_is_simply_not_available_and_no_token_leaks() {
+        // 401（令牌错/设备不认）与 404 都回 None → 壳的 404，回退占位图。
+        let (base, seen) = fake_tv("401 Unauthorized", b"no");
+        let hub = hub_with_device(&base, Some("t0k"));
+        let image = HubApi::remote_image(hub.as_ref(), "android-tv:tv-avd", "device:asset:thumb1.jpg");
+        assert!(image.is_none(), "a 401 upstream is not an image");
+        let request = seen.lock().unwrap().clone();
+        assert!(request.contains("Bearer t0k"), "it did try with the token: {request}");
+
+        // 路径不能逃出 `/v1/assets/`：`device:asset:../x` 不是 key，直接不取。
+        assert!(HubApi::remote_image(hub.as_ref(), "android-tv:tv-avd", "device:asset:../x").is_none());
+        // 不是设备连接器的源不代取设备资源。
+        assert!(HubApi::remote_image(hub.as_ref(), "emby", "device:asset:thumb1.jpg").is_none());
     }
 }
 

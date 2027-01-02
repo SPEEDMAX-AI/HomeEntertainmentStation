@@ -182,6 +182,27 @@ fn launch_locator(entry: &Value) -> Option<String> {
     Some(format!("{LAUNCH_PREFIX}{payload}"))
 }
 
+/// 设备自报的封面 URL → `device:asset:<file>` key（QA O-15）。
+///
+/// 只认路径 `/v1/assets/<file>`（`<file>` 是单层文件名），**主机名丢弃**：设备报的地址可能是
+/// 它自己的局域网 IP，而 hub 只能访问 `hub.toml` 配过的那个地址（S7）。不是这个路径的地址
+/// （外部海报之类）原样透传。
+fn device_asset_key(artwork_url: &str) -> Option<String> {
+    let trimmed = artwork_url.trim();
+    let after_scheme = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))?;
+    let (_, path) = after_scheme.split_once('/')?;
+    let path = path.split(['?', '#']).next()?;
+    let asset = path.strip_prefix("v1/assets/")?;
+    let plain = !asset.is_empty()
+        && asset != "."
+        && asset != ".."
+        && !asset.contains(['/', '\\'])
+        && !asset.contains("..");
+    plain.then(|| format!("device:asset:{asset}"))
+}
+
 /// Map one Watch Next entry to a candidate. `None` for entries that are not cards
 /// (`contentType = unknown`) or that have nothing to launch.
 fn candidate_for(entry: &Value, device_id: &str, connector_id: &str) -> Option<ItemCandidate> {
@@ -215,7 +236,12 @@ fn candidate_for(entry: &Value, device_id: &str, connector_id: &str) -> Option<I
         .map(|provider| vec![provider.to_owned()])
         .unwrap_or_default();
 
-    // The TV already serves its assets; the hub may proxy them, the connector passes the URL on.
+    // The TV serves its assets behind its bearer token, which the shell never has: pass on a
+    // **key** (`device:asset:<file>`), never the device URL. The hub proxies it
+    // (`GET /v1/remote/<sourceId>/image/device:asset:<file>`) and adds the device's token itself
+    // (QA O-15: handing the shell the device URL meant a 401 for every cover). A URL that is not
+    // this device's own `/v1/assets/<file>` (some other host's poster, say) is passed through
+    // unchanged - the hub cannot fetch it for us.
     if let Some(artwork) = entry.get("artwork") {
         let url = |key: &str| {
             artwork
@@ -223,7 +249,7 @@ fn candidate_for(entry: &Value, device_id: &str, connector_id: &str) -> Option<I
                 .and_then(Value::as_str)
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .map(str::to_owned)
+                .map(|value| device_asset_key(value).unwrap_or_else(|| value.to_owned()))
         };
         candidate.artwork = Artwork {
             poster: url("poster"),

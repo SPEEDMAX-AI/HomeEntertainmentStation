@@ -209,15 +209,10 @@ fn watch_next_entries_become_ordinary_cards() {
     assert_eq!(matrix.subtitle.as_deref(), Some("Netflix · 42 min left"));
     assert_eq!(matrix.genres, vec!["Netflix"]);
     assert_eq!(matrix.kind, ItemKind::Movie);
-    // The TV serves its own assets; the connector passes the URL on (the hub may proxy it).
-    assert_eq!(
-        matrix.artwork.thumb.as_deref(),
-        Some("http://192.168.1.20:8788/v1/assets/thumb1.jpg")
-    );
-    assert_eq!(
-        matrix.artwork.backdrop.as_deref(),
-        Some("http://192.168.1.20:8788/v1/assets/back1.jpg")
-    );
+    // QA O-15: the TV serves its assets behind its bearer token, so the connector passes a
+    // **key** on (the hub proxies it, adding the token itself) and never the device URL.
+    assert_eq!(matrix.artwork.thumb.as_deref(), Some("device:asset:thumb1.jpg"));
+    assert_eq!(matrix.artwork.backdrop.as_deref(), Some("device:asset:back1.jpg"));
     // The offer is a locator the hub hands back to `device_step`, and it carries no URL to a player.
     assert_eq!(matrix.offers.len(), 1);
     assert_eq!(matrix.offers[0].action, ActionKind::Play);
@@ -237,6 +232,63 @@ fn watch_next_entries_become_ordinary_cards() {
     assert_eq!(youtube.offers[0].action, ActionKind::Open);
     assert!(youtube.resume.is_none());
     assert!(youtube.artwork.thumb.is_none());
+}
+
+#[test]
+fn a_cover_on_another_host_is_still_a_device_asset_and_other_urls_pass_through() {
+    // QA O-15：设备会把封面报成它自己的地址（可能是局域网 IP，不是 hub.toml 里那个）。
+    // 只认路径 `/v1/assets/<file>`，主机名丢弃；别的地址（外部海报）原样透传。
+    let body = serde_json::json!({
+        "schemaVersion": 1,
+        "revision": "abc123",
+        "generatedAt": "2027-01-01T10:00:00Z",
+        "sections": [{
+            "id": "continue-watching",
+            "title": "Continue watching",
+            "total": 1,
+            "items": [{
+                "id": "netflix:movie:80234304",
+                "title": "The Matrix",
+                "subtitle": "Netflix · 42 min left",
+                "provider": "Netflix",
+                "contentType": "movie",
+                "artwork": {
+                    "thumbnail": "http://192.168.1.20:8788/v1/assets/thumb1.jpg",
+                    "backdrop": "https://cdn.example.test/poster/back1.jpg",
+                    "poster": "http://192.168.1.20:8788/v1/assets/../secret.jpg"
+                },
+                "progress": { "positionMs": 3120000, "durationMs": 8160000, "percent": 38.2 },
+                "badges": [],
+                "lastWatchedAt": "2026-12-31T21:40:00Z",
+                "launch": {
+                    "kind": "deeplink",
+                    "uri": "https://www.netflix.com/watch/80234304",
+                    "package": "com.netflix.ninja"
+                }
+            }]
+        }, {
+            "id": "apps",
+            "title": "Apps",
+            "total": 0,
+            "items": []
+        }]
+    })
+    .to_string();
+    let transport = FakeTransport::new().get(&format!("{BASE}/v1/watching"), &body);
+    let connector = AndroidTvConnector::with(transport);
+    let candidates = scan(&connector, device_options()).unwrap();
+    let matrix = candidates.iter().find(|c| c.title == "The Matrix").unwrap();
+    assert_eq!(matrix.artwork.thumb.as_deref(), Some("device:asset:thumb1.jpg"));
+    assert_eq!(
+        matrix.artwork.backdrop.as_deref(),
+        Some("https://cdn.example.test/poster/back1.jpg"),
+        "not a device asset: the hub cannot fetch it, so the URL stays"
+    );
+    assert_eq!(
+        matrix.artwork.poster.as_deref(),
+        Some("http://192.168.1.20:8788/v1/assets/../secret.jpg"),
+        "a path that is not a single file name is never turned into a key"
+    );
 }
 
 #[test]

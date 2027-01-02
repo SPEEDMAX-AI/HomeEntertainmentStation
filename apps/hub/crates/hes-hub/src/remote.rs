@@ -7,7 +7,6 @@
 //! token 只活在内存里：不落库、不进 `Item`、不进任何响应、不写日志。
 
 use std::collections::HashMap;
-use std::io::Read;
 use std::sync::Mutex;
 
 /// `item:<id>` / `item:<id>#<MediaSourceId>` 的解析结果。
@@ -53,31 +52,6 @@ pub fn stream_url(base_url: &str, locator: &RemoteLocator<'_>) -> String {
     }
 }
 
-/// `artwork` 里的 key 形状：`remote:(primary|backdrop):<id>`（连接器只出它确实有的图，
-/// 没有 `BackdropImageTags` 的条目不会出 backdrop key，所以这里不补）。
-pub struct ImageKey<'a> {
-    pub kind: &'a str,
-    pub item_id: &'a str,
-}
-
-pub fn parse_image_key(key: &str) -> Option<ImageKey<'_>> {
-    let rest = key.strip_prefix("remote:")?;
-    let (kind, item_id) = rest.split_once(':')?;
-    if !matches!(kind, "primary" | "backdrop") || item_id.is_empty() {
-        return None;
-    }
-    Some(ImageKey { kind, item_id })
-}
-
-/// 上游的图片地址：primary 是 `Items/<id>/Images/Primary`，backdrop 是 `Backdrop/0`。
-pub fn image_url(base_url: &str, key: &ImageKey<'_>) -> String {
-    let base = base_url.trim_end_matches('/');
-    match key.kind {
-        "backdrop" => format!("{base}/Items/{}/Images/Backdrop/0", key.item_id),
-        _ => format!("{base}/Items/{}/Images/Primary", key.item_id),
-    }
-}
-
 /// 每个源的 token 记在内存里（同一个源不重复登录）：`resolve_token` 会走一次
 /// `/Users/AuthenticateByName`，图片代理每次取图都登录一遍太慢。
 #[derive(Default)]
@@ -115,40 +89,6 @@ impl TokenCache {
     }
 }
 
-/// 上游取回的一张图。
-pub struct RemoteImage {
-    pub content_type: String,
-    pub bytes: Vec<u8>,
-}
-
-/// 去上游取图。401/403/404 都当成「没有这张图」（壳回退占位，不暴露凭据状态）；
-/// 连不上或 5xx 是 `Err`，调用方只记一条 warn 并回 404。
-pub fn fetch_image(url: &str, token: &str) -> Result<RemoteImage, String> {
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(3))
-        .timeout(std::time::Duration::from_secs(10))
-        .build();
-    let mut request = agent.get(url);
-    for (name, value) in auth_headers(token) {
-        request = request.set(&name, &value);
-    }
-    let response = match request.call() {
-        Ok(response) => response,
-        Err(ureq::Error::Status(code, _)) => return Err(format!("upstream said {code}")),
-        Err(error) => return Err(error.to_string()),
-    };
-    let content_type = response
-        .header("content-type")
-        .unwrap_or("image/jpeg")
-        .to_owned();
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
-    Ok(RemoteImage { content_type, bytes })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -169,27 +109,6 @@ mod tests {
         assert!(parse_locator("launch:com.example#intent").is_none());
         assert!(parse_locator("item:").is_none());
         assert!(parse_locator("item:78#").is_none());
-    }
-
-    #[test]
-    fn image_keys_are_primary_or_backdrop_only() {
-        let primary = parse_image_key("remote:primary:60").expect("primary");
-        assert_eq!(primary.kind, "primary");
-        assert_eq!(primary.item_id, "60");
-        assert_eq!(
-            image_url("http://127.0.0.1:8096/", &primary),
-            "http://127.0.0.1:8096/Items/60/Images/Primary"
-        );
-
-        let backdrop = parse_image_key("remote:backdrop:78").expect("backdrop");
-        assert_eq!(
-            image_url("http://127.0.0.1:8096", &backdrop),
-            "http://127.0.0.1:8096/Items/78/Images/Backdrop/0"
-        );
-
-        assert!(parse_image_key("remote:thumb:1").is_none());
-        assert!(parse_image_key("primary:1").is_none());
-        assert!(parse_image_key("remote:primary:").is_none());
     }
 
     #[test]

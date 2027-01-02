@@ -494,6 +494,18 @@ failure dialog is the copy from `FAILURE-COPY.md`, built by `device_failure_copy
 failures, never retried automatically. `target == self` steps are the shell's (CONTRACT §1.2):
 the hub returns that plan and posts nothing.
 
+**Device artwork is proxied by the hub too** (QA O-15): the TV serves its covers at
+`/v1/assets/<file>` **only with `Authorization: Bearer <token>`**, which the shell never has, so
+the `android-tv` connector passes a key - `device:asset:<file>` - instead of a device URL, and
+the hub rewrites it to `<hub>/v1/remote/<sourceId>/image/device:asset:<file>` like any other
+artwork key (`hes-hub::artwork` owns both key families: `remote:primary:<id>` /
+`remote:backdrop:<id>` for the media servers, `device:asset:<file>` for a device). The device's
+host is dropped from the URL - the hub fetches `<hub.toml device url>/v1/assets/<file>` itself
+(S7), with the device's `Bearer` token (`[[devices]].token`), **without following redirects**
+(S11). A rejected asset (401/403/404) is simply "no image" (`None` → the shell's 404 and its
+placeholder), so nothing about the token is observable. A URL that is not `/v1/assets/<file>`
+(an external poster, say) is still passed through unchanged - the hub cannot fetch that one.
+
 ## Detail page & poster wall (V0.2-WIRE §7)
 
 `hes_proto::ItemDetail` is the frozen `/v1/items/<id>` body and `hes-hub::detail` builds it. The

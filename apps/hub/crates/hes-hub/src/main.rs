@@ -6,6 +6,7 @@
 //! 关停（§4 第 8 步）：停 HTTP → 写队列 flush（丢 store 句柄时 writer 线程收尾）→
 //! 不杀播放器（mpv 在自己的会话里，hub 退出照样继续播，D3）。
 
+mod artwork;
 mod bus;
 mod config;
 mod detail;
