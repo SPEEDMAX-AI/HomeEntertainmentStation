@@ -59,6 +59,38 @@ Both readings stand: `916a4c9` is the build W1/F-35/F-36 were measured on (the d
 that carried the UI walk), `6096f39` is the shipping tip, and the two differ only by #8
 (refactor) and #9 (tests).
 
+## R4 headless run — `caa2113`
+
+After R4 #9c (`939bc2b`, hub sends `Live TV · <group>` row titles) and R4 #11 (`caa2113`,
+the L1 criterion compares the group part of the title and accepts both the bare group
+name and `Live TV · <group>` / `Live TV · Ungrouped`) were merged, the headless set was
+run in the dev container on the merged tip — one run covers both sides of #9c.
+
+- **build sha:** `caa2113` (fresh detached checkout of `origin/dev`; dev has since moved
+  to `8cbc972` with docs-only commits)
+- **container:** `hes-dev-1473392586`, image `hes-dev:local-d03787341459` (rebuilt: R4 #1
+  added `xdotool` to the Dockerfile), shared `hes-cargo-target` volume from R4 #2
+- **log:** `check-caa2113.log.txt` (sha256 `8b1bf64ac769e3251737e43e11b1b2020e7f0ca601e46b5140c84d5754de3752`)
+- **result:** `25/25 passed`; `PASS cargo test apps/hub`, `PASS cargo test apps/shell`,
+  `PASS python3 qa/v02/api/run.py`; exit 0
+- **L1:** `pass` — the build carries #9c (hub emits `Live TV · <group>`) and #11 (the
+  criterion accepts that and the pre-#9c bare group), so a single red L1 on a #9c build
+  without #11 is a criterion gap, not a hub defect (recorded in `MERGE-APPROVALS.md`)
+
+**R4 #1's `HES_COMMIT` stamping now works end to end:** `run-dev.sh up` printed
+`commit: caa2113`, `check.sh` printed `commit: caa2113`, and the hub's own line echoed in
+the log is `hub:start t=0 commit=caa2113` (line 1396) — no more `commit=unknown` on a
+container build. The fork's `5d83a77` reading and the `916a4c9`/`48d29d9` runs remain
+unstamped for that reason and say so.
+
+**What `caa2113` carries over the last measured `6096f39`:** 16 product files — hub
+`home.rs` + `live_rows.rs` (#9c row labels); shell `appearance.rs`, `focus.rs`, `home.rs`,
+`main.rs`, `motion.rs`, `timeline.rs`, `top_bar.rs` (#3 F-44, #4 F-45, #6 Settings top-bar
+entry, #8 F-46 overlays); plus the env scripts (#1, #2) and the QA set (#11).
+
+This is a container reading: an API-level verdict only — it says nothing about the shell
+on real hardware, the poster wall, animation or playback.
+
 ## Ordering note
 
 A reading was first started on `eebde5d` (dev + O-8 + O-10 + F-43 + blank-poster) and it also
