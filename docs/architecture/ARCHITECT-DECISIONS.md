@@ -138,10 +138,10 @@
 | --- | --- | --- |
 | hub / shell 的 feature 开发与自测 | **dev 容器**：`apps/hub/deploy/dev/`（Arch + Xvfb + x11vnc + noVNC；**渲染优先用宿主机 GPU**——Docker Desktop 的 `/dev/dxg` + `/usr/lib/wsl`，Vulkan over D3D12 / mesa dzn，**没有就退回软件渲染**，`HES_DEV_GPU=0` 强制软件；`run-dev.sh up\|shell\|logs\|status\|down`，`services.sh start\|stop\|restart\|status`） | 每条线一个自己的容器，可随便重启 / 删掉重建 |
 | Android TV 开发 | **默认：宿主 Windows 上的 AVD + `adb`**（同一时间只跑一台）；**AVD-in-VM 只在 E2E 验收窗口里起** | Android TV 线启停 |
-| **整机行为验收** | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、真手柄、Steam、mpv、AVD-in-VM）；**可以多台并存**：`vm-qa`（12GB / 8 vCPU / SSH `127.0.0.1:2222`，**QA 独占验收**）与 `vm-dev`（6GB / 6 vCPU / SSH `127.0.0.1:2223`，linux dev 复现与试装） | **`vm-qa` 仍归 QA 独占**；`vm-dev` 归环境线管（要用找它排）；别的线不直接 ssh 上去改环境 |
+| **整机行为验收** | Arch VM：`vm-qa`（12GB / 8 vCPU / SSH `127.0.0.1:2222`，**QA 独占验收**）与 `vm-dev`（6GB / 6 vCPU / SSH `127.0.0.1:2223`，linux dev 复现与试装）· **只有这两台；同一时间只开一台，除非 `.wslconfig` 把 Docker 上限压到 8GB** · 触发条件满足时（QA 窗口与复现同时段撞车、且 headless 下沉后仍紧）从 golden overlay 现起第三台（约 3 分钟） | **`vm-qa` 仍归 QA 独占**；`vm-dev` 归环境线管（要用找它排）；别的线不直接 ssh 上去改环境 |
 
 - **feature 开发不上验收 VM**：容器里可以随便重启、删库、重扫；VM 只验「整机才会有的行为」。
-- **VM 池的做法**：**每台用现有 qcow2 做 backing file 的 overlay**（不整盘拷，盘已 35 GB），**验收前回滚到干净快照**；`run-vm.ps1` 的参数（如 `-Disk`、内存、端口）归环境线。**当下只有 `vm-dev` 开着、`vm-qa` 先关着**：宿主 31.1 GB，VM 全关时可用约 16 GB，Docker WSL 上限仍是默认 16 GB（`.wslconfig` 未改，等批）。
+- **VM 池的做法**：**每台用现有 qcow2 做 backing file 的 overlay**（不整盘拷，盘已 35 GB），**验收前回滚到干净快照**；`run-vm.ps1` 的参数（如 `-Disk`、内存、端口）归环境线。**当下只有 `vm-dev` 开着、`vm-qa` 先关着**：宿主 31.1 GB，VM 全关时可用约 16 GB，Docker WSL 上限仍是默认 16 GB（`.wslconfig` 未改，等批）。**不建 `vm-dev2`、也不预留 2224**：职责已经拆成 `vm-qa`（独占验收）与 `vm-dev`（复现 + 试装）两台，第三台现在没有对应职责；「QA 窗口与复现撞车」才需要它，而且 **B 的 headless 下沉后 VM 用量还会降**。**触发条件**：撞车且下沉后仍紧 → 从 golden overlay 现起一台（≈ 3 分钟）。**同一时间只开一台 VM**（除非 `.wslconfig` 把 Docker 上限压到 8 GB）；`vm-qa` 的 12GB 配置保持不变。
 - **GPU 路是共用的**：dev 容器的 GPU 通路（`/dev/dxg` + `/usr/lib/wsl`，`nvidia-smi` 看得见卡，CUDA）后续也给模型训练 / 推理用；**只装 `--gpus all` 在 Docker Desktop 上拿不到 `/dev/nvidia*`，要挂 `/usr/lib/wsl`**。
 - **“整机才知道”现在只剩这些**：会话启动、PAM 锁屏、休眠唤醒、真手柄（XInput）、Steam / mpv、AVD-in-VM、4K/150% 缩放、硬件视频解码（**shell 自己不解码， mpv 在 VM 上**）、整机截图。**UI 流畅度 / 动画这种不再只能靠 VM 判**（容器有宿主 GPU 了）。
 - **验收分层（B，当下执行中）**：v0.2 的 39 条里约 **20 条是纯 API/状态机/错误体/进度写入** → **QA 线出 headless 判据集**（`qa/v02/api/` 或 `tests/contract/`），**环境线接进 dev 容器一条命令**；**验收 VM 窗口只跑 6–8 条整机项**（子集见上一条）。
