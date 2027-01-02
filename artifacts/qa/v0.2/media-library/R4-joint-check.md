@@ -57,7 +57,7 @@ the shot below I opened myself.
 |---|---|---|
 | `steam` source pointed at `/mnt/hes-qa-media/library/Steam` + rescan | `steam` 4 (appid-less fixtures) | **`steam` 6** real games (the R4 #49 shelf) |
 | the four `videos/<Title>/poster.jpg` (2:3, `posterfrom:`) + Emby `POST /Library/Refresh` 204 + rescan | `emby` movies 54, **4** poster-less | `emby` movies 54, **0** poster-less |
-| the example plugin `library-tab` removed from `vm-qa` | `全部影片` tab = `library-tab`, `提醒` = `reminders` | `/v1/plugins` → `reminders` only (`reminders` to go, top-bar shot to re-take) |
+| the example plugin `library-tab` removed from `vm-qa` | `全部影片` tab = `library-tab`, `提醒` = `reminders` | both plugins moved to `~/hes-backup/plugins-0217/`, `/v1/plugins` is `[]`, top bar reads `STATION · Search · Settings · Online · 18:18` |
 
 **Wall read on `95e1daf`: 63 = movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles.**
 The **61** (`54 movie + 3 series + 4 game`) belongs to `9d8b2df` / `95e1daf` *before* these steps
@@ -78,9 +78,15 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
   `STATION · 全部影片 · Search · Settings · Online · 18:12` (the tab was still `全部影片` in that
   shot, before the plugin removal).
 - **The `全部影片` top-bar tab was a VM fixture, not a shell defect**: it was the example plugin
-  `library-tab` registered on `vm-qa`. The release line removed it; `reminders` is being removed
-  too and the top-bar shot re-taken. The repo half (English rename of the example) is with the
-  hub line.
+  `library-tab` registered on `vm-qa`. The release line moved `library-tab` **and** `reminders` to
+  `~/hes-backup/plugins-0217/`; `/v1/plugins` is `[]` and the top bar reads
+  `STATION · Search · Settings · Online · 18:18`. The repo half (English rename of the example) is
+  with the hub line.
+- **Caveat on that top-bar shot** (`shots-joint-95e1daf/02-09-home-topbar.png`): I opened it — the
+  bar is clean, but the wall behind it is the **pre-restart snapshot** (`All 61` and the `Backyard`
+  placeholder are still drawn) because the hub was restarted for the plugin removal. It is **not**
+  a reading of the post-restart wall; the shot has to be re-taken after the shell refetches, and
+  the 63-card / 0 poster-less numbers come from the API read, not from this frame.
 - **Design verdicts received so far**: `01-04-detail.png` — the **artless** fixture-game detail —
   **fail** (no veil, no poster column); a shell row was requested. `07-06-series-detail.png` —
   season tabs **accepted**.
@@ -90,6 +96,7 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
 | screen | shot on `95e1daf` | read |
 |---|---|---|
 | wall hold → detail | `shots-joint-95e1daf/01-08-after-wall-hold.png` | #52 verified (above) |
+| top bar | `shots-joint-95e1daf/02-09-home-topbar.png` | `STATION · Search · Settings · Online · 18:18`, no plugin tabs (plugins removed) — **caveat**: the wall behind is the pre-restart snapshot (`All 61`, `Backyard` placeholder), needs a re-take after the shell refetches |
 | the ten remaining screens (podcast show, photos album + photo view, music, live + EPG, games, search, settings, lock, continue-watching, top bar) | pending | not looked at on this build |
 | the `9d8b2df` screens (`06-05`, `07-06`, `02-03`) | — | clean where walked on `9d8b2df`; re-shoot on `95e1daf` not done — the numbers have moved (63, 0 poster-less), so they cannot be carried over |
 
