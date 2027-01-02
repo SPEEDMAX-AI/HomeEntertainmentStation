@@ -161,3 +161,12 @@ movie 54, series 3, game 4, 0 episodes, 0 duplicate titles** (`emby` 57 + `steam
 from 107 is exactly the 46 episodes R4 #44 took off the `all` wall. Screenshot:
 `shots-reset/01-01-home.png`. The Steam shelf (R4 #49) is generated and in the library; re-pointing
 the `steam` source to it should turn the 4 fixture games into the 6 real ones (wall 61 → 63).
+
+**On `95e1daf`, after the Steam re-point and the four personal-video posters** the wall is
+**63 cards = movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** — `steam` 6 real
+games (the R4 #49 shelf; `ANIMAL WELL` shows genres, overview, developer `Billy Basso` /
+publisher `Bigmode`), `emby` movies 54/54 with a poster (the four `videos/<Title>/poster.jpg` landed
+and Emby rescanned). `completeness.py` on the reset DB: `emby` 54/46/3, `steam` 6/6/6/6, podcasts
+3 + 10, music 6/6/71, photos 4/40 posters, live 40 poster-less by design; **11 rows missing a
+poster or an overview, all fixture / live / inputs rows — none from the QA library**. The 61 above
+is the #44 close-condition read; the sign-off numbers are the 63.

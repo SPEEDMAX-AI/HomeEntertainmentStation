@@ -194,6 +194,26 @@ the same read is **61 cards: movie 54, series 3, game 4, 0 episodes, 0 duplicate
 (`emby` 57 + `steam` 4). The 107 → 61 difference is exactly the 46 episodes the `all` wall used
 to carry; movies, series and games are unchanged. That is the wall the re-shoot reads.
 
+**After the Steam re-point and the four personal-video posters (`95e1daf`, no rebuild)** the same
+wall is **63 cards = movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles**:
+
+| step | before | after |
+|---|---|---|
+| `steam` source pointed at `library/Steam` | `steam` 4 (appid-less fixtures) | **`steam` 6** real games (Steam shelf, step 6) |
+| four `videos/<Title>/poster.jpg` (2:3, `posterfrom:`) + Emby rescan | `emby` movies 54, **4** poster-less | `emby` movies 54, **0** poster-less |
+
+The **61** above belongs to `9d8b2df` / `95e1daf` *before* these two steps and stays the #44
+close-condition read; the sign-off numbers are the 63.
+
+`completeness.py` on the reset DB after both steps: `emby` movie 54 (all 54 with poster),
+episode 46/46/46, series 3/3/3 · `steam` game 6/6/6/6 · podcasts 3 + 10 · music 6/6/71 ·
+photos 4/40 posters · live 40 (poster-less by design). Rows missing a poster or an overview:
+**11, all fixture / live / inputs rows — none from the QA library**.
+
+And the Steam shelf reads on the screen: `ANIMAL WELL` carries genres `Action, Adventure, Indie`,
+a real overview, `people` = developer `Billy Basso` / publisher `Bigmode`, and the CDN 2:3 poster
+plus header backdrop (R4 #39 / #49).
+
 **From R4 #48 (`bfa7c8a`, hub) on, a fresh `hub.db` is no longer the tool for dropping a source**:
 deleting the `[[sources]]` entry from `hub.toml` and restarting the hub disables it at once, and
 its rows leave `/v1/home` and `/v1/search` (the rows stay in `items` — the contract above). Two
