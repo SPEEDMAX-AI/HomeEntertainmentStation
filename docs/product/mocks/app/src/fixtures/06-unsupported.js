@@ -1,17 +1,19 @@
-// Frame fixture - data only. No markup, no classes, no sizes.
+// Frame fixture - data only. No markup, no classes, no sizes, no colour, no
+// font size, no radius.
 //
 // 12.0 · 6 Cannot play: the item's cover and one sentence over the launcher,
 // which stays behind - never black. Focus is on Back (the remote's Back key does
 // the same). v0.1 does not transcode.
 //
-// `view: 'dialog'` and `screen.behind` are the shape this frame needs and the
-// layer does not have yet (src/views/index.js has `rows` only; Dialog.jsx exists,
-// the dimmed launcher wrapper does not) - see app/DEMAND-b.md. The launcher's own
-// focus is suspended while the dialog is up, so no card carries `focus`.
+// API.md §3: `view: 'underDialog'` - launcher layer dimmed + Dialog. §2: the
+// dimmed launcher carries `dimmed` so a panel's backdrop-filter samples dimmed
+// pixels, and it draws no ring, no weak mark and no flag - so no card here has
+// `focus`. The dialog is Dialog's own prop set (cover variant, the red circled
+// !, title, one sentence, one action).
 export default {
   id: '06-unsupported',
   documentTitle: '12.0 · 6 Cannot play',
-  view: 'dialog',
+  view: 'underDialog',
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 6',
@@ -19,7 +21,8 @@ export default {
     note: "Cover + message, launcher stays behind — never black. Focus on Back (the remote's Back key does the same). v0.1 does not transcode.",
   },
   screen: {
-    behind: {
+    launcher: {
+      dimmed: 0.42,
       topBar: {
         wordmark: 'Station',
         search: {},
@@ -50,9 +53,11 @@ export default {
       ],
     },
     dialog: {
-      poster: 'artwork/interstellar.jpg',
+      variant: 'cover',
+      cover: 'artwork/interstellar.jpg',
+      icon: 'error',
       title: 'Can’t play this file',
-      message: 'Interstellar uses a format this box can’t play.',
+      body: 'Interstellar uses a format this box can’t play.',
       action: { label: 'Back', flag: 'Focus', focus: true },
     },
   },

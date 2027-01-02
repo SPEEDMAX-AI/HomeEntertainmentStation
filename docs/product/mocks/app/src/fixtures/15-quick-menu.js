@@ -1,13 +1,17 @@
-// Frame fixture - data only. No markup, no classes, no sizes.
+// Frame fixture - data only. No markup, no classes, no sizes, no colour, no
+// font size, no radius.
 //
 // 12.0 · 15 Quick menu: Menu / Start opens this over the dimmed launcher - never
 // a new screen. Four rows only: Settings, Sleep, Restart, Power off; the last two
 // ask again. No app list.
 //
-// `view: 'quickMenu'` and `screen.behind` are the shape this frame needs and the
-// layer does not have yet (src/views/index.js has `rows` only, and none of the
-// nine components draws the side panel) - see app/DEMAND-b.md. `confirm` is data
-// only in this still: the second ask is 15-quick-menu-confirm, another frame.
+// API.md §3: `view: 'quickMenu'` - launcher layer dimmed + the 460 px right-rail
+// panel, `kind: 'list'` here (the second ask is `kind: 'confirm'`, another
+// frame). §2: the dimmed launcher carries `dimmed` so the panel's backdrop-filter
+// samples dimmed pixels, and it draws no ring, no weak mark and no flag - so no
+// card here has `focus`; the one focus is the Settings row inside the panel, and
+// the pill's place (+18 to the right) is the panel component's business.
+// `confirm` is the behaviour this still carries and does not draw.
 export default {
   id: '15-quick-menu',
   documentTitle: 'Quick menu',
@@ -19,7 +23,8 @@ export default {
     note: 'Menu / Start opens this over the dimmed launcher — never a new screen. Four rows only: Settings, Sleep, Restart, Power off; the last two ask again. No app list.',
   },
   screen: {
-    behind: {
+    launcher: {
+      dimmed: 0.42,
       topBar: {
         wordmark: 'Station',
         search: {},
@@ -50,6 +55,7 @@ export default {
       ],
     },
     quickMenu: {
+      kind: 'list',
       heading: 'Quick menu',
       rows: [
         { label: 'Settings', flag: 'Focus', focus: true },
