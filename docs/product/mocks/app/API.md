@@ -85,3 +85,29 @@ A fixture that hard-codes a colour, font size or radius is bounced back.
 3. **Pass 3 - media**: `wall`, `detail`, `videos`, `photos`, `music`, `nowPlaying`, `player`, `livePlaying`, `files` with their components (batches i, j, k, l, m).
 
 Each pass: the single writer commits on `design/mocks-react`; the design line reviews (fixtures against frames, path scope, pixel diff re-run) and hands one sha to the manager and the architect.
+
+## 8. Adjudications (frozen - supersedes sections 2-4 where they disagree)
+
+**A1. Focus shape.** `focus: true` plus a sibling `flag`, and `weak` / `brackets` where the frame draws the half-strength mark - exactly as `01-home.js`, `Card.jsx` and `Dialog.jsx` already do. The `{ id, flag }` object in section 2 is **withdrawn**; the row scope of focus is expressed by which card carries `focus: true`. Batch a switches back.
+
+**A2. Dim.** a boolean `dimmed: true` on the layer behind an overlay - never a number (section 1). `Screen.dim` takes `filter: brightness(.42)` from mock.css.
+
+**A3. View names (final).**
+- `rows` - home and row frames; optional `screen.page` (h1 + tag + summary) and `screen.hint` (42); `rows: []` + `screen.empty` (03); per-row `container` `'scroller' | 'wall' | 'vlist'` (20, 22); `screen.widgets` (09, an array - WIRE section 8 allows one per row).
+- `underDialog` - `screen.behind` (any launcher layer; when it is not rows it names its own `view`: `settings` for 72, `files` for 92) + `screen.dialog`; `dialog.variant: 'cover' | 'plain'`. **72 is `plain`** (no cover - correcting section 3).
+- `quickMenu` - `screen.behind` + `screen.quickMenu { kind: 'list' | 'confirm', heading, rows }`. The field is `behind`, not `launcher`.
+- `settings` - bare screen, `PageHead`, `items` (a group is `{ kind: 'group', title, items, hint }` inside `items`), `hint`: 07, 07-empty, 07-add-folder, 12, 12a, 13, 14, 70, 70a, 110.
+- `appearance` - 08 (two-column: `ChoiceGroup`s + preview panel + `Restore defaults`).
+- `search` - 11, 11-search-keyboard.
+- `pinPage` - 112, 113 (PageHead + PinDots + LockMessage + Keypad).
+- `lock` - 100-103 (LockHeader + PinDots + LockMessage + Keypad).
+- `stage` - 05-playback (one full-bleed image, no chrome) - **pass 2**.
+- `player` 33/35/36, `album` 34, `photos` 30, `music` 31, `nowPlaying` 32, `livePlaying` 53, `item-detail` 21, `files` 91, `liveGroup` 51.
+
+**A4. Field names.** `screen.behind`, `screen.quickMenu`, `screen.dialog`, `screen.widgets` (array), `meta` for the hub count, `hint: { text, variant: 'dev-hint' }`, `action: { label: 'Remove' }` on a source row, `icon: '<name>'` resolved by the view through `icons.jsx` (never an element in a fixture), `fixtures/shared/` is sanctioned for shared data modules (the registry glob does not cross a `/`), and `registry.js` gets `module.default?.id` so a bad fixture cannot break the index.
+
+**A5. Glyphs** stay centralised through the single writer: each demand doc lists its glyph ids with exact path data and per-glyph caps/joins; the writer lands them per pass in `icons.jsx` and exports the name -> element map.
+
+**A6. Export CLI** is `node scripts/export.mjs --frame <id> [...]` (all fixtures when no id is given).
+
+**A7. Pass map.** Pass 2 = `underDialog`, `quickMenu`, `settings`, `appearance`, `search`, `pinPage`, `lock`, `stage` and their components (`PageHead`, `Hint`, `Switch`, `WidgetStrip`, `ChoiceGroup`/`ChoiceTile`, `QuickMenu`, `PinDots`, `LockMessage`, `LockHeader`/`DotClock`, `QueryBox`, the `Keypad` additions, `Dialog` variants, `IconCard`, `EntryCard` if not in pass 1). Pass 3 = `item-detail`, `videos` (`rows` `vlist`), `photos`, `music`, `nowPlaying`, `player`, `album`, `livePlaying`, `liveGroup`, `files` and their components.
