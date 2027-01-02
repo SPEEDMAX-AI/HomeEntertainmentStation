@@ -22,6 +22,8 @@ pub const ROW_RECENT_GAMES: &str = "recent-games";
 pub const ROW_ALL: &str = "all";
 /// “去接入内容”卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
+/// `HomeRow.viewAll.label`（V0.2-WIRE §7.1）：每行都有，`route` 是行自己的 id。
+pub const VIEW_ALL_LABEL: &str = "查看全部";
 
 /// 一行最多放 12 张卡；剩下的用 `total` 表示（数据是数据，UI 不推算）。
 const MAX_ROW_ITEMS: usize = 12;
@@ -96,7 +98,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     // 直播：一组一行（V0.2-WIRE §1）。收藏/最近两个伪分组由 hub 自己算，频道按 `live.group`
     // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，壳点「查看全部」拿整组。
     for group in crate::live_rows::groups(input.items) {
-        if let Some(mut row) = make_row(
+        if let Some(row) = make_row(
             &group.id,
             RowKind::Live,
             &group.name,
@@ -104,10 +106,6 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
             &group.entries,
             now,
         ) {
-            row.view_all = Some(hes_proto::ViewTarget {
-                label: "查看全部".to_owned(),
-                route: Some(group.id.clone()),
-            });
             rows.push(row);
         }
     }
@@ -187,8 +185,13 @@ fn make_row(
         card_shape,
         items,
         total,
-        // v0.1 不发「查看全部」：契约 1.4 要求它是数据，不是 UI 推算出来的。
-        view_all: None,
+        // V0.2-WIRE §7.1：每一行都能整页打开——壳拿行自己的 id 打
+        // `GET /v1/items/<rowId>/children`。「查看全部」是 hub 给的数据，不是壳按 `total`
+        // 推算出来的（CONTRACT 1.4）。
+        view_all: Some(hes_proto::ViewTarget {
+            label: VIEW_ALL_LABEL.to_owned(),
+            route: Some(id.to_owned()),
+        }),
     })
 }
 
@@ -292,6 +295,28 @@ mod tests {
         assert!(snapshot.slots.is_empty());
         let ids: Vec<&str> = snapshot.rows.iter().map(|row| row.id.as_str()).collect();
         assert_eq!(ids, vec![ROW_ALL]);
+    }
+
+    #[test]
+    fn every_row_carries_a_view_all_pointing_at_its_own_id() {
+        // V0.2-WIRE §7.1: `viewAll` is data from the hub. The shell picks the page from the row
+        // kind (DISCOVERY → poster wall) and loads it with `GET /v1/items/<rowId>/children`, so
+        // `route` has to be the row's own id on every row.
+        let movie = entry(
+            item("m1", "Alpha", ItemKind::Movie),
+            UserState::empty(ProfileId::default_profile()),
+        );
+        let played = entry(
+            game("304430", "INSIDE", RunnableState::Ready, Some(10)),
+            UserState::empty(ProfileId::default_profile()),
+        );
+        let snapshot = build(&[movie, played], true);
+        assert!(!snapshot.rows.is_empty());
+        for row in &snapshot.rows {
+            let view_all = row.view_all.as_ref().expect("every content row is openable");
+            assert_eq!(view_all.label, VIEW_ALL_LABEL);
+            assert_eq!(view_all.route.as_deref(), Some(row.id.as_str()));
+        }
     }
 
     #[test]
