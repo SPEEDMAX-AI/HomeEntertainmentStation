@@ -31,9 +31,9 @@ export default {
           title: 'Inputs',
           meta: 3,
           cards: [
-            { icon: 'hdmi-port', title: 'PlayStation 5' },
-            { icon: 'hdmi-port', title: 'Sky box' },
-            { icon: 'hdmi-port', title: 'Nintendo Switch', inert: true, state: 'Can’t switch' },
+            { icon: 'hdmi-port', artVariant: 'in-art', title: 'PlayStation 5' },
+            { icon: 'hdmi-port', artVariant: 'in-art', title: 'Sky box' },
+            { icon: 'hdmi-port', artVariant: 'in-art', title: 'Nintendo Switch', inert: true, state: 'Can’t switch' },
           ],
         },
       ],
@@ -43,7 +43,7 @@ export default {
       icon: 'error',
       title: 'Can’t switch to Nintendo Switch',
       body: "This box has no way to change the TV's input, and that is the only reason it cannot switch. Use the TV remote to pick that input.",
-      action: { label: 'Back', focus: { id: 'dialog/back', flag: 'Focus' } },
+      action: { label: 'Back', focus: { id: 'dialog:back', flag: 'Focus' } },
     },
   },
 };

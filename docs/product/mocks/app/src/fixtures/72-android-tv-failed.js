@@ -1,14 +1,16 @@
-// Frame fixture - 72-android-tv-failed (v0.2). Data only (API.md §1).
+// Frame fixture - data only. No markup, no classes, no colour, no font size, no
+// radius.
 //
-// The same device page, dimmed as a whole, under the 12.0·6 error dialog: red
-// circled ! and the sentence, one action (Try again), remote Back closes it.
-// The copy is the hub's error.title / error.body - the shell places it, it does
-// not compose it (design-system/FAILURE-COPY.md: `Can’t reach <device name>`).
+// v0.2 · 72 Android TV is unreachable: the TV did not answer, so the same dialog
+// as 12.0·6 stands over the Devices page it was opened from - icon and text, one
+// action, Back closes it. Its row disappears from Home; the rest is untouched.
 //
-// `underDialog` view (API.md §8 A3): `screen.behind` is the launcher layer and
-// names its own view (72 is the device settings page), `screen.dialog` is a
-// `plain` panel - this frame draws no cover. Nothing in the layer is focused:
-// behind a dialog there is no ring, no weak and no flag (API.md §2).
+// The behind is a settings page, not a row of cards (API.md A3): the same
+// PageHead and device SetRow 70-android-tv-found draws, dimmed. The payload is
+// the settings family's own prop names (page.kicker, row.variant 'dev-row',
+// row.go) because components/underDialog/Behind.jsx renders their components.
+//
+// 72 is `plain` - no cover (A3 corrects §3 on this frame).
 export default {
   id: '72-android-tv-failed',
   documentTitle: 'v0.2 · 72 Android TV unreachable',
@@ -24,28 +26,17 @@ export default {
     behind: {
       view: 'settings',
       dimmed: true,
-      // the shipped SettingsView's own data shape, as 70-android-tv-found.js uses it
-      screen: {
-        variant: 'bare',
-        topBar: null,
-        page: { kicker: 'Settings › Devices', title: 'Android TV' },
-        items: [
-          {
-            variant: 'dev-row',
-            icon: 'tv',
-            label: 'Living room TV',
-            sub: 'Already known to this box · not connected',
-            go: 'Connect',
-          },
-        ],
-      },
+      page: { kicker: 'Settings › Devices', title: 'Android TV' },
+      rows: [
+        { variant: 'dev-row', icon: 'tv', label: 'Living room TV', sub: 'Already known to this box · not connected', go: 'Connect' },
+      ],
     },
     dialog: {
       variant: 'plain',
       icon: 'error',
       title: 'Can’t reach Living room TV',
       body: 'The TV did not answer on this network. Check that it is switched on and on the same network as this box.',
-      action: { label: 'Try again', flag: 'Focus' },
+      action: { label: 'Try again', focus: { id: 'dialog:try-again', flag: 'Focus' } },
     },
   },
 };
