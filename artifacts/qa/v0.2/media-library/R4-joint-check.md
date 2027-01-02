@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `97d609ed` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `28b7915e` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -507,40 +507,55 @@ needs the #61 shell half installed.
 | **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **closed — verified on device `70e75c9`** (`## 0e`) |
 | **#73** `4fc63f3` → `2d67994` | **closed — verified on device `8516bbe`** (`## 0d`) |
 | **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** (`## 0d`); the `S`-tile shot is no longer owed |
-| **#61** shell half `2f46b17` → `505f140`, route fix `83cf098` → `c580cc5` | **closed on the sign-off build `c580cc5`** — route (a) search `beach` → hold OK → photo detail → Enter → the F-39 dialog with `Back`, frames `02-01` / `03-02` opened by QA (`## 0f`). Route (b) (album children → a photo → Enter) was not driven separately — the gate named `beach` |
+| **#61** shell half `2f46b17` → `505f140`, route fix `83cf098` → `c580cc5` | **closed on the sign-off build `c580cc5`** — route (a) search `beach` → hold OK → photo detail → Enter → the F-39 dialog with `Back`, frames `02-01` / `03-02` opened by QA (`## 0f`). Route (b) (album children → a photo → Enter) was not driven separately — the gate named `beach`. **Caveat resolved (`b4adef76`, manager ruling option 1):** the two F-39 sentences sit **inline in the action slot, non-focusable**, the `Back` chip is the page’s only focus stop with **OK = Back**, and **the dialog stays for a runnable item whose plan fails** — so **#61’s closure stands**; the single-photo detail’s notice **moves inline** once design shapes it and shell implements it |
 | **#71** `ab3f983` → `c26b838` | design, docs-only — in the build |
 | **#75** `27f1930` → `e98f87d` | **unit-verified, not exercisable on device** — no retro source on `vm-qa` and every game is a runnable Steam title, so no `missing-core` / `missing-bios` 409 exists to curl; coverage is the hub test `a_game_without_its_core_or_bios_answers_with_title_and_body` through the real `action_plan` path. **Retro-fixture gap** on the QA library list |
 | **#63**, **#70** | **exercised on `c580cc5`** — `POST /v1/action-plans` on a `beach` photo: `open` → `NOT_PLAYABLE` …; `play` → `NOT_PLAYABLE` with `title` `Can’t play this file` and `body` …, `message == "{title} {body}"`; unknown id → `NOT_FOUND: no such item: 0000…` — English throughout, the same pair the F-39 dialog draws |
 | **#65** `59b5b3c` → `9f00cbd` | design leftovers, merged (mocks only), in `c580cc5` |
-| **#76** `3dbf9fe` → `662218a` | **spec half merged (mocks only, no install); row OPEN on the sign-off build** — `01-00-search-beach.png` shows the captions on the bright mosaic (`## 0f`). Shell implementation branch awaited; gate = full-size shot + design `pass` |
-| **#77** | **opened 2027-01-03 → hub** — a photo’s year is the scan / file-mtime year (`2027 · Photo` on an `Aug 1990` photo, seen in `02-01`). Rule: the photo’s own embedded capture date (`EXIF DateTimeOriginal`) or no year at all — never mtime, never the scan year, never a parsed name; `data.takenAt` the same. **Fixture images need EXIF dates** to show a year for acceptance; without them the fixed behaviour shows no year, which is correct |
-| **#78** | **opened 2027-01-03 → shell** from the `09-08` music-album observation: **an action-less detail draws no focus ring** (the music album and the single photo). Shell lands focus on the next real control and **the ring must always be visible**; the **hub line is asked whether a music album should advertise `play`** (“check before assuming”), and shell is told **not to invent an action meanwhile**. Gate includes a full-size shot of the action-less detail + design’s `pass` |
-| **R6 #3 design frame half `5e01529`** | **gated and in `待合`** — new frame `64-films-series-rows` (`Films` 16:9 row and `Series` 2:3 poster row, Top 12 newest first, **no `viewAll`**), `50-live-rows` now states the live cap, `ROW-TITLES.md`, READMEs to 68; `export.mjs` on the trial tree **68 of 68 identical**. **The frame count is now 68.** Hub’s half (two `RowKind` values, cap, ordering) is still awaited — **no device change yet** |
+| **#76** `3dbf9fe` → `662218a` | **spec half merged (mocks only, no install); row OPEN on the sign-off build** — `01-00-search-beach.png` shows the captions on the bright mosaic (`## 0f`). **Shell half `dce356f` is code-gated** (`5804f08c`: per-card caption scrim — three straight sections meeting the mock’s four stops, three-strip feather per side because gpui has no CSS mask; `apps/shell` 22 + 130 and `apps/hub` 41 green) **but is not in this build**: only the **tail rule `5bb9ae2` → merged `759c842`** (design — band runs 24 px past the caption, fades 0.88 → 0; `export.mjs` 68/68) went in, and shell’s side of the tail is a **follow-up commit**, so **there is no caption scrim in the next build**. Also noted: **#76’s clamp on search cards** — shell wraps search card titles to two lines while `mock.css .title` is `nowrap`; **#74’s two-line clamp does cover search cards**, design will record it in `mock.css`, no frame affected |
+| **#77** | **opened 2027-01-03 → hub** — a photo’s year is the scan / file-mtime year (`2027 · Photo` on an `Aug 1990` photo, seen in `02-01`). Rule: the photo’s own embedded capture date (`EXIF DateTimeOriginal`) or no year at all — never mtime, never the scan year, never a parsed name; `data.takenAt` the same. **Fix `c63221f` (`origin/fix/hub-photo-exif-year`) is code-gated with one narrowing sent back** — the module is the rule (`DateTimeOriginal` first, IFD0 `0x0132` ignored, offset applied else UTC, both byte orders, JPEG APP1 + TIFF, unwritten / broken → none; `scan_photos` sets `release_year` + `takenAt` or neither; PNG/WebP/HEIC → none; `apps/hub` 41, `apps/shell` 22 + 129 green) **but it added a `DateTimeDigitized` (`0x9004`) fallback beyond the ruling** (“other embedded date fields the connector already parses” — it parsed none) and a scanned 1990 print would then show the scan year; hub asked to drop the fallback and re-push. **The manager confirmed the narrowing — the fallback is dropped, no reversal (`3fd23000`): the rule reads one sentence, **`DateTimeOriginal` or no year** (`takenAt` the same) — a real photo carrying only a digitised date shows **no** year. **The amended sha `6d8673d` is merged as `1ad0009`** (`28b7915e`; the narrowing is in — `DateTimeOriginal` only, `0x9004` fallback and constant removed, test `only_date_time_original_counts`; zero conflicts, `apps/hub` 41, `apps/shell` 22 + 129). **Device check on the next install:** an **EXIF-dated fixture photo** shows its capture year; a photo with no EXIF shows **no year** (also a valid check). **Fixture images need EXIF dates** for a year to appear |
+| **#78** | **opened 2027-01-03 → shell** from the `09-08` music-album observation: **an action-less detail draws no focus ring** (the music album, the single photo, the photo album detail). **Hub answered:** a music album **should not** advertise `play` — album → tracks is the intended flow, **no hub code** (“play an album” → a v0.3 row if product wants it). **Partially fixed:** **shell half `bd99266` → merged `a63e269`** — design passed the **album shot** (`DetailFocus` list with `has_primary` as the one rule, chips start at 0 when there is no primary button); **device check on the next install: a music album detail rings on `Tracks`**. **The single-photo case is still open on the shape.** The **manager ruled option 1** (`b4adef76`): the **two F-39 sentences sit inline in the action slot, non-focusable**, and the **`Back` chip is the page’s only focus stop with OK = Back**; **the dialog stays for a runnable item whose plan fails**, so **#61’s closure stands**. What remains: design shapes the `Back` chip + inline reason, then shell implements; until then the single-photo detail still draws no ring |
+| **#79** `a8e69f0` → `20de74c` | **merged** — design, the #60 wording pass: `21-item-detail`’s list head `Episodes` → `Season 1  9`; nothing else in the 68 fixtures disagrees; `export.mjs` **68 of 68 identical**. **Mocks-only — no device change.** **The `21` pill:** the manager confirmed **correct the pill for v0.2** (the detail list is read-only) and record **focusable episode rows + OK-to-play** as a **v0.3 candidate**; **design owns the pill edit** |
+| **R6 #3 design frame half `5e01529`** | **merged `e79d5de`** (mocks only, no install) — new frame `64-films-series-rows` (`Films` 16:9 row and `Series` 2:3 poster row, Top 12 newest first, **no `viewAll`**), `50-live-rows` now states the live cap, `ROW-TITLES.md`, READMEs to 68; `export.mjs` on the trial tree **68 of 68 identical**. **The frame count is now 68.** **Hub’s half is in progress** — it will add an `added_at` column (backfilled from `updated_at`) and `playlistIndex` in the live connector’s data; **no device change yet** |
+
+**Release merged all four — `待合` is empty** (`28b7915e`): **#77 `6d8673d` → `1ad0009`** · **#79
+`a8e69f0` → `20de74c`** · **#76 tail rule `5bb9ae2` → `759c842`** · **#78 shell half `bd99266` →
+`a63e269`**. The next install is the dev tip carrying those four.
+
+**Device notes for the next install:** **#77** — a photo with **no EXIF** shows **no year** (and an
+EXIF-dated fixture photo shows its capture year); **#78** — a **music album detail** rings on
+`Tracks`; **#79** and **#76’s tail rule** are **mocks-only** (no device change) and **no caption
+scrim is in this build** (shell’s tail follow-up is still to come).
+
+**Still open elsewhere:** design’s `Back` chip + inline-reason shape (#78’s single-photo case) ·
+design’s pill correction + `mock.css` clamp note · shell’s #76 tail follow-up · hub’s R6 #3 half
+(`added_at`, `playlistIndex`) · QA’s two fixtures (EXIF photo for #77, retro source for #75).
+
+The release line’s re-shoot is **accepted and recorded** (all 15 screens now evidenced on `c580cc5`;
+root cause: blind navigation pressing Enter on episode rows raised the F-39 dialog while the capture
+loop kept writing under advancing names; two first attempts discarded); **R6 #3’s frame half merged
+as `e79d5de`**.
 
 **Rule recorded for every sign-off line (manager backs it):** a sign-off line may only claim **frames that
 exist and are what their name says** — **earlier-build frames do not carry over**. The eight screens
 (poster wall, series detail + episodes, podcast episode list, photo album detail, photo rows, live +
-EPG, games row, settings) are **NOT EVIDENCED on `c580cc5`**; the seven evidenced screens stand, plus
-the #61 pair and `01-00`. **The release line re-shoots them on `c580cc5` and, before committing,
-confirms distinct hashes and the named screen on each file.**
+EPG, games row, settings) were **NOT EVIDENCED on `c580cc5`** in the first pass — **the release line
+re-shot them on the same build in `recheck2-c580cc5/` with distinct hashes and each frame opened, and
+the eight mislabelled files were removed from `signoff-c580cc5/`**. The complete per-screen line is
+`## 0f`.
 
 **Owed / open after the sign-off walk (`## 0f`):**
 
-1. **re-shoot the 8 screens whose frames on `c580cc5` do not show the screen** — poster wall, series
-   detail + episode list, podcast episode list, photo album detail, photo rows, live + EPG detail,
-   games row, settings; **confirm distinct hashes and the named screen on each file** before
-   committing. Until then they are **not evidenced on the sign-off build**;
-2. **#76** — open on `c580cc5`; shell implements against `3dbf9fe`’s selector, gate = a full-size shot
-   on the bright Mosaic + design `pass`;
-3. **#77** — hub: EXIF `DateTimeOriginal` or no year; add EXIF dates to the QA fixture images so a
-   photo with a year exists to check;
-4. **#78** — shell: an action-less detail must draw a visible ring on the next real control (hub is
-   asked whether a music album should advertise `play`; not to be invented meanwhile), gate = a
-   full-size shot + design `pass`;
-5. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
-6. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
+1. ~~re-shoot the 8 screens~~ — **done in `recheck2-c580cc5/`** (distinct hashes, each frame opened by
+the release line and by QA); the eight mislabelled files are removed from `signoff-c580cc5/`;
+2. **#76** — open on `c580cc5`; **the tail rule merged `759c842`**, shell half `dce356f` still code-gated with shell’s tail follow-up to come — **no caption scrim in the next build**; gate = a full-size shot on the bright Mosaic + design `pass`;
+3. **#77** — **merged `1ad0009`** (`DateTimeOriginal` or no year; `only_date_time_original_counts`). Device check: an EXIF-dated fixture photo shows its year; a photo with **no EXIF** shows **no year**;
+4. **#78** — **partially fixed**: album case **merged `a63e269`** (device check: a music album detail rings on `Tracks`); **single-photo case open on the shape** — manager ruled option 1 (F-39 sentences inline in the action slot, non-focusable; `Back` chip the only focus stop with OK = Back; the dialog stays for a runnable item whose plan fails — **#61’s closure stands**); design shapes it, shell implements;
+5. **#79** — **merged `20de74c`**, mocks-only; **the `21` pill** to be corrected for v0.2 (detail list is read-only), **focusable episode rows + OK-to-play** a v0.3 candidate — design owns the pill edit;
+6. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
+7. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
    `MissingCore` / `MissingBios`) for a device check;
-7. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
+8. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
 
 ## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
 
@@ -687,46 +702,63 @@ coverage only (`a_game_without_its_core_or_bios_answers_with_title_and_body`).
 the mock baseline draws the same glyph; QA magnified `03-02` (title and body) and both render curly,
 which agrees.
 
-### Per-screen line (`c580cc5` · 1920×1080)
+### Per-screen sign-off line — `c580cc5` · 1920×1080 (final)
+
+Every frame named below was opened and hashed by QA. `signoff-c580cc5/` keeps the nine frames of the
+first pass that were genuine; the eight mislabelled files were **removed** and the eight screens
+re-shot on the same build in `recheck2-c580cc5/` (distinct sha256, each frame verified).
 
 | screen | frame | verdict |
 |---|---|---|
-| home top | `04-03-home-top.png` | **clean** — `Continue watching 1` (`Sintel` near-white fixture poster), `Recently played 2`, `Live TV · Animation 1`, `Live TV · Classic 1`, `All <n>` chevrons, no `查` |
-| home scrolled | `05-04-home-scrolled.png` | **clean** — `Live TV · Sports 6`, `Live TV · Weather 1`, `Inputs 2` (focus on `HDMI 1`), `Photo albums 16`; rows clear |
+| home top | `signoff-c580cc5/04-03-home-top.png` | **clean** — `Continue watching 1` (`Sintel` near-white fixture poster), `Recently played 2` (`Balatro`, `Split Fiction`), `Live TV · Animation 1`, `Live TV · Classic 1`, `All <n>` chevrons, no `查` |
+| games row | `recheck2-c580cc5/01-games-row.png` | **clean** — home top with `Recently played 2` (both real covers) + `All 2` chevron |
+| home scrolled | `signoff-c580cc5/05-04-home-scrolled.png` | **clean** — `Live TV · Sports 6`, `Live TV · Weather 1`, `Inputs 2` (focus on `HDMI 1`), `Photo albums 16`; rows clear |
 | continue watching · top bar | in `04-03` | **clean** |
-| poster wall | `06-05-wall.png` | **NOT EVIDENCED — the frame is a plugin tab view** (`Podcasts`: `Hard Fork` / `Huberman Lab` / `The Daily`), not the poster wall |
-| series detail + episode list | `07-06-series-detail.png` | **NOT EVIDENCED — the frame is a movie detail** (`Big Buck Bunny`, `2008 · Movie`, `Play`) |
-| movie detail | `08-07-movie-detail.png` | **clean** — `Sintel`, `2010 · Movie`, `Play` focused, poster draws, veil drawn, no rail note |
-| music album detail | `09-08-music-album.png` | **clean, with a note** — `Dune Part Three (…Soundtrack)` wraps two lines, `Album · 12 tracks`, `Tracks` chip, 12 rows, no rail note; **no `Play` button** and **no focus ring** (below) |
-| podcast detail | `10-09-podcast-detail.png` | **clean** — `Hard Fork`, `Podcast · 4 episodes · Technology`, `Continue` focused, `Episodes` chip, 4 rows (`15-14` is the same page again, focus on `Episodes`) |
-| podcast episode list | `11-10-podcast-episodes.png` | **NOT EVIDENCED — the frame is the podcast-episode F-39 dialog** (hash note below) |
-| photo album detail | `12-11-photo-album-detail.png` | **NOT EVIDENCED — the same dialog frame** |
-| photo rows | `13-12-photo-rows.png` | **NOT EVIDENCED — the same dialog frame** |
-| live + EPG detail | `14-13-live-detail.png` | **NOT EVIDENCED — the same dialog frame** |
-| games row | `15-14-games-row.png` | **NOT EVIDENCED — the frame is the podcast detail again** (focus on the `Episodes` chip) |
-| settings | `16-15-settings.png` | **NOT EVIDENCED — the frame is the podcast-episode F-39 dialog again** |
-| lock | `17-16-lock-screen.png` | **clean** — `STATION`, `20:11`, four empty dots, keypad, focus on `1`, no top bar, veil |
-| search (route a) | `01-00-search-beach.png` | **open row #76** — three photo results and the keyboard; captions sit on the bright mosaic with no scrim (`#76`'s spec half is mocks only) |
+| poster wall | `recheck2-c580cc5/04-poster-wall.png` | **clean** — `All 63`, 6 columns × 2 rows, first card focused, one-line ellipsized titles (`Avengers: Secret W…`, `Blender Shorts S01E…`) |
+| movie detail | `signoff-c580cc5/08-07-movie-detail.png` | **clean** — `Sintel`, `2010 · Movie`, `Play` focused, poster draws, veil drawn, no rail note |
+| series detail + episode list | `recheck2-c580cc5/03-series-detail.png` | **clean** — `Bad Monkey`, `2024 · Series · 2 seasons · Comedy, Crime`, synopsis, `Continue S01E01` focused, `Season 1`/`Season 2` tabs, 8 episode rows, veil |
+| music album detail | `signoff-c580cc5/09-08-music-album.png` | **clean, open row #78** — `Dune Part Three (…Soundtrack)` wraps, `Album · 12 tracks`, `Tracks` chip, 12 rows, no rail note; **no `Play` and no focus ring** |
+| podcast detail | `signoff-c580cc5/10-09-podcast-detail.png` | **clean** — `Hard Fork`, `Podcast · 4 episodes · Technology`, `Continue` focused, `Episodes` chip, 4 rows |
+| podcast episode list | `recheck2-c580cc5/05-podcast-episode-list.png` | **clean** — `The Daily`, 3 episode rows, first focused, no veil |
+| photo album detail | `recheck2-c580cc5/06-photo-album-detail.png` | **clean, open row #78** — `Kids Birthday 2025`, `Album · 10 photos`, `Photos` chip, 10 rows, veil; **no `Play` and no focus ring** |
+| photo rows | `recheck2-c580cc5/07-photo-rows.png` | **clean** — rows 01–07, first focused, single-line plates, no veil |
+| live + EPG detail | `recheck2-c580cc5/02-live-detail.png` | **clean** — `Anime x HIDIVE`, `Channel`, `Play` focused, programme + progress bar + `Next …`, `A` poster tile, veil |
+| settings | `recheck2-c580cc5/08-settings.png` | **clean** — `Content sources` focused · `Appearance` · `Plugins` · `Apps` · `Lock screen` (Off) |
+| lock | `signoff-c580cc5/17-16-lock-screen.png` | **clean** — `STATION`, `20:11`, four empty dots, keypad, focus on `1`, no top bar, veil |
+| search (route a to #61) | `signoff-c580cc5/01-00-search-beach.png` | **open row #76** — three photo results and the keyboard; captions on the bright mosaic, no scrim |
+| photo detail | `signoff-c580cc5/02-01-photo-detail.png` | **#61 route** — opens on hold OK, `2027 · Photo` (#77), no `Play`, no ring (#78), no rail note |
+| photo F-39 dialog | `signoff-c580cc5/03-02-photo-dialog.png` | **#61 closure** — `Can’t play this file` / `… uses a format this box can’t play.` / `Back` |
 
-**OPEN on this build:** **#76** (caption scrim; shell implementation awaited) · **photo view** (blocked
-on the phase-2 slideshow) · **#77** (photo year — hub) · **#75** (unit-verified only; no retro fixture).
+**OPEN ON THE SIGN-OFF BUILD `c580cc5`:**
 
-### The frame set does not cover 8 of the 15 screens
+- **#76** — search caption scrim (spec half in the mocks only; shell implementation awaited);
+- **#77** — photo year (hub: EXIF capture date or no year; `2027 · Photo` is the mtime fallback);
+- **#78** — no focus ring on an action-less detail (music album, single photo; shell; hub asked whether
+  a music album should advertise `play`);
+- **photo view** — blocked on the phase-2 slideshow;
+- **#75** — unit-verified only (no retro fixture on `vm-qa`).
 
-`11-10`, `12-11`, `13-12` and `14-13` are **byte-identical** (sha256 `5324607a03e5e3a1…`) and all four
-show the **podcast-episode F-39 dialog** (`The Chips at the Center of Everything uses a format this box
-can’t play.`); `15-14` is the podcast detail and `16-15` is the same dialog again; `06-05` is a plugin
-tab view and `07-06` is a movie detail. So this pass **did not capture** the poster wall, the series
-detail + episode list, the podcast episode list, the photo album detail, the photo rows, the live +
-EPG detail, the games row or the settings screen on `c580cc5`. Those screens were clean on earlier
-builds (§0c–§0e), but **that is not this build** — they need a re-shoot before the sign-off line can
-call them clean on the sign-off build.
+### The first pass and the re-shoot
+
+The first pass's `11-10`…`14-13` were **byte-identical** (sha256 `5324607a03e5e3a1…`) copies of the
+podcast-episode F-39 dialog, `15-14` was the podcast detail and `16-15` the dialog again, `06-05` a
+plugin tab view and `07-06` a movie detail — the capture run drifted into podcast detail → episode →
+dialog after `10-09`. **Those eight files are removed** from `signoff-c580cc5/` (a correction note
+sits at the top of its README) and the eight screens are re-shot in `recheck2-c580cc5/`, each opened
+and distinct. **Two route facts from the re-shoot, for the next walker:** the `all`-row index was off
+by one (a movie came back instead of the series — re-aimed by item id `5f5e94ea` = `Bad Monkey`), and
+**Enter on the podcast row's view-all tile opens the Podcasts list view** (`Hard Fork` · `Huberman
+Lab` · `The Daily`), not an episode list — **the episode list is the card's children page**.
+
+**Needs no action:** the apostrophe note is **withdrawn** — QA's magnification (the glyphs are curly)
+plus the U+2019 source check close it as the typeface.
 
 **R4 #78 (opened 2027-01-03 from this observation, → shell).** On `09-08` the music album detail
 draws **no `Play`** — the intended result of `2f46b17`: the hub gives an `Album` no offer, so `primary`
 is `null`. With the Play button at focus index 0 and the season tabs starting at index 1, that leaves
 **no widget wearing the focus** and the frame draws **no ring at all**; the track rows are read-only.
-Same for a single photo (`02-01`). **#78**: shell lands focus on the next real control and **the ring
+Same for a single photo (`02-01`) and for the photo album detail (`recheck2-c580cc5/06` — the release
+line confirmed it on its own frame). **#78**: shell lands focus on the next real control and **the ring
 must always be visible**; the hub line is asked whether a music album should advertise `play`
 (“check before assuming”) and shell is told **not to invent an action meanwhile**; gate = a full-size
 shot of the action-less detail + design’s `pass`.

@@ -212,9 +212,20 @@ are byte-identical copies of the podcast-episode dialog, `15-14`/`16-15` are pod
 `06-05` is a plugin tab view and `07-06` is a movie detail — so the poster wall, series detail +
 episodes, podcast episode list, photo album detail, photo rows, live + EPG, games row and settings
 need a re-shoot on this build — and the rule recorded is that a sign-off line may only claim frames
-that exist and are what their name says; earlier-build frames do not carry over. **#78** was opened
-from the `09-08` observation (an action-less detail draws no focus ring — shell lands focus on the
-next real control; hub is asked whether a music album should advertise `play`). `origin/dev`
-`97d609ed`: **R6 #3’s design frame half `5e01529` is in `待合`** (new frame `64-films-series-rows` with
-no `viewAll`, `50-live-rows` cap, `ROW-TITLES.md`; `export.mjs` 68/68 identical — **the frame count is
-now 68**); hub’s half of R6 #3 is awaited, no device change yet.
+that exist and are what their name say; earlier-build frames do not carry over. **The re-shoot is in
+`recheck2-c580cc5/`** (eight frames, distinct hashes, each opened): games row, live + EPG detail,
+series detail + episode list, poster wall, podcast episode list, photo album detail, photo rows,
+settings — the eight mislabelled files were removed from `signoff-c580cc5/`. The complete per-screen
+line is `R4-joint-check.md` §0f: 15 screens clean, `#61` closed on `02-01`/`03-02`, open on the build
+= **#76** caption scrim, **#77** photo year, **#78** no focus ring on an action-less detail, the
+phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `28b7915e` — **release merged all
+four, `待合` empty**: **#77 `6d8673d` → `1ad0009`** (EXIF `DateTimeOriginal` or no year) · **#79
+`a8e69f0` → `20de74c`** (design wording pass) · **#76 tail rule `5bb9ae2` → `759c842`** (design,
+mocks) · **#78 shell half `bd99266` → `a63e269`** (album case). Next install = the dev tip carrying
+those four: device checks **#77** (no EXIF → no year) and **#78** (music album detail rings on
+`Tracks`); **#79** and the #76 tail are mocks-only and **no caption scrim is in this build**. The
+**manager ruled option 1 for #78/#61**: the F-39 sentences sit inline in the action slot (non-
+focusable), the `Back` chip is the page’s only focus stop with OK = Back, and the dialog stays for a
+runnable item whose plan fails — **#61 stays closed**; #78 stays **partially fixed** until design
+shapes the inline reason and shell implements it. The **`21` pill**: correct it for v0.2 (read-only
+detail list), with focusable episode rows + OK-to-play recorded as a v0.3 candidate — design owns it.
