@@ -136,6 +136,48 @@ misses come from. Two known gaps on the folder route, reported not worked around
 - **one series per `Season NN` directory** — the connector builds the series key from the episode's
   own directory, so 3 shows with 2 seasons each come back as 6 series (hub-side row, R4 #40).
 
+## The other types (music, photos, podcasts, IPTV)
+
+| type | generator | layout | metadata source + licence | slot / size |
+|---|---|---|---|---|
+| music | `qa/v02/media/build_music.py` | `library/Music/<Artist> - <Album>/NN - <Track>.mp3` + `cover.jpg` + `folder.jpg` | Deezer public chart API (recent albums, 2023+), real artist/album/track/date | album cover 600×600 (1:1); track = 20 s tone with ID3 title/artist/album/track/date |
+| photos | `qa/v02/media/build_photos.py` | `library/Photos/<Album>/NN - <Title>.jpg` + `cover.jpg` | Openverse CC0 / PDM / CC-BY photos | native aspect (never cropped), max side 1600; album cover 600×600; EXIF DateTimeOriginal, title, creator, licence |
+| podcasts | `qa/v02/media/podcast_library.py` (QA acceptance line) | `library/Podcasts/<Show>/show.nfo` + `cover.jpg` + `NN - <Title>.mp3` + `NN - <Title>.nfo` | real show metadata; fake audio, all ten sizes distinct | show artwork 1:1 |
+| IPTV | `qa/v02/media/build_iptv.py` | `library/Live/iptv.m3u` + `guide.xmltv` | iptv-org public US playlist + today's EPG | 40 channels, real `tvg-id`/`tvg-logo`/`group-title`, 1910 programmes; stream URLs point at the VM's loop files so playback works offline |
+
+MusicBrainz was tried first for the music catalogue and answered **503** from this host, so the
+source is Deezer's public chart API (no key). The `library_kind` values the hub reads:
+`music` → one album per directory (the directory name is split on ` - ` into artist / album),
+`photo` → one album per directory, one `photo` per image.
+
+### Podcast: what the connector reads today
+
+**Nothing yet on this install.** `qa-library-podcasts` scans to **0 items**: the folder
+connector's podcast convention (`library_kind = "podcast"`, `show.nfo`, `Podcast` /
+`PodcastEpisode` kinds) lands with **R6 #1** (merged to `dev` as `5c64261`, installed only with
+the next hub build). The library files are in place and ready for that build.
+
+### Sources registered in `hub.toml`
+
+`qa-library-movies`, `qa-library-shows`, `qa-library-music`, `qa-library-photos`,
+`qa-library-podcasts`, `qa-library-live` (the live one is `connector = "live"`, location
+`file:///mnt/hes-qa-media/library/Live/iptv.m3u`). All at `/mnt/hes-qa-media/library/…`;
+`media_roots` also carries `/mnt/hes-qa-media/library`.
+
+### Completeness after the rescan (all six sources)
+
+| source | kind | total | poster | overview | year |
+|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode / series | 46 / 6 | 46 / 6 | 46 / **0** | 46 / 0 |
+| `qa-library-music` | album / artist / song | 6 / 6 / 71 | 6 / 6 / 71 | n/a | n/a |
+| `qa-library-photos` | album / photo | 4 / 40 | 4 / 40 | n/a | 40 |
+| `qa-library-live` | live | 40 | n/a (logos are URLs) | n/a | n/a |
+| `qa-library-podcasts` | — | **0** | — | — | — |
+
+The one remaining overview gap is the folder-route **series** row (0/6): the connector reads
+per-episode `.nfo` but not `tvshow.nfo` (reported to the architect alongside R4 #40).
+
 ## What each route reads today
 
 | reader | layout it reads | today |

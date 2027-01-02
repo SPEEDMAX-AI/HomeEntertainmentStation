@@ -72,6 +72,28 @@ Still wrong, and reported rather than worked around:
   the screenshot are fixture items, not the new library.
 
 
+## Third pass — music, photos, podcasts, IPTV
+
+All built into the same `qa/.media/library/` and registered as hub folder/live sources:
+
+| source | items | notes |
+|---|---|---|
+| `qa-library-music` | **83** (6 albums, 6 artists, 71 songs) | Deezer chart albums 2023+, 600×600 covers, 20 s tone tracks with ID3 tags |
+| `qa-library-photos` | **44** (4 albums, 40 photos) | Openverse CC0/PDM/CC-BY, native aspect, EXIF date/title/creator/licence, 600×600 album covers |
+| `qa-library-podcasts` | **0** | files are in place (`Podcasts/<Show>/show.nfo` + `cover.jpg` + episodes); the folder connector's podcast convention needs the **R6 #1** build, not installed yet |
+| `qa-library-live` | **40 channels, 40 with programmes** (1910 programmes) | iptv-org public US playlist + today's guide; real `tvg-id`/`tvg-logo`/`group-title`; streams point at the VM loop files |
+| `qa-library-movies` / `-shows` | 40 / 52 | recent catalogue from the second pass |
+
+Completeness (hub DB after the rescans): music albums/artists/songs 6/6 + 6/6 + 71/71 posters;
+photos albums 4/4 + 40/40 posters, 40/40 year; live 40/40 with programmes; movies 40/40
+poster+overview+year; episodes 46/46 poster+overview; series 6/6 poster but **0/6 overview**
+(the `tvshow.nfo` gap).
+
+**Not built:** Steam games (`appdetails` artwork/description/release date/developer) — still
+outstanding, together with the movie/series detail-page screenshots (they need the un-installed
+`dev` build with the synopsis and the podcast contract).
+
+
 ## What worked (first pass, still true regardless of catalogue)
 
 - `qa/.media/` (211 movies, 17 shorts, 6 series / 221 episodes, 6 real sample clips) on the
