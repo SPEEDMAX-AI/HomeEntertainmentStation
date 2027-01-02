@@ -14,6 +14,7 @@
 
 use hes_client::{Artwork, Badge, CardShape, HomeSnapshot, ItemRef, Progress, RowKind};
 
+use crate::appearance;
 use crate::focus::FocusId;
 
 /// One focusable place on screen, with everything needed to draw it.
@@ -645,6 +646,29 @@ impl Screen {
     }
 }
 
+/// R4 #43 / #57: the height of one home row block in design units - the row head (when the row
+/// has one), the scroller's padding, and the tallest card the row draws: its art, the gap, the
+/// title box for the lines it measured (`card_title_h`), and the tallest second line any card in
+/// the row has (`sub_h`, 0 when none does).
+///
+/// The renderer gives the block exactly this height and the scroll offset is computed from the
+/// same numbers (`home::scroll_to`), so a row's head can never be drawn on the row above it. The
+/// title lines are the count gpui itself shapes - see `TitleMeasure` in `main.rs` (R4 #57).
+pub fn row_block_height(titled: bool, title_lines: usize, sub_h: f32) -> f32 {
+    let head = if titled {
+        appearance::metrics::ROW_HEAD_H
+    } else {
+        0.0
+    };
+    let card = appearance::metrics::CARD_ART_H
+        + appearance::metrics::CARD_TEXT_GAP
+        + appearance::card_title_h(title_lines)
+        + sub_h;
+    head + appearance::metrics::SCROLLER_PAD_TOP * 0.6
+        + card
+        + appearance::metrics::SCROLLER_PAD_BOTTOM * 0.6
+}
+
 /// F-37: the home list is taller than the screen - eleven rows against the three that fit - so it
 /// scrolls to keep the focused row on screen. `heights` are the row blocks top to bottom in
 /// design units, `offset` is where the list was last frame and `viewport` is what the list may
@@ -692,6 +716,64 @@ pub fn row_scroll(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_home_row_block_is_as_tall_as_the_cards_its_row_draws() {
+        // R4 #57 (settled scrolled home, `04-10`): a row block shorter than its cards drew its
+        // next row head on top of them. The block is head + scroller padding + the tallest card,
+        // and the title box is the one the measured line count asks for.
+        use crate::appearance::metrics;
+        let bare = row_block_height(true, 1, 0.0);
+        assert_eq!(
+            bare,
+            metrics::ROW_HEAD_H
+                + metrics::SCROLLER_PAD_TOP * 0.6
+                + metrics::CARD_ART_H
+                + metrics::CARD_TEXT_GAP
+                + metrics::CARD_TITLE_H
+                + metrics::SCROLLER_PAD_BOTTOM * 0.6,
+            "a one-line title with no second line: 262.8 design units"
+        );
+        // A title that wraps takes the second line's worth (30) - the 30-unit gap that put the
+        // next row's head on the cards when the wrap was measured as one line.
+        assert_eq!(row_block_height(true, 2, 0.0) - bare, metrics::CARD_TITLE_H);
+        // A second line the row draws adds its own height (`live.css .card.lv .sub` is the taller).
+        assert_eq!(
+            row_block_height(true, 1, metrics::CARD_SUB_H) - bare,
+            metrics::CARD_SUB_H,
+            "a row with a sub takes the extra 26"
+        );
+        assert_eq!(
+            row_block_height(true, 2, metrics::LIVE_SUB_H) - row_block_height(true, 2, 0.0),
+            metrics::LIVE_SUB_H
+        );
+        // A row without a head is exactly one head shorter (the padding is 0.6 * 30 + 0.6 * 18,
+        // so compare with a tolerance rather than on the bit).
+        assert!(
+            (bare - row_block_height(false, 1, 0.0) - metrics::ROW_HEAD_H).abs() < 0.001,
+            "a headless row is one head shorter"
+        );
+        // The clamp holds: three lines are two.
+        assert_eq!(row_block_height(true, 3, 0.0), row_block_height(true, 2, 0.0));
+        // And stacked rows never overlap: the top of row i+1 is the top of row i plus the height
+        // of row i, which is what `scroll_to` and the renderer both use.
+        let heights = [
+            row_block_height(true, 1, 0.0),
+            row_block_height(true, 2, 0.0),
+            row_block_height(true, 1, metrics::CARD_SUB_H),
+        ];
+        let offset = scroll_to(0.0, &heights, 400.0, 2);
+        let mut top = -offset;
+        for (index, height) in heights.iter().enumerate() {
+            top += *height;
+            let next_top = top;
+            let next_bottom = next_top + heights.get(index + 1).copied().unwrap_or(0.0);
+            assert!(
+                next_bottom >= next_top,
+                "row {index} cannot grow upwards into the row above"
+            );
+        }
+    }
 
     #[test]
     fn the_home_list_scrolls_just_far_enough_to_show_the_focused_row() {

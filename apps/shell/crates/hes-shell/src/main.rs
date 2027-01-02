@@ -5277,11 +5277,6 @@ impl Shell {
             .rows
             .iter()
             .map(|row| {
-                let head = if row.title.is_empty() {
-                    0.0
-                } else {
-                    metrics::ROW_HEAD_H
-                };
                 // P1-13: a live card's programme line is taller than an ordinary card's sub, so
                 // the row block takes the tallest second line its cards draw (0 when no card has
                 // one at all).
@@ -5292,22 +5287,19 @@ impl Shell {
                     .map(|entry| appearance::card_sub_h(entry.live.is_some()))
                     .fold(0.0_f32, f32::max);
                 // R4 #43: the same clamp the card draws with - the tallest title in the row.
-                let title_h = row
+                let title_lines = row
                     .entries
                     .iter()
                     .map(|entry| {
-                        appearance::card_title_h(measure.lines(
+                        measure.lines(
                             &entry.label,
                             u.px(metrics::CARD_W),
                             metrics::CARD_TITLE_LINES,
-                        ))
+                        )
                     })
-                    .fold(0.0_f32, f32::max);
-                let card = metrics::CARD_ART_H
-                    + metrics::CARD_TEXT_GAP
-                    + title_h
-                    + sub_h;
-                head + metrics::SCROLLER_PAD_TOP * 0.6 + card + metrics::SCROLLER_PAD_BOTTOM * 0.6
+                    .max()
+                    .unwrap_or(1);
+                hes_shell::home::row_block_height(!row.title.is_empty(), title_lines, sub_h)
             })
             .collect()
     }
@@ -5469,43 +5461,66 @@ impl Shell {
     }
 }
 
-/// R4 #43 (UI gate): how many lines a card title wraps to at the card's width. gpui measures the
-/// wrap itself but does not hand the count out, so the wrap is done over the width of one
-/// character at a time (`hes_shell::text_fit`) in the title's own family, weight and size. The
-/// clamp is `CARD_TITLE_LINES`, the same one the text element clips at, so the row height and what
-/// is drawn cannot disagree.
+/// R4 #43 (UI gate) / R4 #57: how many lines a card title wraps to at the card's width.
+///
+/// The row block has to be as tall as the title the text element really draws, or the next row's
+/// head lands on it. #43 measured that with a greedy word wrap of its own over per-character
+/// advances (`hes_shell::text_fit`) - and on `vm-qa` the two disagreed: `Chopin - Ballades and
+/// Nocturnes` wrapped to two lines on screen but measured as one, so the row came out
+/// `CARD_TITLE_H` (30 units) short and the next row head was drawn over the cards (R4 #57).
+///
+/// So the count now comes from the same `shape_text` call the text element makes - same font,
+/// same size, same wrap width, same clamp - which is the only way the measurement and the drawing
+/// cannot drift apart on another platform's text stack.
 struct TitleMeasure {
     text_system: std::rc::Rc<gpui::WindowTextSystem>,
-    font_id: gpui::FontId,
+    font: gpui::Font,
     size: gpui::Pixels,
 }
 
 impl TitleMeasure {
     fn new(window: &Window, u: U) -> Self {
-        let font = gpui::Font {
-            family: metrics::FAMILY_TITLE.into(),
-            weight: FontWeight::SEMIBOLD,
-            ..Default::default()
-        };
         let text_system = window.text_system().clone();
         Self {
-            font_id: text_system.resolve_font(&font),
             text_system,
+            font: gpui::Font {
+                family: metrics::FAMILY_TITLE.into(),
+                weight: FontWeight::SEMIBOLD,
+                ..Default::default()
+            },
             size: u.px(metrics::CARD_TITLE_SIZE),
         }
     }
 
     fn lines(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> usize {
-        let width_of = |run: &str| -> f32 {
-            run.chars()
-                .map(|ch| {
-                    self.text_system
-                        .layout_width(self.font_id, self.size, ch)
-                        .as_f32()
-                })
-                .sum()
+        let max_lines = max_lines.max(1);
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: self.font.clone(),
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
         };
-        hes_shell::text_fit::wrapped_lines(text, width.as_f32(), &width_of).clamp(1, max_lines.max(1))
+        let shaped = self.text_system.shape_text(
+            text.to_string().into(),
+            self.size,
+            &[run],
+            Some(width),
+            Some(max_lines),
+        );
+        // `shape_text` returns one `WrappedLine` per *explicit* line (it splits on `\n`); the
+        // wraps a paragraph took are its `wrap_boundaries`, so the visual line count is one more
+        // than the boundaries on each of them.
+        let lines: usize = shaped
+            .map(|shaped| {
+                shaped
+                    .iter()
+                    .map(|line| line.wrap_boundaries.len() + 1)
+                    .sum()
+            })
+            .unwrap_or(1);
+        lines.clamp(1, max_lines)
     }
 }
 

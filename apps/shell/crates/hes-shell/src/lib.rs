@@ -22,6 +22,5 @@ pub mod search;
 pub mod settings;
 pub mod sound;
 pub mod timeline;
-pub mod text_fit;
 pub mod top_bar;
 pub mod wall;
