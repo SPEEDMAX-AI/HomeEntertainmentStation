@@ -136,6 +136,22 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 - **这 4 集在 hub 的首页上是额外 4 张卡**（v0.1 的 folder 连接器把集也当条目列），所以素材换血后
   `all` 行从 6 涨到 11；**v0.1 那 13 条已经收口，不用重跑**；若担心影响就单独用一个源只指 `movies/Blender Shorts/`。
 
+## 4c. 双版本条目（`~/hes-fixtures/media/movies/Caminandes - Llama Drama (Versions)/`）
+
+给「多版本 / `Offer.quality` / 版本可选 / 海报墙角标」用的夹具：**同一部片两个真分辨率**的文件 + 一张 poster。
+
+| 文件 | 分辨率 | 字节 | 源 |
+|---|---|---|---|
+| `Caminandes - Llama Drama - 1080p.mp4` | 1920×1080 | 22.1 M | Caminandes 1（`Caminandes1LlamaDrama`，CC-BY 3.0，全片 90 s，`clip:0:90:1080`） |
+| `Caminandes - Llama Drama - 720p.mp4` | 1280×720 | 10.4 M | 同上（`clip:0:90:720`） |
+| `poster.jpg` | 720×1080 | 96 K | 从 1080p 那版取帧 15 s 裁成 |
+
+**两边行为不同，验收时分开看**：
+- **Emby/Jellyfin**：同名不同后缀的两个文件在同一个文件夹 → **一个 item、两个 `MediaSources`**（`Offer` 两条、
+  `quality` 有差）→ 详情页 `versions[]` 两行、海报墙右上角标。
+- **本地 hub 的 folder 连接器**：实测（2027-01-02 `e43902e`）**只出一个 item**（`all` 的 `total` 从 12 变 **13**，不是 14），
+  offer 指向 `…-1080p.mp4`；没有 `versions[]`。已记成观察 O-3 报给 linux dev / ip tv dev。
+
 ## 5. 署名表（CC-BY 的部分，分发时带上）
 
 - *Big Buck Bunny* — © Blender Foundation, CC-BY 3.0（archive.org `BigBuckBunny`）
