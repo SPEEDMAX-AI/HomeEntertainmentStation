@@ -1,10 +1,10 @@
 #!/bin/bash
 # The "desktop" that lives inside the KWin kiosk session: the Relay TV GPUI
-# shell. It fullscreens itself ~0.6s after mapping, so the screen shows nothing
-# but the TV UI. KWin starts Xwayland (--xwayland); wait for its socket, then
-# run GPUI on the X11 backend and restart it if it ever exits so the kiosk never
-# drops back to a login prompt. Stops when its KWin is gone, so a replaced
-# session cannot leave a second fullscreen shell behind.
+# shell, run as the systemd user unit hes-shell.service (Restart=always), so it
+# can be restarted without tearing the kiosk session down and its stdout lands
+# in the journal. KWin starts Xwayland (--xwayland); wait for its socket, then
+# hand over to the unit. Stops when its KWin is gone, so a replaced session
+# cannot leave a second fullscreen shell behind.
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/1000}
 
 find_display() {
@@ -38,24 +38,15 @@ unset WAYLAND_DISPLAY
 # no session can be started at all.
 export RELAY_LOCK_ON_START=1
 
-# Background pieces of a kiosk session, started once:
-#   relay-tv-focus.py  publishes who is in front ($XDG_RUNTIME_DIR/relay-tv-focus)
-#                      and brings the shell back on the return combo
-#   steam -silent      Steam waits in the background, so launching a game or Big
-#                      Picture never pops the client window in front of us
-#   start-gtv-emulator Android TV boots and hides itself behind the shell, so
-#                      switching to it is instant
+# Nothing else starts at boot here (this is how the golden VM image behaves too):
+#   - Android TV inside the VM is for an E2E acceptance window only (D15); start it
+#     by hand with ~/start-gtv-emulator.sh, never from this script
+#   - `steam -silent` and the relay-tv-focus watcher are not part of the kiosk any
+#     more; run them by hand when a check needs them
 mkdir -p "$HOME/.local/share"
-python3 "$HOME/relay-tv-focus.py" watch >> "$HOME/.local/share/relay-tv-focus.log" 2>&1 &
-FOCUS_PID=$!
-trap 'kill $FOCUS_PID 2>/dev/null' EXIT
-(command -v steam >/dev/null 2>&1 && steam -silent >> "$HOME/.local/share/steam-silent.log" 2>&1 &)
-[ -x "$HOME/start-gtv-emulator.sh" ] && ("$HOME/start-gtv-emulator.sh" &)
-
-cd "$HOME/gpui"
+sleep 1
+systemctl --user restart hes-shell.service >/dev/null 2>&1 || true
 while true; do
   pgrep -x kwin_wayland >/dev/null || { echo "tvui-session: kwin_wayland is gone, exiting" >&2; exit 0; }
-  ADB_PATH=/usr/bin/adb ./target/release/relay-tv-gpui
-  echo "tvui-session: relay-tv-gpui exited ($?); restarting" >&2
-  sleep 1
+  sleep 5
 done
