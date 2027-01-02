@@ -312,6 +312,17 @@ impl HubClient {
             .map_err(|error| ClientError::Http(error.to_string()))
     }
 
+    /// `POST /v1/sources/<id>/refresh` (V0.2-WIRE §7): the `Try again` button of screen 52. The
+    /// hub re-pulls the source - for a live source that is the M3U/EPG playlist - and answers
+    /// `202`; the pull itself runs asynchronously.
+    pub fn refresh_source(&self, id: &str) -> Result<(), ClientError> {
+        self.agent
+            .post(&self.url(&endpoints::source_refresh(id)))
+            .call()
+            .map(|_| ())
+            .map_err(|error| ClientError::Http(error.to_string()))
+    }
+
     /// `GET /v1/apps` (WIRE §9): the names the hub is configured with. Read-only in v0.1.
     pub fn apps(&self) -> Result<AppsResponse, ClientError> {
         self.get_json(endpoints::APPS)

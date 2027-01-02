@@ -7,8 +7,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=HES_COMMIT");
     // Re-stamp whenever the checkout moves: without this the commit went stale after a rebase
     // (the binary kept reporting the commit it was first built at).
-    if let Some(head) = git_head_path() {
-        println!("cargo:rerun-if-changed={head}");
+    for path in git_stamp_paths() {
+        println!("cargo:rerun-if-changed={path}");
     }
     let commit = std::env::var("HES_COMMIT")
         .ok()
@@ -18,11 +18,24 @@ fn main() {
     println!("cargo:rustc-env=HES_COMMIT={commit}");
 }
 
-fn git_head_path() -> Option<String> {
-    let output = std::process::Command::new("git")
-        .args(["rev-parse", "--git-path", "HEAD"])
-        .output()
-        .ok()?;
+/// The files whose change means `HEAD` moved. `HEAD` alone is not enough: on a branch it only
+/// holds `ref: refs/heads/<name>`, so its content stays put when the branch gets a new commit -
+/// the ref file is what moves, and cargo only re-runs the build script for files it watches.
+fn git_stamp_paths() -> Vec<String> {
+    let mut paths = Vec::new();
+    if let Some(path) = git_path(&["rev-parse", "--git-path", "HEAD"]) {
+        paths.push(path);
+    }
+    if let Some(reference) = git_path(&["symbolic-ref", "-q", "HEAD"]) {
+        if let Some(path) = git_path(&["rev-parse", "--git-path", &reference]) {
+            paths.push(path);
+        }
+    }
+    paths
+}
+
+fn git_path(args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("git").args(args).output().ok()?;
     if !output.status.success() {
         return None;
     }
