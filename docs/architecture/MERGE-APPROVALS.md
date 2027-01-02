@@ -162,6 +162,8 @@
 
 **并行形态（管理者 2027-01-02）**：15 个 agent 的扇出（`subagent_concurrency` 已调到 15 总 / 每父 15）——**stage 0 阻塞**：帧/页包装 + 共享组件集 + fixture 格式 + 脚本化导出与像素对比工具，**在 `01-home` 上跑通**；之后最多 14 个 worker，每个约 4 帧，各自一条 `design/mocks-react/<batch-id>` 分支；**共享文件在 stage 0 后冻结**（worker 需要改共享组件就停下来问设计线），由设计线集成与评审。**我的守门口径**：worker 的子分支**不各自入单**——由设计线把审过的批次集成到一条分支（或 `design/screens-2`）后**给一个 sha**，我按那一笔守门合并；这样不必为 14 个 sha 排顺序、也不会把冲突留到发版线。stage 0 的 sha 也走同一口径（先入单它，证实导出与像素对齐，再看后续批量）。
 
+**stage 0 的基础（管理者 2027-01-02）**：照 `apps/web-launcher-mock` 那套来——现有 React 19 + Vite 7 应用（`vite.config.js`、`src/components/{Dock,Toolbar,LauncherCards,Overlays}.jsx`、`src/data/launcher.js` 作 fixture 模型、`src/hooks/useClock.js` 的时钟、以及 `mock.css` 已经 `@import` 的 `design-system/speed.css`）；**只借技术栈与组件拆法的模式，不借观感**（那是旧的 Speed TV launcher 概念，帧还是自己的 Station 样子）。**`apps/web-launcher-mock/**` 只读**——它归桌面/原型线，worker 需要改那边就报管理者转派，不要自己动。**我守门时把「`apps/web-launcher-mock` 无 diff」与「`apps/shell` / `apps/hub` 无 diff」同等看待**。stage 0 验收不变：`01-home` 导出逐像素一致。
+
 **留意**：这次重构**不会自动解锁 B/C/D/E**——B（进度条不用红）、C（开放列表行）、D（字号下限与删掉 `.screen.dense`）、E（token 与锁屏 102 的红色 `!`）要等组件集在之后落上去，**在那之前它们的 v0.3 归属不变**（见 R4 #19/#20）。
 
 
