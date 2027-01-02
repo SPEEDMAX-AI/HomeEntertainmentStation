@@ -354,7 +354,9 @@ reads to find where a step goes (inputs read it off `input.deviceId` instead).
 **Plan solving**: an offer from a device connector becomes a **device step**, not local playback -
 `hes_actions` calls `Connector::device_step(locator, target_device)` and puts the result in a
 `Step` whose `target` is the device id (never `self`, never the hub) with **no session** (a deeplink
-or an input switch must not interrupt what is playing). `PlanEffect::ExecuteOnDevice` is the
+or an input switch must not interrupt what is playing). Any action a device connector offered is
+solved this way (`open` for a deeplink, `actuate` for an input switch); only the offer's own action
+matches - an `actuate` on a box-local item is still refused. `PlanEffect::ExecuteOnDevice` is the
 effect; a `device_step` error (nothing to launch, a strategy the device cannot perform) means
 **no plan at all**, never a plan that can only fail. `system_picker` inputs carry `ui.hint`, as
 `04-device-protocol` §2.4.3(3) requires.
@@ -370,6 +372,40 @@ failure dialog is the copy from `FAILURE-COPY.md`, built by `device_failure_copy
 (target app gone) and `BACKGROUND_BLOCKED` (the TV blocked a background launch) are plain
 failures, never retried automatically. `target == self` steps are the shell's (CONTRACT §1.2):
 the hub returns that plan and posts nothing.
+
+## Detail page & poster wall (V0.2-WIRE §7)
+
+`hes_proto::ItemDetail` is the frozen `/v1/items/<id>` body; `hes-hub::detail` builds it and
+`hes-hub::home::row_entries` maps a row id back to its entries.
+
+- **`GET /v1/items/<id>`** -> `{ item, seasons?, versions?, primary? }`. `item` is the ordinary
+  `ItemRef`; `seasons` is a series' episodes grouped by `seasonNumber` (seasons ascending, episodes
+  by `episodeNumber`), titled by the hub (`Season 1`); `versions` is present **only** when the item
+  has more than one version; `primary` is `{ action, itemId, offerId?, label }` - the episode to
+  continue for a series (`Continue S01E03`), `Play` for a film, `Open`/`Switch` for an app or an
+  input, and absent when the item has no offer at all (an album, a folder). An unknown id is 404.
+  Every `ItemRef` inside it goes through `proxy_one_artwork`, exactly like `/v1/home` and
+  `/v1/search` - one copy of the remote-artwork rewrite rule.
+- **Offer ids (`hes-core::offer`)**: `offers` has no id column and is replaced on every scan, so the
+  wire id is derived from what identifies an offer (connector + action + locator, hashed to
+  `of_<8 hex>`). It is stable across rescans and opaque, so no path or URL reaches the shell.
+  `POST /v1/action-plans { itemId, action, offerId? }` resolves it back; an `offerId` that is not
+  one of this item's offers is 400 (`UnknownOffer`), never a silent fallback to the default.
+- **Default version**: no `offerId` means the hub picks the highest resolution, then the highest
+  bitrate (`Offer.quality`), ties keeping connector order. `resolution` is the frame height as
+  `2160p` / `1080p` (a server that reported only a width gets 16:9 assumed).
+- **Multi-version badge**: `ItemRef.badges` gets one `{ text: "<highest resolution>", tone:
+  "neutral" }` when the item has several `play` offers, and none for a single-version item. It is
+  projected in `hes_core::wire::item_ref_at`, so home rows, search, children and the detail page
+  agree.
+- **The session remembers the version**: `play` plans carry `offerId`, the session keeps it (and
+  the takeover file does too, so a restarted hub keeps playing 1080p), and `/v1/media/<session>/stream`
+  resolves that offer's locator - which is how `item:<id>#<MediaSourceId>` reaches the stream URL.
+- **`GET /v1/items/<rowId>/children`** accepts **any row id**: `continue`, `recent-games`, `all`
+  (the poster wall's `viewAll` grid) and every `live:*` group. It answers the whole row (not the
+  12 cards of the home snapshot), one page, no cursor; the selection and ordering are the home
+  builder's own functions, so the wall and the row can never disagree. An item id still answers
+  200 (its children belong to the content-row slice); anything else is 404.
 
 ## Tests
 
@@ -403,4 +439,9 @@ the `runnable_state` column (migration v5); and for devices: `[[devices]]` parsi
 `android-tv:<deviceId>` / `inputs:<deviceId>` sources, the scoped connector id resolving to its
 connector, a confirm becoming a `open_intent` step on the device with the token in the header,
 the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFailure` fallback
-run exactly once, and a 302 never being followed (S11).
+run exactly once, and a 302 never being followed (S11); and for the detail page: offer ids derived
+and round-tripped, the default pick being the highest resolution, single-version items getting no
+badge or version list, `offerId` choosing the version in a plan and an unknown one being refused,
+a series listing its seasons in order with `Continue S01E03` as the main button, `actuate` input
+sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
+with the whole row.

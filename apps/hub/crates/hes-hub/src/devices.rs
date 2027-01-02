@@ -355,9 +355,11 @@ pub struct DeviceFailureCopy {
     pub body: String,
 }
 
-/// 把设备的结果码翻成 `FAILURE-COPY.md` 里那一行。没有句子的 code 不编细节，只说打不开。
+/// 把设备的结果码翻成 `FAILURE-COPY.md` 里那一行。没有句子的 code 不编细节，按「连不上」处理
+/// （designer 备注 9：`INVALID_REQUEST` / `UNSUPPORTED_OP` / `TIMEOUT` 这些协议层防御码不上屏，
+/// 只进 hub 日志）。
 ///
-/// 两种码都是**普通失败**：不自动重试，壳只把这两句放在 12.0·6 的对话框里。
+/// 两种设备码都是**普通失败**：不自动重试，壳只把这两句放在 12.0·6 的对话框里。
 pub fn device_failure_copy(code: &str, item_title: &str, device_name: &str) -> DeviceFailureCopy {
     let item = item_title.trim();
     let item = if item.is_empty() { "This item" } else { item };
@@ -370,16 +372,14 @@ pub fn device_failure_copy(code: &str, item_title: &str, device_name: &str) -> D
         },
         BACKGROUND_BLOCKED => DeviceFailureCopy {
             title: "Can’t open this on the TV".to_owned(),
-            body: format!("{item} needs to be opened while {device} is on its home screen."),
+            body: format!(
+                "{item} can only be opened while {device} is on its home screen. Go to the TV’s home screen, then press OK again."
+            ),
         },
-        UNREACHABLE => DeviceFailureCopy {
+        _ => DeviceFailureCopy {
             title: format!("Can’t reach {device}"),
             body: "The TV did not answer on this network. Check that it is switched on and on the same network as this box."
                 .to_owned(),
-        },
-        _ => DeviceFailureCopy {
-            title: "Can’t open this on the TV".to_owned(),
-            body: format!("{device} could not open {item}."),
         },
     }
 }
@@ -609,11 +609,17 @@ mod tests {
         assert_eq!(unresolved.body, "Dune needs an app that is no longer on tv-avd.");
         let blocked = device_failure_copy(BACKGROUND_BLOCKED, "Dune", "tv-avd");
         assert_eq!(blocked.title, "Can’t open this on the TV");
-        assert!(blocked.body.contains("Dune"));
-        // An unknown code still gets a sentence - the shell never writes one of its own.
-        let unknown = device_failure_copy("SOMETHING_NEW", "Dune", "tv-avd");
-        assert!(!unknown.body.is_empty());
-        assert!(!unknown.body.contains("SOMETHING_NEW"));
+        assert_eq!(
+            blocked.body,
+            "Dune can only be opened while tv-avd is on its home screen. Go to the TV’s home screen, then press OK again."
+        );
+        // A device that did not answer, and any code the table has no row for, read as "can't
+        // reach" - never an invented sentence and never the raw code on screen.
+        let unreachable = device_failure_copy(UNREACHABLE, "Dune", "tv-avd");
+        assert_eq!(unreachable.title, "Can’t reach tv-avd");
+        let protocol = device_failure_copy("UNSUPPORTED_OP", "Dune", "tv-avd");
+        assert_eq!(protocol, unreachable);
+        assert!(!protocol.body.contains("UNSUPPORTED_OP"));
     }
 
     #[test]
@@ -734,6 +740,7 @@ mod tests {
             hes_actions::plan::ActionRequest {
                 item_id,
                 action: Some(ActionKind::Open),
+                offer_id: None,
             },
         )
     }

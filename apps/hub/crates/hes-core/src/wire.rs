@@ -156,7 +156,9 @@ pub fn item_ref_at(
             })
             .unwrap_or_default(),
         artwork,
-        badges: Vec::new(),
+        // 多版本角标（V0.2-WIRE §7.1）：仅在条目真的有好几个版本时才有一个，取最高的那个分辨率；
+        // 单版本条目一个角标也没有。
+        badges: crate::offer::version_badge(item).into_iter().collect(),
         progress: user_state.progress.map(|progress| WireProgress {
             position_ms: progress.position_ms,
             duration_ms: progress.duration_ms,

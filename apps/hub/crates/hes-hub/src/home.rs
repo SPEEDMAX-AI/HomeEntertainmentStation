@@ -48,17 +48,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     let mut rows: Vec<HomeRow> = Vec::new();
 
     // 继续看：看过没看完，按最后观看时间倒序。
-    let mut continue_items: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| entry.user_state.progress.map(|progress| in_progress(&progress)).unwrap_or(false))
-        .collect();
-    continue_items.sort_by(|a, b| {
-        b.user_state
-            .last_watched_at
-            .cmp(&a.user_state.last_watched_at)
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
+    let continue_items = continue_items(input.items);
     if let Some(row) = make_row(
         ROW_CONTINUE,
         RowKind::Continue,
@@ -71,19 +61,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     }
 
     // 最近玩过：游戏且有玩过的痕迹（Steam 的 LastPlayed 或 hub 自己的观看时间）。
-    let mut recent_games: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| {
-            entry.item.game.is_some()
-                && (game_last_played(entry).is_some() || entry.user_state.last_watched_at.is_some())
-        })
-        .collect();
-    recent_games.sort_by(|a, b| {
-        game_last_played(b)
-            .cmp(&game_last_played(a))
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
+    let recent_games = recent_games(input.items);
     if let Some(row) = make_row(
         ROW_RECENT_GAMES,
         RowKind::Recent,
@@ -111,18 +89,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     }
 
     // 全部：所有非直播条目按标题排，次序跳重启稳定（验收 8）。直播频道在外面的 LIVE 行里。
-    let mut all: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| !crate::live_rows::is_channel(entry))
-        .collect();
-    all.sort_by(|a, b| {
-        a.item
-            .title
-            .to_lowercase()
-            .cmp(&b.item.title.to_lowercase())
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
+    let all = all_items(input.items);
     if let Some(row) = make_row(ROW_ALL, RowKind::Discovery, "全部", CardShape::Poster, &all, now) {
         rows.push(row);
     }
@@ -150,6 +117,81 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         widgets: input.widgets,
         tabs: input.tabs,
     }
+}
+
+/// 一行的**全部**条目。首页那份只取前 [`MAX_ROW_ITEMS`] 张（`total` 才是全部）；壳点一行的
+/// `viewAll` 时按行 id 调 `GET /v1/items/<rowId>/children`，要的就是整行（V0.2-WIRE §7.1）。
+///
+/// `None` = 这不是一个行 id（可能是个条目 id，调用方自己决定）。行里的筛选与排序和首页同一份
+/// 实现，不另写一份。
+pub fn row_entries<'a>(
+    row_id: &str,
+    items: &'a [ItemWithUserState],
+) -> Option<Vec<&'a ItemWithUserState>> {
+    match row_id {
+        ROW_CONTINUE => Some(continue_items(items)),
+        ROW_RECENT_GAMES => Some(recent_games(items)),
+        ROW_ALL => Some(all_items(items)),
+        id if id.starts_with(crate::live_rows::GROUP_PREFIX) => crate::live_rows::groups(items)
+            .into_iter()
+            .find(|group| group.id == id)
+            .map(|group| group.entries),
+        _ => None,
+    }
+}
+
+/// 继续看：看过没看完，按最后观看时间倒序（PRD F-02）。
+fn continue_items(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry
+                .user_state
+                .progress
+                .map(|progress| in_progress(&progress))
+                .unwrap_or(false)
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        b.user_state
+            .last_watched_at
+            .cmp(&a.user_state.last_watched_at)
+            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
+}
+
+/// 最近玩过：游戏且有玩过的痕迹（Steam 的 LastPlayed 或 hub 自己的观看时间）。
+fn recent_games(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry.item.game.is_some()
+                && (game_last_played(entry).is_some() || entry.user_state.last_watched_at.is_some())
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        game_last_played(b)
+            .cmp(&game_last_played(a))
+            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
+}
+
+/// 全部：所有非直播条目按标题排，次序跳重启稳定（验收 8）。直播频道在外面的 LIVE 行里。
+fn all_items(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| !crate::live_rows::is_channel(entry))
+        .collect();
+    entries.sort_by(|a, b| {
+        a.item
+            .title
+            .to_lowercase()
+            .cmp(&b.item.title.to_lowercase())
+            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
 }
 
 /// 继续观看只看**当前**进度（PRD F-02：看过没看完排第一、看完消失、重启后仍在）。

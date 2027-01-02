@@ -32,6 +32,10 @@ pub struct Session {
     pub return_to: Option<String>,
     /// 上次落盘的位置：进度不必每帧写，也别丢掉。
     persisted_ms: u64,
+    /// 这次播的是哪个版本（`Offer` 的 wire id，V0.2-WIRE §7.2）。
+    ///
+    /// `media_stream` 靠它从条目的 offer 里找回那一条（多版本时不能又回到默认那个）。
+    pub offer_id: Option<String>,
 }
 
 /// 要写进 store 的一次进度。`finished` 为真时首页的继续观看会把它拿掉（F-02）。
@@ -69,6 +73,8 @@ pub struct PlanOpen {
     pub device_id: DeviceId,
     pub return_to: Option<String>,
     pub duration_ms: u64,
+    /// 用户选的版本（缺省 = hub 挑的那个）。
+    pub offer_id: Option<String>,
 }
 
 /// 接管一个还在播的会话时要什么（hub 重启后从接管档案 + 播放器的 `time-pos` 填）。
@@ -83,6 +89,7 @@ pub struct AdoptedSession {
     pub duration_ms: u64,
     pub started_at: DateTime<Utc>,
     pub return_to: Option<String>,
+    pub offer_id: Option<String>,
 }
 
 /// 进度多久落一次盘。播放器大约每秒报几次位置，5 秒一次写对 SQLite 足够友好。
@@ -156,6 +163,7 @@ impl SessionManager {
             updated_at: now,
             return_to: open.return_to.clone(),
             persisted_ms: 0,
+            offer_id: open.offer_id.clone(),
         };
         self.sessions.insert(open.session_id.clone(), session);
         self.active = Some(open.session_id.clone());
@@ -181,6 +189,7 @@ impl SessionManager {
             updated_at: now,
             return_to: adopted.return_to,
             persisted_ms: adopted.position_ms,
+            offer_id: adopted.offer_id,
         };
         if session.state != SessionState::Ended {
             self.active = Some(session.id.clone());
@@ -331,6 +340,7 @@ mod tests {
             device_id: DeviceId::new("hub"),
             return_to: Some("home".into()),
             duration_ms,
+            offer_id: None,
         }
     }
 
@@ -350,6 +360,7 @@ mod tests {
             duration_ms: 90_000,
             started_at: now - Duration::seconds(30),
             return_to: Some("home".into()),
+            offer_id: None,
         };
         manager.adopt(adopted);
 

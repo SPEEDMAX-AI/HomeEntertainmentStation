@@ -1,64 +1,10 @@
 //! `GET /v1/items/<id>` (V0.2-WIRE §7.2) as the detail page reads it.
 //!
-//! The frozen shape lives in `hes-proto` once the hub builds it; until then `hes-proto` still
-//! carries the placeholder alias (`ItemDetail = serde_json::Value`) and linux dev replaces it in
-//! one commit with the hub handler. These structs are that same shape under the same field names
-//! (`camelCase`, optional parts `#[serde(default)]`), so swapping them for `hes_proto::ItemDetail`
-//! later is one `use` line.
+//! The frozen shape lives in `hes-proto` (`hes_proto::ItemDetail`) and is re-exported here under
+//! the names the shell already uses - one definition, two consumers. These tests pin the wire
+//! shape the hub builds against.
 
-use hes_proto::ItemRef;
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ItemDetail {
-    pub item: ItemRef,
-    #[serde(default)]
-    pub seasons: Vec<Season>,
-    #[serde(default)]
-    pub versions: Vec<Version>,
-    #[serde(default)]
-    pub primary: Option<PrimaryAction>,
-}
-
-/// One season of a series: the hub's title and its episodes as ordinary `ItemRef`s.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Season {
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub episodes: Vec<ItemRef>,
-}
-
-/// One offer of the same work. `default` marks the hub's pick.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Version {
-    #[serde(default)]
-    pub offer_id: String,
-    #[serde(default)]
-    pub label: String,
-    #[serde(default)]
-    pub resolution: Option<String>,
-    #[serde(default)]
-    pub default: bool,
-}
-
-/// The detail page's main button: the action, the item it applies to, an optional version and the
-/// label the screen shows.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PrimaryAction {
-    #[serde(default)]
-    pub action: String,
-    #[serde(default)]
-    pub item_id: String,
-    #[serde(default)]
-    pub offer_id: Option<String>,
-    #[serde(default)]
-    pub label: String,
-}
+pub use hes_proto::{ItemDetail, PrimaryAction, Season, Version};
 
 #[cfg(test)]
 mod tests {
@@ -95,5 +41,27 @@ mod tests {
         assert_eq!(detail.versions[0].resolution.as_deref(), Some("2160p"));
         assert!(detail.versions[0].default);
         assert!(detail.primary.is_none());
+    }
+
+    #[test]
+    fn a_single_version_item_serialises_without_seasons_or_versions() {
+        let detail = ItemDetail {
+            item: serde_json::from_str(
+                r#"{"id":"m-1","kind":"movie","title":"Alien","sourceId":"library"}"#,
+            )
+            .expect("item"),
+            seasons: Vec::new(),
+            versions: Vec::new(),
+            primary: Some(PrimaryAction {
+                action: "play".into(),
+                item_id: "m-1".into(),
+                offer_id: None,
+                label: "Play".into(),
+            }),
+        };
+        let text = serde_json::to_string(&detail).expect("serialises");
+        assert!(!text.contains("seasons"), "{text}");
+        assert!(!text.contains("versions"), "{text}");
+        assert!(text.contains("\"offerId\"") == false, "{text}");
     }
 }

@@ -715,13 +715,67 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
-/// `GET /v1/items/<id>`
+/// `GET /v1/items/<id>` (V0.2-WIRE §7.2): what the details page draws.
 ///
-/// Still the placeholder the hub serves today: the hub serialises the full internal
-/// `hes_core::Item` (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`).
-/// V0.2-WIRE §7.2 freezes the detail shape as `ItemDetail { item, seasons?, versions?, primary? }`;
-/// the frozen struct replaces this alias when the hub builds it.
-pub type ItemDetail = serde_json::Value;
+/// The card itself is the ordinary [`ItemRef`]; `seasons` / `versions` / `primary` are the three
+/// parts the detail page adds. Every optional part is left off the wire when empty, so a film
+/// without versions serialises as `{ item, primary }`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemDetail {
+    pub item: ItemRef,
+    /// A series' episodes grouped by season (season and episode numbers ascending). Absent for
+    /// anything that is not a series.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub seasons: Vec<Season>,
+    /// The versions of the same work - only when there is more than one (`Offer.quality` is
+    /// where the hub reads `resolution` from).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub versions: Vec<Version>,
+    /// The main button: continue the episode being watched (series) or play (film/video).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub primary: Option<PrimaryAction>,
+}
+
+/// One season of a series: the hub's own title and its episodes as ordinary `ItemRef`s.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Season {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub episodes: Vec<ItemRef>,
+}
+
+/// One version of a work. `default` marks the offer the hub would pick when the request carries
+/// no `offerId`; `offerId` is what `POST /v1/action-plans` takes back.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Version {
+    #[serde(default)]
+    pub offer_id: String,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolution: Option<String>,
+    #[serde(default)]
+    pub default: bool,
+}
+
+/// The detail page's main button: the action, the item it applies to (the episode to continue,
+/// not the series), an optional version and the label the screen shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrimaryAction {
+    #[serde(default)]
+    pub action: String,
+    #[serde(default)]
+    pub item_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer_id: Option<String>,
+    #[serde(default)]
+    pub label: String,
+}
 
 /// `GET /v1/items/<id>/children` (V0.2-WIRE §2) -> `{ items }`: folders, the photos in an album
 /// and the channels of a live row all come back as `ItemRef`.
