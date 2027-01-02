@@ -2372,6 +2372,19 @@ impl Shell {
             1.0,
             u,
         ));
+        // P0-2 (visual design review): the mock `21-item-detail` draws a meta line under the
+        // title (`2023 · Series · 2 seasons · Drama, Horror`). Composed from what the hub actually
+        // sends - `meta.year`, the kind, the season count - and a part the hub did not send is
+        // left out rather than invented. With nothing to compose the old subtitle line stands.
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(year) = item.meta.as_ref().and_then(|meta| meta.year) {
+            parts.push(year.to_string());
+        }
+        parts.push(kind_label(&item.kind));
+        if !detail.seasons.is_empty() {
+            parts.push(format!("{} seasons", detail.seasons.len()));
+        }
+        let line = if parts.len() > 1 { parts.join(" · ") } else { line };
         column = column
             .child(
                 div()
@@ -2382,10 +2395,17 @@ impl Shell {
             .child(
                 div()
                     .text_size(u.px(metrics::CARD_SUB_SIZE))
-                    .text_color(rgb(tokens.text_muted))
+                    // P0-2 (visual design review): this line has to stay readable - the review
+                    // asked for the full hint at `#9A9E9B` or lighter. `text_muted` is `#7E827F`
+                    // in dark; `text_secondary` is `#B3B6B2` and is the token the rest of the
+                    // shell already uses for secondary ink.
+                    .text_color(rgb(tokens.text_secondary))
                     .child(line),
             )
-            .child(button);
+            // P0-2: the Play button is the compact inline `.btn` of the mock - a flex column
+            // stretches its children, which is what drew the full-width red bar. It sits in a
+            // plain row of its own and keeps its content width.
+            .child(div().flex().child(button));
         // Designer `21`: the seasons come first - the hub's own titles, never built from an index -
         // and the episode list under them. The list is read-only: nobody can focus into it, and the
         // episode being watched carries its progress bar. A film has no seasons at all, so the
@@ -5682,10 +5702,15 @@ fn clock(ms: u64) -> String {
     format!("{:02}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// The `Movie` / `Game` label on a search result (mocks README, confirmed by product #9).
+/// The `Movie` / `Series` / `Game` label under a title - the search result, and the detail
+/// page's meta line (mocks README, confirmed by product #9; the review asked for the mock's
+/// capitalised `Series` on the detail page).
 fn kind_label(kind: &str) -> String {
     match kind {
         "movie" => "Movie".to_string(),
+        "series" => "Series".to_string(),
+        "episode" => "Episode".to_string(),
+        "video" => "Video".to_string(),
         "game" => "Game".to_string(),
         other => other.to_string(),
     }
