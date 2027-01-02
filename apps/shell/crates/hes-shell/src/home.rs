@@ -63,8 +63,6 @@ pub const LIVE_NO_EPG: &str = "No programme info";
 pub fn entry_for_item(row: &str, item: &ItemRef, online: bool) -> Entry {
     // Absent `runnable` means runnable (WIRE §2).
     let runnable = item.is_runnable();
-    // An item with no action offered cannot be started either.
-    let has_action = !item.actions.is_empty();
     let live = live_card(item);
     let progress = item
         .live
@@ -86,11 +84,19 @@ pub fn entry_for_item(row: &str, item: &ItemRef, online: bool) -> Entry {
         badges: item.badges.clone(),
         progress,
         dimmed: !online || !runnable,
-        // V0.2: an album or an artist offers no action - the confirm key opens its children
-        // (`GET /v1/items/<id>/children`), so the card is actionable with an empty action list.
-        actionable: online
-            && runnable
-            && (has_action || matches!(item.kind.as_str(), "album" | "artist")),
+        // V0.2: the hub decides whether a card can be used, the shell only what the confirm key
+        // **does**. `Screen::confirm` runs the item's first action, or - when the hub offered
+        // none - opens the item's children (`GET /v1/items/<id>/children`), which is how an
+        // album, an artist and a podcast show reach their contents.
+        //
+        // The shell used to keep its own whitelist of kinds that may be confirmed without an
+        // action ("album" | "artist"). That list killed the podcast cards: a `podcast` show
+        // carries no offer (`scan_podcasts`) and was not on it, so a short Enter and a 0.9 s hold
+        // both returned `Confirm::Nothing` and the episodes were unreachable by any key (R4
+        // #58) - and the list goes stale every time the hub serves another container kind.
+        // `runnable` + the connection are the hub's own answers and are what the card answers to:
+        // offline or not-runnable stays dead (D2, PRD §12.2 rule 7).
+        actionable: online && runnable,
         route: None,
         live,
         actions: item.actions.clone(),
@@ -1005,6 +1011,70 @@ mod tests {
         let focus = screen.initial_focus().unwrap();
         assert!(screen.rows[0].entries[0].dimmed);
         assert_eq!(screen.confirm(focus), Confirm::Nothing, "PRD rule 7");
+    }
+
+    #[test]
+    fn a_podcast_show_card_is_actionable_and_opens_its_episodes() {
+        // R4 #58: a `podcast` show carries no offer (``scan_podcasts`` gives it none) and was not
+        // on the shell's own whitelist of kinds that may be confirmed without an action, so a
+        // short Enter and a 0.9 s hold both returned `Confirm::Nothing` and the show's episodes
+        // could not be reached by any key. The card answers to the hub's `runnable`, and the
+        // confirm key opens the children (`GET /v1/items/<id>/children`) when there is no action.
+        let mut show = item("pod-1", "Show A");
+        show.kind = "podcast".into();
+        show.actions = Vec::new();
+        let mut episode = item("pod-ep-1", "Episode 1");
+        episode.kind = "podcastEpisode".into();
+        let snapshot = snapshot(vec![row(
+            "podcast:shows",
+            RowKind::Discovery,
+            vec![show, episode],
+            2,
+            None,
+        )]);
+        let screen = Screen::build(Some(&snapshot), true);
+        assert!(screen.rows[0].entries[0].actionable, "the show card responds");
+        assert!(!screen.rows[0].entries[0].dimmed);
+        let show_focus = Focus::Row { row: 0, col: 0 };
+        assert_eq!(
+            screen.confirm(show_focus),
+            Confirm::OpenChildren { item: "pod-1".into() },
+            "no action offered: the confirm key opens the show's episodes"
+        );
+        // An episode that carries a play offer still plays, and one without an offer still asks
+        // for its children rather than being dead.
+        assert_eq!(
+            screen.confirm(Focus::Row { row: 0, col: 1 }),
+            Confirm::Run { item: "pod-ep-1".into(), action: "play".into() }
+        );
+        // `hold-OK` reads `actionable` too (`crate::hold`), so the same holds for a podcast: the
+        // hold target is the card under the ring, and the show's detail opens from it.
+        assert_eq!(
+            crate::hold::list_target(&screen.rows[0].entries, 0),
+            crate::hold::HoldTarget::Item("pod-1".into())
+        );
+    }
+
+    #[test]
+    fn a_card_the_hub_did_not_mark_runnable_still_does_nothing_whatever_its_kind() {
+        // The new rule is the hub's `runnable`, not a kind list: a not-runnable episode stays
+        // dead even though `podcastEpisode` is a kind that may open children.
+        let mut episode = item("pod-ep-1", "Episode 1");
+        episode.kind = "podcastEpisode".into();
+        episode.actions = Vec::new();
+        episode.runnable = Some(Runnable {
+            ok: false,
+            reason_code: Some(hes_client::reason::NOT_READY.into()),
+            reason: Some("Missing file".into()),
+        });
+        let snapshot = snapshot(vec![row("podcast:shows", RowKind::Discovery, vec![episode], 1, None)]);
+        let screen = Screen::build(Some(&snapshot), true);
+        assert!(!screen.rows[0].entries[0].actionable);
+        assert_eq!(
+            screen.confirm(screen.initial_focus().unwrap()),
+            Confirm::Nothing,
+            "PRD §12.2 rule 7"
+        );
     }
 
     #[test]
