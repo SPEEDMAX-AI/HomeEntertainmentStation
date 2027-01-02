@@ -66,10 +66,11 @@ pub struct Tokens {
     pub focus_ring: u32,
     /// Alpha of the weaker bracket a reachable-but-not-playable card still shows.
     pub focus_weak_alpha: f32,
-    /// Fill of the focused key on a keypad (`--pill-active`, mock `.key.focus`): the design
-    /// system's active-choice pill, which is a *fill* rather than only the brackets.
+    /// Fill and ink of a focused key or pill (`--pill-active` / `--pill-active-ink`): the lock
+    /// screen's focused key and the on-screen keyboard's focused key both take this fill under
+    /// their brackets (mock `.key.focus`). The design system's active-choice pill is a *fill*,
+    /// not only the brackets.
     pub pill_active: u32,
-    /// The digits on that key (`--pill-active-ink`).
     pub pill_active_ink: u32,
 
     // -- status and accent
@@ -330,6 +331,27 @@ pub const SCREEN_PAD_TOP: f32 = 148.0;
     /// How far **outside** the element the corner box starts (`tl { left:-8px; top:-8px }`).
     pub const BRACKET_INSET_LG: f32 = 12.0;
     pub const BRACKET_INSET: f32 = 8.0;
+
+    // On-screen keyboard (11-search-keyboard): `mock.css` `.kb` / `.key`.
+    /// A key: 160 x 92 design px (`.key`), 12 apart in a row (`.kb-row`), rows 14 apart (`.kb`).
+    pub const KEY_W: f32 = 160.0;
+    pub const KEY_H: f32 = 92.0;
+    pub const KEY_GAP: f32 = 12.0;
+    pub const KEY_ROW_GAP: f32 = 14.0;
+    /// The mock's wide keys (`.key.w2`..`.key.w5`): `space` is `w2`, `123` and `⌫` are `w3`,
+    /// `Clear` and `Done` are `w4`, `.` and `-` are `w5`.
+    pub const KEY_W2: f32 = 828.0;
+    pub const KEY_W3: f32 = 180.0;
+    pub const KEY_W4: f32 = 200.0;
+    pub const KEY_W5: f32 = 120.0;
+    /// The width the mock lays the keyboard out to (`.kb { width: 1708px }`): the QWERTY row
+    /// and the bottom row fill it exactly.
+    pub const KEYBOARD_W: f32 = 1708.0;
+    /// `.kb-row.mid { padding-left: 86px }` / `.low { padding-left: 162px }`.
+    pub const KEY_ROW_INDENT_MID: f32 = 86.0;
+    pub const KEY_ROW_INDENT_LOW: f32 = 162.0;
+    /// The key label (`.key { font-size: 30px }`).
+    pub const KEY_LABEL_SIZE: f32 = 30.0;
 }
 
 /// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots on a
@@ -441,8 +463,10 @@ mod tests {
 
     #[test]
     fn the_pill_active_pair_is_the_design_systems_light_and_dark_values() {
-        // P1-15 (visual design review 2027-01-01): mock `100`-`103` `.key.focus` is the
-        // `--pill-active` fill with `--pill-active-ink` digits. Both themes read off `speed.css`.
+        // P1-15 / P2-22 (visual design review 2027-01-01): mock `100`-`103` `.key.focus` and the
+        // on-screen keyboard's `.key.focus` are the `--pill-active` fill with `--pill-active-ink`
+        // digits. Both themes read off `speed.css`: dark #EAEAE5 on #111312, light #141615 on
+        // #F5F4F0.
         let dark = theme("dark").tokens;
         assert_eq!(dark.pill_active, 0xeaeae5);
         assert_eq!(dark.pill_active_ink, 0x111312);
@@ -452,10 +476,10 @@ mod tests {
         for sheet in BUILTIN {
             let tokens = sheet.tokens;
             // The pair has to differ from the key's resting pair, or the fill is what the review
-            // saw: a focused digit painted the same dark as the pad around it.
+            // saw: a focused key painted the same dark as the pad around it.
             assert_ne!(tokens.pill_active, tokens.surface, "{} focused key fill", sheet.id);
             assert_ne!(tokens.pill_active_ink, tokens.text_primary, "{} focused key ink", sheet.id);
-            // And the digits stay legible on the fill the shell paints (`TEXT_CONTRAST`).
+            // And the label stays legible on the fill the shell paints (`TEXT_CONTRAST`).
             let ratio = contrast(luminance(tokens.pill_active), luminance(tokens.pill_active_ink));
             assert!(ratio >= TEXT_CONTRAST, "{} focused key ink contrast: {ratio}", sheet.id);
         }

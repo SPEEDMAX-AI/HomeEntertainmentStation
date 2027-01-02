@@ -7,6 +7,7 @@
 //! three rows, then `123` / `space` / `.` / `-` / `Clear` / `Done`, and the focus opens on `Q`.
 //! The keyboard only types a search query - no address, path or password ever goes through it.
 
+use crate::appearance::metrics;
 use crate::home::Step;
 
 /// The grid is six columns wide: every row is sized in those units (the mock uses w2..w5 spans
@@ -92,6 +93,38 @@ pub fn keyboard(digits: bool) -> Vec<Vec<Key>> {
 
 pub fn key_at(row: usize, col: usize, digits: bool) -> Option<Key> {
     keyboard(digits).get(row)?.get(col).copied()
+}
+
+/// The width of the key at `(row, col)` in design px: every key is `metrics::KEY_W` wide except
+/// the mock's wide keys (`mock.css` `.key.w2`..`.w5`) - the bottom row takes `180 / 828 / 120 /
+/// 120 / 200 / 200` for `123` `space` `.` `-` `Clear` `Done`, and the backspace is `180`.
+pub fn key_width(row: usize, col: usize) -> f32 {
+    const BOTTOM: [f32; 6] = [
+        metrics::KEY_W3,
+        metrics::KEY_W2,
+        metrics::KEY_W5,
+        metrics::KEY_W5,
+        metrics::KEY_W4,
+        metrics::KEY_W4,
+    ];
+    if row == 3 {
+        return BOTTOM.get(col).copied().unwrap_or(metrics::KEY_W);
+    }
+    // The backspace ends both letter and digit rows; it is the other `.w3` key.
+    if key_at(row, col, false) == Some(Key::Backspace) {
+        return metrics::KEY_W3;
+    }
+    metrics::KEY_W
+}
+
+/// How far a keyboard row is inset in design px (`.kb-row.mid` / `.low` stagger the QWERTY rows;
+/// the first and the bottom row start flush left).
+pub fn row_indent(row: usize) -> f32 {
+    match row {
+        1 => metrics::KEY_ROW_INDENT_MID,
+        2 => metrics::KEY_ROW_INDENT_LOW,
+        _ => 0.0,
+    }
 }
 
 /// Moves inside the grid: up/down keep the column and clamp to the row's length, left/right stop
@@ -241,5 +274,37 @@ mod tests {
         assert_eq!(press("qa", Key::Space), "qa ");
         assert_eq!(press("qa ", Key::Space), "qa ");
         assert_eq!(typed("ab"), None, "one keystroke is one key");
+    }
+
+    #[test]
+    fn the_keys_are_the_mocks_160_by_92_with_its_wide_bottom_row() {
+        // `mock.css` `.key { width: 160px; height: 92px }`, `.kb-row { gap: 12px }`,
+        // `.kb { width: 1708px }`; the mock's bottom row is w3 / w2 / w5 / w5 / w4 / w4.
+        assert_eq!(metrics::KEY_W, 160.0);
+        assert_eq!(metrics::KEY_H, 92.0);
+        let widths: Vec<f32> = (0..6).map(|col| key_width(3, col)).collect();
+        assert_eq!(widths, vec![180.0, 828.0, 120.0, 120.0, 200.0, 200.0]);
+        assert_eq!(key_width(2, 7), metrics::KEY_W3, "the backspace is the other w3");
+        assert_eq!(key_width(1, 4), metrics::KEY_W, "a letter key is 160 wide");
+        // Both modes lay out inside the mock's 1708 px keyboard: the QWERTY row and the bottom
+        // row fill it exactly, the staggered rows leave room for their indent.
+        for digits in [false, true] {
+            for (row_index, row) in keyboard(digits).iter().enumerate() {
+                let keys: f32 = (0..row.len()).map(|col| key_width(row_index, col)).sum();
+                let gaps = metrics::KEY_GAP * (row.len() - 1) as f32;
+                let total = row_indent(row_index) + keys + gaps;
+                assert!(
+                    total <= metrics::KEYBOARD_W + 0.01,
+                    "row {row_index} (digits: {digits}) is {total} wide"
+                );
+            }
+        }
+        let q_row = 10.0 * metrics::KEY_W + 9.0 * metrics::KEY_GAP;
+        assert_eq!(q_row, metrics::KEYBOARD_W, "10 x 160 + 9 x 12 = 1708");
+        let bottom = 180.0 + 828.0 + 120.0 + 120.0 + 200.0 + 200.0 + 5.0 * metrics::KEY_GAP;
+        assert_eq!(bottom, metrics::KEYBOARD_W, "the bottom row fills it too");
+        assert_eq!(row_indent(1), 86.0);
+        assert_eq!(row_indent(2), 162.0);
+        assert_eq!(row_indent(0), 0.0);
     }
 }
