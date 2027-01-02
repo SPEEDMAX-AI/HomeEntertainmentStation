@@ -29,7 +29,7 @@
 
 ## R2 — F-42 的播放规避（已批准；管理器批准 2027-01-02，属冻结期允许的「open defect 及必需的最小改动」）
 
-**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）。**顺序位置**：第 1 笔已合（`3ffd4bc`），第 2–5 笔已合（`4b64ed7` / 补合 `fb070c7`），第 6 笔待合。
+**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）。**顺序位置**：第 1 笔已合（`3ffd4bc`），第 2–5 笔已合（`4b64ed7` / 补合 `fb070c7`）。**R2 到第 5 笔为止**（`R1`+`R2` #1–5 均已合）。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
@@ -38,14 +38,20 @@
 | 3 | `origin/fix/dev-container-gpu-env`（**环境线 出笔**） | **`2899928`** | `entry.sh` 把 `DISPLAY`/`VK_DRIVER_FILES`/`VK_ICD_FILENAMES`/`LD_LIBRARY_PATH`（及 `LIBGL_ALWAYS_SOFTWARE` 如果设了）写进 `/etc/profile.d/hes-gpu.sh` 并从 `/root/.bashrc` 「`docker exec` 进来的 shell 看不到这些变量 → `VK_ERROR_INITIALIZATION_FAILED`、mpv/vulkaninfo 默默回退 llvmpipe」；README 记一段 | 单笔、只改 `apps/hub/deploy/dev/{entry.sh,README.md}`（+20）；试合无冲突；不动 Rust |
 | 4 | `origin/fix/guest-tvui-session-align`（**环境线 出笔**） | **`8692530`** | 仓库里的 `apps/desktop/vm/guest/tvui-session.sh` 对齐 golden：`systemctl --user restart hes-shell.service`（unit 名存在：`apps/hub/deploy/systemd/hes-shell.service`）；**开机不起** focus 监视 / `steam -silent` / AVD（D15：AVD-in-VM 只在 E2E 验收窗口）；README 同步 | 单笔、只改 `apps/desktop/vm/{README.md,guest/tvui-session.sh}`（+20/-29）；试合无冲突；不动 Rust |
 | 5 | `origin/qa/v0.2-acceptance`（**QA 线 出笔**，R1 #1 的修正） | **`95478a6`** | R1 #1（`a95970c`）之后五笔：`c679818`（假设备 JPEG 走 `device.JPEG`）+ `1501ed2`（**round 28 的 7 条失败全是判据/夹具问题**：`_all_items` 按 item id 去重、O-14 改用**同一个目录**两个源、`progress` 改走 `/v1/search`（`全部` 行封顶 12）、`emby-dead` 配上 credentials（考 outage 文案）、`FakeDevice.stop()` 真把连接闭上 + `connection: close`、资产图 JPEG 取对对象）+ `0b170e7`（round 29 证据）+ `95478a6`（docs：§0 表下加「headless 集 25/25 on `3ffd4bc`」与覆盖行清单、交接页状态改指向 `round-3ffd4bc`、明写 `dev` 里是旧判据集） | 只 `qa/**` + `artifacts/**` + `docs/**`，**无产品代码**；试合无冲突；**改后的判据在已装的 `3ffd4bc` 上跑出 25/25**（发版线跑的，证据在 `round-3ffd4bc/`）。已合（`4b64ed7` 合 `0b170e7`，`fb070c7` 补合 `95478a6`） |
-| 6 | `origin/fix/hub-actions-temp-movie-race`（**hub 线 出笔**） | **`d5d4876`** | `apps/hub/crates/hes-actions/src/plan.rs` 的**测试辅助** `temp_movie()`：共用 `/tmp/hes-actions-plan-test/The.Matrix.1999.mkv` + `exists()` 守卫 → 每次唯一目录 `hes-actions-plan-test-<pid>-<序号>` + 一次性 `fs::write`（根因：同二进制内用例并行，A 线程刚 `create` 未写完时 B 线程 `ExtensionProbe` 判空文件 → `continue_watching_resumes_from_the_saved_position` 随机挂；只在新建容器首次 `run-dev.sh check` 出现） | 单笔、**只改测试模块**（`#[cfg(test)]`，不进 release 二进制，`cargo build --release` 产物不变→**不用重装 `vm-qa`**）；试合到 `fb070c7` 之上无冲突；hub **41 套件全绿**、shell **5 套件全绿** |
+
+**暂缓（已评审、等 QA 窗口结束再入单；管理器口径：窗口开着时只留 QA 线在动，窗口结束前不入新 R 单、不重装、不打新包）**：
+
+| 分支 | sha | 已做的守门 | 届时如何入单 |
+| --- | --- | --- | --- |
+| `origin/fix/hub-actions-temp-movie-race`（hub 线） | **`d5d4876`** | 单笔、**只改测试辅助** `hes-actions/src/plan.rs::temp_movie()`（`#[cfg(test)]`，不进 release 二进制）——不再共用 `/tmp/hes-actions-plan-test/The.Matrix.1999.mkv`，改每次唯一目录 + 一次性 `fs::write`（根因：同二进制内用例并行，`exists()` 与 `fs::write` 赛跑 → 新建容器首次 `run-dev.sh check` 的一个红灯）；试合到 `fb070c7` 无冲突；**hub 41 套件 + shell 5 套件全绿** | 窗口结束后由架构线改列为正式 R2 第 6 笔（**不用重装**） |
+| `origin/design/screens-2`（设计线） | **`62369cb`** | 单笔、只改 `docs/product/mocks/{viewer.html,index.html,README.md}`（+106/-58）：新增 `viewer.html?f=<frame>.html` 按窗口缩放固定 1920×1080 的帧（`f` 只接受 `[A-Za-z0-9._-]+\.html`），`index.html` 的 58 个「实时 HTML」链接改指它，README 补一句；**帧文件一字节未动**（PNG 渲染不变）；试合无冲突、无产品代码 | 窗口结束后由架构线改列为正式 R2 第 7 笔（**不用重装**） |
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
 - **范围就是一行**：`--vo=gpu`。**VM 侧 `LIBGL_ALWAYS_SOFTWARE=1` 不进产品代码、也不进 unit**；环境问题要兜底的话，由环境线在 VM 侧固定 lavapipe ICD 并先验证，**另开一条**，不混进 R2。
 - **`真机 / 真 GPU 待验`**这句要写进本条目与 **L3–L5 的验收记录**（VM 上实测：默认 vo（0.42 = `gpu-next`）在 Mesa virgl guest 里冻结，`--vo=gpu` 不卡；对应 upstream mpv #19018；容器/真机上的表现不能代替真硬件结论）。
 - 装完后验收线要跑：**L3–L5（整段播到 42 s 之后不再停：60 s 里 `time-pos` 持续推进、0 条 `bad rendering 24`、`op=stop` 正常退）+ 原有回归**；真机 / 真 GPU 仍列待验。
-- **第 6 笔不用重装 `vm-qa`**（只改测试代码）；也仍**不需要任何新的 VM 窗口**：F-42 的 60 s 复验与整机项照旧由发版线 / Linux VM 线排。
+- **窗口模式（管理器口径， 2027-01-02）**：QA 窗口开着时**只留 QA 线在动**——发版线在已装的 `3ffd4bc` 上跑整机项（**AVD-in-VM 由发版线自己在 `vm-qa` 里起**，环境线只交起法与注意项的说明、不 ssh 进去）+ Linux VM 线在窗口里做 F-42 的 60 s 复验。**窗口结束前不入新 R 单、不重装、不打新包**；暂缓的两笔已在下方表里记好，窗口一关就改列正式条目。
 
 ## 格式（以后每一轮照此）
 
