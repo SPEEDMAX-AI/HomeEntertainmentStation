@@ -399,6 +399,9 @@ struct Shell {
     /// F-37: how far the home list is scrolled down, in design units. Worked out each frame by
     /// `home::scroll_to` and applied as the list's offset inside its clipped viewport.
     home_scroll: f32,
+    /// F-37 ②: the same per row, sideways - one entry per home row, so a row keeps its offset
+    /// while the focus is elsewhere.
+    home_scroll_x: Vec<f32>,
     /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
     /// page being opened, so the page underneath and the focus stay where they were.
@@ -526,6 +529,7 @@ impl Shell {
             search_pending: false,
             menu: None,
         home_scroll: 0.0,
+        home_scroll_x: Vec::new(),
         source_error: None,
             control_bar: None,
             edge_muted: false,
@@ -2963,6 +2967,28 @@ impl Render for Shell {
                 viewport_h,
                 focus_row,
             );
+            // ②: and each row sideways, so a focus ring at the end of a long row is on screen.
+            // The cards run inside the screen padding with room left for the focus brackets.
+            let content_w =
+                self.viewport_w - 2.0 * metrics::SCREEN_PAD_X - metrics::BRACKET_INSET_LG;
+            let mut offsets = std::mem::take(&mut self.home_scroll_x);
+            offsets.resize(self.screen.rows.len(), 0.0);
+            for (index, row) in self.screen.rows.iter().enumerate() {
+                let focus_col = match self.focus_pos {
+                    Some(Focus::Row { row: focused_row, col }) if focused_row == index => col,
+                    // A row the focus is not on keeps whatever offset it had.
+                    _ => usize::MAX,
+                };
+                offsets[index] = hes_shell::home::row_scroll(
+                    offsets[index],
+                    row.entries.len(),
+                    metrics::CARD_W,
+                    metrics::CARD_GAP,
+                    content_w,
+                    focus_col,
+                );
+            }
+            self.home_scroll_x = offsets;
         }
 
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
@@ -4456,8 +4482,8 @@ impl Shell {
         let mut column = div()
             .absolute()
             .top(u.px(metrics::LIST_INSET_TOP - self.home_scroll))
-            .left(u.px(metrics::SCREEN_PAD_X))
-            .right(u.px(metrics::SCREEN_PAD_X))
+            .left(px(0.0))
+            .right(px(0.0))
             .flex()
             .flex_col();
         let heights = self.home_row_heights();
@@ -4477,6 +4503,7 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .h(u.px(metrics::ROW_HEAD_H))
+                    .px(u.px(metrics::SCREEN_PAD_X))
                     .gap(u.px(14.0))
                     .text_size(u.px(metrics::ROW_TITLE_SIZE))
                     .font_weight(FontWeight::BOLD)
@@ -4492,17 +4519,33 @@ impl Shell {
                 }
                 block = block.child(head);
             }
+            // F-37 ②: the row's cards scroll sideways inside their own clip box, which spans the
+            // whole window so the focus brackets (12 outside a card) are not cut off at an edge.
+            let offset_x = self.home_scroll_x.get(row_index).copied().unwrap_or(0.0);
             let mut strip = div()
+                .absolute()
+                .top(u.px(metrics::SCROLLER_PAD_TOP * 0.6))
+                .left(u.px(metrics::SCREEN_PAD_X - offset_x))
                 .flex()
                 .flex_row()
-                .gap(u.px(metrics::CARD_GAP))
-                .pt(u.px(metrics::SCROLLER_PAD_TOP * 0.6))
-                .pb(u.px(metrics::SCROLLER_PAD_BOTTOM * 0.6));
+                .gap(u.px(metrics::CARD_GAP));
             for (col, entry) in row.entries.iter().enumerate() {
                 let focused = self.focus_pos == Some(Focus::Row { row: row_index, col });
                 strip = strip.child(self.render_card(entry, CardSize::HOME, focused, u));
             }
-            column = column.child(block.child(strip));
+            let strip_h = row_h
+                - if row.title.is_empty() {
+                    0.0
+                } else {
+                    metrics::ROW_HEAD_H
+                };
+            let clip = div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .h(u.px(strip_h))
+                .overflow_hidden();
+            column = column.child(block.child(clip.child(strip)));
         }
         viewport.child(column)
     }
