@@ -1,0 +1,47 @@
+{
+  "status": 200,
+  "plan": {
+    "planId": "pl_ce919f2f8f54",
+    "action": "play",
+    "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+    "itemKind": "live",
+    "issuedAt": "2027-01-02T01:13:15Z",
+    "expiresAt": "2027-01-02T01:14:15Z",
+    "session": {
+      "sessionId": "ses_9fc4e535c120",
+      "mode": "new",
+      "replaces": null,
+      "controller": "hub",
+      "focusDevice": "hub",
+      "returnTo": "home"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "target": "hub",
+        "op": "play",
+        "when": "immediate",
+        "timeoutMs": 8000,
+        "params": {
+          "durationMs": null,
+          "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+          "media": {
+            "expiresAt": "2027-01-02T01:14:15Z",
+            "source": "hub-http",
+            "url": "http://127.0.0.1:8787/v1/media/ses_9fc4e535c120/stream"
+          },
+          "offerId": "of_d8bcca8c",
+          "sessionId": "ses_9fc4e535c120",
+          "startPositionMs": 21417,
+          "title": "QA File Path"
+        },
+        "onFailure": null
+      }
+    ],
+    "onStepFailure": "abort",
+    "ui": {
+      "hint": null,
+      "focus": null
+    }
+  }
+}
