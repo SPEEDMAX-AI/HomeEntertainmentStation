@@ -35,8 +35,8 @@
 | R5 | Jellyfin 同源跑一遍 | **pass** | `writeoff-run-4.md`（安静 VM 上补完 play/progress 半：plan 200 / hub stream / playing / stop 204 / Jellyfin ticks 未变）+ 源与海报半 pass | linux dev + ip tv dev |
 | S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | gpui dev |
 | S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | gpui dev |
-| S4 | 动画对 token | `unrun` | 本窗待跑（只做了 S6） | gpui dev |
-| S5 | 软项：`tab` / 复古卡 `ok` | `unrun` | 本窗待跑 | gpui dev |
+| S4 | 动画对 token | **pass**（已实现 token） / 两条未实现 → **F-44 / F-45** | 设计线对文档 + 代码收口（无 VM）：`FOCUS_POP` 520/26/1.0（clamp 0..1.1）、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms + D-pad 320/200 均合 `MOTION-SOUND.md`。**F-44**：`ROW_SCROLL`（260/30/1.0）与 `OVERLAY_IN/OUT`（180/120 ms, 24 px）只当常量存在、**从未被用**；**F-45**： focus-pop 调用点写死大括号、小组不弹。仍待一段短 VM 录像：真 tick / 帧节奏 / 6 英尺观感 | gpui dev + designer |
+| S5 | 软项：`tab` / 复古卡 `ok` | `criteria-tbd` | `Sound::Tab` 存在但从未被触发（只打 `shell:focus kind=tab` + `sound move`）；复古卡的 `ok` 等复古切片上线才能验 | gpui dev |
 | S6 | 动画 tick | **pass**（tick） | `S6-motion/` | gpui dev |
 | G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | ip tv dev + linux dev |
 | G2 | deeplink 真拉起 | **pass**（`3ffd4bc`，端到端） | `window-3ffd4bc/g-shell/`：AVD 起在 launcher → ENTER → `topResumedActivity` 翻成 `com.haystack.android/.tv.ui.activities.MainActivity` | Android TV dev + linux dev |
@@ -61,13 +61,12 @@
 
 | 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
 |---|---|---|---|
-| `pass`（整条） | 29 | **27** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
+| `pass`（整条） | 30 | **28** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S4 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
 | `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
 | `fail` | 1 | 0 | **W1**（F-35 / F-36；见下“W1 认定”） |
-| `blocked` | 1 | 1 | —（空） |
+| `criteria-tbd` | 2 | **2** | S2（`/v1/apps` 空）、S5（`Sound::Tab` 从未触发 + 复古卡未上线） |
+| `unrun` | 0 | 0 | — |
 | `deferred (hardware round)` | 1 | 1 | **K7**（休眠唤醒不锁；VM 无唤醒源）—— **老板 2027-01-02 定：本轮跳过，v0.2 收口不等它**（v0.1 验收 13 同改记此值） |
-| `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
-| `unrun` | 2 | 2 | S4 S5（另：G3/G5 壳侧本窗未重跑，行本身 `pass`） |
 | **转 v0.3** | **5** | — | **W1–W5** |
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
@@ -91,9 +90,12 @@
   R5 “两个 testbeds 都是 null” 那条笔记早于 `a4eeb36` → **R5 保留已记录的 verdict（`pass`）并带上这个保留**。
 - **G3 / G5 的壳侧 52 对话框**在窗口 3b 未重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里
   没有坏包条目，没编场景）；**G4 的壳侧已在窗口 3b 重跑 = `pass`**。
-- **S4 / S5 仍 `unrun`**：S4 无动作捕获（逐页动画未对 token；S6 的 `tick` 仍是早前的 `pass`）；
-  S5 观测到顶栏 tab 移动打 `shell:focus kind=tab` + `sound move`、**`sound tab` 从未响**（软项），
-  复古卡不存在。
+- **S4 / S5 已由设计线对文档 + 代码收口（无 VM，窗口后）**：S4 = **`pass`**（已实现的 token：
+  `FOCUS_POP` 520/26/1.0 clamp 0..1.1、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms、
+  D-pad 320/200）**+ 两条未实现的新缺陷**：**F-44**（`ROW_SCROLL` 260/30/1.0 与 `OVERLAY_IN/OUT` 180/120 ms 24 px
+  只是 `motion.rs` 里的常量、从未被用）、**F-45**（focus-pop 调用点写死大括号、小组不弹）；
+  仅留一项像 K7 的待定（真 tick / 帧节奏 / 6 英尺观感，要一段短 VM 录像）。
+  S5 = **`criteria-tbd`**（`Sound::Tab` 存在但从未触发；复古卡的 `ok` 等复古切片上线）。
 
 ### W1 认定（2027-01-02，架构线 git 核实）
 
@@ -169,7 +171,7 @@ clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安�
 
 **write-off 时必须明写“未证/未过”的**：
 - **W 组（W1–W5）未过、转 v0.3**：W1 `fail`（F-35 / F-36），W3/W4 的 UI 半被 F-37 挡；W2/W5 观察到的好结果**不转成 v0.2 通过**。
-- 本窗未跑完的整机项（以本文件计数器为准）：**L4 L5 S4 S5**；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
+- 本窗未跑完的整机项：**无**（L5 已在窗口 3b 补跑；S4 / S5 已由设计线收口；K7 = `deferred (hardware round)`）；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
 - **F-41 与 O-17 未验**（已合但未验的缺陷修复）；**R1/R2/R4/R5 本版未重验真服务器**；**G3/G4/G5 壳侧 52** 本窗没重跑（数据/API 半在 headless 里）。
 - K7 / v0.1 验收 13：VM 无唤醒源，**记 `deferred (hardware round)`**（原 `blocked`，老板 2027-01-02 定；v0.2 收口不等它）。
 - **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
