@@ -65,6 +65,18 @@
 4. **显式 `--vo=gpu-next` 对照已补（从「待补」升级为「已测」）**：同 VM/同文件/同参数下 `--vo=gpu-next` 在 ~35.7 s 后 socket 无应答、日志 **23 条 `expect bad rendering 24`** → 确实复现冻结；`--vo=gpu` 不复现。
 5. **仍待验**：**真机 / 真 GPU**（VM 的 Mesa virgl 不代表真机）；**`LIBGL_ALWAYS_SOFTWARE=1` 不进产品代码/unit**（环境侧兜底另开）。代码注释里那句「显式 `--vo=gpu-next` 对照待补」是出笔时写的，不改历史提交，以本记录为准。
 
+## R3 — bug-fix mode 第一批（owner 口径 2027-01-02；冻结 A 照旧，无新功能/新端点/新行）
+
+**基线**：`origin/dev` = `7cbbc73`。**范围就是这张表**（不动别处）；每条一个缺陷一个 commit，允许多人各开子线程并行（规则 C），但同一文件别撞；**由发版线按本表顺序合**。
+
+| # | 分支 | sha | 改了什么 | 守门 |
+| --- | --- | --- | --- | --- |
+| 1 | `origin/fix/dev-run-image-tag`（**环境线**） | **`7eafcdf`** | dev 容器工具：镜像 tag 带 Dockerfile 内容哈希（`hes-dev:local-<sha12>`，`HES_DEV_IMAGE` 仍可覆盖）、`up` 打印 `(up to date)` / `(building from <dir>)`、基础镜像变了就重建容器、构建失败不再被吞；README 说明「镜像跟着当前检出的 Dockerfile」。**非产品代码** | 单笔、只 `apps/hub/deploy/dev/{run-dev.sh,README.md}`（+47/-11）；试合无冲突；hub 41 + shell 5 套件全绿；**不用重装** |
+| 2..n | shell 线 R3 缺陷（**待推 sha**） | awaited | **F-35** 海报墙卡片比例（本版 ≈315×590 px ≈1:1.87，应 2:3）；**F-36** 墙内无 `shell:focus` + 首页不滚（**+ 3b：从顶栏 `全部影片` tab 进墙后焦点留在 tab、四向全 `edge`；`viewAll` 卡 ENTER 不开墙**）；**F-37** 行横向滚动；**顶栏时钟**对比度/右缘被裁；**无封面占位改壳侧**（owner 拍：**壳留无封面占位**；壳的 commit 带着就进 R3，没带就由发版线记 still-open、不记 fail） | 等 sha；一条一事、只 `apps/shell/**`（动 `hes-proto` 先告架构线）；到了逐一试合 + 两个 workspace 绿 |
+| 2..n | hub 线 **O-8** 日志修复 / **O-10** artwork 继承（**待推 sha**） | awaited | 两笔各一个 commit（owner 已批准）；**入 R3 或另开 R4 由架构线排**（若进了 R3，发版线重跑 headless 25/25；若 R3 只壳，`3ffd4bc` 上的 25/25 照旧有效） | 等 sha；逐一试合 + 两个 workspace 绿 |
+
+**窗口（守门之后，来自发版线的计划，owner 已批）**：在 `vm-qa` 上**一段连贯的 ~75–90 分钟**；`vm-dev` 关、AVD 除非需要否则不起、**别人不得驱动界面**（规则 9/10）、**窗口内不装机（后续修复算新的一轮）**。分区：**A = R3 修复项**；**B = L5 / S4 / S5**（上轮未跑、must-run，并入本轮）；**C = G3–G5 壳侧半**；**K7、S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份，不要两份）**。
+
 ## 格式（以后每一轮照此）
 
 - **R*n* — 标题**：基线 sha、表（# / 分支 / sha / 改了什么 / 守门）、绿门结果、还欠什么。
