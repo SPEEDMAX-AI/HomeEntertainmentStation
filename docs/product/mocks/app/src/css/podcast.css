@@ -1,0 +1,58 @@
+/* Podcast family - frames 54 (the Podcasts row), 55 (the show page), 56 (an
+   episode playing) and the episode row 58 lists a series' season with.
+   Layout only: every colour, type face, radius and the four-corner brackets
+   below comes from speed.css / mock.css. A show's cover is 1:1 and is one tile
+   of a wallpaper sheet that already ships in the repo (ThumbTile), as the album
+   sleeves on 31/32/34 are: the mock set has no podcast cover art and invents no
+   new image file. Every rule is scoped to this family's own class names, so the
+   sheet is safe to load eagerly for every frame (src/families.css.js). */
+
+/* ---------- the 1:1 show cover ---------- */
+/* The sleeve's own box. mock.css `.art` is the 16:9 row thumbnail and .card owns
+   its 300 px width, so this only gives the box its square and the tile offset
+   for that shape: the same -10.2 % the 300x300 music sleeve uses, because a
+   square box crops the 6x2 sheet identically (media-playback.css `.tilecrop`). */
+.art.sq { height: auto; aspect-ratio: 1 / 1; --cy: -10.2%; }
+
+/* ---------- 55: the show page ---------- */
+/* The detail page's shape (21) with a 1:1 cover instead of a 2:3 poster and no
+   rail: a podcast has no versions to list, and its cover is square. The type
+   under the title (`.detail-title`, `.detail-meta`, `.detail-overview`,
+   `.actions`, `.seasons`, `.ep-list`) is media.css, so the show page reads the
+   same as a series page with one column fewer. */
+.pod { display: flex; align-items: flex-start; gap: 44px; }
+.pod .art { flex: none; width: 300px; }
+.pod-main { flex: 1; min-width: 0; }
+
+/* The episode group is media.css `.ep` (as 21 draws an episode), with the
+   episode's date or code in the index column and the played mark in its own
+   column, so the running times still line up down the list. A played episode
+   reads quiet (--ink-2) and carries the check; one left half-way keeps the
+   accent bar. 55 draws it as a podcast show's episode group, 58 as a series'
+   season list. */
+.pod-ep .ep-state {
+  flex: none;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  color: var(--ink-3);
+}
+.pod-ep .ep-state .ico { width: 22px; height: 22px; }
+.pod-ep.played .ep-title { color: var(--ink-2); }
+
+/* An episode row that is the focus stop (58) wraps its own brackets, and its
+   pill sits just outside the row's right end - where 34's track rows and 21's
+   version rows put theirs, 14 px out so it clears the screen's 88 px margin. */
+.pod-ep.focus { z-index: 5; }
+.pod-ep .flag {
+  left: 100%;
+  right: auto;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 14px;
+}
+
+/* 56 is 32's page with the show's cover and no queue panel: it adds no rule of
+   its own (`.np`, `.np-body`, `.np-artist`, `.np-progress`, `.np-controls`,
+   `.ctl`, `.track` and `.val` are media-playback.css). */
