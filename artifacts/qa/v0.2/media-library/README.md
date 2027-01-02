@@ -1,0 +1,109 @@
+# Test media library — first pass evidence (v0.2 R4 #34)
+
+Everything here was taken on `vm-qa` (commit `387ccb3`, sha of the hub/shell install at the
+time) against the new library at `<checkout>/qa/.media/` shared over SMB.
+
+## What the shots show
+
+| shot | what it is | source |
+|---|---|---|
+| `shots/05-05-poster-wall.png` | poster wall (`查看全部` of the `all` row): real TMDB posters, 2:3 | `emby` + `jellyfin` |
+| `shots/15-15-search-submitted.png` | search `bonanza` → 3 results (emby + 2 folder) | emby/folder |
+| `shots/08-08-after-back.png` | wall after playing one movie; posters still real | emby/jellyfin |
+| `shots/18-18-series-detail.png`, `20-20-state.png` | home rows after a play: **Continue watching 6** with **A Bucket of Blood** (real poster, progress bar) | `emby` |
+| `shots/23-23-series-detail.png`, `24-24-detail-try.png` | poster wall around the Bonanza series cards | emby/jellyfin/folder |
+
+## What is NOT right yet (measured, not guessed)
+
+- **Placeholder cards exist.** In the wall, episode cards (`Boomerang`, `Bowery at Midnight`,
+  `Blood on the Sun`, `Blue Steel`) and the `folder`-source Bonanza card show the letter
+  placeholder instead of art. The hub DB at this moment: emby episodes 190/221 carry a poster,
+  17/221 miss `overview`; jellyfin movies 225/225 poster, 4/225 miss `overview`. Zero-missing
+  is not met yet.
+- **`qa-library-movies` (folder route) has 1 item, not 211.** All 211 fake files are hardlinks
+  to one `fake.mp4`, so their D1 fingerprint (size + head + tail hash) is identical and the
+  store resolves every candidate onto the same item (`item_identity`: 211 rows, 1 `item_id`).
+  The shows source in the same cycle did **not** collapse (234 identities → 234 items), so the
+  outcome also depends on batch order — a hub-line question as much as a library one.
+- **A series is keyed per `Season NN` directory.** `qa-library-shows` produced **13 series** for
+  6 shows: `folder.rs` builds the series key from the episode's own directory
+  (`series:/…/shows/bonanza [tmdbid-1018]/season 01`), so every season becomes its own card.
+  The connector's own test only has one season (`folder_media.rs:226`).
+- The 17 Superman shorts have no `tmdb_id` in the dataset → no sidecars → placeholder cards.
+
+## Second pass — recent catalogue (`shots-v2/`, `qa/v02/media/build_recent_library.py`)
+
+The 1910s–1960s public-domain set was replaced by **recent TMDB titles** (2022–2026), built by
+`qa/v02/media/build_recent_library.py`:
+
+- **40 movies** (2026 popular/now-playing, e.g. *Club Kid*, *Michael*, *The Angry Birds Movie 3*):
+  `poster.jpg` 720×1080 (2:3), `fanart.jpg` 1920×1080 (16:9), `.nfo` with title/year/plot/runtime/
+  genres/tmdb id/rating.
+- **3 shows / 6 seasons / 46 episodes** (*FROM*, *Tulsa King*, *Bad Monkey*): show poster + backdrop
+  + `tvshow.nfo`; per season `Season NN/` with `poster.jpg`; per episode `<stem>.nfo` (title, plot,
+  air date, runtime) + `<stem>-poster.jpg` 640×360 (16:9 still). Episodes or shows without an
+  overview/still on TMDB are **dropped**, not shipped (`skipped: 39` in the report).
+- **Unique fake files** — every `.mp4` is a `-c copy` remux of `_source/fake_template.mp4`
+  (0.49 MB, 1080p h264 + aac, 60 s) with a per-item `title`/`comment` tag, so the bytes differ:
+  **86 mp4 files, 86 distinct sha256**. That fixes the fingerprint collapse from the first pass.
+
+Completeness after the rescan (hub DB, `qa/v02/media/completeness.py`):
+
+| source | kind | total | poster | backdrop | overview | year |
+|---|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode | 46 | 46 | 0 | 46 | 46 |
+| `qa-library-shows` | series | 6 | 6 | 0 | **0** | **0** |
+| `emby` | movie / episode / series | 54 / 46 / 3 | 50 / 46 / 3 | 40 / 0 / 3 | 43 / 46 / 3 | 48 / 46 / 3 |
+| `jellyfin` | movie / episode / series | 54 / 46 / 3 | 54 / 46 / 3 | 48 / 0 / 3 | 50 / 46 / 3 | 49 / 46 / 3 |
+
+The `emby`/`jellyfin` movie rows include the **14 old fixture movies** (`hes-fixtures/media`), which
+is where the remaining poster/overview misses come from — the QA library itself is complete.
+
+Still wrong, and reported rather than worked around:
+
+- **Series overview/year is missing on the folder route** (`qa-library-shows` series 0/6): the folder
+  connector does not read `tvshow.nfo` for the series container — only per-episode `.nfo`. The
+  same shows through `emby`/`jellyfin` have 3/3 overview + backdrop.
+- **Series are still keyed per `Season NN`** → `qa-library-shows` reports **6 series for 3 shows**
+  (one per season directory). That is the hub-side finding from the first pass; the architect has
+  it as R4 #40 (hub line).
+- The `all` wall also still carries old fixture items (e.g. photos), so a few placeholder cards in
+  the screenshot are fixture items, not the new library.
+
+
+## Third pass — music, photos, podcasts, IPTV
+
+All built into the same `qa/.media/library/` and registered as hub folder/live sources:
+
+| source | items | notes |
+|---|---|---|
+| `qa-library-music` | **83** (6 albums, 6 artists, 71 songs) | Deezer chart albums 2023+, 600×600 covers, 20 s tone tracks with ID3 tags |
+| `qa-library-photos` | **44** (4 albums, 40 photos) | Openverse CC0/PDM/CC-BY, native aspect, EXIF date/title/creator/licence, 600×600 album covers |
+| `qa-library-podcasts` | **0** | files are in place (`Podcasts/<Show>/show.nfo` + `cover.jpg` + episodes); the folder connector's podcast convention needs the **R6 #1** build, not installed yet |
+| `qa-library-live` | **40 channels, 40 with programmes** (1910 programmes) | iptv-org public US playlist + today's guide; real `tvg-id`/`tvg-logo`/`group-title`; streams point at the VM loop files |
+| `qa-library-movies` / `-shows` | 40 / 52 | recent catalogue from the second pass |
+
+Completeness (hub DB after the rescans): music albums/artists/songs 6/6 + 6/6 + 71/71 posters;
+photos albums 4/4 + 40/40 posters, 40/40 year; live 40/40 with programmes; movies 40/40
+poster+overview+year; episodes 46/46 poster+overview; series 6/6 poster but **0/6 overview**
+(the `tvshow.nfo` gap).
+
+**Not built:** Steam games (`appdetails` artwork/description/release date/developer) — still
+outstanding, together with the movie/series detail-page screenshots (they need the un-installed
+`dev` build with the synopsis and the podcast contract).
+
+
+## What worked (first pass, still true regardless of catalogue)
+
+- `qa/.media/` (211 movies, 17 shorts, 6 series / 221 episodes, 6 real sample clips) on the
+  Windows host, bind-mounted read-only into a samba container on `127.0.0.1:1445`,
+  `mount.cifs //10.0.2.2:1445`-style mount on the VM via `/etc/fstab` (survives reboot,
+  `nofail`), nothing copied into the VM's small `/home`.
+- Jellyfin (8097) and Emby (8096) both scraped TMDB: 225 movies, 6 series, 13 seasons, 221
+  episodes each (211 new movies + the 14 fixture ones); a detail fetch returns a real
+  overview, genres, Tmdb/Imdb ids, Primary/Logo/Thumb images.
+- Folder connector reads the TMDB sidecars: `.nfo` + `poster.jpg` (720×1080, 2:3) for movies,
+  `poster.jpg` + per-episode `.nfo` + `<stem>-poster.jpg` stills for series.
+- Playing a movie from the remote library works over the mount: `Continue watching` shows
+  `A Bucket of Blood` at 35 167 / 60 000 ms.

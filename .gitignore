@@ -37,3 +37,7 @@ captures/
 # Python bytecode from qa/v01 scripts
 __pycache__/
 
+# QA test media library (fake-video tree + real sample clips + generated TMDB sidecars).
+# Rebuild with qa/v02/media/README.md; the bytes never belong in git.
+qa/.media/
+

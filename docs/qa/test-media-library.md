@@ -1,0 +1,188 @@
+# QA test media library
+
+The manual QA media library: **real metadata + artwork, fake media files**. It is not in git —
+only this page, the generators under `qa/v02/media/` and the `.gitignore` line are.
+
+## Where it lives
+
+| | path |
+|---|---|
+| In this checkout (gitignored) | `qa/.media/` |
+| Absolute, this machine | `C:\Users\xjttt\AppData\Local\Delta\worktrees\xdamagh0h33a\HomeEntertainmentStation\qa\.media` |
+| On `vm-qa` | mounted at `/mnt/hes-qa-media` (read-only, never copied in) |
+
+```
+qa/.media/
+  _source/    fake.mp4 (one template), movies.csv, series.csv, sidecars-report.json,
+              podcasts-report.json
+  library/    Movies/ Shorts/ Shows/ Podcasts/   ← the fake-video library + real sidecars
+  samples/    6 real public-domain clips (different resolutions/codecs/durations)
+```
+
+## Build it (new machine)
+
+1. **Fake video** — one 60 s 1080p clip with audio, hardlinked into every title:
+   `ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=24 -f lavfi -i sine=frequency=440 -t 60 -c:v libx264 -preset veryfast -c:a aac -shortest qa/.media/_source/fake.mp4`
+2. **Tree** — `make_fake_library.ps1 -Source <fake.mp4> -Root qa/.media/library` (from
+   `delta-research/dataset`; produces `Movies/<Title (Year)> [tmdbid-N]/<Title (Year)>.mp4`,
+   `Shorts/…`, `Shows/<Series> [tmdbid-N]/Season NN/<Series> - SxxEyy - <Episode>.mp4`).
+   On Windows PowerShell 5.1 the script must be re-saved as UTF-8 **with BOM** and run next to
+   `movies.csv`/`series.csv`, or it fails to parse (`Missing closing '}'`).
+3. **Real metadata (TMDB sidecars)** — `TMDB_API_KEY=... python qa/v02/media/tmdb_sidecars.py
+   --library qa/.media/library --movies-csv …/movies.csv --series-csv …/series.csv --report
+   qa/.media/_source/sidecars-report.json`. The key is read from the environment only and is
+   never written to the repo, the docs, a log or a commit. Writes per movie `poster.jpg`
+   (720×1080, 2:3) + `<stem>.nfo`; per series `poster.jpg` + `tvshow.nfo`; per episode
+   `<stem>.nfo` + `<stem>-poster.jpg` (16:9 still).
+4. **Sample clips** — real films of different resolutions, downloaded directly from
+   `movies.csv`'s `direct_download_url` (not `download.ps1` wholesale); spec + sha256 + URL in
+   the round evidence.
+5. **Podcasts (real metadata from iTunes, fake audio)** — the hub's podcast source is a
+   `library_kind = "podcast"` folder (`apps/hub/crates/hes-connectors/src/folder.rs::scan_podcasts`,
+   contract on `feat/hub-podcast-contract` `8d38b59`): one show per **direct subdirectory**,
+   one episode per audio file inside it. iTunes' public lookup API needs no key:
+   `python qa/v02/media/podcast_library.py --root qa/.media/library/Podcasts --report
+   qa/.media/_source/podcasts-report.json` (needs `ffmpeg` on PATH). What it writes per show:
+   `show.nfo` (`<title>` `<plot>` `<genre>`), `<NN - Title>.mp3` + `<NN - Title>.nfo` per episode
+   (`<title>` `<plot>` `<runtime>` in minutes), `cover.jpg` (600×600, inherited by every episode).
+   Episodes are the newest few from the show's own feed, numbered `01…` **oldest first** so
+   `data.episode` rises with time; `Podcasts/Hard Fork` · `The Daily` · `Huberman Lab` today.
+   The titles, plots, dates, durations, genres and covers are real; the audio is a 14–28 s
+   ffmpeg tone, **different length and tone per episode** so no two carriers share a D1
+   fingerprint (R4 #41), and the report lists every size. Two deliberate gaps: no `<year>` on a
+   show (iTunes gives the newest episode's date, not the start year — not guessed), and the
+   characters Windows refuses in a file name are replaced in the stem (the real title lives in
+   the `.nfo`, which the hub prefers over the name).
+
+## Share it to the VM (SMB via Docker on the Windows host)
+
+```
+docker run -d --name hes-qa-smb -p 127.0.0.1:1445:445 \
+  -v '<checkout>\qa\.media:/mount:ro' dperson/samba -s "media;/mount;yes;yes;yes"
+```
+
+On the VM (`/mnt/hes-qa-media`, survives reboot via `/etc/fstab`):
+
+```
+//10.0.2.2/media /mnt/hes-qa-media cifs port=1445,guest,vers=3.0,uid=1000,gid=1000,file_mode=0644,dir_mode=0755,nofail,_netdev 0 0
+```
+
+`//10.0.2.2` is the qemu user-net gateway to the host loopback. `mount.cifs` options must stay
+world-readable (`0644/0755`) — Jellyfin runs as `jellyfin` and Emby as a dynamic user.
+
+## Point the readers at it
+
+- **Jellyfin (8097) / Emby (8096)** — two libraries each (`QA Movies` → `library/Movies`,
+  `QA Shows` → `library/Shows`). A library created through the API starts with
+  `TypeOptions: []` and `EnableInternetProviders: false`, so nothing is ever scraped: the
+  libraries must be created (or updated) with `MetadataFetchers`/`ImageFetchers = [TheMovieDb]`
+  and `EnableInternetProviders: true`. Emby's `DELETE /Library/VirtualFolders?name=…` answers
+  500 — delete by `Id`.
+- **HES hub folder sources** — `~/.config/hes/hub.toml` gets `qa-library-movies`
+  (`library_kind = "movie"`) and `qa-library-shows` at `/mnt/hes-qa-media/library/…`, plus
+  `/mnt/hes-qa-media/library` in `media_roots`. Restart the hub (`systemctl --user restart
+  hes-hub`); the config sources are scanned on start. The podcast shelf is its own source:
+
+  ```toml
+  [[sources]]
+  id = "qa-library-podcasts"
+  name = "QA Podcasts"
+  connector = "folder"
+  location = "/mnt/hes-qa-media/library/Podcasts"
+  library_kind = "podcast"
+  ```
+
+  (`library_kind` is the TOML key; the connector schema spells the same field `libraryKind`.)
+
+## The catalogue (recent titles, 2022–2026)
+
+`qa/v02/media/build_recent_library.py` builds the movie/series part from TMDB's popular/now-playing
+lists, filtered to 2022+ and to items that actually have the metadata:
+
+| type | layout | artwork slot sizes |
+|---|---|---|
+| movie | `library/Movies/<Title (Year)> [tmdbid-N]/<Title (Year)>.mp4` + `.nfo` | `poster.jpg` 720×1080 (2:3), `fanart.jpg` 1920×1080 (16:9) |
+| series | `library/Shows/<Name> [tmdbid-N>/poster.jpg` + `fanart.jpg` + `tvshow.nfo` | poster 720×1080, backdrop 1920×1080 |
+| season | `Shows/<Name>/Season NN/` | `poster.jpg` 720×1080 where TMDB has one |
+| episode | `Shows/<Name>/Season NN/<Show> - SxxEyy - <Episode>.mp4` + `.nfo` | `<stem>-poster.jpg` 640×360 (16:9 still) |
+
+Every fake `.mp4` is a `-c copy` remux of `_source/fake_template.mp4` (0.49 MB, 1080p h264 +
+aac, 60 s) with a per-item `title`/`comment` tag, so **every file has different bytes** — the hub's
+identity is a content fingerprint and byte-identical files collapse into one item (measured in the
+first pass: 211 hardlinked fakes → 1 item).
+
+No placeholders: an item without a poster, overview, backdrop (movies/shows) or overview + still
+(episodes) is **dropped**, not shipped — every drop is listed in
+`_source/recent-library-report.json` under `skipped` with its reason.
+
+## Reading it back — completeness
+
+`qa/v02/media/completeness.py /home/arch/.local/share/hes/hub.db` prints per source/kind totals
+and how many carry poster, backdrop, overview and year. Last measured after the rescan:
+
+| source | kind | total | poster | backdrop | overview | year |
+|---|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode | 46 | 46 | 0 | 46 | 46 |
+| `qa-library-shows` | series | 6 | 6 | 0 | 0 | 0 |
+| `emby` | movie / episode / series | 54 / 46 / 3 | 50 / 46 / 3 | 40 / 0 / 3 | 43 / 46 / 3 | 48 / 46 / 3 |
+| `jellyfin` | movie / episode / series | 54 / 46 / 3 | 54 / 46 / 3 | 48 / 0 / 3 | 50 / 46 / 3 | 49 / 46 / 3 |
+
+The `emby`/`jellyfin` movie rows include the 14 old fixture movies, which is where the remaining
+misses come from. Two known gaps on the folder route, reported not worked around:
+
+- **series overview/year is 0/6** — the folder connector does not read `tvshow.nfo` for the series
+  container (per-episode `.nfo` is read). The same shows via emby/jellyfin are 3/3.
+- **one series per `Season NN` directory** — the connector builds the series key from the episode's
+  own directory, so 3 shows with 2 seasons each come back as 6 series (hub-side row, R4 #40).
+
+## The other types (music, photos, podcasts, IPTV)
+
+| type | generator | layout | metadata source + licence | slot / size |
+|---|---|---|---|---|
+| music | `qa/v02/media/build_music.py` | `library/Music/<Artist> - <Album>/NN - <Track>.mp3` + `cover.jpg` + `folder.jpg` | Deezer public chart API (recent albums, 2023+), real artist/album/track/date | album cover 600×600 (1:1); track = 20 s tone with ID3 title/artist/album/track/date |
+| photos | `qa/v02/media/build_photos.py` | `library/Photos/<Album>/NN - <Title>.jpg` + `cover.jpg` | Openverse CC0 / PDM / CC-BY photos | native aspect (never cropped), max side 1600; album cover 600×600; EXIF DateTimeOriginal, title, creator, licence |
+| podcasts | `qa/v02/media/podcast_library.py` (QA acceptance line) | `library/Podcasts/<Show>/show.nfo` + `cover.jpg` + `NN - <Title>.mp3` + `NN - <Title>.nfo` | real show metadata; fake audio, all ten sizes distinct | show artwork 1:1 |
+| IPTV | `qa/v02/media/build_iptv.py` | `library/Live/iptv.m3u` + `guide.xmltv` | iptv-org public US playlist + today's EPG | 40 channels, real `tvg-id`/`tvg-logo`/`group-title`, 1910 programmes; stream URLs point at the VM's loop files so playback works offline |
+
+MusicBrainz was tried first for the music catalogue and answered **503** from this host, so the
+source is Deezer's public chart API (no key). The `library_kind` values the hub reads:
+`music` → one album per directory (the directory name is split on ` - ` into artist / album),
+`photo` → one album per directory, one `photo` per image.
+
+### Podcast: what the connector reads today
+
+**Nothing yet on this install.** `qa-library-podcasts` scans to **0 items**: the folder
+connector's podcast convention (`library_kind = "podcast"`, `show.nfo`, `Podcast` /
+`PodcastEpisode` kinds) lands with **R6 #1** (merged to `dev` as `5c64261`, installed only with
+the next hub build). The library files are in place and ready for that build.
+
+### Sources registered in `hub.toml`
+
+`qa-library-movies`, `qa-library-shows`, `qa-library-music`, `qa-library-photos`,
+`qa-library-podcasts`, `qa-library-live` (the live one is `connector = "live"`, location
+`file:///mnt/hes-qa-media/library/Live/iptv.m3u`). All at `/mnt/hes-qa-media/library/…`;
+`media_roots` also carries `/mnt/hes-qa-media/library`.
+
+### Completeness after the rescan (all six sources)
+
+| source | kind | total | poster | overview | year |
+|---|---|---|---|---|---|
+| `qa-library-movies` | movie | 40 | 40 | 40 | 40 |
+| `qa-library-shows` | episode / series | 46 / 6 | 46 / 6 | 46 / **0** | 46 / 0 |
+| `qa-library-music` | album / artist / song | 6 / 6 / 71 | 6 / 6 / 71 | n/a | n/a |
+| `qa-library-photos` | album / photo | 4 / 40 | 4 / 40 | n/a | 40 |
+| `qa-library-live` | live | 40 | n/a (logos are URLs) | n/a | n/a |
+| `qa-library-podcasts` | — | **0** | — | — | — |
+
+The one remaining overview gap is the folder-route **series** row (0/6): the connector reads
+per-episode `.nfo` but not `tvshow.nfo` (reported to the architect alongside R4 #40).
+
+## What each route reads today
+
+| reader | layout it reads | today |
+|---|---|---|
+| hub `folder` connector | movie: `<stem>.nfo` + `poster.jpg`; series: `poster.jpg` in the series dir, `<stem>.nfo` + `<stem>-poster.jpg` per episode | sidecars are read (title/year/plot/runtime/genres/tmdb id + poster) |
+| hub `folder` connector, `library_kind = "podcast"` | `<Show>/show.nfo` + `<Show>/NN - Title.mp3` + `<Show>/NN - Title.nfo` + `<Show>/cover.jpg` | real show plot/genre, episode title/plot/runtime, show cover on every episode; `Podcasts` row → show cards, detail's `Episodes` group → the episode list |
+| Jellyfin / Emby | own TMDB scraping (they ignore `.nfo` plot while their NFO reader is off) | full TMDB metadata: overview, genres, Tmdb/Imdb ids, posters, stills |
+| hub `emby` / `jellyfin` connectors | the servers' APIs | real posters + overviews for movies/series/episodes |
