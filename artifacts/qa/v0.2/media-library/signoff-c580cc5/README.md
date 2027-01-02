@@ -1,5 +1,15 @@
 # Sign-off walk — `c580cc5`, 1920×1080
 
+# Sign-off walk — `c580cc5`, 1920×1080
+
+> **Correction (QA frame audit):** eight frames of this pass were mislabelled — the capture run drifted
+> after `10-09` into the podcast detail → episode → F-39 dialog, so `06-05`, `07-06`, `11-10`…`16-15`
+> showed the wrong screens (four of them byte-identical). **Those eight files were removed** and the
+> eight screens — poster wall, series detail + episode list, podcast episode list, photo album detail,
+> photo rows, live + EPG detail, games row, settings — were re-shot on the same build and verified per
+> file in **`../recheck2-c580cc5/`** (distinct sha256, each frame opened). The table below keeps only
+> the frames that are what their name says.
+
 **Build:** `hub:start t=0 commit=c580cc5` / `shell:first_frame t=143 commit=c580cc5` (after the
 lock restore; the install's own line was `t=160`). Rollback point
 `~/hes-backup/c580cc5-20270102-120444` (`hes-c580cc5.tgz`, sha256
