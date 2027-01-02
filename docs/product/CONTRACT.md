@@ -90,6 +90,8 @@ HomeTab { pluginId, title }
 
 行由 hub 生成并排序；`total` 与 `items.size` 分开；`viewAll` 是数据不是 UI 推断；`revision` 必须能按连接器粒度变（见裁决 A10）。
 
+`HomeRow.title` is the area label from `PRD.md` §12.2. `continue` is `Continue watching`, `recent-games` is `Recently played`, `all` is `All`. A live group is `Live TV · <group>`, including `Favourites`, `Recent`, and `Ungrouped`. `retro:games` is `Retro games`. `photo:albums` is `Photo albums` (one row). `music:artists` is `Music · Artists` and `music:albums` is `Music · Albums`. `files:root` is `Files`, `inputs` is `Inputs`. `Android TV` and `Videos` are reserved labels, not rows the hub sends today: there is no Android TV or personal-video `RowKind`. Google TV items stay on `continue` and `all`. If a dedicated Android TV row is ever added, its title is `Android TV · <device>`. The separator is ` · ` (space, U+00B7, space). This pass changes only `HomeRow.title`. `viewAll.label` and empty-state copy stay as they are. No new rows, screens, or tabs.
+
 `widgets` 和 `tabs` 只列已启用的插件，不是内容行，也不占 `rows[].kind`。两个数组都为空时，界面上不画 widget、不画 tab 栏。widget 画在内容行之外，一个 widget 一排，高度不超过一行，不能把内容行挤掉。不要把多个 widget 合成一条没有标题的 `widgets` 行。
 
 每一排的标题来自 `HomeWidget.title`，由 hub 给，壳照着画，字体和内容行标题同一档。块里面只有这块 widget 的内容，名字不写在块内。没有内容的 widget 不画，也不留空标题。壳上这一排的 key 是 `widget:<pluginId>`。焦点仍是 `FocusId.Widget(pluginId)`，不复用内容行的 `rowId`。
