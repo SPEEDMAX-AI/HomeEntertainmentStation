@@ -17,7 +17,7 @@ export default {
     tag: 'SPEC',
     num: 'v1.0 · 40',
     name: 'Smart home row',
-    note: 'v1.0 — a home row, not a page: scenes first, devices, max 8 from the hub. OK runs one action in place; the status text is the readback.',
+    note: 'v1.0 — a home row, not a page: scenes first, devices, max 8 from the hub. OK runs one action in place; the status text is the readback. Sixth card peeks on purpose.',
   },
   screen: {
     topBar: {

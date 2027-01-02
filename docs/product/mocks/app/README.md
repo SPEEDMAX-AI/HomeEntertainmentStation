@@ -127,10 +127,10 @@ app/
 
 ## State
 
-The port is closed: **59 of 59 frames** render from fixtures through this
+The port is closed: **67 of 67 frames** render from fixtures through this
 component layer, at `differing pixels 0 of 2073600, max channel delta 0`. The
 hand-written HTML frames and `play.html` are retired; the app is the source of
-truth for the mock set, and the 59 PNGs live in `../baseline/` as the golden
+truth for the mock set, and the 67 PNGs live in `../baseline/` as the golden
 regression reference the export compares against.
 
 Still to come (R5 #1b): the interactive keyboard walkthrough. It drives the same
