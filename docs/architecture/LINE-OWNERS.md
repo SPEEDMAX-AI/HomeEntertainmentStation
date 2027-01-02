@@ -38,6 +38,6 @@
 1. 新建或改名一条线：在本文件 A 表里登记（名字 + thread ID + 持有什么）。
 2. 线程收工：从 A 表移到 B 表，并在它的最后一条消息里写一句「已完工、只作存档，不再派活」。
 3. 区域归属变了：同时改本文件与 `AGENTS.md` 的**区域**表（`AGENTS.md` 保持不写线程名）。
-4. 环境三档（dev 容器 / Windows AVD / 验收 VM）见 `ARCHITECT-DECISIONS.md` 的 **D15**。
+4. 环境三档（dev 容器 / Windows AVD / 验收 VM）见 `ARCHITECT-DECISIONS.md` 的 **D15**：dev 容器**GPU 优先、软件兜底**（`HES_DEV_GPU=0` 强制软件；同一 GPU 路后续给模型训练/推理用）；**验收 VM 可多台并存**（环境线起 `vm-dev`/备用，`vm-qa` 仍归 QA 独占），`vm-dev` 之类共用台归环境线管；**Android TV 线的默认测试环境是宿主 Windows 上的 AVD**，**AVD-in-VM 只在 E2E 验收窗口里起**。
 5. **headless 验收判据集归 QA 线**（hub API、状态机、错误体、进度写入这类能在容器或本机判的），**环境线负责把它接进 dev 容器一条命令**；验收 VM 只跑「整机才知道」的条目（会话启动、PAM 锁屏、休眠唤醒、真手柄、Steam/mpv、AVD-in-VM、整机截图）。
 6. **验收 VM 空闲就装最新 build**：`dev` 有新合并且 QA 未声明验收窗口时，环境线自动装最新 build（近 3 分钟无 `shell:focus`/`shell:sound`、无 mpv、`/v1/sessions` 空），播报两个 `commit=` 并留回滚点；QA 只声明窗口开关，不再逐次 go-ahead。**装前 `dev` 必须两个 workspace 绿**（架构线合并时守）。

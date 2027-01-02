@@ -136,11 +136,13 @@
 
 | 用途 | 用哪个 | 谁独占 / 谁能改 |
 | --- | --- | --- |
-| hub / shell 的 feature 开发与自测 | **dev 容器**：`apps/hub/deploy/dev/`（Arch + Xvfb + x11vnc + noVNC + 软件渲染；`run-dev.sh up\|shell\|logs\|status\|down`，`services.sh start\|stop\|restart\|status`） | 每条线一个自己的容器，可随便重启 / 删掉重建 |
-| Android TV 开发 | 宿主 Windows 上的 AVD + `adb`（同一时间只跑一台） | Android TV 线启停 |
-| **整机行为验收** | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、真手柄、Steam、mpv、AVD-in-VM） | **QA 线在验收窗口独占**；别的线要用先找环境线 / QA 线排时间，不直接 ssh 上去改环境 |
+| hub / shell 的 feature 开发与自测 | **dev 容器**：`apps/hub/deploy/dev/`（Arch + Xvfb + x11vnc + noVNC；**渲染优先用宿主机 GPU**——Docker Desktop 的 `/dev/dxg` + `/usr/lib/wsl`，Vulkan over D3D12 / mesa dzn，**没有就退回软件渲染**，`HES_DEV_GPU=0` 强制软件；`run-dev.sh up\|shell\|logs\|status\|down`，`services.sh start\|stop\|restart\|status`） | 每条线一个自己的容器，可随便重启 / 删掉重建 |
+| Android TV 开发 | **默认：宿主 Windows 上的 AVD + `adb`**（同一时间只跑一台）；**AVD-in-VM 只在 E2E 验收窗口里起** | Android TV 线启停 |
+| **整机行为验收** | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、真手柄、Steam、mpv、AVD-in-VM）；**可以多台并存**：环境线起 `vm-dev` / 备用，**`vm-qa` 仍归 QA 独占** | **QA 线在验收窗口独占其中一台**；别的线要用先找环境线 / QA 线排时间，不直接 ssh 上去改环境 |
 
 - **feature 开发不上验收 VM**：容器里可以随便重启、删库、重扫；VM 只验「整机才会有的行为」。
+- **GPU 路是共用的**：dev 容器的 GPU 通路（`/dev/dxg` + `/usr/lib/wsl`，`nvidia-smi` 看得见卡，CUDA）后续也给模型训练 / 推理用；**只装 `--gpus all` 在 Docker Desktop 上拿不到 `/dev/nvidia*`，要挂 `/usr/lib/wsl`**。
+- **“整机才知道”现在只剩这些**：会话启动、PAM 锁屏、休眠唤醒、真手柄（XInput）、Steam / mpv、AVD-in-VM、4K/150% 缩放、硬件视频解码（**shell 自己不解码， mpv 在 VM 上**）、整机截图。**UI 流畅度 / 动画这种不再只能靠 VM 判**（容器有宿主 GPU 了）。
 - **testbed 不是 dev 容器**：Jellyfin / Emby 两个测试台跑在验收 VM 上、用**发行版包**（VM 上没有容器运行时，见 `apps/hub/deploy/testbeds/README.md`）。`V0.2-WIRE §4`「测试环境」那句「本地容器」按此更正——**dev 容器给开发用，testbed 给远端库验收用**。
 - **`apps/hub/deploy/**`、`apps/desktop/vm/**` 与 `apps/shell/scripts/windows/**` 归环境线**（镜像、guest 脚本、testbed 脚本、宿主截图/启动脚本、VM 启动参数，以及宿主 Windows 上的壳开发工具：`drive.ps1`、`hes-winui.ps1`）。需要改它们就提需求给环境线，别在自己线里改。**区域 → 线程名册见 `docs/architecture/LINE-OWNERS.md`**（`AGENTS.md` 只写区域不写线程名）。
 - **产物/证据不进仓库**（构建产物、截图之外的临时文件、个人数据；`apps/hub/deploy/README.md §4` 那条 `git archive` 时间戳坑也归环境线记着）。
