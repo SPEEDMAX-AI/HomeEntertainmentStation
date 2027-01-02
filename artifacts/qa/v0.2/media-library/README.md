@@ -199,5 +199,16 @@ bottom edge, `--r-card` corners) — not a plate, not a stronger global veil; th
 `05 - Beach` measures 133 against frame 11's 15. The **spec half `3dbf9fe`** is gated and in `待合`
 (`mock.css` +27 and a re-baselined `baseline/11-search.png`, `export.mjs` 67/67 identical) — mocks /
 CSS only, **no shell code**, so the sign-off build's caption contrast is unchanged and #76 is recorded
-open there. `origin/dev` `ba126943`: **#61's route fix `83cf098` → `c580cc5` merged**; the **sign-off
-build** is the dev tip carrying **#75 `e98f87d` + #65 `9f00cbd` + the route fix**.
+open there. `origin/dev` `24a5cef9`: **#61's route fix `83cf098` → `c580cc5` merged**, #76's design
+spec `3dbf9fe` → `662218a` (mocks only), `待合` empty; the **sign-off build** is the dev tip carrying
+**#75 `e98f87d` + #65 `9f00cbd` + the route fix**.
+
+**Sign-off build `c580cc5`** (`R4-joint-check.md` §0f, frames `signoff-c580cc5/`): **#61 closed**
+(`02-01` photo detail, `03-02` the `Can’t play this file` dialog), **#63/#70 exercised**, **#75
+unit-verified only** (no retro fixture), **#77 opened** (photo year = scan/mtime year — EXIF
+`DateTimeOriginal` or no year at all). Open on that build: **#76** caption scrim and the phase-2
+**photo view**. QA's frame check found **8 of the 15 screens have no valid frame**: `11-10`…`14-13`
+are byte-identical copies of the podcast-episode dialog, `15-14`/`16-15` are podcast detail/dialog,
+`06-05` is a plugin tab view and `07-06` is a movie detail — so the poster wall, series detail +
+episodes, podcast episode list, photo album detail, photo rows, live + EPG, games row and settings
+need a re-shoot on this build.
