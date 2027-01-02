@@ -811,13 +811,13 @@ mod tests {
         (hub, id_of("Blender Shorts"), id_of("Big Buck Bunny"))
     }
 
-    /// 一个相册和它的两张照片，候选的 offer 就是 `folder` 连接器今天发的那份（R4 #61）：
-    /// 相册带一个 `open`（幻灯），单张照片一个 offer 也没有。
+    /// 一个相册和它的两张照片，候选就是 `folder` 连接器今天发的那份（R4 #61/#73）：相册和
+    /// 单张照片都没有 offer——壳还没有幻灯/查看页，这个盒子执行不了的动作不广告。
     fn hub_with_a_photo_album(name: &str) -> (std::sync::Arc<crate::hub::Hub>, String) {
         use crate::bus::Bus;
         use crate::config::HubConfig;
         use hes_connector_api::ConnectorRegistry;
-        use hes_core::{ActionKind as Kind, Availability, ConnectorId, ItemCandidate, ItemKind};
+        use hes_core::{ConnectorId, ItemCandidate, ItemKind};
         use hes_store::Store;
 
         let dir = std::env::temp_dir().join(format!("hes-hub-photo-{name}-{}", std::process::id()));
@@ -833,15 +833,7 @@ mod tests {
 
         let connector = ConnectorId::new("folder");
         let source = hes_core::SourceId::new("src-photos");
-        let mut album = ItemCandidate::new("album:photo:holiday", ItemKind::Album, "Holiday");
-        album.offers.push(Offer {
-            connector_id: connector.clone(),
-            action: Kind::Open,
-            locator: "/photos/Holiday".to_owned(),
-            requires: None,
-            quality: None,
-            availability: Availability::Ready,
-        });
+        let album = ItemCandidate::new("album:photo:holiday", ItemKind::Album, "Holiday");
         let photo = |id: &str, title: &str, taken: &str| {
             let mut candidate = ItemCandidate::new(id, ItemKind::Photo, title);
             candidate.parent_native_key = Some("album:photo:holiday".to_owned());
@@ -870,28 +862,31 @@ mod tests {
         (hub, album_id)
     }
 
-    /// R4 #61: the album's `open` is the slideshow, and that is the offer the album was
-    /// missing (its detail page had `primary: null` and the `photo:albums` card `actions: []`,
-    /// so a Confirm was silent). The photo stops advertising an `open` it cannot run - the hub
-    /// has no image viewer - and keeps saying `unsupported-format`.
+    /// R4 #73: a photo album advertises **nothing** again. #61 gave it the slideshow's `open`, but
+    /// the shell has no slideshow view, so the action could only land in `NOT_PLAYABLE` and the
+    /// album's children page (its photo rows, QA's `10-10-photo-album-children.png`) became
+    /// unreachable from the card. With no action, Confirm on the album card falls back to that
+    /// children page. The `open` offer returns with the slideshow view (frame `57-photo-view`);
+    /// the planner is untouched and still solves it when asked, which is what the last block pins.
+    /// The single photo keeps advertising nothing and saying `unsupported-format`.
     #[test]
-    fn a_photo_album_advertises_the_slideshow_and_a_single_photo_advertises_nothing() {
+    fn a_photo_album_advertises_nothing_while_the_slideshow_view_is_missing() {
         use hes_actions::plan::ActionRequest;
         use hes_http::HubApi;
 
         let (hub, album_id) = hub_with_a_photo_album("photo-open");
 
-        // 1. 详情页：主按钮是 `open`（幻灯），那一组叫 `Photos`（#60b）。
+        // 1. 详情页：没有主按钮，那一组叫 `Photos`（#60b）。
         let detail = HubApi::item_detail(hub.as_ref(), &album_id).expect("detail");
         assert_eq!(detail.item.kind, "album");
         assert_eq!(detail.seasons[0].title, "Photos");
-        let primary = detail.primary.expect("a photo album has a primary button");
-        assert_eq!(primary.action, "open");
-        assert_eq!(primary.item_id, album_id);
-        assert!(primary.offer_id.is_none(), "one offer, so no version to pick");
+        assert!(
+            detail.primary.is_none(),
+            "a photo album advertises no primary action until the slideshow view exists"
+        );
         assert!(detail.versions.is_empty());
 
-        // 2. 首页 `photo:albums` 那一行的卡片也说 `open`：壳就是拿 `actions` 解 plan 的。
+        // 2. 首页 `photo:albums` 那一行的卡片也没有动作：确认键因此落到子项页（照片行）。
         let row = HubApi::home(hub.as_ref())
             .rows
             .into_iter()
@@ -902,19 +897,19 @@ mod tests {
             .iter()
             .find(|item| item.id == album_id)
             .expect("the album card");
-        assert_eq!(card.actions, vec!["open".to_owned()]);
-        assert!(card.runnable.as_ref().map(|state| state.ok) != Some(false));
+        assert!(card.actions.is_empty(), "no action the box cannot run: {:?}", card.actions);
 
-        // 3. 那个 `open` 真解得开，`orderedIds` 就是相册的子项顺序（按 takenAt）。
+        // 3. 子项页就是相册的全部照片，按 takenAt。
         let photos = HubApi::children(hub.as_ref(), &album_id).expect("children");
         let titles: Vec<&str> = photos.items.iter().map(|item| item.title.as_str()).collect();
         assert_eq!(titles, vec!["beach", "sunset"], "by takenAt, oldest first");
+
+        // 4. 求解器没变：真有人要幻灯（等壳有页了），仍解得开且 `orderedIds` 就是子项顺序。
         let ordered_ids: Vec<&str> = photos.items.iter().map(|item| item.id.as_str()).collect();
         let plan = HubApi::action_plan(
             hub.as_ref(),
             ActionRequest {
                 item_id: hes_core::ItemId::new(&album_id),
-                // 壳拿 `actions.first()` 当动作（`hes-shell` main.rs）：相册只有 `open`。
                 action: Some(hes_core::ActionKind::Open),
                 offer_id: None,
             },
@@ -930,8 +925,8 @@ mod tests {
         assert_eq!(params["openWith"]["how"], "slide");
         assert!(plan.session.is_none(), "a slideshow never takes the player");
 
-        // 4. 单张照片：没有可广告的动作，但 `runnable` 仍然是 `unsupported-format`（卡片上写着
-        //    “放不了”），而不是一个按下去只能 409 的 `open`。
+        // 5. 单张照片：也没有动作，但 `runnable` 仍然是 `unsupported-format`（卡片上写着
+        //    “放不了”）。
         for photo in &photos.items {
             assert_eq!(photo.kind, "photo");
             assert!(photo.actions.is_empty(), "photo {} advertises nothing", photo.id);
