@@ -342,7 +342,7 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
-| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **open** — opened by the architect from `03-03-podcast-show.png`; it also settles `04-10` on `95e1daf` as a real defect |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **code-gated `088a06d`, held on design's `pass`** — root cause: the title's wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles came out 30 units short); the fix uses gpui's `shape_text`. Once design passes it joins the install list, and the **podcast detail + scrolled-home re-takes happen on a build that has it** |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
@@ -355,6 +355,18 @@ these tiles are on it** — the sign-off line has to say so.
 
 **Recorded without a row:** `steam` `active` with 6 items but home only `Recently played 2` / **no all-games row** — noted against **R6 #3** (the live caps + Films/Series rows row); and the **lock screen is the one screen not shot** on `afd8513` (needs PIN + lock enabled, then `lock.json` delete + hub restart) — it stays on the shoot list.
 
+**Rows opened after this round (post-walk; not in the `afd8513` table):**
+
+| row | what | state |
+|---|---|---|
+| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half `d4c207c` in `待合`; shell half awaited**. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
+| **#63** | hub commit `d7c6b1a` (gated, in `待合` behind #61) | gated on the integrated tree (`apps/hub` 41 + `apps/shell` 21 + 123 green) |
+| **#70** | the remaining Chinese the hub puts on the wire — `hub.rs`, `executor.rs`, `hes-http/media.rs`, `lock_pin.rs`, `plugins.rs`, `supervisor.rs`, the `未分组` group label, connectors' `config_schema` descriptions | hub. **If `未分组` appears as a row name on a live build, or a Chinese wallpaper name in Settings, that is #70 — not a new finding** |
+| **#71** | design — `FAILURE-COPY.md`'s `missing-core` / `missing-bios` bodies | design |
+
+**`live_rows.rs` (+5) is recorded by the architect as a phantom signal, not a defect** — it is not folded
+into any findings row here; if it ever shows a real diff on the VM it gets its own row.
+
 **Design line is back** (`design/screens-2` `e6e41d3` gated, 67/67 frames identical on re-run), so **design `pass` is the normal gate again** for new shell layout/art rows (#62, #67, #69 …); the manager's copy ruling above still stands for the strings it named.
 
 **Copy now ruled by the manager, not pending on design** (2027-01-03: the design line is blocked), so
@@ -364,13 +376,19 @@ zero-content hub only, not in any frame yet): `Connect a source` ·
 `No content in the connected sources yet` · `Add a movie folder in Settings, or connect this machine's
 Steam library`.
 
-**`dev` state at this writing**: `45b38572` (docs tip). **Merged and not installed — eight commits**
-on `3353ca6`: #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56 shell `3f1ec59` →
-`deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` → `c54c5e4`,
-#58 `76c4808` → `3353ca6`, #64 design mocks `d6f50e9` (mock tree only). `vm-qa` stays on `afd8513`
-and the table above is the slate for that build. The manager's plan is **one rebuild after #57/#62
-(shell) and #61/#63/#60s (hub) land**, so the next install is the one that carries #57 (row
-placement), #58 (podcast cards), #60 (#60s), #62 (detail width), #56, #53 and the rest.
+**`dev` state at this writing**: `48a3b69` (architect's docs tip). **Merged and not installed — eight
+commits** on `d6f50e9`: #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56 shell
+`3f1ec59` → `deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` →
+`c54c5e4`, #58 `76c4808` → `3353ca6`, #64 design mocks `d6f50e9` (mock tree only). **`待合` now holds
+two hub commits — #61 `d4c207c` then #63 `d7c6b1a`** (gated on the integrated tree); **#57
+`088a06d` is code-gated but held on design's `pass`**. `vm-qa` stays on `afd8513` and the table
+above is the slate for that build. The manager's plan is **one rebuild after #57/#62 (shell) and
+#61/#63/#60s (hub) land**.
+
+**Expected on the next install, not a new defect**: the photo album will read `actions: ["open"]`
+and `primary {action: "open", label: "Open"}` (hub #61), a single photo `actions: []` with
+`runnable.unsupported-format` — and **the detail page still presses into nothing silently** until
+#61's shell half lands.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
