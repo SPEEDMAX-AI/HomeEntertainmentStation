@@ -170,3 +170,11 @@ and Emby rescanned). `completeness.py` on the reset DB: `emby` 54/46/3, `steam` 
 3 + 10, music 6/6/71, photos 4/40 posters, live 40 poster-less by design; **11 rows missing a
 poster or an overview, all fixture / live / inputs rows — none from the QA library**. The 61 above
 is the #44 close-condition read; the sign-off numbers are the 63.
+
+**On the `5552456` install** (R4 #70; re-takes at 1920×1080, `round-5552456/`) the twelve owed
+commits are live: #53 `A` tile in the artless poster column, #56 `va` chevron `All N` row-end tile,
+#58 podcast card actionable (detail + children page), #60 ruled copy (`Album · 10 photos` / `Photos`,
+`Album · 12 tracks` / `Tracks`, `Podcast · 4 episodes · Technology` / `Episodes`, `Channel`), #55 Emby
+`Music` gone (`Music · Albums 6`), #61 hub `Open` on the photo album. Not in it: #61's shell half
+(no slideshow view yet — `Open` sends the plan and nothing happens), #62, #68, #69, #72. Per-frame
+reads and the row-by-row verdicts are in `R4-joint-check.md` §0c.

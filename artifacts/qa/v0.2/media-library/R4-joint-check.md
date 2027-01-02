@@ -390,13 +390,13 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state on `afd8513` |
 |---|---|---|
-| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
+| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **closed on `5552456`** (§0c: `01-00`, `06-05` — no `查` in frame, row-end tile is the `va` chevron card `All 2` / `All 1` / `All 3`). Was **open on `afd8513`**, with **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
 | **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **the architect re-triaged after the 1920×1080 result — no longer held on design's `pass`** (design told to ignore `57-home-scroll-settled.png`). The row waits on **shell** to pick: **(a)** withdraw as an aspect artefact of the wrong display mode and drop `088a06d`, or **(b)** keep as a robustness fix **only with a deterministic reproduction at a stated non-16:9 mode** (a one-test repro). Manager's preference: **(b)** if shell can reproduce it in one test, else **(a)**. Root cause noted when it was code-gated: the wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles 30 units short); the fix uses gpui's `shape_text`. Re-measured at 1920×1080: **does not reproduce** (`recheck-1920/02-01-home-scrolled.png`) |
-| **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
-| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
-| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
+| **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **closed on `5552456`** (§0c: `04-03` hold → detail with the focus line naming the card; `05-04` short Enter → its 4-row children page). Was **open** — the podcast detail screen could not be captured until it landed |
+| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **closed on `5552456`** (§0c: `06-05` reads `Music · Albums 6`, no `Chopin` `C` placeholder). Was **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
+| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **closed on `5552456`** (§0c: `07-06` draws the `A` letter tile in the poster column, empty box gone). Was **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
-| **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
+| **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **closed on `5552456`** (§0c: `Album · 10 photos` / `Photos`, `Album · 12 tracks` / `Tracks`, `Podcast · 4 episodes · Technology` / `Episodes`, `Channel`). Was **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
 | **#66** | the VM display is **1817×1251 (aspect 1.453)**, not 1920×1080 | **DONE — pinned to 1920×1080** (`0db9456` → **merged `a3d166a`**; only `apps/desktop/vm/**` + `apps/hub/deploy/README.md`, no product code so no install). Cause: the **host QEMU window** — a 2420×1668 panel at 200 % scaling against 150 % system DPI gave virtio-gpu's preferred mode 2420×1668 × 150/200 = 1817×1251; not GRUB, not the kiosk script. Re-assert without a rebuild: `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 kscreen-doctor output.Virtual-1.mode.1920x1080@60` (or `sudo systemctl restart sddm`); capture `capture-vdd.ps1 -ResizeWidth 1920 -ResizeHeight 1080` (`HES_UIWALK_RESIZE_H` added to `qa/v01/uiwalk.py`, `700bc61`). **Caveat**: the golden image still has the older `~/tvui-session.sh`, so a `run-vm.ps1 -Reset` overlay loses the pin until `install-guest.sh` is re-run. **Re-measured** — see the `recheck-1920/` section: #57 does not reproduce, #62 fits, keyboard/Done clean, lock shot |
 | **#67** | the artless detail renders **two ways** on one build (`04` vs `20`) | **WITHDRAWN** — the release line's misreading: PIL shows identical background dimming (`14.3 / 24.1 / 13.3`) and the same title cap-height (39–44 px) in both; only the string length differs |
 | **#68** | the live detail draws **no EPG** although `/v1/items/<id>` returns `live.now`/`live.next` | **open, shell** (the card draws it — `15`, `22`) |
@@ -408,7 +408,7 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state |
 |---|---|---|
-| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`); shell half awaited**. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
+| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half live on `5552456`** (§0c: `08-07` — `Open` sends the plan, screen stays put, no sound yet); **shell half `41120b7` gated on code at `01ae87c5`, awaited**. Was: hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`), shell half awaited. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
 | **#63** | every plan failure the hub sends is English (`d7c6b1a`) | **merged** (`3a07bf3`), not installed — the `NOT_PLAYABLE` notice in Chinese (`11`) comes from here |
 | **#62** | the detail title has no clamp and the children rows have no width limit (`render_detail`, `render_children`) | **fix `dedd6c9` gated on code, in `待合`** (detail title wraps, children rows one line + ellipsis via `min_w(0)`/`truncate`). At 1920×1080 the long title fits (≈x1837 of 1920) but the track plates stretch to its right edge; **the children-row overflow from `10` is aspect-tied too** (fits and scrolls at 16:9) — the architect's `06c0d42b` records both |
 | **#70** | the remaining Chinese the hub puts on the wire — `hub.rs`, `executor.rs`, `hes-http/media.rs`, `lock_pin.rs`, `plugins.rs`, `supervisor.rs`, the `未分组` group label, connectors' `config_schema` descriptions | hub. **If `未分组` appears as a row name on a live build, or a Chinese wallpaper name in Settings, that is #70 — not a new finding** |
@@ -437,12 +437,66 @@ fix with a deterministic reproduction at a stated non-16:9 mode (option b; manag
 one-test repro exists). **The only row held on design now is #62.** The podcast-detail and
 scrolled-home re-takes need a build that carries whatever shell decides. **#67 is withdrawn**
 (architect's `48498990`).
-`vm-qa` stays on `afd8513` and the table above is the slate for that build.
+`vm-qa` stays on `afd8513` and the table above is the slate for that build. **Superseded on
+`5552456`** — the twelve owed commits are installed and the re-takes at 1920×1080 are in §0c below,
+together with the row verdicts after that install.
 
 **Expected on the next install, not a new defect**: the photo album will read `actions: ["open"]`
 and `primary {action: "open", label: "Open"}` (hub #61), a single photo `actions: []` with
 `runnable.unsupported-format` — and **the detail page still presses into nothing silently** until
 #61's shell half lands.
+
+## 0c. R4 #70 install — `5552456`, re-takes at 1920×1080
+
+```
+hub:start         t=0   commit=5552456
+shell:first_frame t=256 commit=5552456   (rollback ~/hes-backup/5552456-20270102-112324)
+```
+
+`origin/dev` `5552456` — thirteen commits: #55, #56 hub, #56 shell, #53, #60b, #59, #58, #61 hub,
+#63, #66 (live on the VM already), #60s, #70, #64 (docs). After the install: `xrandr → current 1920 x
+1080`, `/v1/lock` `false/false/false`, sessions `[]`, mpv 0, 0 `shell:lock` lines. Archive
+`hes-5552456.tgz` (24 485 034 B, sha256 `d2e2b523…0011`). Frames in `round-5552456/` (release line's
+frames); **each frame below was opened and read back by QA** on the 1568×882 downscale.
+
+| screen | frame | read on `5552456` |
+|---|---|---|
+| home top | `01-00-home.png` | **clean** — `STATION · Search · Settings · ● Online · 19:26`; `Continue watching 1` (`Sintel` — still the **blank white card**, #69, not in this build), `Recently played 2` (`Balatro`, `Split Fiction`, real Steam covers), `Live TV · Animation 1` (channel `21`, monitor-glyph placeholder tile, two-line subtitle `Anime x HIDIVE` / `Farming Life in Another World` + EPG bar), `Live TV · Classic 1` (channel `40`). **No `查` tile**: every row ends in the `va` chevron card (`All 2`, `All 1`, `All 1`). No row head over the cards above it |
+| home scrolled (settled) | `06-05-home-scrolled.png` | **clean** — artist row, `Music · Albums 6` (**the six `qa-library-music` albums; the two `Chopin` `C` placeholders are gone**, #55), `Podcasts 3` (Hard Fork / Huberman Lab / The Daily + `All 3` chevron), `All 63` (`Aakasamlo Oka Tara` focused, ring drawn). Row heads sit clear of the cards above them — **#57 does not reproduce** at 1920×1080 |
+| photo album detail (hold) | `02-01-photo-album-detail.png` | **`Album · 10 photos`** + **`Photos`** chip + **`Open`** focused (hub #61 primary), cover at the left, ten photo rows, veil drawn; `Track choice…` still there (#72). `album · 1 seasons` / `Episodes` gone (#60) |
+| music album detail (hold) | `03-02-music-album-detail.png` | **`Album · 12 tracks`** + **`Tracks`** chip; `Dune Part Three (Original Motion Picture Soundtrack)` fits on one line at 1920×1080 (ends ≈x1500 of 1568) and no longer drags the track column with it (#60, #62 re-take); 12 track rows, `Play` focused |
+| podcast detail (hold) | `04-03-podcast-detail.png` | `Hard Fork`, **`Podcast · 4 episodes · Technology`**, real cover, synopsis, **`Continue`** focused, **`Episodes`** chip, 4 episode rows, veil drawn; the focus line named the card (`shell:focus kind=item row=podcast:shows item=41518f95…`) — **#58's hold half** |
+| podcast episode list (short Enter) | `05-04-podcast-episodes.png` | `Page::Children` for the same card: `Hard Fork` at the left margin, 4 rows, first focused, **no veil** (correct for a children page), clean top bar — **#58's Enter half** |
+| live channel detail (hold) | `07-06-artless-detail.png` | **`A` poster tile** in the poster column (#53 — the empty box is gone), meta **`Channel`** (title-case kind, #60s), veil drawn, `Play` focused; `Track choice…` still there (#72); no EPG (#68, not in this build) |
+| after **`Open`** on the photo album | `08-07-photo-open-no-view.png` | `shell:action_sent item=201c7c75…` emitted, screen unchanged: **no sound**, no session (`[]`), mpv 0 — the **hub half** of #61 sends the slide plan, the shell has no slideshow view yet. The album's **children page is no longer reachable from the home card** — recorded as **#73**, not a new finding |
+
+### Rows on the `afd8513` slate as they stand after `5552456`
+
+| row | verdict on `5552456` | basis |
+|---|---|---|
+| **#53** artless detail poster column | **closed** | `07-06` — the `A` tile is drawn in the poster column, veil still drawn, `Channel` meta from #60s |
+| **#56** `查` view-all tile | **closed** | `01-00`, `06-05` — no `查` in frame; the row-end tile is the `va` chevron card labelled `All N` (`All 2`, `All 1`, `All 3`) |
+| **#58** podcast cards dead | **closed** (both halves) | `04-03` hold → detail (focus line names the card); `05-04` short Enter → its 4-row children page |
+| **#60** series vocabulary on non-series screens | **closed** (copy as ruled) | photo album `Album · 10 photos` / `Photos` (`02-01`), music album `Album · 12 tracks` / `Tracks` (`03-02`), podcast `Podcast · 4 episodes · Technology` / `Episodes` (`04-03`), live `Channel` (`07-06`). The **series** screens keep `Seasons` / `N seasons` — not re-shot here (last clean read `afd8513/21-21-series-detail.png`) |
+| **#55** the Emby `Music` library | **closed** | `06-05` reads `Music · Albums 6` with no `Chopin` `C` placeholder; the six are the `qa-library-music` albums |
+| **#61** photo album `open` | **hub half live, shell half gated on code** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5`, held on a VM screenshot plus design's pass |
+| **#73** album children page unreachable from the home card | **open — manager ruled option (b)** | a card with an action opens the plan, not the children (`08-07`). Ruling at `6061fd1e`: the **hub withdraws the photo album's `open` offer until a slideshow view exists** (the lost album children page is a regression against `afd8513`); the slideshow view is new phase-2 work in `V0.3-SCOPE.md` with `57-photo-view` as its mock; #61's shell half stays the right fix either way |
+| **#57** scrolled-home row overlap | **not reproduced** on this build either | `06-05` at 1920×1080 — row heads clear of the cards above. Still waits on shell: withdraw, or keep with a one-test repro at a stated non-16:9 mode |
+| **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9` gated on code, in `待合`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed |
+| **#63** plan failures in English · **#70** remaining Chinese on the wire | installed, **not exercised** this round | no failing plan and no Chinese string in these frames |
+| **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is gated on code at `30c0c63f` (text row, held on design's pass) |
+| **#66** display pinned to 1920×1080 | **holds** | `xrandr → current 1920 x 1080` after the install; this round's frames are 1920×1080 |
+
+**Observation, not a row (home-card clamp end mark):** with #43's two-line clamp on, three home card
+titles clip mid-word with **no ellipsis** — `KPop Demon Hunters (Soundtrack from the Netflix`,
+`Margarita, que tu cuento valga la pena (Soundtrack ofi`, `Skeleton Wa` (`06-05`), while the wall's
+one-line tiles do ellipsize (`Aakasamlo Ok…`). The clamp does its job (no overlap); only its end mark
+is missing on the home card. Not filed — the manager / architect can decide defect or polish.
+
+**Not done in this round** (release line's list, accepted): the optional zero-content connect-source
+slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the podcasts row is the
+same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
+needs the #61 shell half installed.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
