@@ -1996,6 +1996,16 @@ impl Shell {
     /// sounds `edge` on a card that cannot be opened - and never twice for one press.
     fn long_ok_fired(&mut self) {
         self.ok_latched = true;
+        // Whoever owns the keys owns the long press too: the lock screen, the quick menu, the 52
+        // dialog and a running session all take every key, so a held OK there must not reach the
+        // card behind them (holding OK in the open menu opened a hidden card's detail page).
+        if self.lock.is_some()
+            || self.menu.is_some()
+            || self.source_error.is_some()
+            || self.playing.is_some()
+        {
+            return;
+        }
         self.fire_detail();
     }
 
@@ -2858,7 +2868,7 @@ impl Shell {
 
     /// O-1: letting go stops the repeat. A key-up is not named in the event, so any release of a
     /// direction key clears what is held.
-    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
+    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         if nav_pad_key(key).is_some() {
             self.key_repeat.cancel();
@@ -2866,6 +2876,10 @@ impl Shell {
         // Designer `OK_LONG_PRESS`: the OK key resolves on release.
         if key == "enter" && self.ok_pressed.is_some() {
             self.ok_key_up();
+            // The short press changed state here and a key-up brings no frame of its own: without
+            // this the screen kept drawing what the last frame had - `m` then `enter` opened
+            // Settings in the model while the quick menu was still on screen.
+            cx.notify();
         }
     }
 }
