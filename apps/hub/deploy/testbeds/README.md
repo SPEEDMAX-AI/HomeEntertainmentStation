@@ -30,6 +30,45 @@ set -a; . ~/.config/hes-testbeds.env; set +a
 The script is idempotent: it enables/starts both units, finishes each server's startup wizard,
 creates the admin from the env, then creates the four libraries.
 
+## Wiring the bench into the hub (F-33)
+
+Since F-33 the two servers are declared in the hub's `hub.toml` (credentials never in that file):
+
+```toml
+[[sources]]
+id = "emby"
+connector = "emby"
+location = "http://127.0.0.1:8096"
+options = { username = "${EMBY_ADMIN_USER}", password = "${EMBY_ADMIN_PASSWORD}" }
+
+[[sources]]
+id = "jellyfin"
+connector = "jellyfin"
+location = "http://127.0.0.1:8097"
+options = { username = "${JELLYFIN_ADMIN_USER}", password = "${JELLYFIN_ADMIN_PASSWORD}" }
+```
+
+- `${VAR}` is read from the **hub process environment** at startup, so the hub unit needs the
+  env file: `~/.config/systemd/user/hes-hub.service.d/10-testbeds-env.conf` with
+  `[Service]` + `EnvironmentFile=%h/.config/hes-testbeds.env` (then `systemctl --user
+  daemon-reload`). Change the env → restart the hub. Unset/empty means the field is absent.
+- `location` is the server base URL; `options` is `{ token? | username+password, userId? }`.
+- `/v1/sources` only ever projects `config = { root }` - no token, password or username leaves
+  the hub (checked with a JSON key walk, not a substring search: the *copy* of a config error
+  contains the words "token", "username", "password").
+- **Removing a `[[sources]]` block does not disable the source.** `apply_config_sources` only
+  upserts what is declared; the row already in `hub.db` keeps its `enabled` flag and keeps
+  being scanned (a credential-less one then errors forever and any F-34 shell shows the 52
+  screen on every start). Disable it explicitly: `DELETE /v1/sources/<id>` → `204`, row stays in
+  the DB as `disabled` and disappears from `/v1/sources`.
+- A source that is declared without credentials is a **configuration** error, not an outage:
+  `state: "error"`, `error.title` `<name> isn’t set up yet` (curly apostrophe), a body naming
+  the missing setting, and **no `action`** (Try again cannot fix a missing setting). A server
+  that is down keeps `Emby is not answering` + `action: "Try again"`.
+- A failed scan is retried on its own (30 / 60 / 120 / 240 / 480 s, then the normal 900 s
+  cycle), so starting the media server after the hub recovers the source without a manual
+  refresh. Measured on the VM: 34 s with a warm Emby, 66 s right after an Emby restart.
+
 ## Things that cost time on the VM (all measured)
 
 - **`jellyfin-web` is required.** Without `/usr/share/jellyfin/web` the server logs
