@@ -156,7 +156,37 @@ What the sign-off walk has to cover (each on `afd8513`):
 | cheap facts (no shot) | — | `/v1/plugins` = `[]` and `~/.local/share/hes/plugins` has 0 entries (both example plugins gone); `/v1/items/all/children` = **63 cards — movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** |
 | home top | `01-01-home-top.png` | **not clean — 4 `查` view-all tiles in frame** (one per visible row: Continue watching, Recently played, Live TV · Animation, Live TV · Classic). Otherwise: top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction`), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`). All titles one line and clear of the row heads in this settled frame. |
 | wall | `02-02-wall.png` | **clean** — `All 63`; **12 tiles, two rows of six** (before #43 the wall fitted fewer) with **one-line ellipsized titles** (`Aakasamlo Ok…`, `Avengers: Doo…`, `Backyard Frien…`, `Between 2 Fam…`, `Blender Shorts…`, `Bad Monkey`, `Balatro` …) and **no subtitle under the tiles**; focus ring on tile 1; **no `B` placeholder** — `Backyard Frien…` now carries a real 2:3 poster, the Steam tiles show CDN posters. One frame covers #43's clamp on the wall side, 0 poster-less at 63 cards, 12-tile density |
-| settled home scrolled · podcast detail · home card two-line with a real subtitle · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+| home scrolled (settled) | `03-03-podcast-show.png` | **NOT clean — row placement overlaps after scroll, two shell findings** (see below). Frame: top bar `STATION · Search · Settings · ● Online · 18:26`; artist row (Ariana Grande, Hans Zimmer, KPop Demon Hunters Cast, Margarita …), album row with the two `Chopin` `C` placeholders + Dune Part Three + I AM BODY HORROR, podcast row (Hard Fork, Huberman Lab, The Daily — real covers) + `查`, `All 63` row (`Blender Shorts S01E01–03`) + `查`. **Row heads are drawn across the previous row's cards** (`Music · Albums 8` over the artist cards, `Podcasts 3` over the album cards, `All 63` over the podcast cards) and adjacent rows overlap each other; two `查` tiles in frame |
+| podcast detail | (none — home stayed up) | **not captured: the hold on a podcast card did not open a detail page**, with `shell:focus` proving a podcast card (`kind=item row=podcast:shows item=6d051866…`) before the hold |
+| home card two-line with a real subtitle · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+
+### Two shell findings from the `afd8513` third frame
+
+**A. Row placement after scroll — row heads and adjacent rows overlap (settled frame, not mid-scroll).**
+The release line took this ~3 s after the hold with nothing animating. `Music · Albums 8` sits on the
+artist cards, `Podcasts 3` on the album cards, `All 63` on the podcast cards, and the card rows run
+under the next row. Same shape as `04-10` on `95e1daf`, now settled on the sign-off build. It is
+**not `#43`'s clamp** — titles inside the cards are fine; it is vertical row placement after the home
+scrolls (`hes-shell/src/home.rs::scroll_to` and the heights the render passes). Shell.
+
+**B. A podcast card is not actionable — neither Enter nor hold-OK does anything, so the podcast
+detail is unreachable.** In `apps/shell/crates/hes-shell/src/home.rs` (`entry_for_item`):
+
+```rust
+actionable: online
+    && runnable
+    && (has_action || matches!(item.kind.as_str(), "album" | "artist")),
+```
+
+A `podcast` show carries **no action** (the hub's `scan_podcasts` gives it no offer) and its kind is
+not in that list — only `album` and `artist` are actionable with an empty action list. So
+`Screen::confirm` returns `Confirm::Nothing` (`if !entry.actionable { return Confirm::Nothing }`),
+and `fire_detail` takes the `Confirm::Nothing` branch: it chimes `edge` and returns without opening
+anything — exactly what the release line measured (no detail page, home stays up). **A short Enter
+on the same card is dead too**, so the podcast show's episodes cannot be opened from its card by
+any key. The hub already serves the children (`GET /v1/items/<podcastId>/children` → the episodes,
+`parent_native_key = show_key`), so this is a missing kind in the shell's actionable list — the
+`album`/`artist` rule needs `podcast` (and probably `podcastEpisode` for the child page). Shell.
 
 ### Open visual defect on `afd8513` — the `查` view-all tiles (manager's read of `01-01-home-top.png`)
 
