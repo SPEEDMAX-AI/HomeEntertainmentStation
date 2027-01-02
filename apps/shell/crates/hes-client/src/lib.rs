@@ -16,6 +16,10 @@ pub mod snapshot;
 pub mod sse;
 
 pub use client::{ClientError, HubClient, SetLockOutcome, UnlockOutcome};
+// V0.2-WIRE §7.2: the detail shape, kept local until `hes_proto::ItemDetail` replaces its
+// placeholder alias (this definition shadows the glob below).
+pub use detail::{ItemDetail, PrimaryAction, Season, Version};
+pub mod detail;
 pub use hes_proto::*;
 pub use revision::RevisionPoll;
 pub use snapshot::{CachedSnapshot, SnapshotStore, OFFLINE_TTL};

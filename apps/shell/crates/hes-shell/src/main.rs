@@ -45,7 +45,7 @@ enum Control {
 }
 
 /// Which of the v0.1 screens is up (12.0·1, ·6, ·11, ·12, ·13, ·14 so far).
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 enum Page {
     Home,
     Search,
@@ -85,6 +85,9 @@ enum Page {
     LockSettings { focus: usize },
     /// Designer `112` / `113`: entering a new PIN, then the same PIN again. `stage` 0 is `112`.
     PinEntry { stage: u8 },
+    /// Designer `21` + V0.2-WIRE §7.2: one item's detail page, opened by a long OK press on its
+    /// card. `focus` 0 = the main button, then the versions.
+    Detail { focus: usize },
     /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
     /// declarative node tree. Back goes home with the focus untouched.
     PluginView {
@@ -130,6 +133,8 @@ enum Msg {
     /// `PUT /v1/lock/pin` answered; `then_enable` re-sends `enabled: true` after a `409` sent the
     /// user here.
     PinSaved { ok: bool, then_enable: bool },
+    /// V0.2-WIRE §7.2: `GET /v1/items/<id>` answered.
+    Detail(Box<hes_client::ItemDetail>),
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -335,6 +340,10 @@ impl U {
     }
 }
 
+/// Designer `MOTION-SOUND.md`: holding OK this long on a card opens its detail page. It is its own
+/// value - `keymap::LONG_PRESS_MS` (500) belongs to Start / Guide and is not reused here.
+const OK_LONG_PRESS_MS: u128 = 600;
+
 struct Shell {
     focus: FocusHandle,
     timeline: Arc<Timeline>,
@@ -403,6 +412,15 @@ struct Shell {
     key_repeat: keymap::Repeat,
     /// When the shell started: the clock `key_repeat` counts against.
     started: Instant,
+    /// Designer `OK_LONG_PRESS = 600 ms` (not `keymap::LONG_PRESS_MS`, which is 500 and belongs to
+    /// Start/Guide): holding OK on a card opens its detail page. `ok_pressed` is when the OK key
+    /// went down and `ok_latched` says this press already became a long press.
+    ok_pressed: Option<Instant>,
+    ok_latched: bool,
+    /// V0.2-WIRE §7.2: the detail page's data, once the hub answered.
+    detail: Option<hes_client::ItemDetail>,
+    /// The page the detail was opened from, so Back returns there.
+    detail_from: Option<Box<Page>>,
     /// The PIN entry of `112` / `113`: the same keypad state machine the lock screen uses.
     pin: hes_shell::lock::LockScreen,
     /// The PIN from `112`, waiting for `113` to match it.
@@ -491,6 +509,10 @@ impl Shell {
             lock_pin_set: false,
             key_repeat: keymap::Repeat::new(),
             started: Instant::now(),
+            ok_pressed: None,
+            ok_latched: false,
+            detail: None,
+            detail_from: None,
             pin: hes_shell::lock::LockScreen::new(),
             pin_first: String::new(),
             pin_then_enable: false,
@@ -691,6 +713,16 @@ impl Shell {
                             ticked = true;
                         }
                     }
+                    // Designer `OK_LONG_PRESS = 600 ms` (not `keymap::LONG_PRESS_MS`): OK held past
+                    // the threshold becomes the detail page, once per press.
+                    if let Some(since) = shell.ok_pressed {
+                        if !shell.ok_latched
+                            && since.elapsed().as_millis() >= OK_LONG_PRESS_MS
+                        {
+                            shell.long_ok_fired();
+                            ticked = true;
+                        }
+                    }
                     if expired {
                         shell.control_bar = None;
                         cx.notify();
@@ -841,6 +873,11 @@ impl Shell {
                         }
                     }
                 }
+            }
+            Msg::Detail(detail) => {
+                self.detail_from = Some(Box::new(self.page.clone()));
+                self.detail = Some(*detail);
+                self.page = Page::Detail { focus: 0 };
             }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
             Msg::Lock(state) => {
@@ -1022,6 +1059,10 @@ impl Shell {
         }
         if let Page::PosterWall { focus, .. } = self.page {
             self.apply_wall_control(focus, control);
+            return;
+        }
+        if let Page::Detail { focus } = self.page {
+            self.apply_detail_control(focus, control);
             return;
         }
         if let Page::LockSettings { focus } = self.page {
@@ -1789,6 +1830,203 @@ impl Shell {
         });
     }
 
+    /// V0.2-WIRE §7.2: `GET /v1/items/<id>` for the detail page. A hub without the endpoint (404)
+    /// leaves the current page as it is and says so - long OK becomes a no-op instead of a trap.
+    fn open_detail(&mut self, item: &str) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        let item_owned = item.to_string();
+        std::thread::spawn(move || match client.item_detail(&item_owned) {
+            Ok(detail) => push(&inbox, Msg::Detail(Box::new(detail))),
+            Err(_) => push(&inbox, Msg::Notice("No details for this item yet.".to_string())),
+        });
+    }
+
+    /// Designer `OK_LONG_PRESS = 600 ms`: called from the tick while OK is still down. Opens the
+    /// detail page of the focused card (only from the home screen and the poster wall), or
+    /// sounds `edge` on a card that cannot be opened - and never twice for one press.
+    fn long_ok_fired(&mut self) {
+        self.ok_latched = true;
+        self.key_repeat.cancel();
+        if !matches!(self.page, Page::Home | Page::PosterWall { .. }) {
+            return;
+        }
+        let Some(pos) = self.focus_pos else {
+            return;
+        };
+        let Some(FocusId::Item { item, .. }) = self.screen.focus_id(pos).cloned() else {
+            return;
+        };
+        if matches!(self.screen.confirm(pos), Confirm::Nothing) {
+            self.chime(hes_shell::sound::Sound::Edge);
+            return;
+        }
+        self.chime(hes_shell::sound::Sound::Ok);
+        self.open_detail(&item);
+    }
+
+    /// Designer `21`: `focus` 0 is the main button, then one entry per version. Back returns to
+    /// the page the detail was opened from.
+    fn apply_detail_control(&mut self, focus: usize, control: Control) {
+        let versions = self.detail.as_ref().map(|detail| detail.versions.len()).unwrap_or(0);
+        let last = versions;
+        match control {
+            Control::Nav(Step::Down) | Control::Nav(Step::Right) => {
+                self.page = Page::Detail { focus: (focus + 1).min(last) };
+            }
+            Control::Nav(Step::Up) | Control::Nav(Step::Left) => {
+                self.page = Page::Detail { focus: focus.saturating_sub(1) };
+            }
+            Control::Confirm => {
+                if focus == 0 && self.online {
+                    let primary = self.detail.as_ref().and_then(|detail| detail.primary.clone());
+                    if let Some(primary) = primary {
+                        let item = if primary.item_id.is_empty() {
+                            detail_item_id(self.detail.as_ref())
+                        } else {
+                            primary.item_id.clone()
+                        };
+                        if !item.is_empty() {
+                            timeline::emit(&self.timeline.action_sent(&item));
+                            let client = self.client.clone();
+                            let inbox = self.inbox.clone();
+                            let action = primary.action.clone();
+                            std::thread::spawn(move || {
+                                match client.request_plan(&item, &action) {
+                                    Ok(plan) => push(&inbox, Msg::Plan(plan)),
+                                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => {
+                self.page = self
+                    .detail_from
+                    .take()
+                    .map(|page| *page)
+                    .unwrap_or(Page::Home);
+                self.detail = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// Designer `21`: poster column, the item's title and line, the main button and the versions.
+    fn render_detail(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+        let Some(detail) = &self.detail else {
+            return div().child("No details for this item yet.");
+        };
+        let item = &detail.item;
+        let line = item
+            .subtitle
+            .clone()
+            .unwrap_or_else(|| kind_label(&item.kind));
+        let mut left = div()
+            .flex()
+            .flex_none()
+            .flex_col()
+            .gap(u.px(14.0))
+            .w(u.px(260.0))
+            .child(
+                div()
+                    .w(u.px(260.0))
+                    .h(u.px(390.0))
+                    .rounded(u.px(tokens.card_radius))
+                    .bg(rgb(tokens.surface))
+                    .children(artwork_image_for(&item.artwork, &self.art, u)),
+            );
+        let mut column = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .gap(u.px(16.0))
+            .px(u.px(metrics::SCREEN_PAD_X));
+        // The main button first, wearing the focus when `focus == 0`.
+        let primary = detail
+            .primary
+            .as_ref()
+            .map(|primary| primary.label.clone())
+            .filter(|label| !label.is_empty())
+            .unwrap_or_else(|| "Play".to_string());
+        let mut button = div()
+            .flex()
+            .items_center()
+            .justify_center()
+            .h(u.px(64.0))
+            .px(u.px(28.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.accent))
+            .text_color(rgb(tokens.background))
+            .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .font_weight(FontWeight::BOLD)
+            .child(primary);
+        if focus == 0 {
+            button = button.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
+        }
+        column = column
+            .child(
+                div()
+                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                    .font_weight(FontWeight::BOLD)
+                    .child(item.title.clone()),
+            )
+            .child(
+                div()
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child(line),
+            )
+            .child(button);
+        // `Versions` is read-only in this pass; the label matches designer 21.
+        if !detail.versions.is_empty() {
+            let mut list = div().flex().flex_col().gap(u.px(8.0)).child(
+                div()
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Versions"),
+            );
+            for (index, version) in detail.versions.iter().enumerate() {
+                let focused = focus == index + 1;
+                let mut row = div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .h(u.px(56.0))
+                    .px(u.px(20.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(tokens.surface))
+                    .child(version.label.clone())
+                    .children(version.resolution.clone().map(|resolution| {
+                        div()
+                            .text_size(u.px(metrics::KIND_SIZE))
+                            .text_color(rgb(tokens.text_muted))
+                            .child(resolution)
+                    }));
+                if focused {
+                    row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
+                }
+                list = list.child(row);
+            }
+            column = column.child(list);
+        } else {
+            column = column.child(
+                div()
+                    .text_size(u.px(metrics::CARD_SUB_SIZE))
+                    .text_color(rgb(tokens.text_muted))
+                    .child("Track choice happens in the playback menu."),
+            );
+        }
+        div()
+            .flex_1()
+            .flex()
+            .flex_row()
+            .gap(u.px(32.0))
+            .child(div().flex().flex_none().px(u.px(metrics::SCREEN_PAD_X)).child(left))
+            .child(column)
+    }
+
     /// V0.2-WIRE §7.1 / designer `20`: six columns of 2:3 posters. Left/Right move one poster,
     /// Up/Down move a whole row. Confirm does what a card on the home screen does (a plan with
     /// the card's own action, or its children when it has none).
@@ -2285,6 +2523,13 @@ impl Shell {
             "down" => Some(Control::Nav(Step::Down)),
             // F-29: on the search page the confirm key presses whatever cell is focused - a letter
             // types, `Done` submits. It no longer means "submit" by itself.
+            // Designer `OK_LONG_PRESS = 600 ms`: on the home screen and the wall OK waits for its
+            // release, so a hold can become the detail page and a tap stays the ordinary confirm.
+            "enter" if matches!(self.page, Page::Home | Page::PosterWall { .. }) => {
+                self.ok_key_down();
+                cx.notify();
+                return;
+            }
             "enter" => Some(Control::Confirm),
             // F-30: Tab flips between the result list and the on-screen keyboard.
             "tab" if searchable => {
@@ -2320,11 +2565,32 @@ impl Shell {
         }
     }
 
+    /// Designer `OK_LONG_PRESS = 600 ms`: the OK key waits for its release so a hold can become the
+    /// detail page. A press that is let go before the threshold is the ordinary confirm.
+    fn ok_key_down(&mut self) {
+        self.ok_pressed = Some(Instant::now());
+        self.ok_latched = false;
+    }
+
+    /// The OK key came up: no long press happened, so it was a short press.
+    fn ok_key_up(&mut self) {
+        let short = self.ok_pressed.take().is_some() && !self.ok_latched;
+        self.ok_latched = false;
+        if short {
+            self.apply_control_sounded(Control::Confirm);
+        }
+    }
+
     /// O-1: letting go stops the repeat. A key-up is not named in the event, so any release of a
     /// direction key clears what is held.
     fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
-        if nav_pad_key(event.keystroke.key.as_str()).is_some() {
+        let key = event.keystroke.key.as_str();
+        if nav_pad_key(key).is_some() {
             self.key_repeat.cancel();
+        }
+        // Designer `OK_LONG_PRESS`: the OK key resolves on release.
+        if key == "enter" && self.ok_pressed.is_some() {
+            self.ok_key_up();
         }
     }
 }
@@ -2562,6 +2828,7 @@ impl Render for Shell {
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
             Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens),
+            Page::Detail { focus } => self.render_detail(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
@@ -2731,6 +2998,7 @@ impl Shell {
             Page::Appearance { .. } => "appearance",
             Page::Children { .. } => "children",
             Page::PosterWall { .. } => "poster-wall",
+            Page::Detail { .. } => "detail",
             Page::PluginView { .. } => "plugin-view",
             Page::LockSettings { .. } => "lock-settings",
             Page::PinEntry { stage } => {
@@ -3907,6 +4175,36 @@ impl Shell {
         card = card.relative().child(mark);
         card
     }
+}
+
+/// Artwork for the detail page's poster: the same cached copy the cards use, at the poster size.
+fn artwork_image_for(
+    art: &Option<hes_client::Artwork>,
+    art_map: &std::collections::HashMap<String, PathBuf>,
+    u: U,
+) -> Option<gpui::AnyElement> {
+    let url = art.as_ref().and_then(|art| {
+        art.poster.clone().or_else(|| art.backdrop.clone()).or_else(|| art.thumb.clone())
+    })?;
+    let path = art_map.get(&url).cloned().or_else(|| {
+        let local = url
+            .strip_prefix("file://")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(&url));
+        local.is_file().then_some(local)
+    })?;
+    Some(
+        gpui::img(path)
+            .w(u.px(260.0))
+            .h(u.px(390.0))
+            .object_fit(gpui::ObjectFit::Cover)
+            .into_any_element(),
+    )
+}
+
+/// The item id the detail page's main button applies to when the hub did not name one.
+fn detail_item_id(detail: Option<&hes_client::ItemDetail>) -> String {
+    detail.map(|detail| detail.item.id.clone()).unwrap_or_default()
 }
 
 /// Artwork: the local copy the artwork cache downloaded for this URL, or a plain file path the
