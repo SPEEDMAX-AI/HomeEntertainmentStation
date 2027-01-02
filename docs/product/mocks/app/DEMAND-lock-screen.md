@@ -172,3 +172,42 @@ outside the pad.
 - If the frozen `Keypad` renders the delete key as an SVG icon instead of the
   `⌫` character, the PNG match will fail on that key's pixels; that is a
   stop-and-report for the design line, not a frame edit.
+
+## 6. Port (pass 2) — files, registration, numbers
+
+New files only, per API.md §9 (batch g owns `lock`):
+
+- `src/views/LockView.jsx` — the `lock` view: `Frame` → `Screen variant` →
+  `.lock-wrap` → `LockHeader`, `PinDots`, `LockMessage`, `Keypad`.
+- `src/components/lock/LockHeader.jsx`, `DotClock.jsx`, `PinDots.jsx`,
+  `LockMessage.jsx`, `Keypad.jsx` — the lock family's components.
+- No new CSS (the frames already opt into `lock.css` through `sheets: ['lock']`,
+  which `sheets.js` carries, and `mock.css` is the bundle sheet) and no icons
+  (the delete key is the character U+232B from the fixture, as the PNG shows).
+- No shared file was edited: `Card`, `RowHead`, `TopBar`, `Frame`, `Screen`,
+  `Row`, `Dialog`, `Keypad`, `Poster`, `ProgressBar`, `FocusRing`, `Caption`,
+  `ListItem`, `EntryCard`, `icons`, `views/index.js`, `registry.js`, `sheets.js`,
+  `assets.js`, `mock.css`, `speed.css` are untouched.
+
+**Registration for the stage-0 writer:** the view name is `lock` → `LockView`
+(`src/views/LockView.jsx`). Until `views/index.js` globs `./*.jsx` (API.md §9
+step 1) or lands `lock: LockView`, `?frame=100-lock-empty` reports that the view
+is missing.
+
+**Fixture focus shape.** The focused key carries `focus: { id: 'key:1', flag:
+'Focus' }`, API.md §8 A1's shape (and what `01-home.js`/`Card.jsx` implement in
+pass 1); A1 also gives `key:5` as the element-scoped id example and says there
+is no standalone `flag` prop. (`keypad.weak: true` applies the 45 % brackets to
+that focused key for 103, i.e. the frame's `key weak focus`.) If the union really
+wants a boolean `focus: true` + `flag` on the key instead, it is a one-line change
+in the four fixtures and the `Key` component.
+
+**Numbers** (export run with the view registered locally to stand in for the
+writer's registration, then reverted so no shared file is in this branch):
+
+```
+100-lock-empty  differing pixels 0 of 2073600, max channel delta 0
+101-lock-typed  differing pixels 0 of 2073600, max channel delta 0
+102-lock-wrong  differing pixels 0 of 2073600, max channel delta 0
+103-lock-cooldown  differing pixels 0 of 2073600, max channel delta 0
+```

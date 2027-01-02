@@ -37,7 +37,7 @@ export default {
       // `label` is the literal glyph on the key: the delete key is the character
       // U+232B (⌫), not an SVG icon — that is what the reference PNG shows.
       keys: [
-        { id: '1', label: '1' },
+        { id: '1', label: '1', focus: { id: 'key:1', flag: 'Focus' } },
         { id: '2', label: '2' },
         { id: '3', label: '3' },
         { id: '4', label: '4' },
@@ -50,7 +50,6 @@ export default {
         { id: '0', label: '0' },
         { id: 'ok', label: 'OK', kind: 'confirm' },
       ],
-      focus: '1',
       weak: true, // brackets at 45 %; the Focus flag stays full strength
       disabled: true, // dimmed pad: keys stay on screen, focus still moves, OK does nothing
     },

@@ -41,12 +41,11 @@ export default {
         { id: '6', label: '6' },
         { id: '7', label: '7' },
         { id: '8', label: '8' },
-        { id: '9', label: '9' },
+        { id: '9', label: '9', focus: { id: 'key:9', flag: 'Focus' } },
         { id: 'back', label: '⌫', kind: 'delete' },
         { id: '0', label: '0' },
         { id: 'ok', label: 'OK', kind: 'confirm' },
       ],
-      focus: '9',
       weak: false, // true = brackets at 45 % (API.md: Keypad.weak)
       disabled: false, // true while the hub is cooling down
     },
