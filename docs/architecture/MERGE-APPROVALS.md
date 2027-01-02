@@ -93,7 +93,7 @@
 - **若 shell 没到齐**：**窗口只跑 B + C**（**L5 / S4 / S5** + **G3–G5 壳侧半**）于**已装的 `3ffd4bc`** 上，**本窗不装机**——不为了几个后端提交把整个 build 批装上去。**A（shell R3）与 R3 build 的安装挪到下一个窗口**。
 - **漏窗规则**：任何 shell 项或 `hes-media` classify 修复**没赶在开窗前拿到 sha** → 转下一轮（classify 修复为 R4 #1），**不得拖住窗口**。
 - **headless 25/25 在 dev 容器里跑**（dev + O-8 + O-10 + 文档；`run-dev.sh check`），**不上 VM**；容器结果只算 **API 层的结论**（带 d3d12/dzn + null ALSA 的 caveat）。它**不得成为开窗的理由**。
-- **窗口内不装机**（后续修复算新的一轮）；`vm-dev` 关、AVD 除非需要否则不起、**别人不得驱动界面**（规则 9/10）。分区：**A = R3 修复项** → **B = L5 / S4 / S5（must-run）** → **C = G3–G5 壳侧半**；**K7、S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份）**。
+- **K7（休眠唤醒不得重新上锁）本轮跳过——`deferred（hardware round）`（owner 口径，2027-01-02）：不挡 v0.2 收口，与 v0.1 验收 13 同处理。** 仍需后续：**下一窗**（装 R3 build + QA 在真海报墙上经 `viewAll` 重测 W1/W3/W4）、**S4 / S5 / G3 unrun**、**S2 criteria-tbd**、**真 GPU caveat**。 → **C = G3–G5 壳侧半**；**K7、S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份）**。
 
 ## 格式（以后每一轮照此）
 

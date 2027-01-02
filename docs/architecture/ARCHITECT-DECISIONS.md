@@ -163,6 +163,8 @@
   4. **顶栏时钟看不清**：`text_muted` 压在亮海报上几乎不可见，且 `vm-qa` 截图里被右缘裁掉——shell 线。
   5. **folder 源无 `poster.jpg` 时 `artwork: null`，壳画成纯黑空卡**：**连接器抽封面 / 壳留无封面占位——二选一定一个**（待定，归 hub 线 + 壳线一起定）；架构倾向：**壳留无封面占位**（对任何源都生效，不用每个连接器自己抽图）。
 - **容器里的 mpv**：`--vo=gpu`/`gpu-next` 在 d3d12/dzn + Xvfb 下退出时崩 139 / 挂死 137（与参数无关）；`--vo=null`（解码/IPC/时长）与 `--vo=x11`（画面）干净。**产品默认 `--vo=gpu` 不改**；容器要验 hub 起的播放，用 `hub.toml` 的 `mpv =` 指向包装脚本（`exec mpv --vo=null "$@"`）——零产品改动，环境线写进 `apps/hub/deploy/dev/README.md`。
+- **K7（休眠唤醒不得重新上锁）本轮跳过——`deferred (hardware round)`（owner 口径，2027-01-02）**：**不挡 v0.2 收口**，与 v0.1 验收 13 同处理（下次硬件轮重做）。
+- **v0.2 收口前剩余的欠账**（manager 口径）：下一窗（装 R3 build + QA 写一份 `viewAll` 进真海报墙的 **W1/W3/W4 重测**）、**S4 / S5 / G3 unrun**、**S2 criteria-tbd**、**真 GPU caveat**（容器与 VM 都不能代替真机）。
 - **窗口模式**（管理器口径）：QA 窗口开着时只留 QA 线在动；**窗口结束前不入新 R 单、不重装、不打新包**。
 - **窗口内人工干预（2027-01-02 04:58–05:01Z，老板本人在 `vm-qa` 界面上手点）**：两次 `DELETE /v1/sources` + 30 s 内 90 行 `shell:focus|sound` 的噪声，**归因为人工干预、不追责**；正证是 05:01:15–17 的焦点位移（home→tabs→search）**没有对应的 `shell:action_sent`**（人按遥控器的形状，不是脚本）。**处理**：那段记进 QA 的 `SUMMARY.md` 时间线；受影响的测量作废（**R5 的 play/progress 半记 `unrun`**；**L4 赶在噪音前跑完保留 `pass`**）；**以后老板或任何人要在窗口里手点，先说一声**，QA 把那段从测量里摘出去（`LINE-OWNERS` 规则 10）。
 
