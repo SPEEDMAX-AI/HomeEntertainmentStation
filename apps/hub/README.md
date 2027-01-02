@@ -61,8 +61,11 @@ items, nothing is deleted - a disconnected mount must not wipe the library.
 **When an item entered the library is its own column** (migration v6, R6 #3): `items.added_at` is
 written once, on the insert that creates the row, and `ON CONFLICT` leaves it alone; `updated_at`
 keeps tracking the last scan. Rows that existed before the migration take their `updated_at` as
-the best value there is. The Films / Series rows sort on it (newest first), because "when it was
-added" cannot be read off a rescan time or a release year.
+the best value there is - so on an **upgraded** library every film (and every series) that was
+already there shares one `added_at`, the last scan before the upgrade, and the row falls back to
+the title tie-break: read "newest first" as a real acquisition date only for items the hub added
+after the upgrade. The Films / Series rows sort on it (newest first), because "when it was added"
+cannot be read off a rescan time or a release year.
 
 ## Progress writes
 
@@ -703,8 +706,10 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   `LANDSCAPE` cards) and `series` (`kind: SERIES`, title `Series`, the wall's 2:3 `POSTER` tiles).
   Each is **Top 12, newest first** - ordered by `Item.added_at` (when the item entered the library,
   migration v6), an item without the stamp sorts last, ties go to the title so restarts do not
-  move a card. `metaCount` is the whole row's count (`Films 42`), not the twelve drawn, and
-  `GET /v1/items/movies/children` / `.../series/children` answer all of them in that order.
+  move a card. (On an upgraded library every row that existed before v6 shares the backfilled
+  stamp and is ordered by title - see **Store**.) `metaCount` is the whole row's count
+  (`Films 42`), not the twelve drawn, and `GET /v1/items/movies/children` /
+  `.../series/children` answer all of them in that order.
   Episodes and seasons are not cards here: they are their series' children.
 - **Live rows are capped**: the home keeps `Live TV · Favourites`, `Live TV · Recent` and the
   **three** groups with the most channels; a tie in channel count goes to **playlist order** - the
