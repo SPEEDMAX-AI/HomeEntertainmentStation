@@ -19,7 +19,7 @@ import { readPng, comparePng } from './png.mjs';
 // The reference PNGs are read-only: this script never writes into
 // docs/product/mocks, so a render can never quietly become the new reference.
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const mocks = resolve(app, '..');
+const mocks = resolve(app, '..', 'baseline');
 const fixtureDir = join(app, 'src', 'fixtures');
 
 const ported = readdirSync(fixtureDir).filter((name) => name.endsWith('.js')).map((name) => name.slice(0, -3));
