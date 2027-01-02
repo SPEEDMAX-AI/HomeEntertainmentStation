@@ -7,7 +7,11 @@ packages.
 | server | port | unit | status on the VM |
 |---|---|---|---|
 | Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 4 libraries, `/Items` returns Movie 10 / Audio 15 / Photo 12 |
+<<<<<<< HEAD
 | Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
+=======
+| Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin created; libraries were still open at the last look - see "Jellyfin 12.4.0 on the bench" below for what the JSON API and the media endpoints actually do |
+>>>>>>> 68dd756 (deploy/testbeds: record what Jellyfin 12.4 actually accepts)
 
 Ports are the other way round than the first plan: **both packages default to 8096**, and Emby
 ignores `network.xml` before its data dir exists, so Jellyfin is the one moved to 8097.
@@ -96,3 +100,23 @@ creates the admin from the env, then creates the four libraries.
   `GET /Users/{uid}/Items/60` reads the same value back. That `UserData` call is the way to
   seed progress here: **`POST /Users/{uid}/PlayingItems/{itemId}` (and `/Progress`) answer 400
   `Value cannot be null. (Parameter 'key')` on this version**, with or without `MediaSourceId`.
+
+## Jellyfin 12.4.0 on the bench (measured)
+
+- **The JSON API (`/Users/{uid}/...`) accepts only
+  `Authorization: MediaBrowser Client="...", Device="...", DeviceId="...", Version="...", Token="<tok>"`.**
+  `X-Emby-Token` and `X-MediaBrowser-Token` answer **401** there. Emby 4.10.3 accepts both, so the
+  connectors send the `Authorization` header plus `X-Emby-Token` and one code path covers both.
+- **The media endpoints are looser**: `GET /Items/{id}/Images/Primary` and
+  `GET /Videos/{id}/stream?static=true&api_key=<tok>` (also with `MediaSourceId=`) answer
+  200/206 with **any** of the three (`api_key=`, `X-Emby-Token`, `Authorization`). The hub's own
+  proxy therefore does not depend on which one the server prefers - it sends the headers and never
+  puts a token in a URL.
+- **Ids are 32-hex GUIDs** (Emby's are integers), and for a multi-version item the **primary
+  version's `MediaSourceId` equals the item id**: the locators read `item:<id>#<same id>` and
+  `item:<id>#<other id>`. Equal halves are normal, never an error to dedupe. Jellyfin's list
+  endpoint already carries both sources (Emby's trims to the primary one, so the connector re-reads
+  each playable item's detail there).
+- Shapes otherwise match Emby: `RunTimeTicks` is 10 000 000 ticks/s, `/Users/Me` answers 200
+  (Emby 500), `UserData` carries two extra keys, `ImageTags.Primary` is present on Movies and
+  MusicAlbums. Neither server has `Series`/`Episode` yet (no `tvshows` library on either).
