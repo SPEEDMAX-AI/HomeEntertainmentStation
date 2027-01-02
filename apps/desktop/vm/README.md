@@ -9,7 +9,7 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 | --- | --- | --- |
 | `apps/desktop/vm/host/run-vm.ps1` | Windows | 启动 QEMU（`virtio-vga-gl` + GTK、whpx、ssh 2222 端口转发），`-Gui` 时自动调用下一行脚本 |
 | `apps/desktop/vm/host/move-vm-display.ps1` | Windows | 把 QEMU 窗口搬到专用虚拟显示器（`VDD by MTT`），去边框全屏，并向左外扩 1px 抵消窗口隐形边 |
-| `apps/desktop/vm/host/capture-vdd.ps1` | Windows | DPI-aware 截图：**按 QEMU 窗口自己的 rect 取**（先把窗口提到前台），取不到才退回副屏（VDD）/主屏；`-ResizeWidth 1817` 去掉 DWM 的 4/3 上采样，得到 guest 帧缓冲尺寸 |
+| `apps/desktop/vm/host/capture-vdd.ps1` | Windows | DPI-aware 截图：**按 QEMU 窗口自己的 rect 取**，取不到才退回副屏（VDD）/主屏；`-ResizeWidth 1817` 去掉 DWM 的 4/3 上采样，得到 guest 帧缓冲尺寸。**默认不动宿主焦点**（只有传 `-Focus` 才把窗口提到前台），窗口被挡住时拒绝出图并点名遮挡者 |
 | `apps/desktop/vm/host/install-host.ps1` | Windows | 把上面几个脚本复制到放 qcow2 的目录（`C:\Users\xjttt\vms\arch`），那边是实际运行副本 |
 | `apps/desktop/vm/host/ssh.sh` | Windows (Git Bash) | `ssh -p 2222 arch@127.0.0.1` 小包装，带免 known_hosts 选项 |
 | `apps/desktop/vm/guest/start-tvui.sh` | Arch | kiosk 会话入口：`kwin_wayland --xwayland --no-lockscreen --exit-with-session=~/tvui-session.sh` |
@@ -67,7 +67,7 @@ Steam / 游戏 / Android TV                          外部全屏 X11 窗口（X
 # 启动 VM（自动全屏到专用屏）
 C:\Users\xjttt\vms\arch\run-vm.ps1 -Gui
 
-# 截图（-ResizeWidth 1817 得到 guest 实际分辨率）
+# 截图（-ResizeWidth 1817 得到 guest 实际分辨率；默认不抢焦点，被挡住时才加 -Focus）
 C:\Users\xjttt\vms\arch\capture-vdd.ps1 -Out C:\temp\shot.png -ResizeWidth 1817
 
 # 手柄桥（每次开机后跑一次；需要 VM 已 ssh 可用）
@@ -106,12 +106,18 @@ ssh -p 2222 arch@127.0.0.1 '~/start-gtv-emulator.sh'
 
 - **截图白屏 = 取错了矩形**：`capture-vdd.ps1` 以前把矩形写死在 VDD 副屏（`710,2160 2420×1668`），
   而 `run-vm.ps1 -Gui` 单独起时 QEMU 是全屏在**主屏**，副屏那块就是空桌面 → 白帧；反过来 VDD 分辨率变了
-  也一样。现在它按 **QEMU 窗口自己的 `GetWindowRect`** 取（先把窗口 `SetForegroundWindow` 提到前台，
-  后台脚本会被 Windows 前台锁拒绝，所以先发一次 ALT），取不到才退回副屏、再退回主屏。
+  也一样。现在它按 **QEMU 窗口自己的 `GetWindowRect`** 取，取不到才退回副屏、再退回主屏。
   **拍不到就看它打的那条 stderr**：`capture-vdd: rect=x,y WxH source=qemu-window pid=… focused=True`；
   取不到时会直接说哪一步没成（没有该进程 / 有进程但 `MainWindowHandle=0` / `GetWindowRect` 失败 /
   rect 小于 `-MinSize` 或在虚拟屏外），并说明退回了哪个矩形。整张图只有一个颜色时会额外
   `Write-Warning`——那就是空矩形的特征。
+- **截图默认不抢宿主焦点**：修白屏时它顺手 `SetForegroundWindow` 把 QEMU 窗口提到了前台，而前台是 QEMU
+  窗口时**宿主上敲的键盘会直接进 guest**（2027-01-02 01:44–01:45Z 那次「不知是谁在按壳 UI」就是这么来的：
+  宿主有人对着那个窗口打字，VM 和宿主两侧都没有任何脚本在发键）。所以现在**只有传 `-Focus` 才提窗口**
+  （旧调用方传的 `-NoFocus` 仍然接受，等于默认行为）。代价：`CopyFromScreen` 拍的是桌面不是单个窗口，
+  窗口被挡住就会拍到挡住它的那个程序——所以出图前按 7×7 网格采样，发现前面不是 QEMU 就 `exit 1` 并
+  点名遮挡者（`capture-vdd: window occluded: <标题> [<类名>] at x,y is in front of pid…`），**不写文件**；
+  清掉遮挡或加 `-Focus`。`focused=False` 是正常的未提权情形。
 - **分辨率 1817×1251 而不是 2420×1668**：QEMU 的 GTK 只到 system DPI aware（按主屏 150%），
   在 200% 缩放的虚拟屏上按 1.5× 渲染、再被 DWM 拉 4/3。`GDK_SCALE=2` 会变 908×626，
   AppCompat 的 `PERMONITORV2` 被 QEMU 的 manifest 盖掉，都不行。要真 1:1 得把虚拟屏缩放改成 150%。
