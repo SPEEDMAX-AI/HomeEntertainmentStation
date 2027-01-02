@@ -1,7 +1,17 @@
 //! `jellyfin` and `emby` connectors (v0.2, V0.2-WIRE §4): remote media libraries.
 //!
 //! Emby and Jellyfin speak the same protocol, so there is one client and two manifests: the same
-//! `X-Emby-Token` header, the same `/Users/{id}/Items` listing, the same `UserData` progress.
+//! `/Users/{id}/Items` listing, the same `UserData` progress. They differ in authentication:
+//! Emby 4.10.3 takes `X-Emby-Token` or `Authorization: MediaBrowser ... Token="..."`, while
+//! **Jellyfin 12.4 answers HTTP 401 to `X-Emby-Token` and to `X-Emby-Authorization`** - so both
+//! headers are sent.
+//!
+//! Versions (several `MediaSources` of one item) are only visible on the item itself. Emby groups
+//! a title's files into one item only when they share a directory, their names match apart from a
+//! ` - <version>` suffix, and that directory is the movie's own folder; and **the list endpoints
+//! still trim `MediaSources` to the primary source** (measured: `/Items?Ids=78&Fields=MediaSources`
+//! → 1, `/Users/{id}/Items/78?Fields=MediaSources` → 2). `refresh` therefore reads every
+//! playable item once more and builds its offers from that answer.
 //!
 //! What the remote server owns: the bytes, the artwork, the progress. The hub stores no copy. The
 //! connector therefore hands the hub
