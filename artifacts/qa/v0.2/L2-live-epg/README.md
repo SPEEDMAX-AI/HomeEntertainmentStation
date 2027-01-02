@@ -30,11 +30,23 @@ POST /v1/sources
 重启 hub 重扫一次就跳到 `3143371`。所以判据写成：**`progressMs ≈ (lastScanAt − startsAt)`，容差 ±2 s**，
 与 `GET /v1/sources` 的 `lastScanAt` 对账（不是拿采样时刻去对）。
 
+**跨整点（L6 的最后一条）：过了 00:00 UTC 后重启 hub 重扫，`now` 换人**
+
+| 时刻（UTC） | 新闻的 now | progressMs | next |
+|---|---|---|---|
+| 23:59:33（快照） | `News at 23:00` | 3574261 | `News at 00:00` |
+| **00:00:20（过整点后重建）** | **`News at 00:00`** | **22409**（重置，22 s） | `News at 01:00` |
+
+电影组同样：`Glass Harbour` → **`Paper Kites`**（next `Low Tide`）。
+**旧的 `News at 23:00` 不再作为 `now` 出现**（脚本断言 `any(old as now) == False`）。
+证据：`home-after-midnight.json`。
+
 ## 文件
 
 - `01-01-live-with-epg.png` — 首页：新闻六张卡带 `News at 23:00` + 进度条；Sport 仍 `No programme info`
 - `home-t0.json` / `home-t1.json` — 23:50:37 快照（不重建，值不变）
 - `home-t2.json` — 23:52:23 重建后（+105 s）
 - `home-t3.json` — 23:54:37 重建后（+135 s）
+- `home-after-midnight.json` — 00:00:20 整点后重建：`now` 换成 `News at 00:00` / `Paper Kites`，进度重置
 
 **结论**：L2 `pass`，L6 `pass`。
