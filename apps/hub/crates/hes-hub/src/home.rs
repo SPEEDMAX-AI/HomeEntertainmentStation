@@ -15,7 +15,7 @@
 //! `GET /v1/items/<rowId>/children`；[`row_entries`] 就是那一支，和建行用同一套成员与顺序，
 //! 只是不截断到 [`MAX_ROW_ITEMS`]。
 //!
-//! 一个源都没有、或者扫不出东西时，不发空行，改发 `slots`（验收 2：「去接入内容」）。
+//! 一个源都没有、或者扫不出东西时，不发空行，改发 `slots`（验收 2：接入来源那张卡）。
 //!
 //! 卡片到 wire 形状的投影只有一处：`hes_core::item_ref`（`crates/hes-proto` 的 `ItemRef`）。
 
@@ -43,7 +43,7 @@ pub const ROW_MUSIC: &str = "music:albums";
 /// 播客节目行（v0.3 契约，Option A）：一本卡 = 一个 `podcast` 节目，分集在它的 children 里。
 pub const ROW_PODCAST: &str = "podcast:shows";
 pub const ROW_FILES: &str = "files:root";
-/// “去接入内容”卡片的 id（验收 2）。
+/// 接入来源那张卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
 /// `HomeRow.viewAll.label`（V0.2-WIRE §7.1、R4 #56）：每行都有，`route` 是行自己的
 /// id，标签是英文的 **`All <总数>`**——设计帧的行尾 `va` 卡就这么写
@@ -253,15 +253,16 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         rows.push(row);
     }
 
-    // 空的内容行不出现（PRD 12.2 规则 4）；一条内容都没有时给「去接入内容」。
+    // 空的内容行不出现（PRD 12.2 规则 4）；一条内容都没有时给接入来源那张卡
+    // （验收 2）。文案是英文的，和整个 UI 一样（R4 #59：2027-01-03 管理者裁定）。
     let slots = if rows.is_empty() {
         vec![SourceSlot {
             id: SLOT_CONNECT_SOURCE.to_owned(),
-            title: "去接入内容".to_owned(),
+            title: "Connect a source".to_owned(),
             subtitle: Some(if input.has_sources {
-                "已接入的来源里还没有内容".to_owned()
+                "No content in the connected sources yet".to_owned()
             } else {
-                "在设置里添加一个电影目录，或接入本机的 Steam 库".to_owned()
+                "Add a movie folder in Settings, or connect this machine's Steam library".to_owned()
             }),
         }]
     } else {
@@ -660,13 +661,47 @@ mod tests {
 
     #[test]
     fn no_items_yields_the_connect_source_slot_and_no_rows() {
-        // 验收 2：一个源都没接时，显示「去接入内容」而不是空白页。
+        // 验收 2：一个源都没接时，显示接入来源那张卡而不是空白页。
         let snapshot = build(&[], false);
         assert!(snapshot.rows.is_empty());
         assert_eq!(snapshot.slots.len(), 1);
         assert_eq!(snapshot.slots[0].id, SLOT_CONNECT_SOURCE);
-        assert_eq!(snapshot.slots[0].title, "去接入内容");
+        assert_eq!(snapshot.slots[0].title, "Connect a source");
         assert_eq!(snapshot.revision, 7);
+    }
+
+    /// R4 #59: the connect-source slot is the first thing a fresh install shows, so its copy is
+    /// English like the rest of the UI - the manager's ruling (2027-01-03) for both bodies: the
+    /// "a source is connected but empty" one and the "nothing is connected yet" one.
+    #[test]
+    fn the_connect_source_slot_copy_is_english() {
+        let no_sources = build(&[], false);
+        let slot = &no_sources.slots[0];
+        assert_eq!(slot.title, "Connect a source");
+        assert_eq!(
+            slot.subtitle.as_deref(),
+            Some("Add a movie folder in Settings, or connect this machine's Steam library")
+        );
+
+        let empty_sources = build(&[], true);
+        let slot = &empty_sources.slots[0];
+        assert_eq!(slot.title, "Connect a source");
+        assert_eq!(
+            slot.subtitle.as_deref(),
+            Some("No content in the connected sources yet")
+        );
+
+        for slot in [&no_sources.slots[0], &empty_sources.slots[0]] {
+            let copy = format!(
+                "{} {}",
+                slot.title,
+                slot.subtitle.as_deref().unwrap_or_default()
+            );
+            assert!(
+                copy.is_ascii(),
+                "the slot's copy is English, no CJK characters: {copy:?}"
+            );
+        }
     }
 
     #[test]
