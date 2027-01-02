@@ -1,0 +1,38 @@
+shell:first_frame t=307 commit=684eb83
+shell:focus kind=item row=all item=90ecd290-d611-4a0b-b787-2c5b2dd8c29e t=316
+shell:sound name=back t=10368
+shell:sound name=move t=18242
+shell:focus kind=item row=all item=657a2e62-b1df-4e73-a795-9c181ed44cea t=18249
+shell:sound name=move t=18522
+shell:focus kind=item row=all item=fb5f22fd-b98d-4503-bbe2-1e8378dd7ac0 t=18525
+shell:sound name=move t=18798
+shell:focus kind=item row=all item=69627bff-0617-4928-b8cc-14310deb9358 t=18800
+shell:sound name=move t=19077
+shell:focus kind=item row=all item=6cc70903-9987-4530-ade9-cfc13f5a1e7b t=19084
+shell:sound name=move t=19357
+shell:focus kind=item row=all item=8e9c69ec-215c-42d4-af9a-3ff9c25c941f t=19358
+shell:sound name=move t=19640
+shell:focus kind=item row=all item=016830ab-68b9-4ee9-97d2-159fe1fd40f0 t=19642
+shell:sound name=move t=19935
+shell:focus kind=item row=all item=c8c1c102-db52-4b08-9bc2-91fbd9b8e609 t=19942
+shell:sound name=move t=20218
+shell:focus kind=viewall row=all item=- t=20225
+shell:sound name=ok t=21402
+shell:sound name=back t=24245
+shell:sound name=move t=29923
+shell:focus kind=item row=all item=c8c1c102-db52-4b08-9bc2-91fbd9b8e609 t=29926
+shell:sound name=move t=30195
+shell:focus kind=item row=all item=016830ab-68b9-4ee9-97d2-159fe1fd40f0 t=30200
+shell:sound name=move t=30443
+shell:focus kind=item row=all item=8e9c69ec-215c-42d4-af9a-3ff9c25c941f t=30443
+shell:sound name=move t=30690
+shell:focus kind=item row=all item=6cc70903-9987-4530-ade9-cfc13f5a1e7b t=30692
+shell:sound name=move t=30938
+shell:focus kind=item row=all item=69627bff-0617-4928-b8cc-14310deb9358 t=30943
+shell:sound name=move t=31188
+shell:focus kind=item row=all item=fb5f22fd-b98d-4503-bbe2-1e8378dd7ac0 t=31193
+shell:sound name=move t=31437
+shell:focus kind=item row=all item=657a2e62-b1df-4e73-a795-9c181ed44cea t=31442
+shell:sound name=move t=31686
+shell:focus kind=item row=all item=90ecd290-d611-4a0b-b787-2c5b2dd8c29e t=31693
+shell:sound name=ok t=33386
