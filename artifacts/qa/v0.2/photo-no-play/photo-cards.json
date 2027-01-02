@@ -1,0 +1,158 @@
+[
+  {
+    "id": "0f4e26d4-a7d2-4139-bccb-d3bb0db7b22b",
+    "kind": "photo",
+    "title": "camden-market",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "adf5e8fc-b5ec-4d4e-b491-5de0d7b6bd98",
+    "kind": "photo",
+    "title": "camden-market",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "2f3444c8-4d01-48c1-8e25-7f266c8ff5c4",
+    "kind": "photo",
+    "title": "flower-garden-kromeriz",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "9b9c3ebc-f77d-47f8-a2ac-f708f7880cce",
+    "kind": "photo",
+    "title": "flower-garden-kromeriz",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "2a482869-dbef-4024-ad3e-016d28262dd3",
+    "kind": "photo",
+    "title": "hong-kong-typhoon-night",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "76ef2a73-b776-408f-9615-d66d36bb3e9a",
+    "kind": "photo",
+    "title": "hong-kong-typhoon-night",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "3675e710-4443-4e7f-b340-678704e6125f",
+    "kind": "photo",
+    "title": "lake-baikal-sunset",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "92cbfb30-c20a-4599-b196-d258281f36d6",
+    "kind": "photo",
+    "title": "lake-baikal-sunset",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "551b154f-8776-4a3c-8266-26f3b6a9a040",
+    "kind": "photo",
+    "title": "mairangi-bay-waves",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "9389749c-f93e-42f8-acd2-6f2cad6cc8a1",
+    "kind": "photo",
+    "title": "mairangi-bay-waves",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "9552701d-d853-40cd-a2e9-11c6887f7ca7",
+    "kind": "photo",
+    "title": "mangrove-beach",
+    "sourceId": "emby",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  },
+  {
+    "id": "d3b09979-93b7-47fc-99df-e42c08297e0f",
+    "kind": "photo",
+    "title": "mangrove-beach",
+    "sourceId": "jellyfin",
+    "actions": [],
+    "runnable": {
+      "ok": false,
+      "reasonCode": "unsupported-format",
+      "reason": "this format cannot be played"
+    },
+    "progress": null
+  }
+]

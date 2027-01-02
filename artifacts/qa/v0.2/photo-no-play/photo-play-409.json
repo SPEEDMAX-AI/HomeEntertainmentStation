@@ -1,0 +1,20 @@
+{
+  "0f4e26d4-a7d2-4139-bccb-d3bb0db7b22b": {
+    "title": "camden-market",
+    "sourceId": "emby",
+    "status": 409,
+    "body": "{\"error\":{\"code\":\"NOT_PLAYABLE\",\"message\":\"this format cannot be played\",\"title\":\"Can’t play this file\",\"body\":\"camden-market uses a format this box can’t play.\"}}"
+  },
+  "adf5e8fc-b5ec-4d4e-b491-5de0d7b6bd98": {
+    "title": "camden-market",
+    "sourceId": "jellyfin",
+    "status": 409,
+    "body": "{\"error\":{\"code\":\"NOT_PLAYABLE\",\"message\":\"this format cannot be played\",\"title\":\"Can’t play this file\",\"body\":\"camden-market uses a format this box can’t play.\"}}"
+  },
+  "2f3444c8-4d01-48c1-8e25-7f266c8ff5c4": {
+    "title": "flower-garden-kromeriz",
+    "sourceId": "emby",
+    "status": 409,
+    "body": "{\"error\":{\"code\":\"NOT_PLAYABLE\",\"message\":\"this format cannot be played\",\"title\":\"Can’t play this file\",\"body\":\"flower-garden-kromeriz uses a format this box can’t play.\"}}"
+  }
+}

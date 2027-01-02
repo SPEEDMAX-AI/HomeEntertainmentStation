@@ -1,0 +1,26 @@
+[
+  {
+    "label": "short 500ms",
+    "pos": 500,
+    "status": 204,
+    "body": ""
+  },
+  {
+    "label": "2s+ 4000ms",
+    "pos": 4000,
+    "status": 204,
+    "body": ""
+  },
+  {
+    "label": "finished 11500/12000",
+    "pos": 11500,
+    "status": 204,
+    "body": ""
+  },
+  {
+    "label": "restore 3533",
+    "pos": 3533,
+    "status": 204,
+    "body": ""
+  }
+]
