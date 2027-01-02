@@ -82,6 +82,8 @@ impl FolderConnector {
                     ItemKind::Artist,
                     ItemKind::Folder,
                     ItemKind::File,
+                    ItemKind::Podcast,
+                    ItemKind::PodcastEpisode,
                 ],
                 actions: vec![ActionKind::Play, ActionKind::Open],
                 refresh: RefreshPolicy {
@@ -136,6 +138,7 @@ impl Connector for FolderConnector {
         match library_kind.as_str() {
             "photo" => return scan_photos(&root, ctx),
             "music" => return scan_music(&root, ctx),
+            "podcast" => return scan_podcasts(&root, ctx),
             "files" => return scan_files(&root, ctx),
             _ => {}
         }
@@ -655,6 +658,159 @@ fn split_artist_album(dir_name: &str) -> (Option<String>, String) {
     }
 }
 
+/// `library_kind = "podcast"` (v0.3 contract, Option A): one `podcast` show per **direct
+/// subdirectory of the source root**, one `podcastEpisode` per audio file inside it.
+///
+/// The convention QA's library and design's frames use:
+///
+/// ```text
+/// <root>/<Show Name>/                       -> ItemKind::Podcast, title = directory name
+/// <root>/<Show Name>/01 - Pilot.mp3         -> ItemKind::PodcastEpisode, title = "Pilot",
+///                                              data.episode = 1
+/// <root>/<Show Name>/show.nfo               -> optional show metadata (`title`, `year`, `plot`,
+///                                              `genre`; same tags as a film's `.nfo`)
+/// <root>/<Show Name>/01 - Pilot.nfo         -> optional episode metadata (`title`, `plot`)
+/// <root>/<Show Name>/cover.jpg              -> show cover, inherited by each episode
+/// ```
+///
+/// The episode number comes from the file name the same way a song's track number does
+/// (`01 - Title`, via [`parse_track_name`]); a file without one sorts after the numbered ones.
+/// Audio files sitting directly in the root (not inside a show directory) are ignored: an episode
+/// always belongs to a show. The cover file search is [`album_poster`], reused as-is.
+fn scan_podcasts(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
+    let mut candidates: Vec<ItemCandidate> = Vec::new();
+    let mut shows: Vec<(String, PathBuf)> = Vec::new();
+    for entry in fs::read_dir(root)
+        .map_err(|error| ConnectorError::Config(format!("not a directory: {}: {error}", root.display())))?
+    {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        if entry.path().is_dir() {
+            shows.push((name, entry.path()));
+        }
+    }
+    shows.sort();
+
+    for (dir_name, dir) in shows {
+        if ctx.is_cancelled() {
+            break;
+        }
+        // `show.nfo` next to the episodes, same tags a film's `.nfo` uses.
+        let nfo_path = dir.join("show.nfo");
+        let (nfo_title, nfo_year, nfo_plot, nfo_runtime, nfo_genres, _nfo_ids) = if nfo_path.is_file()
+        {
+            read_nfo_file(&nfo_path)
+        } else {
+            (None, None, None, None, Vec::new(), Vec::new())
+        };
+
+        let cover = album_poster(&dir);
+        let show_key = format!("podcast:{}", normalize_path_key(&dir_name));
+        let mut show = ItemCandidate::new(
+            show_key.clone(),
+            ItemKind::Podcast,
+            nfo_title.unwrap_or_else(|| dir_name.clone()),
+        );
+        show.release_year = nfo_year;
+        show.overview = nfo_plot;
+        show.runtime_ms = nfo_runtime;
+        show.genres = nfo_genres;
+        show.artwork = Artwork {
+            poster: cover.clone(),
+            backdrop: None,
+            thumb: cover.clone(),
+        };
+
+        let mut episodes: Vec<PathBuf> = Vec::new();
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') || !path.is_file() {
+                    continue;
+                }
+                let has_audio_extension = path
+                    .extension()
+                    .map(|ext| ext.to_string_lossy().to_lowercase())
+                    .map(|ext| AUDIO_EXTENSIONS.contains(&ext.as_str()))
+                    .unwrap_or(false);
+                if !has_audio_extension {
+                    continue;
+                }
+                // Zero bytes is not content (same rule as the other scanners).
+                match entry.metadata() {
+                    Ok(meta) if meta.len() > 0 => {}
+                    _ => continue,
+                }
+                episodes.push(path);
+            }
+        }
+        episodes.sort();
+        if episodes.is_empty() {
+            // An empty directory is not a show (no card for a directory with nothing to play).
+            continue;
+        }
+        candidates.push(show);
+
+        for absolute in episodes {
+            let stem = absolute
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let (number, episode_title) = parse_track_name(&stem);
+            // `<stem>.nfo` beside the episode (same lookup as a film's `.nfo`).
+            let (nfo_title, _year, nfo_plot, nfo_runtime, nfo_genres, _ids) = read_nfo(&absolute);
+            let title = nfo_title.unwrap_or_else(|| {
+                if episode_title.trim().is_empty() {
+                    if stem.trim().is_empty() {
+                        "Episode".to_owned()
+                    } else {
+                        stem.trim().to_owned()
+                    }
+                } else {
+                    episode_title
+                }
+            });
+            let relative = absolute.strip_prefix(root).unwrap_or(&absolute);
+            let mut episode = ItemCandidate::new(
+                format!(
+                    "podcastEpisode:{}",
+                    normalize_path_key(&relative.to_string_lossy())
+                ),
+                ItemKind::PodcastEpisode,
+                title,
+            );
+            episode.parent_native_key = Some(show_key.clone());
+            episode.overview = nfo_plot;
+            episode.runtime_ms = nfo_runtime;
+            episode.genres = nfo_genres;
+            if let Some(number) = number {
+                // The episode number is ordering metadata (like a song's `data.track`).
+                episode.data = serde_json::json!({ "episode": number });
+            }
+            episode.artwork = Artwork {
+                poster: cover.clone(),
+                backdrop: None,
+                thumb: cover.clone(),
+            };
+            episode.fingerprint = read_fingerprint(&absolute);
+            episode.offers.push(Offer {
+                connector_id: ConnectorId::new(CONNECTOR_ID),
+                action: ActionKind::Play,
+                locator: absolute.to_string_lossy().to_string(),
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+            candidates.push(episode);
+        }
+    }
+    Ok(candidates)
+}
+
 /// `library_kind = "music"`: one album per directory, one `song` per audio file, and an `artist`
 /// card when the directory name says who it is (`Artist - Album`).
 ///
@@ -1045,10 +1201,15 @@ fn read_nfo(video: &Path) -> Nfo {
     if !path.as_ref().map(|p| p.is_file()).unwrap_or(false) {
         path = dir.map(|d| d.join("movie.nfo"));
     }
-    let Some(path) = path.filter(|p| p.is_file()) else {
-        return (None, None, None, None, Vec::new(), Vec::new());
-    };
-    let Ok(text) = fs::read_to_string(&path) else {
+    match path.filter(|p| p.is_file()) {
+        Some(path) => read_nfo_file(&path),
+        None => (None, None, None, None, Vec::new(), Vec::new()),
+    }
+}
+
+/// Read a named `.nfo` (a podcast show's `show.nfo`, or the path [`read_nfo`] picked).
+fn read_nfo_file(path: &Path) -> Nfo {
+    let Ok(text) = fs::read_to_string(path) else {
         return (None, None, None, None, Vec::new(), Vec::new());
     };
     let title = tag_text(&text, "title");

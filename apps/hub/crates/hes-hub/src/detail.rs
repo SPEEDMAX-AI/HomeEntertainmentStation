@@ -29,7 +29,7 @@ pub fn item_detail(
 
     ItemDetail {
         item: item_ref,
-        seasons: seasons(episodes, now, proxy),
+        seasons: seasons(item, episodes, now, proxy),
         versions: versions(item),
         primary: primary(item, episodes),
         // R4 #37: the synopsis and genres the library already carries (`.nfo` `plot`/`genre`, the
@@ -53,7 +53,11 @@ pub fn item_detail(
 }
 
 /// 剧的集按 `seasonNumber` 分组，季按号升序、集按号升序（V0.2-WIRE §7.2）。
+///
+/// 播客节目（v0.3 契约）沿用同一个形状：分集没有季号，全部落在唯一的一组 `Episodes` 里
+/// ——**不新增第二个字段**。
 fn seasons(
+    item: &Item,
     episodes: &[ItemWithUserState],
     now: DateTime<Utc>,
     proxy: &dyn Fn(&mut ItemRef),
@@ -74,7 +78,9 @@ fn seasons(
     groups
         .into_iter()
         .map(|(number, mut entries)| {
-            sort_episodes(&mut entries);
+            // 和 `/v1/items/<parentId>/children` 同一份顺序（`hes_core::children`）：剧按季/集号，
+            // 播客按 `data.episode`。
+            hes_core::children::sort_children_for(item.kind, &mut entries);
             let mut refs: Vec<ItemRef> = entries
                 .iter()
                 .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
@@ -98,16 +104,6 @@ fn season_title(number: Option<u16>) -> String {
     }
 }
 
-/// 集按 `episodeNumber` 升序；没有集号的放最后，同号按 id 稳定。
-fn sort_episodes(episodes: &mut [&ItemWithUserState]) {
-    episodes.sort_by_key(|entry| {
-        (
-            entry.item.episode_number.is_none(),
-            entry.item.episode_number.unwrap_or(0),
-            entry.item.id.as_str().to_owned(),
-        )
-    });
-}
 
 /// `versions[]`：**只有条目真的有好几个版本时才有**（V0.2-WIRE §7.1/§7.2）。
 ///
@@ -137,8 +133,9 @@ fn versions(item: &Item) -> Vec<Version> {
 ///
 /// 相册、目录这类没有 offer 的条目没有主按钮。
 fn primary(item: &Item, episodes: &[ItemWithUserState]) -> Option<PrimaryAction> {
-    if item.kind == ItemKind::Series {
-        let next = next_episode(episodes)?;
+    // 剧与播客节目都是「主按钮 = 继续看哪一集」。
+    if matches!(item.kind, ItemKind::Series | ItemKind::Podcast) {
+        let next = next_episode(item, episodes)?;
         return Some(PrimaryAction {
             action: ActionKind::Play.as_str().to_owned(),
             item_id: next.item.id.as_str().to_owned(),
@@ -172,9 +169,12 @@ fn primary(item: &Item, episodes: &[ItemWithUserState]) -> Option<PrimaryAction>
 }
 
 /// 继续看哪一集：在看的那一集（有进度、没看完），否则第一集。
-fn next_episode(episodes: &[ItemWithUserState]) -> Option<&ItemWithUserState> {
+fn next_episode<'a>(
+    item: &Item,
+    episodes: &'a [ItemWithUserState],
+) -> Option<&'a ItemWithUserState> {
     let mut ordered: Vec<&ItemWithUserState> = episodes.iter().collect();
-    sort_episodes(&mut ordered);
+    hes_core::children::sort_children_for(item.kind, &mut ordered);
     let watching = ordered.iter().find(|entry| {
         entry
             .user_state
@@ -351,6 +351,51 @@ mod tests {
         let json = serde_json::to_string(&detail).expect("serialises");
         assert!(!json.contains("overview"), "{json}");
         assert!(!json.contains("genres"), "{json}");
+    }
+
+    /// v0.3 podcast contract (Option A): a show's episodes come back in the **existing**
+    /// `seasons` shape - one group titled `Episodes`, no second field - ordered by `data.episode`,
+    /// and the show's main button continues the episode being listened to.
+    #[test]
+    fn a_podcast_show_lists_its_episodes_in_the_seasons_shape() {
+        let show = base("pod-1", ItemKind::Podcast, "Show A");
+        let mut second = base("pe-2", ItemKind::PodcastEpisode, "Second");
+        second.parent_ref = Some(hes_core::ParentRef {
+            item_id: ItemId::new("pod-1"),
+            kind: ItemKind::Podcast,
+        });
+        second.data = serde_json::json!({ "episode": 2 });
+        second.actions = BTreeSet::from([ActionKind::Play]);
+        let mut first = base("pe-1", ItemKind::PodcastEpisode, "Pilot");
+        first.parent_ref = Some(hes_core::ParentRef {
+            item_id: ItemId::new("pod-1"),
+            kind: ItemKind::Podcast,
+        });
+        first.data = serde_json::json!({ "episode": 1 });
+        first.actions = BTreeSet::from([ActionKind::Play]);
+
+        let episodes = vec![entry(second, 0, 0), entry(first, 30_000, 300_000)];
+        let detail = item_detail(
+            &show,
+            &UserState::empty(ProfileId::default_profile()),
+            &episodes,
+            Utc::now(),
+            &no_proxy(),
+        );
+
+        assert_eq!(detail.seasons.len(), 1, "one group, reusing the seasons shape");
+        assert_eq!(detail.seasons[0].title, "Episodes");
+        let ids: Vec<&str> = detail.seasons[0]
+            .episodes
+            .iter()
+            .map(|episode| episode.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["pe-1", "pe-2"], "episode order, not input order");
+
+        let primary = detail.primary.expect("primary");
+        assert_eq!(primary.item_id, "pe-1", "continues the episode being listened to");
+        assert_eq!(primary.action, "play");
+        assert!(detail.versions.is_empty());
     }
 
     #[test]

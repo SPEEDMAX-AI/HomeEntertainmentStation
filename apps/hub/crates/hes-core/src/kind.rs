@@ -13,6 +13,12 @@ pub enum ItemKind {
     Series,
     Season,
     Episode,
+    /// A podcast show (v0.3 contract, Option A): a container whose children are
+    /// [`ItemKind::PodcastEpisode`] — its own kinds, never Album/Track (a podcast is a kind of
+    /// content, not a sub-thing of music).
+    Podcast,
+    /// One episode of a podcast show.
+    PodcastEpisode,
     Video,
     /// Wire name `live` (WIRE-V0.1 §2).
     #[serde(rename = "live")]
@@ -42,6 +48,8 @@ impl ItemKind {
             ItemKind::Series => "series",
             ItemKind::Season => "season",
             ItemKind::Episode => "episode",
+            ItemKind::Podcast => "podcast",
+            ItemKind::PodcastEpisode => "podcastEpisode",
             ItemKind::Video => "video",
             ItemKind::Channel => "live",
             ItemKind::Game => "game",
@@ -75,6 +83,8 @@ impl ItemKind {
             ItemKind::Movie
                 | ItemKind::Series
                 | ItemKind::Episode
+                | ItemKind::Podcast
+                | ItemKind::PodcastEpisode
                 | ItemKind::Video
                 | ItemKind::Channel
                 | ItemKind::Game
