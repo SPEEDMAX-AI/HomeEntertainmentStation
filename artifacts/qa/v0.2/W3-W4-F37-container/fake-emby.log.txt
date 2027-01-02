@@ -1,0 +1,1 @@
+GET /Videos/101/stream?static=true&MediaSourceId=101-hd HTTP/1.1 "GET /Videos/101/stream?static=true&MediaSourceId=101-hd HTTP/1.1" 206 -

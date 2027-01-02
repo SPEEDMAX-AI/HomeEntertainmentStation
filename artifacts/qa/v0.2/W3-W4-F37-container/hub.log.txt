@@ -1,0 +1,11 @@
+hub:start t=0 commit=unknown
+[2m2027-01-02T05:49:40.569240Z[0m [32m INFO[0m starting hes-hub [3mconfig[0m[2m=[0m/root/.config/hes/hub.toml [3mdata_dir[0m[2m=[0m/root/.local/share/hes
+[2m2027-01-02T05:49:40.571240Z[0m [32m INFO[0m connector registry ready [3mconnectors[0m[2m=[0m8
+[2m2027-01-02T05:49:40.574307Z[0m [32m INFO[0m hes-hub listening [3mlocal_addr[0m[2m=[0m127.0.0.1:8787 [3mversion[0m[2m=[0m"0.1.0"
+hub:ready t=5
+[2m2027-01-02T05:49:40.579317Z[0m [32m INFO[0m source refreshed [3msource[0m[2m=[0mr3-movies [3minserted[0m[2m=[0m0 [3mupdated[0m[2m=[0m14 [3mrebound[0m[2m=[0m0 [3mremoved[0m[2m=[0m0 [3mkept_existing[0m[2m=[0m0
+[2m2027-01-02T05:49:40.583011Z[0m [32m INFO[0m source refreshed [3msource[0m[2m=[0mr3-emby [3minserted[0m[2m=[0m0 [3mupdated[0m[2m=[0m2 [3mrebound[0m[2m=[0m0 [3mremoved[0m[2m=[0m0 [3mkept_existing[0m[2m=[0m0
+[2m2027-01-02T05:50:05.363623Z[0m [32m INFO[0m playback started [3msession[0m[2m=[0mses_df384ff21cd9 [3mitem[0m[2m=[0m37097f13-97f0-4af1-93e1-6def8aa02d73 [3mpid[0m[2m=[0m14751 [3msocket[0m[2m=[0m/root/.local/share/hes/run/mpv-ses_df384ff21cd9.sock
+[2m2027-01-02T05:50:05.482546Z[0m [33m WARN[0m player is gone; ending the session [3msession[0m[2m=[0mses_df384ff21cd9 [3mpid[0m[2m=[0m14751
+[2m2027-01-02T05:51:20.526342Z[0m [32m INFO[0m playback started [3msession[0m[2m=[0mses_7ffc865d591d [3mitem[0m[2m=[0m37097f13-97f0-4af1-93e1-6def8aa02d73 [3mpid[0m[2m=[0m15063 [3msocket[0m[2m=[0m/root/.local/share/hes/run/mpv-ses_7ffc865d591d.sock
+[2m2027-01-02T05:51:20.804166Z[0m [33m WARN[0m playback failed [3msession[0m[2m=[0mses_7ffc865d591d [3mcode[0m[2m=[0m"PLAYBACK_FAILED"
