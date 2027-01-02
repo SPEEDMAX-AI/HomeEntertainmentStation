@@ -1,0 +1,93 @@
+{
+  "query": "HES Fixture",
+  "items": [
+    {
+      "id": "25b64bc3-5341-415a-a039-4751cd30d95c",
+      "kind": "game",
+      "title": "HES Fixture Downloading",
+      "sourceId": "steam",
+      "subtitle": null,
+      "canonicalId": "c:h:3fccb8e50266ea8a",
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/901002/library_600x900_2x.jpg",
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/901002/header.jpg",
+        "thumb": null
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": {
+        "ok": false,
+        "reasonCode": "not-ready",
+        "reason": "still downloading or updating"
+      },
+      "actions": []
+    },
+    {
+      "id": "58682e07-b4a9-44e5-8b84-977d33c15bcb",
+      "kind": "game",
+      "title": "HES Fixture Installed One",
+      "sourceId": "steam",
+      "subtitle": null,
+      "canonicalId": "c:h:41419119cbccce30",
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/901001/library_600x900_2x.jpg",
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/901001/header.jpg",
+        "thumb": null
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": {
+        "ok": true,
+        "reasonCode": null,
+        "reason": null
+      },
+      "actions": [
+        "play"
+      ]
+    },
+    {
+      "id": "956973a3-a54e-4200-8ad6-5d82eef448a5",
+      "kind": "game",
+      "title": "HES Fixture Installed Two",
+      "sourceId": "steam",
+      "subtitle": null,
+      "canonicalId": "c:h:89efaf5afd2cfb5e",
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/901003/library_600x900_2x.jpg",
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/901003/header.jpg",
+        "thumb": null
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": {
+        "ok": true,
+        "reasonCode": null,
+        "reason": null
+      },
+      "actions": [
+        "play"
+      ]
+    },
+    {
+      "id": "0f6522f0-72ea-4c2a-b7d2-2f15afcd5346",
+      "kind": "game",
+      "title": "HES Fixture Uninstalled",
+      "sourceId": "steam",
+      "subtitle": null,
+      "canonicalId": "c:h:ecfc60e61a83cb27",
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/901004/library_600x900_2x.jpg",
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/901004/header.jpg",
+        "thumb": null
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": {
+        "ok": false,
+        "reasonCode": "not-installed",
+        "reason": "not installed"
+      },
+      "actions": []
+    }
+  ]
+}
