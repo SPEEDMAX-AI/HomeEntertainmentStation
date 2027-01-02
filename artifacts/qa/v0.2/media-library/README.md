@@ -155,3 +155,9 @@ launches) and no key; the one requirement is outbound HTTPS from the VM to
 `steam` 4, `inputs:self` 2, `android-tv:tv-avd` error. The 157 duplicates counted in the DB after
 the cleanup are `DELETE`'s contract-kept rows (`items_for_home` filters `enabled = 1`), not cards
 on the wall — the readings and the code path are in `R4-45-46-ledger.md`, the closing section.
+
+**On the `f5b603c` install** (R4 #44 + R5 #15, installed 09:47Z) the same wall reads **61 cards:
+movie 54, series 3, game 4, 0 episodes, 0 duplicate titles** (`emby` 57 + `steam` 4). The drop
+from 107 is exactly the 46 episodes R4 #44 took off the `all` wall. Screenshot:
+`shots-reset/01-01-home.png`. The Steam shelf (R4 #49) is generated and in the library; re-pointing
+the `steam` source to it should turn the 4 fixture games into the 6 real ones (wall 61 → 63).

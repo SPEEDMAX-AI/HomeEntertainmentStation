@@ -116,12 +116,17 @@ not `in ('episode')`. No VM state was changed for this ledger (sqlite opened `mo
 The cleanup the manager ordered (one source per media type, then a fresh `hub.db` — option b)
 replaces the snapshot above. The two readings must not be mixed:
 
-| | post-cleanup, pre-reset | post-reset |
-|---|---|---|
-| `GET /v1/items/all/children` | 244 | **107** |
-| duplicate titles among those cards | — | **0** |
-| `group by title` over `items` | 157 | not re-read |
-| by source (cards) | — | emby 103, steam 4 |
+| | post-cleanup, pre-reset | post-reset (`a4c8e2c`) | post-reset (`f5b603c`) |
+|---|---|---|---|
+| `GET /v1/items/all/children` | 244 | **107** | **61** |
+| composition | — | emby 103, steam 4 | movie 54, series 3, game 4 (emby 57 + steam 4) |
+| episodes on the wall | — | 46 | **0** (R4 #44) |
+| duplicate titles among those cards | — | **0** | **0** |
+| `group by title` over `items` | 157 | not re-read | not re-read |
+
+The 107 → 61 drop between the two reset readings is the **R4 #44** fix in `f5b603c` (series-owned
+episodes off the `all` wall): the 46 episodes the wall used to carry are exactly the difference,
+and movies / series / games are unchanged. The wall the re-shoot reads is the 61-card one.
 
 The drop 337 → 244 came from deleting Jellyfin's `QA Movies`/`QA Shows` libraries, **not** from
 the removed folder rows: `DELETE /v1/sources/<id>` marks the source `disabled`, and its rows stay

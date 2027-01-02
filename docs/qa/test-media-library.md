@@ -189,6 +189,11 @@ ruling (option b) was a fresh `hub.db` and one source per media type:
 steam 4`). The per-kind poster/overview/year table above was read before the reset; a
 `completeness.py` run on the reset DB is the follow-up reading.
 
+**After the `f5b603c` install** (R4 #44 — series-owned episodes off the `all` wall — and R5 #15),
+the same read is **61 cards: movie 54, series 3, game 4, 0 episodes, 0 duplicate titles**
+(`emby` 57 + `steam` 4). The 107 → 61 difference is exactly the 46 episodes the `all` wall used
+to carry; movies, series and games are unchanged. That is the wall the re-shoot reads.
+
 ## The other types (music, photos, podcasts, IPTV)
 
 | type | generator | layout | metadata source + licence | slot / size |
