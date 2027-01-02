@@ -1,0 +1,33 @@
+# 合并批准清单（架构线维护）
+
+`LINE-OWNERS.md` 规则 7：**QA 发版线 · Release & install** 只能把**本文件里列过的 sha** 合进 `dev`（或架构线指定的发版分支）。
+**没列在这里的一律不合**；要合就找架构线评审、测绿、入单。
+
+每次批准写四件事：**分支 + sha、能不能合、两个 workspace 的绿门结果、顺序**。
+
+## R1 — B（headless 判据下沉）这一轮
+
+**基线**：`origin/dev` = `b11309e`。**顺序就是表里的顺序**（产品代码那笔放最后，让一次构建/装机就落在终态）。
+
+| # | 分支 | sha | 改了什么 | 守门 |
+| --- | --- | --- | --- | --- |
+| 1 | `origin/qa/v0.2-acceptance` | `a95970c` | `qa/v02/api/`：25 条 headless 判据 + `run.py` 一条命令 + `VM-ONLY.md` + `RELEASE-LINE-HANDOVER.md`；`docs/qa/v0.2-acceptance.md` 同步 | 无产品代码（只 `qa/**` + `docs/**`）；无冲突 |
+| 2 | `origin/feat/dev-container-check` | `bbb32b9` | `apps/hub/deploy/dev/{run-dev.sh,check.sh,README.md}`：容器里 `run-dev.sh check` 一条命令跑 headless 判据 | 无 cargo 代码；无冲突 |
+| 3 | `origin/feat/vm-pool` | `5afe3f0` | `apps/desktop/vm/host/run-vm.ps1` + `README.md`：overlay 池（`vm-qa` / `vm-dev`） | 无 cargo 代码；无冲突 |
+| 4 | `origin/gpui-shell-v01` | `2d271eb` | `2d271eb` **F-41**（12.0·6 的 `Back` 回原来那页）+ `9acd1e0` **O-17**（源恢复后 07 不再写 `Error`，轮询短超时） | `apps/shell` 只改 |
+
+**绿门结果（架构线在本机对四笔的整合结果测的，不是各分支各自的结果）**：
+四笔以表里的顺序 `--no-ff` 合到 `b11309e` 之上，**四次合并均无冲突**；
+`apps/hub` `cargo test --workspace`：**41 套件全绿**（`hes-core` 44 / `hes-hub-detail` 9 / `hes-actions` 12 / …）；
+`apps/shell` `cargo test --workspace`：**21 + 78 全绿**。
+（测在临时分支上做，测完就删；`dev` 未被这次验证推动。）
+
+**本轮批准的范围之外的东西一律不做**：没有产品新功能/新切片（F-41 与 O-17 是缺陷）；`F-42`（mpv `--vo=gpu` / VM 侧 `LIBGL_ALWAYS_SOFTWARE=1`）**仍未获批准**。
+
+**装完要让验收线跑什么**：（a）`python3 qa/v02/api/run.py` 在容器里跑一遍（**第一次对真 hub 跑，期望值可能要校准**——失败输出给 QA 线改判据，产品真错则记缺陷）；
+（b）VM 整机 6–8 条（`qa/v02/api/VM-ONLY.md`）+ **F-41**（子页失败后 `Back` 回原页与原卡）+ **O-17**（`Try again` 后那一行从 `Error` 翻回 `N items`）。
+
+## 格式（以后每一轮照此）
+
+- **R*n* — 标题**：基线 sha、表（# / 分支 / sha / 改了什么 / 守门）、绿门结果、还欠什么。
+- 新条目只能由**架构线**追加；发版线发现表外分支想合，先回消息问。
