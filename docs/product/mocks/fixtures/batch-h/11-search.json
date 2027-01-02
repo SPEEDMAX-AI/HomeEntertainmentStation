@@ -1,0 +1,50 @@
+{
+  "frame": "11-search",
+  "caption": {
+    "pill": "SPEC",
+    "num": "v0.1 · 12.0 · 11",
+    "screenName": "Search",
+    "note": "Search is a top-bar entry reachable with the D-pad; the remote Search key is only a shortcut. Movie and game share one result list."
+  },
+  "screen": {
+    "id": "search",
+    "withTopBar": true
+  },
+  "topBar": {
+    "brand": {
+      "logo": "apps/web-launcher-mock/design-system/assets/logo_avatar.png",
+      "wordmark": "Station"
+    },
+    "entries": [
+      { "id": "search", "icon": "search", "label": "Search", "active": true },
+      { "id": "settings", "icon": "settings", "label": "Settings" }
+    ],
+    "network": { "state": "online", "label": "Online" },
+    "clock": "21:15"
+  },
+  "query": {
+    "icon": "search",
+    "value": "last",
+    "caret": false
+  },
+  "row": {
+    "title": "Results",
+    "meta": "2",
+    "cards": [
+      {
+        "id": "the-last-of-us",
+        "title": "The Last of Us",
+        "kind": "Movie",
+        "image": "apps/web-launcher-mock/public/artwork/the-last-of-us.jpg",
+        "focus": true,
+        "focusFlag": "Focus"
+      },
+      {
+        "id": "last-light",
+        "title": "Last Light",
+        "kind": "Game",
+        "image": "apps/web-launcher-mock/public/artwork/hdmi-gaming.jpg"
+      }
+    ]
+  }
+}

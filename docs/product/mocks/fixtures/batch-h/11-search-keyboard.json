@@ -1,0 +1,91 @@
+{
+  "frame": "11-search-keyboard",
+  "caption": {
+    "pill": "SPEC",
+    "num": "v0.1 · 12.0 · 11",
+    "screenName": "Search — keyboard",
+    "note": "Linux has no IME, so search carries its own alphabet grid (PRD 14). It types search words only — never an address, a path or a password."
+  },
+  "screen": {
+    "id": "search",
+    "withTopBar": true
+  },
+  "topBar": {
+    "brand": {
+      "logo": "apps/web-launcher-mock/design-system/assets/logo_avatar.png",
+      "wordmark": "Station"
+    },
+    "entries": [
+      { "id": "search", "icon": "search", "label": "Search", "active": true },
+      { "id": "settings", "icon": "settings", "label": "Settings" }
+    ],
+    "network": { "state": "online", "label": "Online" },
+    "clock": "21:15"
+  },
+  "query": {
+    "icon": "search",
+    "value": "last",
+    "caret": true
+  },
+  "keyboard": {
+    "rows": [
+      {
+        "id": "top",
+        "offset": 0,
+        "keys": [
+          { "label": "Q", "focus": true, "focusFlag": "Focus" },
+          { "label": "W" },
+          { "label": "E" },
+          { "label": "R" },
+          { "label": "T" },
+          { "label": "Y" },
+          { "label": "U" },
+          { "label": "I" },
+          { "label": "O" },
+          { "label": "P" }
+        ]
+      },
+      {
+        "id": "home",
+        "offset": 86,
+        "keys": [
+          { "label": "A" },
+          { "label": "S" },
+          { "label": "D" },
+          { "label": "F" },
+          { "label": "G" },
+          { "label": "H" },
+          { "label": "J" },
+          { "label": "K" },
+          { "label": "L" }
+        ]
+      },
+      {
+        "id": "bottom",
+        "offset": 162,
+        "keys": [
+          { "label": "Z" },
+          { "label": "X" },
+          { "label": "C" },
+          { "label": "V" },
+          { "label": "B" },
+          { "label": "N" },
+          { "label": "M" },
+          { "id": "delete", "label": "⌫", "width": 180 }
+        ]
+      },
+      {
+        "id": "actions",
+        "offset": 0,
+        "keys": [
+          { "id": "mode", "label": "123", "width": 180 },
+          { "id": "space", "label": "space", "width": 828 },
+          { "label": ".", "width": 120 },
+          { "label": "-", "width": 120 },
+          { "id": "clear", "label": "Clear", "width": 200 },
+          { "id": "done", "label": "Done", "width": 200 }
+        ]
+      }
+    ]
+  }
+}
