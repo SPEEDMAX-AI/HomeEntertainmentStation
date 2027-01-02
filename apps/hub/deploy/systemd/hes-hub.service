@@ -1,0 +1,35 @@
+# Home Entertainment Station hub (user unit).
+#
+# Runs as the logged-in user, not root: it owns the same $XDG_RUNTIME_DIR the
+# shell and mpv use, and it never needs privileges (sources are the user's own
+# directories, the database lives in the user's data dir).
+#
+# Install:
+#   install -Dm644 apps/hub/deploy/systemd/hes-hub.service ~/.config/systemd/user/hes-hub.service
+#   systemctl --user daemon-reload && systemctl --user enable --now hes-hub.service
+
+[Unit]
+Description=Home Entertainment Station hub
+Documentation=file:///home/%u/hes/apps/hub/README.md
+# The hub itself only needs the network-free local stack, but it spawns mpv on
+# demand, so it must come up after the graphical session exists.
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hes-hub --config %h/.config/hes/hub.toml
+Restart=always
+RestartSec=2
+
+# D3 / acceptance 6: a hub restart must NOT take the player down. mpv runs in
+# its own session (hes-media calls setsid), and the unit only signals its main
+# process, so an already-playing film keeps playing while the hub comes back.
+KillMode=process
+
+# The user manager has no display variables of its own; mpv needs them.
+Environment=XDG_RUNTIME_DIR=%t
+Environment=DISPLAY=:1
+Environment=WAYLAND_DISPLAY=wayland-0
+
+[Install]
+WantedBy=default.target
