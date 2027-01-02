@@ -29,7 +29,7 @@
 
 ## R2 — F-42 的播放规避（已批准；管理器批准 2027-01-02，属冻结期允许的「open defect 及必需的最小改动」）
 
-**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）；第 2–4 笔是环境线的分支（base `21c9120`，我已在 `77c2982` 之上试合：三笔全无冲突）。**顺序位置**：第 1 笔已合（`3ffd4bc`），第 2–4 笔待合（三笔互不冲突，按表内顺序合）。
+**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）；第 2–5 笔是环境线与 QA 线的分支（base `21c9120` / `a95970c`；我在 `77c2982` 之上试合：四笔全无冲突、互不冲突、不动 Rust）。**顺序位置**：第 1 笔已合（`3ffd4bc`），第 2–5 笔待合（按表内顺序合）。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
@@ -37,13 +37,14 @@
 | 2 | `origin/feat/dev-image-mpv-ffmpeg`（**环境线 出笔**） | **`4b5f5dc`** | dev 镜像加 `mpv` + `ffmpeg`（`Dockerfile` 一行 `pacman`，`README` 新增 Player 行 + 「What it cannot verify」里的 caveat：容器 Vulkan 是 d3d12/dzn、ALSA 是 null → 只算参数/生命周期/`cfg(unix)` 证据，**不是 F-42 virgl 冻结、硬件解码、4K、性能的判据**；实测镜像 5054→**5619 MB**，mpv 0.42.0、ffmpeg 9.1） | 单笔、只改 `apps/hub/deploy/dev/{Dockerfile,README.md}`（+14/-4）；试合无冲突；不动 Rust（hub 41 / shell 5 套件全绿） |
 | 3 | `origin/fix/dev-container-gpu-env`（**环境线 出笔**） | **`2899928`** | `entry.sh` 把 `DISPLAY`/`VK_DRIVER_FILES`/`VK_ICD_FILENAMES`/`LD_LIBRARY_PATH`（及 `LIBGL_ALWAYS_SOFTWARE` 如果设了）写进 `/etc/profile.d/hes-gpu.sh` 并从 `/root/.bashrc` 「`docker exec` 进来的 shell 看不到这些变量 → `VK_ERROR_INITIALIZATION_FAILED`、mpv/vulkaninfo 默默回退 llvmpipe」；README 记一段 | 单笔、只改 `apps/hub/deploy/dev/{entry.sh,README.md}`（+20）；试合无冲突；不动 Rust |
 | 4 | `origin/fix/guest-tvui-session-align`（**环境线 出笔**） | **`8692530`** | 仓库里的 `apps/desktop/vm/guest/tvui-session.sh` 对齐 golden：`systemctl --user restart hes-shell.service`（unit 名存在：`apps/hub/deploy/systemd/hes-shell.service`）；**开机不起** focus 监视 / `steam -silent` / AVD（D15：AVD-in-VM 只在 E2E 验收窗口）；README 同步 | 单笔、只改 `apps/desktop/vm/{README.md,guest/tvui-session.sh}`（+20/-29）；试合无冲突；不动 Rust |
+| 5 | `origin/qa/v0.2-acceptance`（**QA 线 出笔**，R1 #1 的修正） | **`0b170e7`** | R1 #1（`a95970c`）之后四笔：`c679818`（假设备 JPEG 走 `device.JPEG`）+ `1501ed2`（**round 28 的 7 条失败全是判据/夹具问题**：`_all_items` 按 item id 去重、O-14 改用**同一个目录**两个源、`progress` 改走 `/v1/search`（`全部` 行封顶 12）、`emby-dead` 配上 credentials（考 outage 文案）、`FakeDevice.stop()` 真把连接闭上 + `connection: close`、资产图 JPEG 取对对象）+ 两轮证据（`artifacts/qa/v0.2/round-197cea3/`、`round-3ffd4bc/`）与交接文档 | 只 `qa/**` + `artifacts/**` + `docs/**`，**无产品代码**；试合无冲突；**改后的判据在已装的 `3ffd4bc` 上跑出 25/25**（发版线跑的，证据在 `round-3ffd4bc/`） |
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
 - **范围就是一行**：`--vo=gpu`。**VM 侧 `LIBGL_ALWAYS_SOFTWARE=1` 不进产品代码、也不进 unit**；环境问题要兜底的话，由环境线在 VM 侧固定 lavapipe ICD 并先验证，**另开一条**，不混进 R2。
 - **`真机 / 真 GPU 待验`**这句要写进本条目与 **L3–L5 的验收记录**（VM 上实测：默认 vo（0.42 = `gpu-next`）在 Mesa virgl guest 里冻结，`--vo=gpu` 不卡；对应 upstream mpv #19018；容器/真机上的表现不能代替真硬件结论）。
 - 装完后验收线要跑：**L3–L5（整段播到 42 s 之后不再停：60 s 里 `time-pos` 持续推进、0 条 `bad rendering 24`、`op=stop` 正常退）+ 原有回归**；真机 / 真 GPU 仍列待验。
-- **第 2–4 笔只是开发/环境工具与文档**（dev 容器镜像、容器 `exec` 的 GPU env、VM guest 会话脚本），不改变 `vm-qa` 上的产品行为；环境线自己在真容器里验过（带 mpv 的镜像重建后 `mpv --vo=gpu-next` 在 dzn 上出画面；`docker exec` shell 里 `vulkaninfo` 报 `Microsoft Direct3D12` 而不是 llvmpipe）。
+- **第 2–5 笔不改变 `vm-qa` 上的产品行为**：2–4 是开发容器与 VM guest 会话脚本，5 是 QA 判据集与证据（环境线自己在真容器里验过：带 mpv 的镜像重建后 `mpv --vo=gpu-next` 在 dzn 上出画面；`docker exec` shell 里 `vulkaninfo` 报 `Microsoft Direct3D12` 而不是 llvmpipe；QA 修正后的判据在 `3ffd4bc` 上 25/25）。**要重装的只有第 1 笔**（已装），第 2–5 笔合完不需要再装机。
 
 ## 格式（以后每一轮照此）
 
