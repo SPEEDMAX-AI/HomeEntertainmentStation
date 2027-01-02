@@ -1,0 +1,16 @@
+capture                 1920x1080
+shell content area      x 162..1761  y 90..989  (1600x900 px)
+design scale            0.8333  (content 1600 px / 1920 design units)
+cards found             12
+card width  (px)        [198]   -> design units [np.float64(237.6)]
+card height (px)        [295]  -> design units [np.float64(354.0)]
+  row-0 card x= 235..432  w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+  row-0 card x= 486..683  w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+  row-0 card x= 737..934  w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+  row-0 card x= 988..1185 w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+  row-0 card x=1239..1436 w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+  row-0 card x=1490..1687 w=198  h=295  h/w=1.4899  (2:3 = 1.5000)
+columns in a row        6
+column gaps (px)        [53, 53, 53, 53, 53]  -> design units [np.float64(63.6), np.float64(63.6), np.float64(63.6), np.float64(63.6), np.float64(63.6)]
+grid width (px)         1453  -> design units 1743.6   (1920 - 2*88 = 1744 usable)
+heading top (y)         203 px

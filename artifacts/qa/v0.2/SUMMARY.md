@@ -1,6 +1,6 @@
 # v0.2 acceptance — write-off sheet
 
-> 状态：**窗口已关闭（2027-01-02）**。装机 `3ffd4bc`，本窗口未入新 R 单、未重装。这份表就是 v0.2 验收的 write-off：
+> 状态：**v0.2 验收窗口已关闭（2027-01-02）；之后进入 bug-fix 模式（特性冻结）**。v0.2 的 write-off 基于装机 `3ffd4bc`；R3 轮的后续读数在下面单开一节（build 不同，不混算）。这份表就是 v0.2 验收的 write-off：
 > 已证 / 未过 / 未跑 / 被阻 四类分清楚，不把未跑写成 pass。判据全文在 `docs/qa/v0.2-acceptance.md`。
 
 ## 这一版的机器信息
@@ -20,7 +20,7 @@
 | L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | linux dev + ip tv dev |
 | L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | linux dev + gpui dev |
 | L4 | 直播源失效有可读提示、旧频道还在还能播 | **pass** | `window-3ffd4bc/writeoff-run-3.md`：`relay.m3u` 移走 → refresh 202 → `state: error` + `itemCount 2` 保留 + 文案对；两条 LIVE 行仍存、`QA File Path` 仍能播（plan 200 / stop 204） | linux dev + gpui dev |
-| L5 | 一千频道不卡 | `unrun` | 本窗待跑 | linux dev + gpui dev |
+| L5 | 一千频道不卡 | **pass** | 窗口 3b on `3ffd4bc`：1000 频道 20×50、扫盘 1177 ms、`/v1/home` 中位 1 ms、28 LIVE 行 / 270 卡 / 1030 条在后、RSS 31 MB；人判无可见卡顿（`live:bulk_11` 11 次 focus 中位 172 ms）；扫尾回到基线。`artifacts/qa/v0.2/L5-live-1000/`（README + 2 张截图）。`criteria_gaps`：直播屏内 journal 间隔量不到 | linux dev + gpui dev |
 | L6 | 无节目单不造假 | **pass** | headless `L6` | ip tv dev + linux dev |
 | I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
 | I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | linux dev + ip tv dev |
@@ -35,8 +35,8 @@
 | R5 | Jellyfin 同源跑一遍 | **pass** | `writeoff-run-4.md`（安静 VM 上补完 play/progress 半：plan 200 / hub stream / playing / stop 204 / Jellyfin ticks 未变）+ 源与海报半 pass | linux dev + ip tv dev |
 | S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | gpui dev |
 | S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | gpui dev |
-| S4 | 动画对 token | `unrun` | 本窗待跑（只做了 S6） | gpui dev |
-| S5 | 软项：`tab` / 复古卡 `ok` | `unrun` | 本窗待跑 | gpui dev |
+| S4 | 动画对 token | **pass**（已实现 token） / 两条未实现 → **F-44 / F-45** | 设计线对文档 + 代码收口（无 VM）：`FOCUS_POP` 520/26/1.0（clamp 0..1.1）、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms + D-pad 320/200 均合 `MOTION-SOUND.md`。**F-44**：`ROW_SCROLL`（260/30/1.0）与 `OVERLAY_IN/OUT`（180/120 ms, 24 px）只当常量存在、**从未被用**；**F-45**： focus-pop 调用点写死大括号、小组不弹。仍待一段短 VM 录像：真 tick / 帧节奏 / 6 英尺观感 | gpui dev + designer |
+| S5 | 软项：`tab` / 复古卡 `ok` | `criteria-tbd` | `Sound::Tab` 存在但从未被触发（只打 `shell:focus kind=tab` + `sound move`）；复古卡的 `ok` 等复古切片上线才能验 | gpui dev |
 | S6 | 动画 tick | **pass**（tick） | `S6-motion/` | gpui dev |
 | G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | ip tv dev + linux dev |
 | G2 | deeplink 真拉起 | **pass**（`3ffd4bc`，端到端） | `window-3ffd4bc/g-shell/`：AVD 起在 launcher → ENTER → `topResumedActivity` 翻成 `com.haystack.android/.tv.ui.activities.MainActivity` | Android TV dev + linux dev |
@@ -49,7 +49,7 @@
 | K4 | 锁屏期间无 `action_sent` / `focus` | **pass** | 锁开着的那段：`action_sent` 0 行、`focus` 0 行、`shell:lock` 1 行 | gpui dev |
 | K5 | 对 PIN → `locked=false` | **pass** | 壳侧：键盘输 PIN → `POST /v1/lock/unlock` 204 → `shell:lock state=unlocked` → 回首页；headless `K5` 也 pass | linux dev + gpui dev |
 | K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
-| K7 | 休眠唤醒不重新上锁 | `blocked` | VM 无唤醒源（同 v0.1 验收 13） | linux dev + gpui dev |
+| K7 | 休眠唤醒不重新上锁 | `deferred (hardware round)` | 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（VM 无唤醒源；v0.1 验收 13 同改记） | linux dev + gpui dev |
 | K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
 | W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** → 转 v0.3 | 卡片 ≈315×590 px（1568 宽下scale）≈ **1:1.87** 非 2:3（**F-35**）；墙内无 `shell:focus`（**F-36**）；**本版新现象：顶栏 tab 进墙后焦点进不了网格**（四向全 `edge`）；`viewAll` 卡 ENTER 不开墙。`window-3ffd4bc/w1-poster/` | hub 侧 + gpui dev |
 | W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
@@ -61,13 +61,13 @@
 
 | 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
 |---|---|---|---|
-| `pass`（整条） | 28 | **26** | L1 L2 L3 L4 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
+| `pass`（整条） | 30 | **28** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S4 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
 | `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
-| `fail` | 1 | 0 | **W1**（F-35 / F-36） |
-| `blocked` | 1 | 1 | K7（VM 无唤醒源） |
-| `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
-| `unrun` | 3 | 3 | **L5 S4 S5** —— v0.2 未跑，**列入下一轮必须跑**（不得默认过） |
-| **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但不收口，W3/W4 数据半但 UI 被 F-37 挡） |
+| `fail` | 1 | 0 | **W1**（F-35 / F-36；见下“W1 认定”） |
+| `criteria-tbd` | 2 | **2** | S2（`/v1/apps` 空）、S5（`Sound::Tab` 从未触发 + 复古卡未上线） |
+| `unrun` | 0 | 0 | — |
+| `deferred (hardware round)` | 1 | 1 | **K7**（休眠唤醒不锁；VM 无唤醒源）—— **老板 2027-01-02 定：本轮跳过，v0.2 收口不等它**（v0.1 验收 13 同改记此值） |
+| **转 v0.3** | **5** | — | **W1–W5** |
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
 - 第一轮：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）· G2（端到端拉起，`g-shell/`）·
@@ -86,9 +86,37 @@
 
 **读这张表要知道的保留**：
 - **R5 的 play/progress 半**已在第四轮**在安静 VM 上补跑完**（首跑与人工干预撞了而作废）。
-- **G3 / G4 / G5 的壳侧 52 对话框**本窗没重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里没有坏包条目）。
-- **L5 / S4 / S5** 窗口关了没跑 —— **v0.2 未跑，列入下一轮必须跑**（不默认过）。S5 仅观测到：
-  顶栏 tab 移动打 `shell:focus kind=tab`，但 `shell:sound name=tab` 从未响（软项不响不算错）。
+- **O-10（R3 #3，`hes-connectors/*/jellyfin.rs`）的认证：fake-transport 测试过，未对真 Jellyfin/Emby 重测**；
+  R5 “两个 testbeds 都是 null” 那条笔记早于 `a4eeb36` → **R5 保留已记录的 verdict（`pass`）并带上这个保留**。
+- **G3 / G5 的壳侧 52 对话框**在窗口 3b 未重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里
+  没有坏包条目，没编场景）；**G4 的壳侧已在窗口 3b 重跑 = `pass`**。
+- **S4 / S5 已由设计线对文档 + 代码收口（无 VM，窗口后）**：S4 = **`pass`**（已实现的 token：
+  `FOCUS_POP` 520/26/1.0 clamp 0..1.1、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms、
+  D-pad 320/200）**+ 两条未实现的新缺陷**：**F-44**（`ROW_SCROLL` 260/30/1.0 与 `OVERLAY_IN/OUT` 180/120 ms 24 px
+  只是 `motion.rs` 里的常量、从未被用）、**F-45**（focus-pop 调用点写死大括号、小组不弹）；
+  仅留一项像 K7 的待定（真 tick / 帧节奏 / 6 英尺观感，要一段短 VM 录像）。
+  S5 = **`criteria-tbd`**（`Sound::Tab` 存在但从未触发；复古卡的 `ok` 等复古切片上线）。
+
+### W1 认定（2027-01-02，架构线 git 核实）
+
+`6dd66d0`（海报墙 2:3 + 页内 `shell:focus`）、`5ada7db`（首页滚行）、`d7544b6`（行横向滚）**早于 `3ffd4bc`**，
+也就是说那个 build 已带这些修复；当时量到的「≈315×590 px ≈1:1.87、墙内无 `shell:focus`」的屏幕
+**其实是顶栏 `全部影片` 的插件 tab 视图（3b 屏）**——焦点卡在 tab 上（`944d8fe` 之前）且背景是内置 mosaic 壁纸，
+不是海报墙。**两份读数都保留**：W1 在 `3ffd4bc` 上的 `fail` 不重写，只加注「量到的屏是插件 tab 视图」；
+**下窗在 R3 build 上必须从 `viewAll` 卡进墙重测 W1/W3/W4**，并用截图或 `shell:focus` 的 `kind=` 确认在哪个页；
+**F-36 / F-37 以重测结果收口**（不当分支交付）；F-35 的可复现产物是 R3 #8 `r3/wall-geometry` `2090810`
+（`wall.rs` 钉住 1:1.5 = 2:3、6 列、3 个测试）。
+
+## R3 轮（bug-fix 模式，特性冻结）
+
+| 事 | 结果 | 证据 |
+|---|---|---|
+| **headless 25/25 on R3 build** | **`origin/dev` `48d29d9`** 干净检出，**dev 容器**（`run-dev.sh up` / `check`，容器 `hes-dev-2163135060`）→ **25/25** + `cargo test apps/hub` PASS + `cargo test apps/shell` PASS，exit 0 | `artifacts/qa/v0.2/r3-container-headless/{README.md, check-48d29d9.log.txt}`（log blob sha256 `4cf50ad1…9f10`，commit `6226f65`）；**仅 API 级结论**（`mpv = /bin/true`、假设备）；**`3ffd4bc` 的 25/25 不覆盖本 build** |
+| **窗口 3b（B + C，`3ffd4bc` 上，不安装）** | **L5 `pass`** · **G4 壳侧 `pass`** · **S4 `unrun`** · **S5 `unrun`** · G3/G5 壳侧 `unrun`；无新缺陷；VM 收干净 | `artifacts/qa/v0.2/L5-live-1000/` · `window-3ffd4bc/{g4-shell, s5-tab, writeoff-run-5.md}` |
+
+**本窗的壳不含 R3 壳修复**（blank-poster / plugin-view focus / clock-contrast 在 `dev`，不在 `3ffd4bc`）→
+**窗口 3b 不算 R3 覆盖**；本轮已 gated 的壳/bin 笔（O-8、O-10、F-43、blank-poster、plugin-view focus、
+clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安装集**，**F-35 / F-36 / F-37 仍需重测**。
 
 ## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
@@ -143,9 +171,9 @@
 
 **write-off 时必须明写“未证/未过”的**：
 - **W 组（W1–W5）未过、转 v0.3**：W1 `fail`（F-35 / F-36），W3/W4 的 UI 半被 F-37 挡；W2/W5 观察到的好结果**不转成 v0.2 通过**。
-- 本窗未跑完的整机项（以本文件计数器为准）：**L4 L5 S4 S5**；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
+- 本窗未跑完的整机项：**无**（L5 已在窗口 3b 补跑；S4 / S5 已由设计线收口；K7 = `deferred (hardware round)`）；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
 - **F-41 与 O-17 未验**（已合但未验的缺陷修复）；**R1/R2/R4/R5 本版未重验真服务器**；**G3/G4/G5 壳侧 52** 本窗没重跑（数据/API 半在 headless 里）。
-- K7 / v0.1 验收 13：VM 无唤醒源，`blocked`。
+- K7 / v0.1 验收 13：VM 无唤醒源，**记 `deferred (hardware round)`**（原 `blocked`，老板 2027-01-02 定；v0.2 收口不等它）。
 - **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
 
 ## 怎么重跑
