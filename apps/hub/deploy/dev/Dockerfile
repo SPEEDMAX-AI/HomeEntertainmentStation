@@ -23,6 +23,8 @@ ENV LANG=C.UTF-8
 # `mpv` + `ffmpeg`: the player the hub spawns (and what QA's fixture scripts clip
 # with), so mpv_args, the session lifecycle and `cfg(unix)` tests can run here - see
 # README for what that is and is not evidence of (dzn Vulkan + null ALSA).
+# `xdotool`: drives the shell's keys and window state from the container re-measure
+# (windowminimize / key injection); the VM has it for the same reason.
 RUN pacman -Sy --noconfirm archlinux-keyring \
  && pacman -Syu --noconfirm --needed \
       base-devel git curl rust pkgconf clang llvm python python-pip \
@@ -32,6 +34,7 @@ RUN pacman -Sy --noconfirm archlinux-keyring \
       fontconfig freetype2 noto-fonts noto-fonts-cjk \
       alsa-lib systemd-libs \
       mpv ffmpeg \
+      xdotool \
       xorg-server-xvfb x11vnc \
  && pacman -Scc --noconfirm
 

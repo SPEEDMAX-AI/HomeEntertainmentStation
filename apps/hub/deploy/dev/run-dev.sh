@@ -20,6 +20,11 @@ dk() { MSYS_NO_PATHCONV=1 docker "$@"; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 
+# The commit of this checkout. Passed as HES_COMMIT to the container, so hub and shell
+# stamp commit=<sha> in their startup lines (run-dev.sh check logs then name their build).
+sha=$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)
+dirty=$(git -C "$repo" status --porcelain 2>/dev/null | head -1 || true)
+
 slug=$(printf '%s' "$repo" | cksum | cut -d' ' -f1)
 name="hes-dev-$slug"
 port="${HES_DEV_VNC_PORT:-$((7900 + slug % 90))}"
@@ -55,6 +60,9 @@ if [ $# -gt 0 ]; then shift; fi
 
 case "$cmd" in
   up)
+    if [ -n "$dirty" ]; then
+      echo "run-dev.sh: WARNING: $repo has uncommitted changes - commit= lines will say commit=$sha but the code is not that commit" >&2
+    fi
     # The tag is the Dockerfile hash, so a present image is already built from this
     # Dockerfile. Build errors stay visible: only the progress goes to /dev/null.
     if dk image inspect "$image" >/dev/null 2>&1; then
@@ -84,32 +92,42 @@ case "$cmd" in
       if ! dk run -d --name "$name" $gpu_args \
           -v "$workdir:/work" -w /work \
           -v hes-cargo-registry:/root/.cargo/registry \
+          -e HES_COMMIT="$sha" --label "hes.head=$sha" \
           -p "127.0.0.1:$port:6080" \
           "$image" >/dev/null 2>&1; then
         dk rm -f "$name" >/dev/null 2>&1 || true
         dk run -d --name "$name" \
           -v "$workdir:/work" -w /work \
           -v hes-cargo-registry:/root/.cargo/registry \
+          -e HES_COMMIT="$sha" --label "hes.head=$sha" \
           -p "127.0.0.1:$port:6080" \
           "$image" >/dev/null
       fi
     fi
+    started_head=$(dk inspect -f '{{index .Config.Labels "hes.head"}}' "$name" 2>/dev/null || true)
+    if [ "$started_head" != "$sha" ]; then
+      echo "note:      container was created at ${started_head:-unknown}; shell/check pass HES_COMMIT=$sha, 'down' then 'up' to refresh services.sh's env"
+    fi
     echo "container: $name"
     echo "image:     $image"
+    echo "commit:    $sha"
     echo "checkout:  $repo"
     echo "screen:    http://127.0.0.1:$port/vnc.html?autoconnect=true&resize=scale"
     ;;
-  shell) dk exec -it "$name" bash ;;
+  shell) dk exec -it -e HES_COMMIT="$sha" "$name" bash ;;
   # cargo test for both workspaces followed by QA's headless criteria set; see check.sh.
   check)
     if ! dk ps --format '{{.Names}}' | grep -qx "$name"; then
       echo "$name is not running: run 'run-dev.sh up' first" >&2
       exit 1
     fi
-    dk exec "$name" bash /work/apps/hub/deploy/dev/check.sh "$@"
+    if [ -n "$dirty" ]; then
+      echo "run-dev.sh: WARNING: $repo has uncommitted changes - the check log will say commit=$sha but the code is not that commit" >&2
+    fi
+    dk exec -e HES_COMMIT="$sha" "$name" bash /work/apps/hub/deploy/dev/check.sh "$@"
     ;;
   logs)
-    dk exec "$name" bash -lc 'tail -n 40 /tmp/hes-hub.log /tmp/hes-shell.log 2>/dev/null || true'
+    dk exec -e HES_COMMIT="$sha" "$name" bash -lc 'tail -n 40 /tmp/hes-hub.log /tmp/hes-shell.log 2>/dev/null || true'
     ;;
   status) dk ps -a --filter "name=^/$name\$" --format '{{.Names}}  {{.Status}}' ;;
   down) dk rm -f "$name" >/dev/null ;;

@@ -94,6 +94,9 @@ fi
 echo "checkout: $repo"
 echo "cargo:    $(cargo --version 2>/dev/null || echo '(not found)')"
 echo "python3:  $(python3 --version 2>/dev/null || echo '(not found)')"
+# The commit the binaries are built from (run-dev.sh passes HES_COMMIT; the hub's own
+# hub:start line below carries the same value, so a cited log names its build).
+echo "commit:   ${HES_COMMIT:-unknown}"
 
 # 1. cargo test ----------------------------------------------------------------
 if [ "$skip_cargo" = 0 ]; then
@@ -143,10 +146,12 @@ if [ "$skip_api" = 0 ]; then
       if [ -z "$hub_bin" ]; then hub_bin="${HES_CHECK_HUB_BIN:-}"; fi
       if [ -z "$hub_bin" ]; then
         hub_bin="$repo/apps/hub/target/debug/hes-hub"
-        if [ ! -x "$hub_bin" ]; then
-          echo "-- cargo build -p hes-hub (debug)"
-          (cd apps/hub && cargo build -p hes-hub) || hub_bin=""
-        fi
+        # Always run cargo: it is a no-op when nothing changed, and build.rs re-runs when
+        # HES_COMMIT changed (rerun-if-env-changed), so the binary's commit= line follows
+        # the checkout instead of keeping the sha of the first build.
+        echo "-- cargo build -p hes-hub (debug)"
+        (cd apps/hub && cargo build -p hes-hub) || hub_bin=""
+        if [ -n "$hub_bin" ] && [ ! -x "$hub_bin" ]; then hub_bin=""; fi
       fi
       if [ -n "$hub_bin" ] && [ -x "$hub_bin" ]; then
         check_tmp=$(mktemp -d "${TMPDIR:-/tmp}/hes-check.XXXXXX")
@@ -170,6 +175,8 @@ PY
         if [ "$up" = 1 ]; then
           hub_url="http://127.0.0.1:$check_port"
           echo "hub: $hub_url (pid $hub_pid, data $check_tmp/data, log $check_tmp/hub.log)"
+          hub_start=$(grep -m1 'hub:start' "$check_tmp/hub.log" 2>/dev/null | sed 's/^.*\(hub:start\)/\1/' || true)
+          if [ -n "$hub_start" ]; then echo "     $hub_start"; fi
         else
           echo "check.sh: the throwaway hub did not come up; last lines of its log:" >&2
           tail -n 20 "$check_tmp/hub.log" >&2 || true
