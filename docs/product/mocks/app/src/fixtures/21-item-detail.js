@@ -47,14 +47,17 @@ export default {
       'Twenty years after a fungal outbreak, a hardened survivor is hired to carry a teenager out of a quarantine zone. What starts as a small favour becomes a journey across the country.',
     // the screen's one focus ring sits on the primary action
     action: { label: 'Continue S01E03', focus: { id: 'action:continue', flag: 'Focus' } },
-    // seasons are structure, not items: a picker, then one season's episodes
+    // seasons are structure, not items: a picker, then one season's episodes.
+    // The head names the season the picker has active, the way 58-series-episodes
+    // does: `Episodes` is the podcast show's word (R4 #60, manager's wording
+    // ruling) and a series never draws it.
     seasons: [
       { label: 'Season 1', active: true },
       { label: 'Season 2' },
     ],
     episodes: {
       head: {
-        title: 'Episodes',
+        title: 'Season 1',
         meta: 9,
         specTag: 'Episode rows are focusable · OK plays the episode',
       },
