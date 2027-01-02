@@ -36,6 +36,29 @@ sound, or mpv. The **`3ffd4bc` 25/25 is history** and does not cover this build 
 The criteria themselves are unchanged from the `3ffd4bc` run (25 checks); no check was edited
 for this build.
 
+## Re-run on the shipping tip — `6096f39`
+
+After the closing merge the architect asked for the reading on the set that actually ships.
+`origin/dev` **`6096f39`** (dev = `8fbf0d9` closing merge + one arch commit) was checked out
+fresh and `run-dev.sh check` re-run in a new container (`hes-dev-65798521`, same image
+`hes-dev:local-9b6eccdfd5f2`, Xvfb `:99` 1920×1080):
+
+- **log:** `check-6096f39.log.txt` (sha256 `a9a4e553b6683978038d1c7fd307335a69417f6db5ba55928f8971ae6bdaab1c`)
+- **result:** `25/25 passed`; `PASS cargo test apps/hub`, `PASS cargo test apps/shell`,
+  `PASS python3 qa/v02/api/run.py`; exit 0
+- **what `6096f39` adds over `48d29d9`/`916a4c9`:** R3 #8 `c8b403b` (`hes-shell/src/wall.rs`
+  + `main.rs`/`lib.rs`, refactor only) and R3 #9 `9f15961` (`hes-shell/src/home.rs` tests only,
+  inside `#[cfg(test)] mod tests`). No behaviour change in either.
+- **one failed attempt on the way, for the record:** the first `run-dev.sh check` on
+  `6096f39` died compiling `utf8_iter` with `Cannot allocate memory (os error 12)` — a
+  container OOM while several other containers were up, **not** a test failure (all 41 test
+  binaries that did run reported `0 failed`). Re-running the same command on the same
+  checkout and container passed. The failed log was not kept.
+
+Both readings stand: `916a4c9` is the build W1/F-35/F-36 were measured on (the dev container
+that carried the UI walk), `6096f39` is the shipping tip, and the two differ only by #8
+(refactor) and #9 (tests).
+
 ## Ordering note
 
 A reading was first started on `eebde5d` (dev + O-8 + O-10 + F-43 + blank-poster) and it also

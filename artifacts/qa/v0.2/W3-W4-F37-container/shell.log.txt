@@ -1,0 +1,37 @@
+MESA-EGL: warning: DRI3 error: Could not get DRI3 device
+MESA-EGL: warning: Ensure your X server supports DRI3 to get accelerated rendering
+shell:first_frame t=575 commit=unknown
+shell:focus kind=item row=all item=37097f13-97f0-4af1-93e1-6def8aa02d73 t=575
+shell:sound name=move t=12170
+shell:focus kind=item row=all item=a1cf3667-6a05-484d-851e-aec78dfdb308 t=12171
+shell:sound name=move t=12330
+shell:focus kind=item row=all item=f70ab4a0-39af-4187-9ab2-c4e9bb925fff t=12357
+shell:sound name=move t=12500
+shell:focus kind=item row=all item=33dd2b93-4c82-41e7-9568-9fa4b73914f9 t=12500
+shell:sound name=move t=12670
+shell:focus kind=item row=all item=f1ff72a8-0d3b-4f42-9a2c-f6ccb582e0a1 t=12693
+shell:sound name=move t=12848
+shell:focus kind=item row=all item=3ef54570-e515-4fb6-b72d-0f32b9f6e997 t=12884
+shell:sound name=move t=13011
+shell:focus kind=item row=all item=87d7b972-749a-4141-84cb-1eb2e04999ea t=13029
+shell:sound name=move t=13184
+shell:focus kind=item row=all item=785e7aed-1072-4764-b6dd-7cdcfb9102e9 t=13220
+shell:sound name=move t=13352
+shell:focus kind=item row=all item=0942049d-a084-48c5-825a-d9aeda32bee0 t=13365
+shell:sound name=move t=13531
+shell:focus kind=item row=all item=5233aa90-2331-436f-a28b-3975597d8c27 t=13557
+shell:sound name=move t=13693
+shell:focus kind=item row=all item=c33011c7-1576-48b6-9c73-fbb1104f8014 t=13701
+shell:sound name=move t=13868
+shell:focus kind=item row=all item=82111824-e4dc-4248-9847-fd648d1e0139 t=13893
+shell:sound name=move t=14034
+shell:focus kind=viewall row=all item=- t=14037
+shell:sound name=edge t=14222
+shell:sound name=ok t=14440
+shell:focus kind=item row=all item=37097f13-97f0-4af1-93e1-6def8aa02d73 t=14469
+shell:sound name=move t=15546
+shell:focus kind=item row=all item=a1cf3667-6a05-484d-851e-aec78dfdb308 t=15557
+shell:sound name=move t=15716
+shell:focus kind=item row=all item=f70ab4a0-39af-4187-9ab2-c4e9bb925fff t=15748
+shell:sound name=move t=15887
+shell:focus kind=item row=all item=0942049d-a084-48c5-825a-d9aeda32bee0 t=15893
