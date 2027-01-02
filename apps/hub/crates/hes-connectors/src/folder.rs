@@ -500,7 +500,20 @@ fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, Con
             thumb: cover.or(first_image),
         };
         album.data = serde_json::json!({ "photoCount": dir.files.len() });
-        // An album is opened through the group page (its children), not played as one item.
+        // R4 #61: **相册的 `open` 就是幻灯**（04 §2.4.3(1)）。`hes-actions::solve_open` 早
+        // 就能解出 `openWith: { how: "slide" }` + `orderedIds`，但相册自己没有 offer，于是
+        // `Item::actions` 里没有 `open`、详情页的主按钮永远拿不到 `open`（QA 的
+        // `05-05-photo-album.png`：相册那张卡按下去没反应）。locator 是相册目录：
+        // `solve_open` 不看 offer 的 locator（幻灯顺序来自 `hes_core::children`），它只是让
+        // `actions` 和 `primary` 有一个真 offer 可指。
+        album.offers.push(Offer {
+            connector_id: ConnectorId::new(CONNECTOR_ID),
+            action: ActionKind::Open,
+            locator: dir_path.to_string_lossy().to_string(),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
         candidates.push(album);
 
         for relative in dir.files {
@@ -535,15 +548,11 @@ fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, Con
                     });
                 }
             }
-            // A photo is opened, not played (PRD §14).
-            photo.offers.push(Offer {
-                connector_id: ConnectorId::new(CONNECTOR_ID),
-                action: ActionKind::Open,
-                locator: source,
-                requires: None,
-                quality: None,
-                availability: Availability::Ready,
-            });
+            // R4 #61: 单张照片**不再挂 `open`**。照片自己没有查看页（v0.3 才有），
+            // `solve_open` 只接受相册，报个 `open` 只会引出只能 409 `NOT_PLAYABLE` 的
+            // 按钮（QA 的 `11-11-photo-open-notice.png`）。照片的“放不了”由
+            // `Item::runnable_state()` 报 `unsupported-format`（卡片上仍然写着），所以
+            // 不是安静地什么都不做。
             candidates.push(photo);
         }
     }

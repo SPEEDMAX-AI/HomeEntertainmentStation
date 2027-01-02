@@ -72,16 +72,17 @@ fn photos_become_an_album_per_directory_with_a_parent_link() {
         "text files, zero-byte images and the album cover are not cards"
     );
 
-    // A photo belongs to the album of its directory, and is opened rather than played.
+    // A photo belongs to the album of its directory. R4 #61: a photo carries **no** offer at
+    // all - the hub has no image viewer (v0.3), so an `open` here would only advertise a button
+    // whose plan can never do anything. Its `unsupported-format` state is what the card says.
     let beach = find(&candidates, "beach");
     assert_eq!(
         beach.parent_native_key.as_deref(),
         Some("album:photo:holiday")
     );
-    assert_eq!(beach.offers[0].action, ActionKind::Open);
-    assert_eq!(
-        beach.offers[0].locator,
-        root.join("Holiday").join("beach.jpg").to_string_lossy()
+    assert!(
+        beach.offers.is_empty(),
+        "a single photo advertises no action: the viewer is v0.3"
     );
     assert_eq!(
         beach.artwork.thumb.as_deref(),
@@ -101,12 +102,24 @@ fn photos_become_an_album_per_directory_with_a_parent_link() {
     let loose = find(&candidates, "Loose");
     assert_eq!(loose.parent_native_key.as_deref(), Some("album:photo:"));
 
-    // The album covers itself with folder.jpg and carries no play offer of its own.
+    // The album covers itself with folder.jpg and carries the slideshow's `open` - the
+    // action that reaches `solve_open`'s `openWith: { how:"slide" }` plan. It is *not* a `play`
+    // offer: an album is never played as one item.
     let holiday = find(&candidates, "Holiday");
     assert_eq!(holiday.kind, ItemKind::Album);
-    assert!(
-        holiday.offers.is_empty(),
-        "an album is opened, not played as one item"
+    assert_eq!(
+        holiday
+            .offers
+            .iter()
+            .map(|offer| offer.action)
+            .collect::<Vec<_>>(),
+        vec![ActionKind::Open],
+        "a photo album is opened (a slideshow), not played as one item"
+    );
+    assert_eq!(
+        holiday.offers[0].locator,
+        root.join("Holiday").to_string_lossy(),
+        "the offer points at the album's directory; solve_open does not read it"
     );
     assert_eq!(
         holiday.artwork.poster.as_deref(),

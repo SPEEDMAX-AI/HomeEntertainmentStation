@@ -811,6 +811,136 @@ mod tests {
         (hub, id_of("Blender Shorts"), id_of("Big Buck Bunny"))
     }
 
+    /// 一个相册和它的两张照片，候选的 offer 就是 `folder` 连接器今天发的那份（R4 #61）：
+    /// 相册带一个 `open`（幻灯），单张照片一个 offer 也没有。
+    fn hub_with_a_photo_album(name: &str) -> (std::sync::Arc<crate::hub::Hub>, String) {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        use hes_core::{ActionKind as Kind, Availability, ConnectorId, ItemCandidate, ItemKind};
+        use hes_store::Store;
+
+        let dir = std::env::temp_dir().join(format!("hes-hub-photo-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = crate::hub::Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        let connector = ConnectorId::new("folder");
+        let source = hes_core::SourceId::new("src-photos");
+        let mut album = ItemCandidate::new("album:photo:holiday", ItemKind::Album, "Holiday");
+        album.offers.push(Offer {
+            connector_id: connector.clone(),
+            action: Kind::Open,
+            locator: "/photos/Holiday".to_owned(),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
+        let photo = |id: &str, title: &str, taken: &str| {
+            let mut candidate = ItemCandidate::new(id, ItemKind::Photo, title);
+            candidate.parent_native_key = Some("album:photo:holiday".to_owned());
+            candidate.data = serde_json::json!({ "takenAt": taken });
+            candidate
+        };
+        hub.writer()
+            .apply_scan(
+                connector,
+                source,
+                vec![
+                    album,
+                    photo("photo:holiday:a", "sunset", "2026-08-02T10:00:00Z"),
+                    photo("photo:holiday:b", "beach", "2026-08-01T10:00:00Z"),
+                ],
+            )
+            .unwrap();
+        hub.rebuild_home();
+
+        let entries = hub.reader().items_for_home(hub.profile()).unwrap();
+        let album_id = entries
+            .iter()
+            .find(|entry| entry.item.kind == ItemKind::Album)
+            .map(|entry| entry.item_id.as_str().to_owned())
+            .expect("the photo album");
+        (hub, album_id)
+    }
+
+    /// R4 #61: the album's `open` is the slideshow, and that is the offer the album was
+    /// missing (its detail page had `primary: null` and the `photo:albums` card `actions: []`,
+    /// so a Confirm was silent). The photo stops advertising an `open` it cannot run - the hub
+    /// has no image viewer - and keeps saying `unsupported-format`.
+    #[test]
+    fn a_photo_album_advertises_the_slideshow_and_a_single_photo_advertises_nothing() {
+        use hes_actions::plan::ActionRequest;
+        use hes_http::HubApi;
+
+        let (hub, album_id) = hub_with_a_photo_album("photo-open");
+
+        // 1. 详情页：主按钮是 `open`（幻灯），那一组叫 `Photos`（#60b）。
+        let detail = HubApi::item_detail(hub.as_ref(), &album_id).expect("detail");
+        assert_eq!(detail.item.kind, "album");
+        assert_eq!(detail.seasons[0].title, "Photos");
+        let primary = detail.primary.expect("a photo album has a primary button");
+        assert_eq!(primary.action, "open");
+        assert_eq!(primary.item_id, album_id);
+        assert!(primary.offer_id.is_none(), "one offer, so no version to pick");
+        assert!(detail.versions.is_empty());
+
+        // 2. 首页 `photo:albums` 那一行的卡片也说 `open`：壳就是拿 `actions` 解 plan 的。
+        let row = HubApi::home(hub.as_ref())
+            .rows
+            .into_iter()
+            .find(|row| row.id == crate::home::ROW_PHOTO)
+            .expect("the photo albums row");
+        let card = row
+            .items
+            .iter()
+            .find(|item| item.id == album_id)
+            .expect("the album card");
+        assert_eq!(card.actions, vec!["open".to_owned()]);
+        assert!(card.runnable.as_ref().map(|state| state.ok) != Some(false));
+
+        // 3. 那个 `open` 真解得开，`orderedIds` 就是相册的子项顺序（按 takenAt）。
+        let photos = HubApi::children(hub.as_ref(), &album_id).expect("children");
+        let titles: Vec<&str> = photos.items.iter().map(|item| item.title.as_str()).collect();
+        assert_eq!(titles, vec!["beach", "sunset"], "by takenAt, oldest first");
+        let ordered_ids: Vec<&str> = photos.items.iter().map(|item| item.id.as_str()).collect();
+        let plan = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest {
+                item_id: hes_core::ItemId::new(&album_id),
+                // 壳拿 `actions.first()` 当动作（`hes-shell` main.rs）：相册只有 `open`。
+                action: Some(hes_core::ActionKind::Open),
+                offer_id: None,
+            },
+        )
+        .expect("the slideshow plan");
+        assert_eq!(plan.action, hes_proto::ActionKind::Open);
+        let params = &plan.steps[0].params;
+        assert_eq!(
+            params["orderedIds"],
+            serde_json::json!(ordered_ids),
+            "the slideshow plays the album in the children endpoint's order"
+        );
+        assert_eq!(params["openWith"]["how"], "slide");
+        assert!(plan.session.is_none(), "a slideshow never takes the player");
+
+        // 4. 单张照片：没有可广告的动作，但 `runnable` 仍然是 `unsupported-format`（卡片上写着
+        //    “放不了”），而不是一个按下去只能 409 的 `open`。
+        for photo in &photos.items {
+            assert_eq!(photo.kind, "photo");
+            assert!(photo.actions.is_empty(), "photo {} advertises nothing", photo.id);
+            let runnable = photo.runnable.as_ref().expect("a photo declares its state");
+            assert!(!runnable.ok);
+            assert_eq!(runnable.reason_code.as_deref(), Some("unsupported-format"));
+        }
+    }
+
     #[test]
     fn the_item_endpoint_builds_the_detail_page() {
         use hes_http::HubApi;
