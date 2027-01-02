@@ -302,12 +302,12 @@ impl RetroConnector {
                         "coresDir": {
                             "type": "string",
                             "title": "模拟器核心目录",
-                            "description": "hub 自己的 libretro 核心目录，默认是 ROM 根目录旁边的 cores/"
+                            "description": "libretro 核心目录；不填就按 Linux 约定找（~/.config/retroarch/cores、Flatpak RetroArch、/usr/lib/libretro），都没有才是 ROM 根目录旁边的 cores/"
                         },
                         "biosDir": {
                             "type": "string",
                             "title": "BIOS 目录",
-                            "description": "默认是 ROM 根目录旁边的 bios/"
+                            "description": "不填就按 Linux 约定找（~/Emulation/bios、~/BIOS、~/.config/retroarch/system），都没有才是 ROM 根目录旁边的 bios/"
                         }
                     }
                 }),
@@ -323,7 +323,20 @@ impl RetroConnector {
     }
 
     /// A directory option, or `location/../<fallback>` when it is not configured.
-    fn sibling_dir(source: &hes_connector_api::SourceConfig, key: &str, fallback: &str) -> PathBuf {
+    /// Where the cores / BIOS files are looked for (domain 07 §2.3, Linux side).
+    ///
+    /// 1. `options.coresDir` / `options.biosDir` when the source names them;
+    /// 2. the Linux convention directories that actually **exist** (`linux_candidate_dirs`:
+    ///    EmuDeck, RomM, RetroArch's config dir, the Flatpak sandbox's copy, and the distro's
+    ///    `/usr/lib/libretro` for cores) - this is what makes a stock RetroArch install count
+    ///    without the user having to configure anything;
+    /// 3. `<ROM root>/../cores` and `<ROM root>/../bios` (the documented fallback).
+    fn resolve_dir(
+        source: &hes_connector_api::SourceConfig,
+        key: &str,
+        fallback: &str,
+        home: Option<&Path>,
+    ) -> PathBuf {
         if let Some(value) = source
             .options
             .get(key)
@@ -333,11 +346,52 @@ impl RetroConnector {
         {
             return PathBuf::from(value);
         }
+        if let Some(found) = linux_candidate_dirs(key, home)
+            .into_iter()
+            .find(|candidate| candidate.is_dir())
+        {
+            return found;
+        }
         let root = PathBuf::from(&source.location);
         root.parent()
             .unwrap_or_else(|| Path::new("."))
             .join(fallback)
     }
+}
+
+/// Linux 上「哪些目录算核心 / BIOS 目录」——顺序就是优先级，只有**存在**的目录才被采用。
+///
+/// 核心：EmuDeck 的 `~/.config/retroarch/cores`、Flatpak RetroArch 的沙盒副本、发行版包的
+/// `/usr/lib/libretro`（Arch 的 `libretro-*` 就装在这儿）。BIOS：EmuDeck 的 `~/Emulation/bios`、
+/// RomM 的 `~/BIOS`、RetroArch 的 `system` 目录（含 Flatpak 副本）——RetroArch 自己就是在
+/// system 目录里找 BIOS 的，所以「算数」的位置跟它一致。
+///
+/// 全都找不到时调用方落回 ROM 根目录旁边的 `cores/`、`bios/`，所以一台没装 RetroArch 的机器
+/// 行为不变（也是 v0.2 之前的默认）。
+fn linux_candidate_dirs(key: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    match key {
+        "coresDir" => {
+            if let Some(home) = home {
+                dirs.push(home.join(".config/retroarch/cores"));
+                dirs.push(
+                    home.join(".var/app/org.libretro.RetroArch/config/retroarch/cores"),
+                );
+            }
+            dirs.push(PathBuf::from("/usr/lib/libretro"));
+            dirs.push(PathBuf::from("/usr/lib64/libretro"));
+        }
+        "biosDir" => {
+            if let Some(home) = home {
+                dirs.push(home.join("Emulation/bios"));
+                dirs.push(home.join("BIOS"));
+                dirs.push(home.join(".config/retroarch/system"));
+                dirs.push(home.join(".var/app/org.libretro.RetroArch/config/retroarch/system"));
+            }
+        }
+        _ => {}
+    }
+    dirs
 }
 
 impl Connector for RetroConnector {
@@ -353,8 +407,9 @@ impl Connector for RetroConnector {
                 root.display()
             )));
         }
-        let cores = file_names(&Self::sibling_dir(&ctx.source, "coresDir", "cores"));
-        let bios = file_names(&Self::sibling_dir(&ctx.source, "biosDir", "bios"));
+        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let cores = file_names(&Self::resolve_dir(&ctx.source, "coresDir", "cores", home.as_deref()));
+        let bios = file_names(&Self::resolve_dir(&ctx.source, "biosDir", "bios", home.as_deref()));
 
         let mut candidates: Vec<ItemCandidate> = Vec::new();
         let entries = fs::read_dir(&root).map_err(|err| {
@@ -493,5 +548,97 @@ impl Connector for RetroConnector {
         }
 
         Ok(candidates)
+    }
+}
+
+#[cfg(test)]
+mod core_dir_tests {
+    use super::{linux_candidate_dirs, RetroConnector};
+    use hes_connector_api::SourceConfig;
+    use std::path::{Path, PathBuf};
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("hes-retro-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn source(root: &Path, options: serde_json::Value) -> SourceConfig {
+        SourceConfig {
+            id: hes_core::SourceId::new("src_retro"),
+            connector_id: hes_core::ConnectorId::new("retro"),
+            kind: "retro".to_owned(),
+            location: root.to_string_lossy().into_owned(),
+            library_kind: None,
+            options,
+        }
+    }
+
+    #[test]
+    fn the_configured_directory_wins_over_every_convention() {
+        let root = temp_dir("configured");
+        let roms = root.join("roms");
+        std::fs::create_dir_all(roms.join("nes")).unwrap();
+        let explicit = root.join("my-cores");
+        std::fs::create_dir_all(&explicit).unwrap();
+        let resolved = RetroConnector::resolve_dir(
+            &source(&roms, serde_json::json!({ "coresDir": explicit })),
+            "coresDir",
+            "cores",
+            Some(&root),
+        );
+        assert_eq!(resolved, explicit);
+    }
+
+    #[test]
+    fn a_retroarch_config_dir_is_found_without_any_configuration() {
+        let root = temp_dir("retroarch");
+        let roms = root.join("roms");
+        std::fs::create_dir_all(roms.join("nes")).unwrap();
+        let retroarch_cores = root.join(".config/retroarch/cores");
+        std::fs::create_dir_all(&retroarch_cores).unwrap();
+
+        let resolved = RetroConnector::resolve_dir(
+            &source(&roms, serde_json::Value::Null),
+            "coresDir",
+            "cores",
+            Some(&root),
+        );
+        assert_eq!(resolved, retroarch_cores);
+    }
+
+    #[test]
+    fn without_a_convention_the_sibling_directory_is_still_the_default() {
+        let root = temp_dir("sibling");
+        let roms = root.join("roms");
+        std::fs::create_dir_all(roms.join("nes")).unwrap();
+
+        // An empty HOME: no RetroArch, no EmuDeck, nothing.
+        let resolved = RetroConnector::resolve_dir(
+            &source(&roms, serde_json::Value::Null),
+            "biosDir",
+            "bios",
+            Some(&root.join("empty-home")),
+        );
+        assert_eq!(resolved, root.join("bios"));
+    }
+
+    #[test]
+    fn bios_uses_the_same_linux_conventions_retroarch_uses() {
+        let home = Path::new("/home/arch");
+        assert_eq!(
+            linux_candidate_dirs("biosDir", Some(home)),
+            vec![
+                home.join("Emulation/bios"),
+                home.join("BIOS"),
+                home.join(".config/retroarch/system"),
+                home.join(".var/app/org.libretro.RetroArch/config/retroarch/system"),
+            ]
+        );
+        // Cores also count the distro's own directory, after the user's RetroArch one.
+        let cores = linux_candidate_dirs("coresDir", Some(home));
+        assert_eq!(cores.first().unwrap(), &home.join(".config/retroarch/cores"));
+        assert!(cores.contains(&PathBuf::from("/usr/lib/libretro")));
     }
 }

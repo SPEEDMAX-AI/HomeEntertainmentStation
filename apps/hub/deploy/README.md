@@ -270,3 +270,61 @@ cycle the VM. After a cold boot the shell starts fresh, so the focus-preservatio
 criterion cannot be observed on a VM that had to be restarted — do that half on real hardware
 (Steam Deck) or a laptop. What the VM can prove is: `systemctl suspend` from the shell's unit
 is accepted (logind logs the sleep request), and no `shell:action_sent` line appears for it.
+
+## 7. Device-side regression checklist (media / input / KWin)
+
+What to re-run on a real (or VM) Linux box after anything touches `hes-media` (mpv flags and
+control), the shell's input layer, or the compositor rules. Each row names its **precondition**
+(what must already be true, or the check proves nothing) and **how to see it**. Journal lines
+are the evidence; a screenshot alone is not.
+
+Setup for every row: hub + shell running (`systemctl --user is-active hes-hub hes-shell`), one
+item that plays (a local `.mp4` under a folder source), the KWin rule from §2 installed and
+reconfigured (`qdbus6 org.kde.KWin /KWin reconfigure`). Read the shell's log with
+`journalctl --user -u hes-shell -f` and the hub's with `journalctl --user -u hes-hub -f`.
+
+| # | Check | Precondition | How to verify |
+|---|---|---|---|
+| M1 | **mpv reacts to no key** | playing session (`GET /v1/sessions` non-empty) | `pgrep -af mpv` shows `--input-default-bindings=no --no-osc --no-input-cursor --no-input-terminal`. Press keys: nothing moves. Then `curl -sXPOST localhost:8787/v1/sessions/<id>/control -H 'content-type: application/json' -d '{"op":"pause"}'` → journal `hub: session control session=<id> op=pause`, `curl /v1/sessions` shows `"paused":true` |
+| M2 | **shell keeps the keyboard while mpv is fullscreen** | KWin rule present; shell focused before playback | ENTER on a card → `shell:action_sent`. Then press BACK: shell journal gets `shell:control op=stop` (not nothing). Without the rule this row fails first — check `kwinrulesrc` + `qdbus6 org.kde.KWin /KWin reconfigure` |
+| M3 | **control ops reach mpv** | playing session | `POST /v1/sessions/<id>/control` with `{"op":"seek","deltaMs":-10000}` then `GET /v1/sessions` → `positionMs` moved back ~10 s; `{"op":"select_track","track":{"kind":"subtitle","id":"1"}}` on a file with subtitles → no 400 and `tracks.subtitleId` changes; `{"op":"stop"}` → session gone from `/v1/sessions`, `pgrep mpv` empty, `mpv-<short>.sock` removed from `$XDG_RUNTIME_DIR/hes/` |
+| M4 | **BACK stops and returns to home** | M2 passes | While playing: BACK → shell journal `shell:control op=stop`, `/v1/sessions` empty, mpv exited, shell draws home again (`shell:focus` for a home row reappears) |
+| M5 | **long-press timing is the shell's, not the compositor's** | shell focused, on a row with ≥2 cards | Hold Right 1.6 s: the first move is immediate, then repeat starts after **≈320 ms**, then every **≈200 ms**, and the row tail plays `shell:sound name=edge` once. Hold OK 0.8 s on a card → exactly one `shell:sound name=ok` and **zero** `shell:action_sent` |
+| M6 | **hub restart leaves the film playing** | playing session, hub upgraded/restarted | `systemctl --user restart hes-hub` → mpv keeps playing (same pid), systemd prints `Found left-over process (mpv) in control group ... Ignoring.` at the next start, and `/v1/sessions` lists the session again from `mpv-<short>.session.json` |
+| M7 | **no audio device does not fail playback** | VM / unplugged HDMI (mpv logs `Unknown PCM default`) | Play: picture plays, `/v1/sessions` shows it playing, mpv log tail has `--audio-fallback-to-null=yes`, hub classifies nothing as a source problem (no `52` copy in `GET /v1/sources`) |
+| M8 | **lock screen default is off** | fresh `hub.db` (or `enabled:false`) | `curl -s localhost:8787/v1/lock` → `{"enabled":false,"pinSet":false,"locked":false}`; shell journal has **no** `shell:lock` line after a restart; the shell comes up on home |
+| M9 | **retro cores/BIOS are found on Linux** (see §8) | `retro` source added, ROM root with one `nes/` dir | `GET /v1/home` → the retro row's games carry `runnable.reasonCode` only when the core/BIOS really is absent; `GET /v1/sources` shows the source `active` |
+
+## 8. Retro cores and BIOS on Linux: which directories count
+
+The `retro` connector decides `coreState` / `biosState` **at scan time** (domain 07 §1.3: a
+missing core is found when the library is catalogued, never as a black screen on launch). The
+lookup order for both directories is:
+
+1. `options.coresDir` / `options.biosDir` on the source, when the user named them;
+2. the **first existing** directory from the Linux conventions below;
+3. `<ROM root>/../cores` and `<ROM root>/../bios` (the documented fallback, and what a machine
+   without RetroArch has always used).
+
+| | candidate directories, in order |
+|---|---|
+| cores | `~/.config/retroarch/cores`, `~/.var/app/org.libretro.RetroArch/config/retroarch/cores` (Flatpak RetroArch's sandbox copy), `/usr/lib/libretro`, `/usr/lib64/libretro` (Arch's `libretro-*` packages) |
+| BIOS | `~/Emulation/bios` (EmuDeck), `~/BIOS` (RomM), `~/.config/retroarch/system`, `~/.var/app/org.libretro.RetroArch/config/retroarch/system` |
+
+What the check actually asserts, so nobody reads more into it than it says:
+
+- **cores**: `<core>_libretro.so` exists in the cores directory for the platform's core
+  (`nes` → `mesen`, `snes` → `snes9x`, `gb`/`gbc` → `gambatte`, … see `PLATFORMS` in
+  `apps/hub/crates/hes-connectors/src/retro.rs`);
+- **BIOS**: **file existence only** — the same thing RetroArch itself checks (`core_info.c`
+  only calls `path_is_valid()`). A present-but-wrong dump therefore reads `ready`; a platform
+  that needs no BIOS is `ready` by definition;
+- a game whose core or BIOS is missing gets **no play offer at all**, so no `ActionPlan` can be
+  built for it (`runnable.ok = false` with `missing-core` / `missing-bios`).
+
+Scanning runs hourly (`RefreshPolicy.interval_seconds = 3600`), so deleting a core starts to
+show within the hour; `POST /v1/sources/<id>/refresh` re-scans that source immediately.
+
+**Not built in v0.2** (say so instead of assuming): installing cores or BIOS, and launching
+RetroArch itself — a retro `play` plan is a `self` step only once a launcher exists; today the
+row is catalogue + precheck.
