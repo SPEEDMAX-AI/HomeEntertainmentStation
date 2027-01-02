@@ -105,6 +105,76 @@ fn folder_groups_episodes_under_a_series() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// R4 #40: the series is the **show** directory, not the season directory. `Show/Season 01/` and
+/// `Show/Season 02/` used to become two series (QA's library: 13 series for 6 shows); the season
+/// is an attribute of the episode (`season_number`), never an identity.
+#[test]
+fn two_season_directories_under_one_show_are_one_series() {
+    let root = temp_dir("two-seasons");
+    let show = root.join("Bonanza [tmdbid-1018]");
+    let season_one = show.join("Season 01");
+    let season_two = show.join("Season 02");
+    fs::create_dir_all(&season_one).unwrap();
+    fs::create_dir_all(&season_two).unwrap();
+    fs::write(season_one.join("Bonanza.S01E01.mkv"), vec![1u8; 2048]).unwrap();
+    fs::write(season_two.join("Bonanza.S02E01.mkv"), vec![2u8; 2048]).unwrap();
+    // The poster sits in the show directory, next to the season folders.
+    fs::write(show.join("poster.jpg"), b"jpeg").unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let mut source = SourceConfig::new(
+        "src",
+        folder::CONNECTOR_ID,
+        "folder",
+        root.to_string_lossy(),
+    );
+    source.library_kind = Some("series".to_owned());
+    let candidates = connector_ref.refresh(&ScanContext::new(source)).unwrap();
+
+    let series: Vec<_> = candidates
+        .iter()
+        .filter(|c| c.kind == ItemKind::Series)
+        .collect();
+    assert_eq!(
+        series.len(),
+        1,
+        "one show is one series, not one per season: {:?}",
+        series.iter().map(|s| s.native_key.as_str()).collect::<Vec<_>>()
+    );
+    // Identity is the show directory (absolute + normalised), with no season component.
+    let key = series[0].native_key.as_str();
+    assert!(key.starts_with("series:"), "{key}");
+    assert!(!key.contains("season 01") && !key.contains("season 02"), "{key}");
+    assert!(key.contains("bonanza [tmdbid-1018]"), "{key}");
+    assert_eq!(series[0].title, "Bonanza");
+
+    // Both episodes hang off that one series and still carry their own season numbers.
+    let episodes: Vec<_> = candidates
+        .iter()
+        .filter(|c| c.kind == ItemKind::Episode)
+        .collect();
+    assert_eq!(episodes.len(), 2);
+    for episode in &episodes {
+        assert_eq!(episode.parent_native_key.as_deref(), Some(key));
+    }
+    let seasons: Vec<u16> = episodes
+        .iter()
+        .filter_map(|episode| episode.season_number)
+        .collect();
+    assert_eq!(seasons.iter().filter(|s| **s == 1).count(), 1, "{seasons:?}");
+    assert_eq!(seasons.iter().filter(|s| **s == 2).count(), 1, "{seasons:?}");
+
+    // The series card takes the poster from the show directory.
+    assert_eq!(
+        series[0].artwork.poster.as_deref(),
+        Some(show.join("poster.jpg").to_string_lossy().as_ref()),
+        "the show's poster, found one level above the season"
+    );
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn a_series_card_takes_the_poster_from_its_own_directory() {
     // QA's material: episodes sit directly in the show directory next to `poster.jpg`.
