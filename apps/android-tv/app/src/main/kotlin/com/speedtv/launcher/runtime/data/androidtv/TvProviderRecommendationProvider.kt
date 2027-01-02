@@ -9,6 +9,7 @@ import androidx.tvprovider.media.tv.PreviewProgram
 import androidx.tvprovider.media.tv.TvContractCompat
 import com.speedtv.launcher.R
 import com.speedtv.launcher.runtime.data.RuntimeDispatchers
+import com.speedtv.launcher.runtime.data.watchingapi.packageFromIntentUri
 import com.speedtv.launcher.runtime.domain.AsyncValue
 import com.speedtv.launcher.runtime.domain.ProviderDescriptor
 import com.speedtv.launcher.runtime.domain.model.MediaItem

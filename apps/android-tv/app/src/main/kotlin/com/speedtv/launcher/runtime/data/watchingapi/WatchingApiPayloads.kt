@@ -395,7 +395,11 @@ private fun itemJson(
     playbackUri.isNotEmpty() -> "deeplink"
     else -> "app"
   }
-  val packageName = item.sourcePackageName?.trim()?.takeIf { it.isNotEmpty() }
+  // TvProvider stamps every row with the app that published it, so `sourcePackageName` names the
+  // publisher. An intent-URI launch names the app to open; when it does, that app is what the
+  // hub's open_intent has to target (and fall back to), so it wins over the publisher.
+  val packageName = (if (launchKind == "intent") packageFromIntentUri(playbackUri) else null)
+    ?: item.sourcePackageName?.trim()?.takeIf { it.isNotEmpty() }
 
   val sb = StringBuilder(512)
   sb.append('{')
@@ -444,6 +448,16 @@ private fun subtitleFor(item: MediaItem, provider: String, isContinue: Boolean):
 
 private fun singleLine(value: String): String =
   value.replace(Regex("\\s+"), " ").trim().take(240)
+
+/**
+ * Extracts `package=<pkg>` from an intent URI (`intent:#Intent;action=…;package=com.netflix.ninja;end`).
+ * Pure Kotlin: the provider readers and the payload builder resolve launch packages the same way.
+ */
+internal fun packageFromIntentUri(uri: String?): String? {
+  if (uri.isNullOrBlank()) return null
+  val match = Regex("[?&#;]package=([A-Za-z0-9_.]+)").find(uri) ?: return null
+  return match.groupValues[1].takeIf { it.contains('.') }
+}
 
 private fun progressJson(item: MediaItem): String {
   val duration = (item.durationMs ?: 0L).coerceAtLeast(0L)

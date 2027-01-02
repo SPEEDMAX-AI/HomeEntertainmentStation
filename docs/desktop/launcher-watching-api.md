@@ -228,7 +228,7 @@ curl -s -X POST http://127.0.0.1:8788/d1/execute \
 - `launch`：主 UI 可以执行的动作，必填：
   - `kind`: `deeplink | app | intent`
   - `uri`: Deep Link / Intent URI；`app` 类型可以为空字符串。
-  - `package`: 目标 Android 包名，可为 `null`。
+  - `package`: 目标 Android 包名，可为 `null`。`intent` 形式的 URI 里带了 `package=` 时以它为准；其余情况取条目的发布方包名。原因是 TvProvider 会把每行的 `package_name` 都写成发布方，一行想指向别的 app 只能靠 intent URI；而 hub 把 `launch.package` 直接拿给 `open_intent` 的 `params.package` 和它的包名回退用，它必须是「该拉起的 app」而不是「发布它的 app」。
   - `component`: 可选，显式 Activity 组件名；默认不使用。
 
 可选：
