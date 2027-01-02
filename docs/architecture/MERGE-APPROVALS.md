@@ -131,7 +131,7 @@
 
 **范围定下来了（9a 已定、管理者已确认）**：hub 今天只造 **10 种 kind / 13 行**（`continue`、`recent-games`、live 组含 `favorites`/`recent`/未分组、`inputs`、`retro:games`、`photo:albums`、`music:artists`、`music:albums`、`files:root`、`all`）；**`Android TV · <device>` 与 `Videos` 是保留标签、今天不发**（`RowKind` 无这两种变体，GTV 条目落在 `all` 行）——所以 9c **只贴现有 13 行**，不加行。mock 帧按新标签重画 = **R4 #10**（设计线，docs-only，排在 9c 之后）。
 
-**管理者已拍（2027-01-02）**：① #9a 范围**确认**——hub 只贴 13 行，`Android TV · <device>` 与 `Videos` 保留不发，不加行；② **F-46 以控制条那半结案**，字幕/轨道列表 overlay 记 **v0.3 切片提案**（模型在、无渲染路径），冻结期不开条；③ 顶栏 `Search`/`Settings` 的图标**维持字 chip**，记外观类 follow-up、**不开条**；④ **mock 帧按新标签重画 = R4 #10**（设计线，docs-only，9b/9c 落地后）。
+**管理者已拍（2027-01-02）**：① #9a 范围**确认**——hub 只贴 13 行，`Android TV · <device>` 与 `Videos` 保留不发，不加行；② **F-46 以控制条那半结案**，字幕/轨道列表 overlay 记 **v0.3 切片提案**（模型在、无渲染路径），冻结期不开条；③ 顶栏 `Search`/`Settings` 的图标**维持字 chip**，记外观类 follow-up、**不开条**；④ **mock 帧按新标签重画 = R4 #10**（设计线，docs-only，9b/9c 落地后）；⑤ **连接器 `DEFAULT_GROUP` 改名记 v0.3 清理项**，冻结期不做（今天只在展示层折叠，无害；真改名要重扫库）。
 
 **当前状态（2027-01-02，架构线维护）**：**`origin/dev` = `e3056b4`**（发版线已合 R4 #6/#8/#9a/#9b，表序、无冲突）：#6 `8264423` → merge `36c3466`、#8 `8d0636a` → merge `0b5eacf`、#9a `2781128` → merge `8619c26`、#9b `4cf977a` → merge `e3056b4`；整段 `4854ad9..e3056b4` = 11 files（7 `apps/shell/**` + 4 `docs/product/**`）。更早：`7a4ad80`（#3/#7）、`4943444`（#4/#5）。**待合（已守门）**：#9c `7a46ae2`（hub 区域标签）。**awaited**：#11（QA L1 判据跟进）、#10（设计线 mock 重画，排 9c 之后）。**下一窗安装集**：#6 + #8（在 #3/#4 之上）+ #9c hub 产品代码 + #1/#2 环境脚本（容器镜像 + `run-dev.sh`/`vm-install.sh`，不动 Rust）；docs（#5/#7/#9a/#9b/#10/#11）不用重装。**发版线的合并接口教训**：这一轮三次推被拒，因为 `origin/dev` 在它合并期间被我改表的提交推了；它每次重 fetch 重合并、从未推过半成品，后两轮改成 fetch→reset→merge→push 循环，另有一次残留临时 worktree 占着 `dev` 被 `cd … || exit 1` 守卫拦住。**规矩：发版线在合 R 单期间，我这边不推 `dev`，文档改动排队到它报合完再推。**
 
