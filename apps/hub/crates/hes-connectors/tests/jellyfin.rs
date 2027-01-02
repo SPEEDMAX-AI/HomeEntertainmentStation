@@ -961,6 +961,90 @@ fn a_song_without_an_album_image_tag_gets_no_cover_key_at_all() {
     );
 }
 
+/// O-10 (product call): a song shows its album's cover, the same rule the local music library
+/// follows. Emby 4.10 puts no `AlbumPrimaryImageTag` on the song, so the cover has to come from
+/// the album item in the same scan. An album with no image leaves its songs blank - no invented
+/// key, because a key that answers 404 is worse than no key.
+#[test]
+fn a_song_borrows_its_album_cover_even_when_the_server_sends_no_album_tag() {
+    let album_id = "album-with-cover";
+    let body = serde_json::json!({
+        "Items": [
+            {
+                "Id": album_id,
+                "Name": "Chopin - Ballades",
+                "Type": "MusicAlbum",
+                "ChildCount": 1,
+                "ImageTags": { "Primary": "cover-tag" }
+            },
+            {
+                "Id": "song-1",
+                "Name": "Ballade no. 1",
+                "Type": "Audio",
+                "Album": "Chopin - Ballades",
+                "AlbumId": album_id,
+                "RunTimeTicks": 180_000_000i64
+            },
+            {
+                "Id": "plain-album",
+                "Name": "No Cover Album",
+                "Type": "MusicAlbum",
+                "ChildCount": 1
+            },
+            {
+                "Id": "song-2",
+                "Name": "Untitled Track",
+                "Type": "Audio",
+                "Album": "No Cover Album",
+                "AlbumId": "plain-album",
+                "RunTimeTicks": 60_000_000i64
+            }
+        ]
+    })
+    .to_string();
+    let transport = FakeTransport::new().get(&items_url(BASE, "user-1"), &body);
+    let connector = RemoteConnector::new(Flavour::Emby, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+    let by_title = |title: &str| {
+        candidates
+            .iter()
+            .find(|candidate| candidate.title == title)
+            .unwrap_or_else(|| panic!("no candidate titled {title}"))
+    };
+
+    let song = by_title("Ballade no. 1");
+    assert_eq!(song.kind, ItemKind::Track);
+    assert_eq!(
+        song.artwork.poster.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str()),
+        "the song points at its album's image key"
+    );
+    assert_eq!(
+        song.artwork.thumb.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str()),
+        "the thumb follows the poster, like a local song's cover does"
+    );
+    assert!(song.artwork.backdrop.is_none());
+
+    // The album card itself is unchanged.
+    assert_eq!(
+        by_title("Chopin - Ballades").artwork.poster.as_deref(),
+        Some(format!("remote:primary:{album_id}").as_str())
+    );
+
+    // An album with no cover leaves its song with none.
+    let plain = by_title("Untitled Track");
+    assert!(
+        plain.artwork.poster.is_none() && plain.artwork.thumb.is_none(),
+        "no album cover, no inherited key: {:?}",
+        plain.artwork
+    );
+}
+
 /// Two versions of the same title: the server answers two `MediaSources`, so the connector has to
 /// hand the hub one offer per version, each carrying the quality the badge and the version list
 /// are built from. Shape taken from Emby 4.10.3 (`MediaSources[].Id`, `Bitrate` in bits per
