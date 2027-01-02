@@ -1,0 +1,36 @@
+{
+  "planId": "pl_3309478c46f8",
+  "action": "play",
+  "itemId": "f628f4dd-f7ef-46a3-a13a-c9d45f93f5b6",
+  "itemKind": "movie",
+  "issuedAt": "2027-01-02T01:22:45Z",
+  "expiresAt": "2027-01-02T01:23:45Z",
+  "session": null,
+  "steps": [
+    {
+      "id": "s1",
+      "target": "tv-avd",
+      "op": "open_intent",
+      "when": "immediate",
+      "timeoutMs": 10000,
+      "params": {
+        "component": null,
+        "extras": {},
+        "package": "com.speedtv.qa.mediafixture",
+        "uri": "intent:#Intent;action=com.speedtv.qa.mediafixture.PLAY;component=com.speedtv.qa.mediafixture/.FixtureActivity;S.qa_title=QA%20Continue%20Old;end"
+      },
+      "onFailure": {
+        "op": "open_intent",
+        "params": {
+          "package": "com.speedtv.qa.mediafixture",
+          "uri": ""
+        }
+      }
+    }
+  ],
+  "onStepFailure": "abort",
+  "ui": {
+    "hint": null,
+    "focus": null
+  }
+}

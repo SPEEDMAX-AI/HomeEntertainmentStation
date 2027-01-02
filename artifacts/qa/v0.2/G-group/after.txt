@@ -1,0 +1,1 @@
+    topResumedActivity=ActivityRecord{238647635 u0 com.speedtv.qa.mediafixture/.FixtureActivity t8}
