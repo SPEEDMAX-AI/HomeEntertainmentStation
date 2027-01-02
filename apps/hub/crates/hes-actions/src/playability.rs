@@ -90,22 +90,22 @@ impl MediaProbe for ExtensionProbe {
         let locator = locator.as_str();
 
         let Some(ext) = Self::extension_of(locator) else {
-            return ProbeResult::Unsupported(format!("无扩展名，认不出格式：{locator}"));
+            return ProbeResult::Unsupported(format!("no file extension, so the format is unknown: {locator}"));
         };
         if !Self::is_supported_extension(&ext) {
-            return ProbeResult::Unsupported(format!("v0.1 不支持的格式：.{ext}"));
+            return ProbeResult::Unsupported(format!("this box can’t play .{ext} files"));
         }
 
         match std::fs::metadata(locator) {
             Ok(meta) if meta.is_file() => {
                 if meta.len() == 0 {
-                    ProbeResult::Unreadable("文件是空的".to_owned())
+                    ProbeResult::Unreadable("the file is empty".to_owned())
                 } else {
                     ProbeResult::Playable
                 }
             }
-            Ok(_) => ProbeResult::Unreadable("不是文件".to_owned()),
-            Err(e) => ProbeResult::Unreadable(format!("读不到文件：{}", e.kind())),
+            Ok(_) => ProbeResult::Unreadable("that path is not a file".to_owned()),
+            Err(e) => ProbeResult::Unreadable(format!("can’t read the file ({})", e.kind())),
         }
     }
 }
@@ -174,11 +174,11 @@ mod tests {
         let probe = ExtensionProbe;
         assert_eq!(probe.probe(&url), ProbeResult::Playable, "{url}");
 
-        // 文件不在：仍是「字节取不到」，文案照旧是「读不到文件」。
+        // 文件不在：仍是「字节取不到」，文案还是探针那句 `can’t read the file`。
         let missing = url.replace("loop-1.mp4", "gone.mp4");
         let result = probe.probe(&missing);
         assert!(matches!(result, ProbeResult::Unreadable(_)), "got {result:?}");
         assert_eq!(result.reason_code(), Some("offline"));
-        assert!(result.reason().unwrap().starts_with("读不到文件"), "{result:?}");
+        assert!(result.reason().unwrap().starts_with("can’t read the file"), "{result:?}");
     }
 }
