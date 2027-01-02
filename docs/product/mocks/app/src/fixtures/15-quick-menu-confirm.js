@@ -7,11 +7,9 @@
 // `view: 'quickMenu'` per API.md §3: the launcher layer dimmed, plus the 460 px
 // right-rail panel with `kind: 'confirm'`. Same shape as batch b's 15-quick-menu
 // (`screen.behind` + `screen.quickMenu`), which is the `kind: 'list'` state of
-// the same panel. The launcher carries no ring, no weak and no flag - nothing
-// behind the panel is focusable.
-//
-// `dimmed: 0.42` is the launcher layer's own value per API.md §2 (the panel's
-// backdrop-filter samples dimmed pixels); no colour, size or radius lives here.
+// the same panel. The launcher carries no focus, no weak and no flag - nothing
+// behind the panel is focusable, and `dimmed` is the boolean of API.md §8 A2
+// (the 0.42 lives in mock.css `.behind`; no colour, size or radius here).
 //
 // `meta` is the hub's own count, not the number of cards drawn: 5 continued
 // items with 4 drawn, 4 recently played with 3 drawn.
@@ -19,6 +17,7 @@ export default {
   id: '15-quick-menu-confirm',
   documentTitle: 'Quick menu — confirm',
   view: 'quickMenu',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 15',
@@ -27,7 +26,7 @@ export default {
   },
   screen: {
     behind: {
-      dimmed: 0.42,
+      dimmed: true,
       topBar: {
         wordmark: 'Station',
         search: {},
@@ -59,12 +58,13 @@ export default {
     },
     // The panel in its confirm state: the question as the heading, then two
     // choices. The rows are the panel's own ListItem shape - no variant field,
-    // the QuickMenu knows what it draws.
+    // the QuickMenu knows what it draws. Focus is data on the row that draws it,
+    // `focus: { id, flag }` (API.md §8 A1).
     quickMenu: {
       kind: 'confirm',
       heading: 'Restart?',
       rows: [
-        { label: 'Cancel', focus: true, flag: 'Focus' },
+        { label: 'Cancel', focus: { id: 'cancel', flag: 'Focus' } },
         { label: 'Restart now' },
       ],
     },

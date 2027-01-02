@@ -11,6 +11,7 @@ export default {
   id: '07-movie-folders-empty',
   documentTitle: '12.0 · 7 Content sources — no source',
   view: 'settings',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 7',
@@ -30,8 +31,7 @@ export default {
         label: 'Add folder',
         sub: 'Choose from folders the hub can see',
         go: '›',
-        focus: true,
-        flag: 'Focus',
+        focus: { id: 'add-folder', flag: 'Focus' },
       },
     ],
   },

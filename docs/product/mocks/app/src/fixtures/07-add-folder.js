@@ -14,6 +14,7 @@ export default {
   id: '07-add-folder',
   documentTitle: '12.0 · 7 Content sources — Add folder',
   view: 'settings',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 7',
@@ -26,7 +27,7 @@ export default {
     breadcrumb: 'Settings › Content sources',
     pageTitle: 'Add folder',
     items: [
-      { variant: 'picker', icon: 'folder', label: 'recordings', focus: true, flag: 'Focus' },
+      { variant: 'picker', icon: 'folder', label: 'recordings', focus: { id: 'recordings', flag: 'Focus' } },
       { variant: 'picker', icon: 'folder', label: 'downloads' },
       { variant: 'picker', icon: 'folder', label: 'series' },
     ],

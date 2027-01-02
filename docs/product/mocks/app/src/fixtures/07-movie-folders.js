@@ -19,6 +19,7 @@ export default {
   id: '07-movie-folders',
   documentTitle: '12.0 · 7 Content sources',
   view: 'settings',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 7',
@@ -39,8 +40,7 @@ export default {
             variant: 'folder',
             label: 'movies',
             sub: '42 items',
-            focus: true,
-            flag: 'Focus · OK removes it',
+            focus: { id: 'movies', flag: 'Focus · OK removes it' },
             action: { label: 'Remove' },
           },
           {
