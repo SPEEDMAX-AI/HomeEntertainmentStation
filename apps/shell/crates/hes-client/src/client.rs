@@ -429,6 +429,11 @@ impl HubClient {
     }
 
     /// Any image the hub serves under `/v1/...` (wallpaper, artwork), as bytes.
+    ///
+    /// R4 #69: a non-2xx answer is an **error**, not an image. The hub answers a poster it cannot
+    /// fetch with `404` and its `{"error": {...}}` body; this used to hand that body back as if it
+    /// were the picture, and the shell cached it as `*.img` - so the card lost its placeholder tile
+    /// and drew a blank box instead.
     pub fn asset(&self, path: &str) -> Result<Vec<u8>, ClientError> {
         let url = if path.starts_with("http://") || path.starts_with("https://") {
             path.to_string()
@@ -440,6 +445,10 @@ impl HubClient {
             .get(&url)
             .call()
             .map_err(|error| ClientError::Http(error.to_string()))?;
+        let status = response.status();
+        if !(200..300).contains(&status) {
+            return Err(ClientError::Http(format!("{status} for {path}")));
+        }
         let mut bytes = Vec::new();
         use std::io::Read;
         response
@@ -770,6 +779,29 @@ mod tests {
         assert_eq!(plan.action, ActionKind::Play);
         assert!(plan.steps.iter().all(|step| !step.is_self()));
         assert!(plan.session.is_some(), "a play plan carries a session, so the shell enters playback");
+    }
+
+    #[test]
+    fn an_artwork_answer_that_is_not_a_200_is_an_error_not_a_picture() {
+        // R4 #69: the hub answers a poster it cannot fetch with `404` and its `{"error": ...}`
+        // body. `asset` used to hand that body back as the picture, the shell cached it as
+        // `*.img`, and the card lost its placeholder tile to a blank box.
+        let missing = r#"{"error":{"code":"NOT_FOUND","message":"no such image"}}"#;
+        let base = fake_hub_status(vec![
+            ("/v1/artwork/missing", 404, missing),
+            ("/v1/artwork/found", 200, "picture-bytes"),
+        ]);
+        let client = HubClient::new(&base, temp_cache());
+        assert!(client.asset("/v1/artwork/missing").is_err(), "a 404 is not an image");
+        assert_eq!(
+            client.asset("/v1/artwork/found").unwrap(),
+            b"picture-bytes".to_vec(),
+            "a 200 still hands the bytes over"
+        );
+        // A 5xx is no picture either.
+        let base = fake_hub_status(vec![("/v1/artwork/boom", 503, "try later")]);
+        let client = HubClient::new(&base, temp_cache());
+        assert!(client.asset("/v1/artwork/boom").is_err());
     }
 
     #[test]

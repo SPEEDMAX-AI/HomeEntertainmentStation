@@ -1885,6 +1885,12 @@ impl Shell {
         std::thread::spawn(move || {
             for url in wanted {
                 let Ok(bytes) = client.asset(&url) else { continue };
+                // R4 #69: only a real picture goes into the cache - `client.asset` now refuses a
+                // non-2xx answer, and this refuses a 200 that is not an image either. Either way
+                // the card keeps its placeholder tile instead of drawing a blank box.
+                if !poster::image_signature_ok(&bytes) {
+                    continue;
+                }
                 let path = dir.join(format!("{:016x}.img", fnv1a(&url)));
                 if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, bytes).is_ok() {
                     push(&inbox, Msg::Art { url, path });
