@@ -20,6 +20,14 @@ pub const TEXT_CONTRAST: f32 = 4.5;
 /// Same black as the adaptive scrim, only much heavier.
 pub const LOCK_VEIL_ALPHA: f32 = 0.92;
 
+/// The top bar on its own has no panel (`speed.css` `.tv-top` is a bare flex row), so it sits on
+/// whatever the wallpaper is behind it. `docs/product/mocks/mock.css` puts `--mock-veil` at 80 %
+/// of the design system's scrim colour over the whole picture for exactly that reason; the shell
+/// lays the same veil under the bar, in the theme's own scrim RGB (`--scrim` is the theme's
+/// `background` in both themes), so `text_primary` and `text_secondary` reach `TEXT_CONTRAST`
+/// over a bright wallpaper too.
+pub const TOP_BAR_VEIL_ALPHA: f32 = 0.80;
+
 /// Theme-dependent tokens: colours as `0xRRGGBB` with an alpha field where the design system
 /// makes a colour translucent, radii and box geometry in 1080p design units.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -196,6 +204,19 @@ pub mod metrics {
     pub const TOP_BAR_TOP: f32 = 44.0;
     pub const TOP_BAR_H: f32 = 76.0;
     pub const TOP_BAR_INSET_X: f32 = 88.0;
+    /// 顶栏项之间的间距。窄窗口（比 16:9 更窄）里先缩到 `_MIN`，让时钟留在右边距以内。
+    pub const TOP_BAR_GAP: f32 = 24.0;
+    pub const TOP_BAR_GAP_MIN: f32 = 12.0;
+    pub const TOP_BAR_INSET_X_MIN: f32 = 24.0;
+    /// 品牌 logo 的方框（speed.css `.tv-brand img` 是 44，壳沿用 `BRAND_SIZE + 14`）。
+    pub const TOP_BAR_LOGO: f32 = 48.0;
+    /// Tab / Search 项左右的内边距。
+    pub const TOP_BAR_CHIP_PAD: f32 = 10.0;
+    /// 状态点与它右边文字之间的间距。
+    pub const TOP_BAR_STATUS_GAP: f32 = 10.0;
+    /// 顶栏字符串按字号乘这个比例估宽，是字宽的上界：`STATION` 实测约 0.66 em，其余更窄。
+    /// 宽度按 F-37 的算法写死在 `top_bar` 里，不靠文字度量，估宽只会偏大、不会偏小。
+    pub const TOP_BAR_ADVANCE: f32 = 0.68;
     pub const BRAND_SIZE: f32 = 34.0;
     pub const CLOCK_SIZE: f32 = 26.0;
     /// Tab 是纯文字 + 活动项下方的 accent 圆点，没有 chip、没有圆角。
@@ -457,5 +478,33 @@ mod tests {
         assert_eq!(blend(0x123456, 0xffffff, 0.0), 0x123456);
         assert_eq!(blend(0x123456, 0xffffff, 1.0), 0xffffff);
         assert_eq!(blend(0x000000, 0xffffff, 0.5), 0x808080);
+    }
+
+    #[test]
+    fn the_top_bar_veil_keeps_what_is_written_on_it_readable() {
+        // The bar sits straight on the wallpaper (`speed.css` `.tv-top` has no panel of its own),
+        // so the veil of the theme's scrim colour is what carries the ink - in both themes.
+        for sheet in BUILTIN {
+            for wallpaper in [0x000000, 0x404040, 0x808080, 0xc0c0c0, 0xffffff, 0xf0e0a0, 0x2a6fd6] {
+                let behind = luminance(blend(wallpaper, sheet.tokens.background, TOP_BAR_VEIL_ALPHA));
+                let primary = contrast(luminance(sheet.tokens.text_primary), behind);
+                let secondary = contrast(luminance(sheet.tokens.text_secondary), behind);
+                assert!(
+                    primary >= TEXT_CONTRAST,
+                    "{} clock over {wallpaper:06x}: {primary}",
+                    sheet.id
+                );
+                assert!(
+                    secondary >= TEXT_CONTRAST,
+                    "{} status over {wallpaper:06x}: {secondary}",
+                    sheet.id
+                );
+            }
+        }
+        // And why the clock is the ink colour and not the muted one: muted never gets there over a
+        // veiled bright wallpaper, which is the R3 defect QA saw.
+        let dark = theme("dark").tokens;
+        let bright = luminance(blend(0xffffff, dark.background, TOP_BAR_VEIL_ALPHA));
+        assert!(contrast(luminance(dark.text_muted), bright) < TEXT_CONTRAST);
     }
 }
