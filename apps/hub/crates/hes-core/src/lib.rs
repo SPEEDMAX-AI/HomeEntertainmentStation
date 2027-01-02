@@ -16,6 +16,7 @@ mod live;
 mod offer;
 mod remote;
 mod retro;
+mod source_error;
 mod user;
 mod wire;
 
@@ -30,6 +31,7 @@ pub use live::*;
 pub use offer::*;
 pub use remote::*;
 pub use retro::*;
+pub use source_error::*;
 pub use user::*;
 pub use wire::*;
 

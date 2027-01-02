@@ -6,8 +6,9 @@
 //! 扫描结果全量交给 `hes-store::Writer::apply_scan`（身份解析在 store 里，D1）。
 //! 根据 `ScanSummary` 定要不要重建首页快照：一处空扫（挂载点掉线）不算变化。
 
+use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hes_connector_api::{ConnectorError, ScanContext, SourceConfig};
 use hes_core::{ConnectorId, SourceId, SourceState};
@@ -17,6 +18,10 @@ use crate::config::SourceDecl;
 use crate::hub::Hub;
 
 /// 启动时把 `hub.toml` 里的 `[[sources]]` 写进 store（存在就覆盖配置，不动其它源）。
+///
+/// `options` 也一并写进去（V0.2-WIRE §4，F-33）：远端库的 `token`/`username`/`password`、
+/// 直播的 `userAgent`/`referer`、复古的 `coresDir` 都从这里到连接器手里。其中的 `${VAR}`
+/// 在 `SourceDecl::resolved_options` 里已从环境展开。
 pub fn apply_config_sources(hub: &Hub, decls: &[SourceDecl]) {
     for decl in decls {
         let record = SourceRecord {
@@ -28,7 +33,7 @@ pub fn apply_config_sources(hub: &Hub, decls: &[SourceDecl]) {
                 .unwrap_or_else(|| decl.connector.clone()),
             location: decl.location.clone(),
             library_kind: decl.library_kind.clone(),
-            options: serde_json::Value::Null,
+            options: decl.resolved_options(),
             enabled: decl.enabled,
             state: SourceState::Configured,
             last_error: None,
@@ -54,7 +59,7 @@ pub async fn refresh_all(hub: Arc<Hub>) -> bool {
 
     let mut changed = false;
     for source in sources.into_iter().filter(|source| source.enabled) {
-        changed |= refresh_one(&hub, &source).await;
+        changed |= refresh_one(&hub, &source).await.changed;
     }
     changed
 }
@@ -68,11 +73,17 @@ pub async fn refresh_source(hub: Arc<Hub>, source_id: &str) -> Option<bool> {
         .ok()?
         .into_iter()
         .find(|source| source.id.as_str() == source_id && source.enabled)?;
-    Some(refresh_one(&hub, &source).await)
+    Some(refresh_one(&hub, &source).await.changed)
 }
 
-/// 扫一个源并按结果更新源状态。返回首页要不要重建。
-async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> bool {
+/// 扫一个源的结果：首页要不要重建、这一次算不算成功（失败源的退避靠它）。
+struct RefreshOutcome {
+    changed: bool,
+    ok: bool,
+}
+
+/// 扫一个源并按结果更新源状态。
+async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> RefreshOutcome {
     let hub_for_scan = hub.clone();
     let source_id = source.id.clone();
     let connector_id = source.connector_id.clone();
@@ -104,7 +115,10 @@ async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> bool {
                 kept_existing = summary.kept_existing,
                 "source refreshed"
             );
-            summary_changed(&summary)
+            RefreshOutcome {
+                changed: summary_changed(&summary),
+                ok,
+            }
         }
         Ok(Err(message)) => {
             tracing::warn!(source = %source_id, connector = %connector_id, "%message");
@@ -114,19 +128,30 @@ async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> bool {
                 Some(message),
                 false,
             );
-            false
+            RefreshOutcome {
+                changed: false,
+                ok: false,
+            }
         }
         Err(error) => {
             tracing::error!(%error, source = %source_id, "scan task failed");
-            false
+            RefreshOutcome {
+                changed: false,
+                ok: false,
+            }
         }
     }
 }
 
-/// 连接器错误 → 存进 `last_error` 的文本。远端库的「不应答」和「凭证被拒」要能区分
-/// （V0.2-WIRE §4），所以 `Remote` 那一支把症状码放在前面（见 `hes_core::remote_error_tag`）。
+/// 连接器错误 → 存进 `last_error` 的文本。三类要能区分（V0.2-WIRE §4、F-33）：
+///
+/// - 配置错（缺字段 / 配置写错）→ `config: <连接器的话>`：`/v1/sources` 给它自己的文案，
+///   **不能说成「服务器没应答」**；
+/// - 远端库的不应答 / 凭证被拒 → `offline:` / `unknown:`（`hes_core::remote_error_tag`）；
+/// - 其余（暂时失败等）原样存。
 fn describe_error(error: ConnectorError) -> String {
     match error {
+        ConnectorError::Config(detail) => hes_core::config_error(detail),
         ConnectorError::Remote { kind, detail } => {
             format!("{}: {detail}", hes_core::remote_error_tag(kind))
         }
@@ -163,21 +188,109 @@ fn summary_changed(summary: &ScanSummary) -> bool {
     summary.inserted + summary.updated + summary.rebound + summary.removed > 0
 }
 
+/// 失败源的重试退避（QA O-8）：hub 的启动扫描可能比台子早一两秒（或对方刚重启），没有退避
+/// 时那个源要等一整个扫描周期（默认 900 s）或手工 refresh 才恢复，首页上「一觉醒来源全
+/// error」。第一次失败 30 s 后重试，之后每次翻倍，封顶就是正常周期（`interval`）；成功一次
+/// 就清零、回到正常周期。
+pub fn retry_delay(failures: u32, interval: Duration) -> Duration {
+    const FIRST_RETRY: Duration = Duration::from_secs(30);
+    if failures == 0 {
+        return interval;
+    }
+    let doublings = failures.saturating_sub(1).min(16);
+    FIRST_RETRY
+        .saturating_mul(1u32 << doublings)
+        .min(interval)
+}
+
+/// 一个失败源的重试状态：连续失败了几次、下次什么时候再试。
+struct RetryState {
+    failures: u32,
+    next_attempt: Instant,
+}
+
+impl RetryState {
+    fn after(failures: u32, interval: Duration) -> Self {
+        Self {
+            failures,
+            next_attempt: Instant::now() + retry_delay(failures, interval),
+        }
+    }
+}
+
 /// 起 supervisor 任务：启动时立刻扫一轮（§4 第 5 步），之后按间隔重扫。
+///
+/// 失败源不等下一个全量周期：每轮只扫「退避到点」的失败源（见 [`retry_delay`]），正常源
+/// 仍然按 `interval` 全量扫。这样台子晚起 1–3 秒、对方重启都能在几十秒内自己恢复。
 pub fn spawn(hub: Arc<Hub>, interval_seconds: u64) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
-        if refresh_all(hub.clone()).await {
-            hub.rebuild_home();
-        }
-        let period = Duration::from_secs(interval_seconds.max(5));
-        let mut ticker = tokio::time::interval(period);
-        // 第一次 tick 是立即触发的，跳过它（上面已经扫过一轮）。
-        ticker.tick().await;
+        let interval = Duration::from_secs(interval_seconds.max(5));
+        let mut retries: HashMap<SourceId, RetryState> = HashMap::new();
+        let mut next_full_scan = Instant::now();
         loop {
-            ticker.tick().await;
-            if refresh_all(hub.clone()).await {
+            let now = Instant::now();
+            let full = now >= next_full_scan;
+            if full {
+                next_full_scan = now + interval;
+            }
+            let sources = match hub.reader().sources() {
+                Ok(sources) => sources,
+                Err(error) => {
+                    tracing::error!(%error, "could not list sources");
+                    Vec::new()
+                }
+            };
+            // 删掉的源不再留着退避状态。
+            retries.retain(|id, _| {
+                sources
+                    .iter()
+                    .any(|source| &source.id == id && source.enabled)
+            });
+            // 已经在报错、却不在退避表里的源（刚用 POST 加的、手工 refresh 失败的）：给它排上
+            // 第一次重试，别让它等到下一个全量周期。
+            for source in &sources {
+                if source.enabled
+                    && source.last_error.is_some()
+                    && !retries.contains_key(&source.id)
+                {
+                    retries.insert(source.id.clone(), RetryState::after(1, interval));
+                }
+            }
+
+            let mut changed = false;
+            for source in sources.into_iter().filter(|source| source.enabled) {
+                let due = full
+                    || retries
+                        .get(&source.id)
+                        .is_some_and(|state| state.next_attempt <= now);
+                if !due {
+                    continue;
+                }
+                let outcome = refresh_one(&hub, &source).await;
+                changed |= outcome.changed;
+                if outcome.ok {
+                    retries.remove(&source.id);
+                } else {
+                    let failures = retries
+                        .get(&source.id)
+                        .map(|state| state.failures)
+                        .unwrap_or(0)
+                        .saturating_add(1);
+                    retries.insert(source.id.clone(), RetryState::after(failures, interval));
+                }
+            }
+            if changed {
                 hub.rebuild_home();
             }
+
+            // 睡到下一个该干活的时刻：下一个全量周期，或者最早到点的失败源重试。
+            let next_retry = retries
+                .values()
+                .map(|state| state.next_attempt)
+                .min()
+                .unwrap_or(next_full_scan);
+            let wake = next_full_scan.min(next_retry);
+            tokio::time::sleep(wake.saturating_duration_since(Instant::now())).await;
         }
     })
 }
@@ -210,5 +323,202 @@ mod tests {
             kept_existing: 0,
         };
         assert!(summary_changed(&summary));
+    }
+
+    #[test]
+    fn a_failed_source_is_retried_sooner_than_the_full_scan_interval() {
+        // O-8：启动扫描比台子早一两秒时，源不该卡在 error 等 900 s。
+        let interval = Duration::from_secs(900);
+        assert_eq!(retry_delay(1, interval), Duration::from_secs(30));
+        assert_eq!(retry_delay(2, interval), Duration::from_secs(60));
+        assert_eq!(retry_delay(3, interval), Duration::from_secs(120));
+        assert_eq!(retry_delay(4, interval), Duration::from_secs(240));
+        assert_eq!(retry_delay(5, interval), Duration::from_secs(480));
+        // 第六次就是 960 s，超过正常周期 → 封顶就是正常周期。
+        assert_eq!(retry_delay(6, interval), interval);
+        // 成功（0 次失败）就是正常周期；部署把周期调短时，退避也不会比正常周期长。
+        assert_eq!(retry_delay(0, interval), interval);
+        assert_eq!(retry_delay(1, Duration::from_secs(10)), Duration::from_secs(10));
+        // 大数不至于溢出。
+        assert_eq!(retry_delay(1_000, interval), interval);
+    }
+
+    #[test]
+    fn a_configuration_error_is_tagged_so_it_never_reads_as_not_answering() {
+        // F-33：连接器配置错落成 `config: …`，/v1/sources 才会给它自己的文案。
+        let stored = describe_error(ConnectorError::Config(
+            "this source needs a token, or a username and password".to_owned(),
+        ));
+        assert_eq!(
+            stored,
+            "config: this source needs a token, or a username and password"
+        );
+        assert_eq!(
+            hes_core::remote_error_kind_from(&stored),
+            hes_core::RemoteErrorKind::Config
+        );
+        assert_eq!(
+            hes_core::config_error_detail(&stored),
+            Some("this source needs a token, or a username and password")
+        );
+        // 凭证被拒、暂时失败照旧。
+        assert_eq!(
+            describe_error(ConnectorError::Remote {
+                kind: hes_core::RemoteErrorKind::Unauthorized,
+                detail: "401".to_owned(),
+            }),
+            "unknown: 401"
+        );
+        assert_eq!(
+            describe_error(ConnectorError::Transient("timeout".to_owned())),
+            "temporary failure: timeout"
+        );
+    }
+
+    #[test]
+    fn configured_options_reach_the_connector_but_never_leave_the_hub() {
+        // F-33 的收官：`[[sources]].options` 写进源记录（连接器读得到），而 `GET /v1/sources`
+        // 仍只投影 `root` —— token/password 一个都不上线。
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        use hes_http::HubApi;
+
+        std::env::set_var("HES_TEST_F33_TOKEN", "s3cr3t-token");
+        let dir = std::env::temp_dir().join(format!(
+            "hes-hub-supervisor-options-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        let options: toml::Value = toml::from_str(
+            "token = \"${HES_TEST_F33_TOKEN}\"\nusername = \"u1\"\npassword = \"${HES_TEST_F33_MISSING}\"\n",
+        )
+        .unwrap();
+        apply_config_sources(
+            &hub,
+            &[SourceDecl {
+                id: "emby-toml".to_owned(),
+                connector: "emby".to_owned(),
+                location: "http://127.0.0.1:8096".to_owned(),
+                kind: None,
+                library_kind: None,
+                options: Some(options),
+                enabled: true,
+            }],
+        );
+        std::env::remove_var("HES_TEST_F33_TOKEN");
+
+        // 连接器读得到展开后的令牌；没设的环境变量当作没配那个字段，不写空串。
+        let record = hub
+            .reader()
+            .sources()
+            .unwrap()
+            .into_iter()
+            .find(|record| record.id.as_str() == "emby-toml")
+            .expect("the configured source");
+        assert_eq!(record.options["token"], "s3cr3t-token");
+        assert_eq!(record.options["username"], "u1");
+        assert!(
+            record.options.get("password").is_none(),
+            "a missing ${{VAR}} is treated as not configured: {}",
+            record.options
+        );
+
+        // `GET /v1/sources` 一字不提凭证。
+        let listed = HubApi::sources(hub.as_ref());
+        let entry = listed
+            .sources
+            .iter()
+            .find(|source| source.id == "emby-toml")
+            .expect("the source is listed");
+        assert_eq!(
+            entry.config,
+            serde_json::json!({ "root": "http://127.0.0.1:8096" })
+        );
+        let text = serde_json::to_string(entry).unwrap();
+        for secret in ["s3cr3t-token", "u1", "password", "token"] {
+            assert!(
+                !text.contains(secret),
+                "the source entry leaked {secret}: {text}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_source_without_credentials_reads_as_not_set_up_yet_not_as_not_answering() {
+        // F-33 整条链（不连网）：hub.toml 里一个没给 `options` 的 emby 源 → 连接器报配置错
+        // → 入库 → `GET /v1/sources` 的 error 是「还没配好」，`state` 仍是 error。
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        use hes_http::HubApi;
+
+        let dir = std::env::temp_dir().join(format!(
+            "hes-hub-supervisor-f33-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        apply_config_sources(
+            &hub,
+            &[SourceDecl {
+                id: "emby-toml".to_owned(),
+                connector: "emby".to_owned(),
+                location: "http://127.0.0.1:8096".to_owned(),
+                kind: None,
+                library_kind: None,
+                options: None,
+                enabled: true,
+            }],
+        );
+        let record = hub
+            .reader()
+            .sources()
+            .unwrap()
+            .into_iter()
+            .find(|record| record.id.as_str() == "emby-toml")
+            .expect("the configured source");
+        // 没凭证的远端库连不上不需要网络：连接器在签字那一步就报配置错。
+        let outcome = refresh_one(&hub, &record).await;
+        assert!(!outcome.ok);
+        assert!(!outcome.changed);
+
+        let listed = HubApi::sources(hub.as_ref());
+        let entry = listed
+            .sources
+            .iter()
+            .find(|source| source.id == "emby-toml")
+            .expect("the source is listed");
+        assert_eq!(entry.state, hes_proto::SourceState::Error);
+        let error = entry.error.as_ref().expect("a config error has its own copy");
+        assert!(error.title.ends_with("isn't set up yet"), "{}", error.title);
+        assert!(
+            error.body.contains("needs a token, or a username and password"),
+            "{}",
+            error.body
+        );
+        assert!(
+            !error.body.contains("answer") && !error.title.contains("answer"),
+            "a missing setting must not read as the server not answering: {}",
+            error.body
+        );
+        assert_eq!(error.action, None);
     }
 }
