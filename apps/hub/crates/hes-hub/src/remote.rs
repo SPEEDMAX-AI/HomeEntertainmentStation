@@ -7,6 +7,7 @@
 //! token 只活在内存里：不落库、不进 `Item`、不进任何响应、不写日志。
 
 use std::collections::HashMap;
+use std::io::Read;
 use std::sync::Mutex;
 
 /// `item:<id>` / `item:<id>#<MediaSourceId>` 的解析结果。
@@ -112,6 +113,40 @@ impl TokenCache {
     pub fn forget(&self, source_id: &str) {
         self.tokens.lock().unwrap().remove(source_id);
     }
+}
+
+/// 上游取回的一张图。
+pub struct RemoteImage {
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+/// 去上游取图。401/403/404 都当成「没有这张图」（壳回退占位，不暴露凭据状态）；
+/// 连不上或 5xx 是 `Err`，调用方只记一条 warn 并回 404。
+pub fn fetch_image(url: &str, token: &str) -> Result<RemoteImage, String> {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(3))
+        .timeout(std::time::Duration::from_secs(10))
+        .build();
+    let mut request = agent.get(url);
+    for (name, value) in auth_headers(token) {
+        request = request.set(&name, &value);
+    }
+    let response = match request.call() {
+        Ok(response) => response,
+        Err(ureq::Error::Status(code, _)) => return Err(format!("upstream said {code}")),
+        Err(error) => return Err(error.to_string()),
+    };
+    let content_type = response
+        .header("content-type")
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+    Ok(RemoteImage { content_type, bytes })
 }
 
 #[cfg(test)]

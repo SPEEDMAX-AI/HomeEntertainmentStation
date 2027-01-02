@@ -44,6 +44,10 @@ pub trait HubApi: Send + Sync + 'static {
     /// 壁纸字节（`source: file` 时是用户自己的那张图）。
     fn wallpaper_image(&self) -> Option<WallpaperImage>;
 
+    /// 远端媒体库的一张图（`GET /v1/remote/<sourceId>/image/<key>`）。形状同壁纸：content type +
+    /// 字节。凭证只在 hub 里：上游取不到、被拒或 key 不认都回 `None`（壳自然回退占位图）。
+    fn remote_image(&self, source_id: &str, key: &str) -> Option<WallpaperImage>;
+
     fn plugins(&self) -> Vec<PluginSummary>;
     fn set_plugin_enabled(&self, id: &str, enabled: bool) -> Result<PluginSummary, ApiError>;
     fn plugin_view(&self, id: &str, surface: PluginSurface) -> Result<PluginView, ApiError>;
@@ -217,6 +221,7 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/plugins/{id}/view", get(plugin_view))
         .route("/v1/media/{session_id}/stream", get(media::stream))
         .route("/v1/assets/appearance/wallpaper", get(wallpaper))
+        .route("/v1/remote/{source_id}/image/{key}", get(remote_image))
         .with_state(state)
 }
 
@@ -437,6 +442,25 @@ async fn wallpaper(State(state): State<AppState>) -> Response {
             image.bytes,
         )
             .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// `GET /v1/remote/<sourceId>/image/<key>`：远端库的封面/背景图。
+///
+/// key 的形状是连接器给的 `remote:(primary|backdrop):<id>`；hub 按它反解上游地址并带上登录头
+/// 取图。上游 401/403/404 一律回 404（不告诉壳「凭据对不对」），上游不可达回 503。
+async fn remote_image(
+    State(state): State<AppState>,
+    AxumPath((source_id, key)): AxumPath<(String, String)>,
+) -> Response {
+    // 取图是阻塞 HTTP（ureq，和连接器同一个客户端）：丢给 blocking 池，别卡住 runtime 线程。
+    let hub = state.hub.clone();
+    let fetched = tokio::task::spawn_blocking(move || hub.remote_image(&source_id, &key))
+        .await
+        .unwrap_or(None);
+    match fetched {
+        Some(image) => ([(header::CONTENT_TYPE, image.content_type)], image.bytes).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
 }

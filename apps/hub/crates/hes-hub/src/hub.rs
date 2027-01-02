@@ -150,13 +150,14 @@ impl Hub {
         let (widgets, tabs) = self.plugins.read().unwrap().home_entries();
 
         let revision = self.bus.home_revision() + 1;
-        let snapshot = crate::home::build_home(crate::home::HomeInput {
+        let mut snapshot = crate::home::build_home(crate::home::HomeInput {
             revision,
             items: &items,
             has_sources,
             widgets,
             tabs,
         });
+        self.proxy_remote_artwork(&mut snapshot);
         *self.snapshot.write().unwrap() = Arc::new(snapshot);
         self.bus.publish_home()
     }
@@ -615,6 +616,33 @@ impl HubApi for Hub {
         })
     }
 
+    fn remote_image(&self, source_id: &str, key: &str) -> Option<hes_http::WallpaperImage> {
+        let parsed = crate::remote::parse_image_key(key)?;
+        let record = self
+            .reader
+            .sources()
+            .ok()?
+            .into_iter()
+            .find(|record| record.id.as_str() == source_id && record.enabled)?;
+        let token = self
+            .remote_tokens
+            .token(record.id.as_str(), &record.location, &record.options)
+            .ok()?;
+        let url = crate::remote::image_url(&record.location, &parsed);
+        match crate::remote::fetch_image(&url, &token) {
+            Ok(image) => Some(hes_http::WallpaperImage {
+                content_type: image.content_type,
+                bytes: image.bytes,
+            }),
+            Err(error) => {
+                // 凭据/图片路径可能都被拒：丢掉缓存的 token，下次重新登录再试一次。
+                self.remote_tokens.forget(source_id);
+                tracing::warn!(%error, source = source_id, "remote image not available");
+                None
+            }
+        }
+    }
+
     fn plugins(&self) -> Vec<PluginSummary> {
         self.plugins.read().unwrap().summaries()
     }
@@ -772,12 +800,16 @@ impl HubApi for Hub {
             tracing::error!(%error, "search failed");
             Vec::new()
         });
+        let mut mapped: Vec<hes_proto::ItemRef> = items
+            .iter()
+            .map(|entry| hes_core::item_ref(&entry.item, &entry.user_state))
+            .collect();
+        for item in &mut mapped {
+            proxy_one_artwork(&self.config.media_base(), item);
+        }
         SearchResponse {
             query: query.to_owned(),
-            items: items
-                .iter()
-                .map(|entry| hes_core::item_ref(&entry.item, &entry.user_state))
-                .collect(),
+            items: mapped,
         }
     }
 
@@ -1146,6 +1178,83 @@ impl Hub {
             headers: crate::remote::auth_headers(&token),
             content_type: None,
         })
+    }
+}
+
+/// 远端库的 `artwork` 从前是连接器给的 **key**（`remote:primary:<id>`），不是 URL。
+///
+/// 壳不能带 token 取图、也不该自己拼 hub 的地址：投影时把它改写成
+/// `<hub 基地址>/v1/remote/<sourceId>/image/<key>`（WIRE §4 的「hub 给一个内部代理路径」）。
+/// 别的（本地 file:// 路径、http 地址、None）照原样透传。
+fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef) {
+    let Some(artwork) = item.artwork.as_mut() else {
+        return;
+    };
+    for slot in [&mut artwork.poster, &mut artwork.backdrop, &mut artwork.thumb] {
+        if let Some(key) = slot.as_ref() {
+            if crate::remote::parse_image_key(key).is_some() {
+                *slot = Some(format!(
+                    "{}/v1/remote/{}/image/{key}",
+                    media_base.trim_end_matches('/'),
+                    item.source_id
+                ));
+            }
+        }
+    }
+}
+
+impl Hub {
+    /// 首页快照里每一张卡都过一遍 [`proxy_one_artwork`]。
+    fn proxy_remote_artwork(&self, snapshot: &mut HomeSnapshot) {
+        let media_base = self.config.media_base();
+        for row in &mut snapshot.rows {
+            for item in &mut row.items {
+                proxy_one_artwork(&media_base, item);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod artwork_proxy_tests {
+    use super::proxy_one_artwork;
+
+    fn item(source_id: &str, poster: Option<&str>, backdrop: Option<&str>) -> hes_proto::ItemRef {
+        let mut item: hes_proto::ItemRef = serde_json::from_value(serde_json::json!({
+            "id": "i1",
+            "kind": "movie",
+            "title": "A",
+            "sourceId": source_id,
+        }))
+        .expect("an ItemRef with every optional field defaulted");
+        item.artwork = Some(hes_proto::Artwork {
+            poster: poster.map(str::to_owned),
+            backdrop: backdrop.map(str::to_owned),
+            thumb: None,
+        });
+        item
+    }
+
+    #[test]
+    fn remote_keys_become_hub_proxy_urls_and_local_ones_are_left_alone() {
+        let mut remote = item("emby", Some("remote:primary:60"), Some("remote:backdrop:60"));
+        proxy_one_artwork("http://127.0.0.1:8787/", &mut remote);
+        let artwork = remote.artwork.expect("artwork");
+        assert_eq!(
+            artwork.poster.as_deref(),
+            Some("http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60")
+        );
+        assert_eq!(
+            artwork.backdrop.as_deref(),
+            Some("http://127.0.0.1:8787/v1/remote/emby/image/remote:backdrop:60")
+        );
+
+        let mut local = item("folder", Some("/media/movies/x/poster.jpg"), None);
+        proxy_one_artwork("http://127.0.0.1:8787", &mut local);
+        assert_eq!(
+            local.artwork.expect("artwork").poster.as_deref(),
+            Some("/media/movies/x/poster.jpg")
+        );
     }
 }
 
