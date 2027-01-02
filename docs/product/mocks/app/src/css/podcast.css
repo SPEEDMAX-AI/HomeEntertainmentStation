@@ -1,18 +1,28 @@
 /* Podcast family - frames 54 (the Podcasts row), 55 (the show page), 56 (an
    episode playing) and the episode row 58 lists a series' season with.
    Layout only: every colour, type face, radius and the four-corner brackets
-   below comes from speed.css / mock.css. A show's cover is 1:1 and is one tile
-   of a wallpaper sheet that already ships in the repo (ThumbTile), as the album
-   sleeves on 31/32/34 are: the mock set has no podcast cover art and invents no
-   new image file. Every rule is scoped to this family's own class names, so the
+   below comes from speed.css / mock.css. A show's cover is 1:1; the mock set
+   has no podcast cover art, so it cuts a 1:1 stand-in crop from a landscape
+   source (assets/crops, make-crops.py) rather than showing a 16:9 still in a
+   square box. Every rule is scoped to this family's own class names, so the
    sheet is safe to load eagerly for every frame (src/families.css.js). */
 
 /* ---------- the 1:1 show cover ---------- */
 /* The sleeve's own box. mock.css `.art` is the 16:9 row thumbnail and .card owns
-   its 300 px width, so this only gives the box its square and the tile offset
-   for that shape: the same -10.2 % the 300x300 music sleeve uses, because a
-   square box crops the 6x2 sheet identically (media-playback.css `.tilecrop`). */
-.art.sq { height: auto; aspect-ratio: 1 / 1; --cy: -10.2%; }
+   its 300 px width, so this only gives the box its square: the 1:1 crop the
+   fixture names fills it the way any picture covers its box. */
+.art.sq { height: auto; aspect-ratio: 1 / 1; }
+
+/* ---------- 58: the season selector ---------- */
+/* The strip of season tabs is the launcher build's tab skin (speed.css
+   `.tv-tabs` / `.tv-tab`, the active one carrying `.tab-dot`), so the only
+   rules here are the ones a tab bar inside a page needs: the gap above it that
+   the season row had, the page's control voice instead of the top bar's
+   dot-matrix, and a pull of one tab padding so the first tab's text sits on the
+   page margin (the skin pads every tab 18 px for the focus bracket; these tabs
+   draw none, and the pull keeps each dot centred under its own label). */
+.pod-tabs { margin-top: 26px; margin-left: -18px; }
+.pod-tabs .tv-tab { font-family: var(--font-label); }
 
 /* ---------- 55: the show page ---------- */
 /* The detail page's shape (21) with a 1:1 cover instead of a 2:3 poster and no

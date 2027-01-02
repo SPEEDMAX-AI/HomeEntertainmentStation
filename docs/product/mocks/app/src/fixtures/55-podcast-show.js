@@ -10,7 +10,7 @@
 // view 'podcast-show' is src/views/podcast-show.jsx; it reuses 21's page - the
 // same `.detail-title` / `.detail-meta` / `.detail-overview` / `.actions` /
 // `.seasons` / `.ep-list` and the same ActionButton and Chip - with a square
-// cover (`artwork`, a thumbnail tile) instead of a 2:3 poster, and no rail.
+// cover (`artwork`, a 1:1 stand-in crop) instead of a 2:3 poster, and no rail.
 //
 // `meta` is the byline line joined with ` · `: the author leads it, where a
 // series puts its year (a show is written by someone). `groups` are the chips of
@@ -41,8 +41,8 @@ export default {
       net: { online: true },
       clock: '21:15',
     },
-    // the same tile crop the show's card carries on 54
-    artwork: { art: 'wallpapers/original-2.jpg', sheetTile: 1 },
+    // the same 1:1 cover the show's card carries on 54
+    artwork: 'crops/1x1-original-2.jpg',
     title: 'The Slow Signal',
     meta: ['Nadia Okonjo', 'Podcast', '128 episodes', 'Society & Culture'],
     overview:

@@ -16,8 +16,12 @@
 // downloading or updating, hence the download bar) keeps light and shows the bar.
 // Display only in this phase, so no tile draws the play mark.
 //
-// The wallpaper stand-ins are cropped the same way 20 crops the 2x2 sheets (one
-// tile of the sheet, not four) - artwork data, not a visual rule.
+// The capsule art is a pre-cut 2:3 stand-in: the twelve crops under
+// assets/crops ('crops/2x3-*.jpg'), which assets/crops/make-crops.py cuts from
+// the landscape stills and 6x2 wallpaper sheets this repo already ships. The
+// aspect lives in the art data, so no tile needs the `zoom` / `objectPosition`
+// crop 20-poster-wall still spells out (a landscape sheet forced into a 2:3
+// box); nor is any design used twice in a row of six.
 export default {
   id: '59-games-wall',
   documentTitle: 'v0.2 · 59 Games wall',
@@ -45,7 +49,7 @@ export default {
         container: 'wall',
         cards: [
           {
-            art: 'artwork/hdmi-gaming.jpg',
+            art: 'crops/2x3-lake.jpg',
             artVariant: 'poster',
             tile: true,
             title: 'Harbor Run',
@@ -54,7 +58,7 @@ export default {
             focus: { id: 'games/harbor-run', flag: 'Focus' },
           },
           {
-            art: 'wallpapers/lake.jpg',
+            art: 'crops/2x3-original-4.jpg',
             artVariant: 'poster',
             tile: true,
             title: 'Dust Circuit',
@@ -65,16 +69,15 @@ export default {
             weak: true,
           },
           {
-            art: 'wallpapers/mixed-4.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: '60%',
+            art: 'crops/2x3-original-6.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Iron Meridian',
             state: 'Installed',
             stateAt: 'right',
           },
           {
-            art: 'wallpapers/city.jpg',
+            art: 'crops/2x3-mixed-6.jpg',
             artVariant: 'poster',
             tile: true,
             title: 'Pale Circuit',
@@ -86,18 +89,16 @@ export default {
             weak: true,
           },
           {
-            art: 'wallpapers/original-3.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: 'left',
+            art: 'crops/2x3-city.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Tidebreaker',
             state: 'Installed',
             stateAt: 'right',
           },
           {
-            art: 'wallpapers/mixed-3.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: '40%',
+            art: 'crops/2x3-hdmi-gaming.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Nine Lanterns',
             state: 'Not installed',
@@ -107,25 +108,23 @@ export default {
             weak: true,
           },
           {
-            art: 'wallpapers/mixed-2.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: 'left',
+            art: 'crops/2x3-original-1.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Overwinter',
             state: 'Installed',
             stateAt: 'right',
           },
           {
-            art: 'wallpapers/original-2.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: '40%',
+            art: 'crops/2x3-original-2.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Cold Open',
             state: 'Installed',
             stateAt: 'right',
           },
           {
-            art: 'artwork/hdmi-sports.jpg',
+            art: 'crops/2x3-hdmi-sports.jpg',
             artVariant: 'poster',
             tile: true,
             title: 'Final Whistle',
@@ -133,18 +132,16 @@ export default {
             stateAt: 'right',
           },
           {
-            art: 'wallpapers/original-6.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: 'right center',
+            art: 'crops/2x3-mixed-5.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Signal Lost',
             state: 'Installed',
             stateAt: 'right',
           },
           {
-            art: 'wallpapers/original-2.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: 'right',
+            art: 'crops/2x3-original-3.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Slow Orbit',
             state: 'Not installed',
@@ -154,9 +151,8 @@ export default {
             weak: true,
           },
           {
-            art: 'wallpapers/original-4.jpg',
-            artVariant: 'poster zoom',
-            objectPosition: 'left',
+            art: 'crops/2x3-original-5.jpg',
+            artVariant: 'poster',
             tile: true,
             title: 'Deep Static',
             state: 'Installed',

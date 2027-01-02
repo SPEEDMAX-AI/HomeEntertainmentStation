@@ -21,9 +21,9 @@ import { ShowCard } from '../components/podcast/ShowCard.jsx';
 //            whose art box is square like the covers it ends (`.art.sq`)
 //
 // Only the show row is this view's own: it draws ShowCards, which the shared
-// Row cannot (Card's art is a plain covering <img> and shows are tile crops).
-// The extra sheets are the fixture's: `media-playback` for the tile crop, `live`
-// for the viewAll box 50 ends its rows with.
+// Row cannot (Card's art is a plain 16:9 covering <img> and a show's is 1:1).
+// The extra sheets are the fixture's: `live` for the viewAll box 50 ends its
+// rows with, `media-playback` for the row head's review pill.
 export default function PodcastShowsView({ frame }) {
   const { screen } = frame;
   const shows = screen.shows;

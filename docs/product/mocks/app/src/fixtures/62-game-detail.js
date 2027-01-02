@@ -38,7 +38,9 @@ export default {
       clock: '21:15',
     },
     poster: {
-      src: 'artwork/hdmi-gaming.jpg',
+      // the 2:3 capsule that goes in the 2:3 slot; the veil behind it is the
+      // 16:9 still itself (assets/crops/make-crops.py cuts the capsule)
+      src: 'crops/2x3-hdmi-gaming.jpg',
       alt: 'Harbor Run key art',
     },
     title: 'Harbor Run',
@@ -57,7 +59,7 @@ export default {
     // read-only rail: a game has no versions to play (nothing here is focusable)
     rail: {
       heading: 'Steam',
-      specTag: 'Read-only · nothing here is focusable',
+      specTag: 'Read-only · not focusable',
       blocks: [
         { kind: 'note', text: 'Steam library entry. Product details are cached by the hub.' },
         { kind: 'note', text: 'Display only in this phase: there is no Play action on this page.' },

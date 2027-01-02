@@ -23,8 +23,10 @@ import { EpisodeProgress } from '../components/podcast/EpisodeProgress.jsx';
 //
 // It reads a fixture's `screen`:
 //   topBar   TopBar props
-//   episode  { art, sheetTile, kicker, title, showLine, progress:
+//   episode  { art, kicker, title, showLine, progress:
 //              { elapsed, remaining, value }, controls: [{ id, size?, focus? }] }
+//            - `art` is the show's 1:1 cover crop; 32's album sleeve is a tile
+//            crop, so the cover box takes either (media/Cover.jsx)
 //   `controls` ids are the three transport glyphs 32 uses ('previous', 'pause',
 //   'next'); `size: 'lg'` is the 116 px button and `focus: { id, flag }` sits on
 //   the button that draws the ring (API.md §8 A1, element-scoped for a control).
