@@ -576,7 +576,16 @@ impl Shell {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         std::thread::spawn(move || {
-            push(&inbox, Msg::Lock(client.lock().ok()));
+            let state = match client.lock() {
+                Ok(state) => Some(state),
+                Err(error) => {
+                    // Left on stderr: a hub with the endpoint answers, so this is worth seeing
+                    // when the lock screen did not come up.
+                    eprintln!("hes-shell: GET /v1/lock failed: {error}");
+                    None
+                }
+            };
+            push(&inbox, Msg::Lock(state));
         });
     }
 
