@@ -79,7 +79,7 @@ PAM lock screen, suspend, gamepad, Steam, AVD-in-VM.
 | Viewer | `x11vnc` + noVNC/websockify on container port 6080 |
 | Rendering | Host GPU through Vulkan over D3D12 (`vulkan-dzn`, needs `--device /dev/dxg` + `-v /usr/lib/wsl:/usr/lib/wsl`); without it, software Vulkan (lavapipe) and llvmpipe. `HES_DEV_GPU=0` forces software |
 | Sound | null ALSA device in `/etc/asound.conf`, so `cpal` opens a stream and drops it |
-| Player | `mpv` + `ffmpeg` from the Arch repos (mpv 0.42, ffmpeg 9.1), so the hub can spawn the real player here (`mpv_args`, IPC, session start/stop, `cfg(unix)` tests) and `qa/v02/fetch-media.sh` can clip fixtures. Measured image growth **+565 MB** (5054 -> 5619 MB). **Read the caveat below before trusting a playback result** |
+| Player | `mpv` + `ffmpeg` from the Arch repos (mpv 0.42, ffmpeg 9.1), so the hub can spawn the real player here (`mpv_args`, IPC, session start/stop, `cfg(unix)` tests) and `qa/v02/fetch-media.sh` can clip fixtures. Measured image growth **+565 MB** (5054 -> 5619 MB). **Read "mpv in the container" below before trusting a playback result** |
 | Hub config | `/work/apps/hub/deploy/hub.toml.example` copied to `~/.config/hes/hub.toml` on first start |
 | Data | `~/.local/share/hes`, inside the container |
 | Crate cache | named volume `hes-cargo-registry`; `target/` stays in your checkout |
@@ -123,6 +123,32 @@ plays or stutters here says nothing about F-42 (the virgl freeze), hardware vide
 4K/150% scaling or performance. Use the container for argument and lifecycle questions (does
 `mpv_args` do what we think, does the session start and stop, does the Linux code path
 compile and run); a real-hardware playback verdict stays with the VM and real hardware.
+
+## mpv in the container: which `--vo` is usable
+
+Measured on 2027-01-02 in `hes-dev:local` (Arch, mpv 0.42, GPU through d3d12/dzn, null ALSA,
+Xvfb 1920x1080), 70 s `testsrc` clip, hub-like arguments, `--length=50`, `bash -lc`:
+
+| `--vo` | exit | what it did |
+| --- | --- | --- |
+| `gpu-next` (also the mpv default, and `--vo=gpu-next`) | **139** | played through (`time-pos` reached 49.96 s) then segfaulted at teardown; same with `--gpu-api=opengl`, `--gpu-context=x11vk`/`x11egl`, `--gpu-dumb-mode=yes` |
+| `gpu` | **137** | hung; 20 bad lines, `VK_ERROR_OUT_OF_HOST_MEMORY` in `vk->EndCommandBuffer`, `Failed presenting frame!`; only SIGKILL reaped it |
+| `null` | 0 | clean: decode / demux / IPC / duration, no picture |
+| `x11` | 0 | clean: a real picture on Xvfb (software blit) |
+
+So in the container: **`--vo=null` for automated playback checks, `--vo=x11` when a picture is
+needed, and GPU `--vo` is not a judge** - under d3d12/dzn it crashes or hangs on exit whatever
+the arguments. This is a property of the container's GPU path (dzn is not conformant; see the
+caveat above), not of the arguments, and it does not change the product: the hub still spawns
+mpv with `--vo=gpu`.
+
+To run a hub-spawned playback in the container without touching product code, point
+`hub.toml` at a wrapper:
+
+```sh
+printf '#!/bin/sh\nexec mpv --vo=null "$@"\n' > /root/mpv-null.sh && chmod +x /root/mpv-null.sh
+# then in ~/.config/hes/hub.toml (inside the container):  mpv = "/root/mpv-null.sh"
+```
 
 ## Status
 

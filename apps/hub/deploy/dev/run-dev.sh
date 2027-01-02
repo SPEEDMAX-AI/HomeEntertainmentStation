@@ -40,7 +40,14 @@ esac
 # differ (different branches) then keep their own image instead of quietly replacing one
 # another, and an existing tag means "already built from exactly this Dockerfile".
 # HES_DEV_IMAGE overrides the whole name.
-dockerfile_sha=$(sha256sum "$devdir/Dockerfile" | cut -d' ' -f1 | cut -c1-12)
+dockerfile_sha_of() {
+  # sha256sum is Linux / Git Bash; macOS ships shasum, and some boxes only openssl.
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1
+  else openssl dgst -sha256 "$1" | awk '{print $NF}'
+  fi
+}
+dockerfile_sha=$(dockerfile_sha_of "$devdir/Dockerfile" | cut -c1-12)
 image="${HES_DEV_IMAGE:-hes-dev:local-$dockerfile_sha}"
 
 cmd="${1:-up}"
