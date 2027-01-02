@@ -129,7 +129,7 @@ app/
 
 Ported and pixel-matched: `01-home`. The shared layer also renders
 `01-home-offline`, `02-same-title`, `03-no-sources` and `04-game-states` at zero
-diff — those four are batch a's to commit. The hand-written `../*.html` frames
+diff — those four are batch a's to commit. The hand-written `` frames
 and `../play.html` are untouched and still the working artifact for the other
 frames; `../build-play.mjs` still reads them. Nothing here is wired into
 `play.html` yet.
