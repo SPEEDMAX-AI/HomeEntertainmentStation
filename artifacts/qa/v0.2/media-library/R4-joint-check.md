@@ -130,6 +130,11 @@ superseded from here; the release line remains the operator (it can keep taking 
 and writes up, and the report says per screen who drove it and on which build. Shots are in
 `shots-signoff-afd8513/` (the release line's folder name; not `shots-joint-afd8513/`).
 
+**`dev` has moved past the build**: `0e91e65` carries #54 `4b4bc3e` and R6 #4 `595d6ab`; #55
+`7aa7af1`, #53 `715a1e7` (when design passes) and those are the **next** build — `vm-qa` stays on
+`afd8513`, which still has **#56 open** (`查` view-all tiles) and **#55's VM half done** (the Emby
+`Music` library is gone; the frames before it still show the two `Chopin` `C` placeholders).
+
 What the sign-off walk has to cover (each on `afd8513`):
 
 - the **15 screens** — home top · home scrolled · poster wall · movie detail (QA library) · series
@@ -158,6 +163,7 @@ What the sign-off walk has to cover (each on `afd8513`):
 | wall | `02-02-wall.png` | **clean** — `All 63`; **12 tiles, two rows of six** (before #43 the wall fitted fewer) with **one-line ellipsized titles** (`Aakasamlo Ok…`, `Avengers: Doo…`, `Backyard Frien…`, `Between 2 Fam…`, `Blender Shorts…`, `Bad Monkey`, `Balatro` …) and **no subtitle under the tiles**; focus ring on tile 1; **no `B` placeholder** — `Backyard Frien…` now carries a real 2:3 poster, the Steam tiles show CDN posters. One frame covers #43's clamp on the wall side, 0 poster-less at 63 cards, 12-tile density |
 | home scrolled (settled) | `03-03-podcast-show.png` | **NOT clean — row placement overlaps after scroll, two shell findings** (see below). Frame: top bar `STATION · Search · Settings · ● Online · 18:26`; artist row (Ariana Grande, Hans Zimmer, KPop Demon Hunters Cast, Margarita …), album row with the two `Chopin` `C` placeholders + Dune Part Three + I AM BODY HORROR, podcast row (Hard Fork, Huberman Lab, The Daily — real covers) + `查`, `All 63` row (`Blender Shorts S01E01–03`) + `查`. **Row heads are drawn across the previous row's cards** (`Music · Albums 8` over the artist cards, `Podcasts 3` over the album cards, `All 63` over the podcast cards) and adjacent rows overlap each other; two `查` tiles in frame |
 | podcast detail | (none — home stayed up) | **not captured: the hold on a podcast card did not open a detail page**, with `shell:focus` proving a podcast card (`kind=item row=podcast:shows item=6d051866…`) before the hold |
+| artless detail (live channel) | `04-04-artless-detail.png` | **the veil is drawn** — wallpaper behind the panel sits under the R4 #38 gradient; title `Acapulco Shore US`, kind `live`, `Play` focused, *"Track choice happens in the playback menu."*, top bar `STATION · Search · Settings · ● Online · 18:28`. **The poster column is an empty dark box** — the `#53` half, not in this build. So the *"no veil"* half of design's `01-04` fail **does not reproduce**: `01-04` on `95e1daf` was the plugin tab page |
 | home card two-line with a real subtitle · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
 
 ### Two shell findings from the `afd8513` third frame
@@ -211,7 +217,7 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open, visible on the home rows** |
-| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **open** — a VM step **after** the walk, so the two `Chopin` `C` placeholders are on this build's music rows |
+| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` gated, not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — that screen still fails on `afd8513`; its own re-take belongs to the build that carries #53 |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
 
