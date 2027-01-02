@@ -116,6 +116,23 @@ mod tests {
     }
 
     #[test]
+    fn the_detail_page_never_prints_the_mocks_rail_note() {
+        // R4 #72: with no versions `render_detail` printed the mock's own spec note
+        // (`Track choice happens in the playback menu.`, `21-item-detail.js`'s `{kind:'note'}`)
+        // on every detail page - a film, a series, a podcast show, a photo album under `Photos`.
+        // It is not copy for the TV, so the string is gone from the shell: a detail page without
+        // versions now renders nothing where the versions list would be.
+        //
+        // A source assertion because the note was a `render_detail` literal: there is no pure
+        // function between `ItemDetail.versions` and what the page draws to unit-test instead.
+        let render = include_str!("main.rs");
+        assert!(
+            !render.contains("Track choice happens in the playback menu"),
+            "the mock's rail note is back on the detail page"
+        );
+    }
+
+    #[test]
     fn the_meta_count_is_the_noun_of_the_items_own_kind() {
         // A photo album holds photos and counts them - never `seasons`, and never the group count
         // (one group of ten photos is `10 photos`, not `1 seasons`).
