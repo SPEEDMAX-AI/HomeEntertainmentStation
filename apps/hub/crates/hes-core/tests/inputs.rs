@@ -1,5 +1,5 @@
 //! Input-source projection (V0.2-WIRE §1): `kind = inputSource` carries `input: { deviceId, label }`
-//! and the card stays runnable through its `open` action.
+//! and the card stays runnable through its `actuate` action.
 
 use hes_core::{
     item_ref, ActionKind, Availability, ConnectorId, InputInfo, InputStrategy, Item, ItemId,
@@ -41,10 +41,10 @@ fn input_item(strategy: InputStrategy, offers: Vec<Offer>) -> Item {
     }
 }
 
-fn open_offer() -> Offer {
+fn actuate_offer() -> Offer {
     Offer {
         connector_id: ConnectorId::new("inputs"),
-        action: ActionKind::Open,
+        action: ActionKind::Actuate,
         locator:
             "select:{\"inputId\":\"hdmi4\",\"label\":\"HDMI 4\",\"strategy\":\"system_picker\"}"
                 .to_owned(),
@@ -56,10 +56,10 @@ fn open_offer() -> Offer {
 
 #[test]
 fn an_input_source_projects_its_device_and_label() {
-    let item = input_item(InputStrategy::SystemPicker, vec![open_offer()]);
+    let item = input_item(InputStrategy::SystemPicker, vec![actuate_offer()]);
     let card = item_ref(&item, &UserState::empty(ProfileId::default_profile()));
     assert_eq!(card.kind, "inputSource");
-    assert_eq!(card.actions, vec!["open"]);
+    assert_eq!(card.actions, vec!["actuate"]);
     assert!(
         card.is_runnable(),
         "offers exist, so the card is runnable (runnable is absent on the wire)"
@@ -84,7 +84,7 @@ fn an_input_source_projects_its_device_and_label() {
 
 #[test]
 fn non_input_items_carry_no_input_block() {
-    let mut item = input_item(InputStrategy::Native, vec![open_offer()]);
+    let mut item = input_item(InputStrategy::Native, vec![actuate_offer()]);
     item.kind = ItemKind::Movie;
     item.input = None;
     let card = item_ref(&item, &UserState::empty(ProfileId::default_profile()));
