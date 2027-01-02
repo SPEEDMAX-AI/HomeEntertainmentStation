@@ -39,19 +39,27 @@ import vmssh  # noqa: E402
 CAPTURE = os.environ.get(
     "HES_VM_CAPTURE", r"C:\Users\xjttt\vms\arch\capture-vdd.ps1")
 RESIZE = int(os.environ.get("HES_UIWALK_RESIZE", "1600"))
+# R4 #66: the guest is pinned to 1920x1080 (16:9) while the QEMU window fills the host panel's
+# 2420x1668 (aspect 1.451), so QEMU stretches the framebuffer across the window. Give the height
+# too and the capture reverses the stretch on both axes; width alone keeps the window's aspect.
+RESIZE_H = int(os.environ.get("HES_UIWALK_RESIZE_H", "0"))
 
 
 def capture(out: Path) -> None:
     cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", CAPTURE,
            "-Out", str(out), "-ResizeWidth", str(RESIZE)]
+    if RESIZE_H > 0:
+        cmd += ["-ResizeHeight", str(RESIZE_H)]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0 or not out.exists():
         raise RuntimeError(f"capture failed rc={proc.returncode}: "
                            f"{(proc.stderr or proc.stdout).strip()[:400]}")
     if RESIZE > 0:
-        # capture-vdd.ps1 writes the raw capture plus `<name>-<width>.png`; keep the
-        # downscaled one only so the evidence directory does not hold two copies of every shot.
-        scaled = out.with_name(f"{out.stem}-{RESIZE}.png")
+        # capture-vdd.ps1 writes the raw capture plus `<name>-<w>.png` (or `<name>-<w>x<h>.png`
+        # when a height is given); keep the downscaled one only so the evidence directory does
+        # not hold two copies of every shot.
+        suffix = f"{RESIZE}x{RESIZE_H}" if RESIZE_H > 0 else str(RESIZE)
+        scaled = out.with_name(f"{out.stem}-{suffix}.png")
         if scaled.exists():
             scaled.replace(out)
 
