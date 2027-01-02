@@ -757,6 +757,21 @@ pub struct ItemDetail {
     /// The genres the library carries, in the source's order. Absent when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub genres: Vec<String>,
+    /// Credits (R4 #39): `developer` / `publisher` for a Steam game today, later `director` /
+    /// `actor` for films. `role` is a lower-case free word, `name` the credit's name; absent when
+    /// the source has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub people: Vec<Credit>,
+}
+
+/// One credit on the detail page (`ItemDetail.people`): who did what.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Credit {
+    #[serde(default)]
+    pub role: String,
+    #[serde(default)]
+    pub name: String,
 }
 
 /// One season of a series: the hub's own title and its episodes as ordinary `ItemRef`s.

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use hes_core::{
-    hes_proto::{ItemDetail, ItemRef, PrimaryAction, Season, Version},
+    hes_proto::{Credit, ItemDetail, ItemRef, PrimaryAction, Season, Version},
     ActionKind, Item, ItemKind, ItemWithUserState, UserState,
 };
 
@@ -49,7 +49,37 @@ pub fn item_detail(
             .filter(|genre| !genre.is_empty())
             .map(str::to_owned)
             .collect(),
+        // R4 #39: credits are projected from `item.data["people"]` (the connector writes
+        // `[{ "role": "developer", "name": "Valve" }, ...]`), the same JSON projection
+        // `wire::meta_ref` reads counts from - no store column for a list that changes with the
+        // source. A malformed entry is skipped rather than failing the page.
+        people: people(item),
     }
+}
+
+/// `ItemDetail.people` from `item.data["people"]` (`role` / `name`, both trimmed, empties
+/// dropped). No `people` key (the normal case for films and local media) -> empty.
+fn people(item: &Item) -> Vec<Credit> {
+    item.data
+        .get("people")
+        .and_then(|people| people.as_array())
+        .map(|people| {
+            people
+                .iter()
+                .filter_map(|entry| {
+                    let role = entry.get("role").and_then(|value| value.as_str())?.trim();
+                    let name = entry.get("name").and_then(|value| value.as_str())?.trim();
+                    if role.is_empty() || name.is_empty() {
+                        return None;
+                    }
+                    Some(Credit {
+                        role: role.to_owned(),
+                        name: name.to_owned(),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// 剧的集按 `seasonNumber` 分组，季按号升序、集按号升序（V0.2-WIRE §7.2）。
@@ -396,6 +426,56 @@ mod tests {
         assert_eq!(primary.item_id, "pe-1", "continues the episode being listened to");
         assert_eq!(primary.action, "play");
         assert!(detail.versions.is_empty());
+    }
+
+    /// R4 #39: a game's credits come from `item.data["people"]` (the Steam connector writes
+    /// `[{ "role": "developer", "name": "Valve" }, …]`) and land on `ItemDetail.people`; an item
+    /// without them serialises without the field at all.
+    #[test]
+    fn credits_are_projected_from_the_items_data() {
+        let mut game = base("g-1", ItemKind::Game, "Counter-Strike 2");
+        game.data = serde_json::json!({
+            "appId": "730",
+            "people": [
+                { "role": "developer", "name": "Valve" },
+                { "role": "publisher", "name": " Valve " },
+                { "role": "developer", "name": "   " },
+                { "name": "Nobody" }
+            ]
+        });
+        let detail = item_detail(
+            &game,
+            &UserState::empty(ProfileId::default_profile()),
+            &[],
+            Utc::now(),
+            &no_proxy(),
+        );
+        let people: Vec<(&str, &str)> = detail
+            .people
+            .iter()
+            .map(|credit| (credit.role.as_str(), credit.name.as_str()))
+            .collect();
+        assert_eq!(
+            people,
+            vec![("developer", "Valve"), ("publisher", "Valve")],
+            "trimmed, empties and role-less entries dropped"
+        );
+        let json = serde_json::to_string(&detail).expect("serialises");
+        assert!(json.contains("\"people\""), "{json}");
+        assert!(json.contains("\"role\":\"developer\""), "{json}");
+
+        // No credits (a film, local media): the field is absent, i.e. the pre-#39 payload.
+        let film = base("m-1", ItemKind::Movie, "Big Buck Bunny");
+        let detail = item_detail(
+            &film,
+            &UserState::empty(ProfileId::default_profile()),
+            &[],
+            Utc::now(),
+            &no_proxy(),
+        );
+        assert!(detail.people.is_empty());
+        let json = serde_json::to_string(&detail).expect("serialises");
+        assert!(!json.contains("people"), "{json}");
     }
 
     #[test]

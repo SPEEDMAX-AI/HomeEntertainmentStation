@@ -36,7 +36,7 @@ use hes_core::{
     ActionKind, Artwork, Availability, ConnectorId, ConnectorKind, GameInfo, Hosting,
     ItemCandidate, ItemKind, Offer, RunnableState,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -64,8 +64,13 @@ const NON_GAME_KEYWORDS: [&str; 6] = [
 
 pub struct SteamConnector {
     manifest: ConnectorManifest,
-    /// Steam Web API client. Only used for the owned-games half; the installed half is local files.
+    /// Steam Web API client. Used for the owned-games half and for the public store detail
+    /// (`appdetails`); the installed half is local files.
     web: Arc<dyn Fetcher>,
+    /// Store detail per appid, fetched at most once per process (R4 #39): a hub scan runs every
+    /// 300 s and the store page of an app does not change between scans. Only successful
+    /// answers are cached, so a failure is retried on the next scan.
+    store_details: std::sync::Mutex<HashMap<String, StoreDetails>>,
 }
 
 impl Default for SteamConnector {
@@ -83,6 +88,7 @@ impl SteamConnector {
     pub fn with_web(web: Arc<dyn Fetcher>) -> Self {
         Self {
             web,
+            store_details: std::sync::Mutex::new(HashMap::new()),
             manifest: ConnectorManifest {
                 id: ConnectorId::new(CONNECTOR_ID),
                 display_name: "Steam".to_owned(),
@@ -189,6 +195,11 @@ impl Connector for SteamConnector {
             }
         }
 
+        // R4 #39: the store detail (no API key) fills what the local manifests cannot: the
+        // synopsis, genres, release year and the developer/publisher credits. A store that does
+        // not answer costs only those fields - never the source.
+        self.fill_from_store(&mut candidates);
+
         // Stable order on every filesystem: `read_dir` order is not (O-3), and the hub sorts rows
         // itself - it only needs the same input to give the same output.
         candidates.sort_by(|a, b| {
@@ -199,6 +210,159 @@ impl Connector for SteamConnector {
         });
 
         Ok(candidates)
+    }
+}
+
+/// What the store's `appdetails` answer gives us (R4 #39). Everything is optional: a game whose
+/// store page is missing or half-filled simply keeps the fields it had.
+#[derive(Debug, Clone, Default)]
+struct StoreDetails {
+    overview: Option<String>,
+    genres: Vec<String>,
+    release_year: Option<u16>,
+    /// `(role, name)` with lower-case roles: `developer`, then `publisher`.
+    people: Vec<(String, String)>,
+}
+
+/// Steam's **public** store detail endpoint - no API key, one call per appid.
+fn store_details_url(app_id: &str) -> String {
+    format!("https://store.steampowered.com/api/appdetails?appids={app_id}&l=english")
+}
+
+/// Parse one `appdetails` answer for `app_id`. The response is
+/// `{ "<appid>": { "success": true, "data": { ... } } }`; anything else (success false, HTML,
+/// an empty body) yields `None`, which leaves the card as it was.
+fn parse_store_details(body: &str, app_id: &str) -> Option<StoreDetails> {
+    let payload: serde_json::Value = serde_json::from_str(body).ok()?;
+    let entry = payload.get(app_id)?;
+    if !entry.get("success").and_then(|value| value.as_bool()).unwrap_or(false) {
+        return None;
+    }
+    let data = entry.get("data")?;
+    let text = |key: &str| -> Option<String> {
+        data.get(key)
+            .and_then(|value| value.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+    };
+    let strings = |key: &str| -> Vec<String> {
+        data.get(key)
+            .and_then(|value| value.as_array())
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(|value| value.as_str())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    let genres: Vec<String> = data
+        .get("genres")
+        .and_then(|value| value.as_array())
+        .map(|genres| {
+            genres
+                .iter()
+                .filter_map(|genre| genre.get("description").and_then(|value| value.as_str()))
+                .map(str::trim)
+                .filter(|genre| !genre.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    // `release_date.date` is a human string: "Sep 29, 2020", "2020", "Q4 2024", "Coming soon".
+    let release_year = data
+        .get("release_date")
+        .and_then(|date| date.get("date"))
+        .and_then(|date| date.as_str())
+        .and_then(year_in_text);
+
+    let mut people: Vec<(String, String)> = Vec::new();
+    for (role, names) in [("developer", strings("developers")), ("publisher", strings("publishers"))] {
+        for name in names {
+            people.push((role.to_owned(), name));
+        }
+    }
+
+    Some(StoreDetails {
+        overview: text("short_description"),
+        genres,
+        release_year,
+        people,
+    })
+}
+
+/// The first plausible four-digit year in a Steam release-date string.
+fn year_in_text(text: &str) -> Option<u16> {
+    text.split(|ch: char| !ch.is_ascii_digit())
+        .filter(|part| part.len() == 4)
+        .find_map(|part| part.parse::<u16>().ok())
+        .filter(|year| (1970..=2100).contains(year))
+}
+
+impl SteamConnector {
+    /// Fill the store-only fields on every card that has an appid (R4 #39): `overview` from
+    /// `short_description`, `genres`, `release_year`, and the credits into
+    /// `data.people` (`[{ "role": "developer", "name": "…" }, …]`, which the hub projects onto
+    /// `ItemDetail.people`).
+    ///
+    /// One store call per appid, cached for the life of the connector; a failed call is not
+    /// cached, so the next scan tries again. A store answer never fails the scan.
+    fn fill_from_store(&self, candidates: &mut [ItemCandidate]) {
+        for candidate in candidates.iter_mut() {
+            let Some(app_id) = candidate
+                .data
+                .get("appId")
+                .and_then(|value| value.as_str())
+                .map(str::to_owned)
+            else {
+                continue;
+            };
+            let Some(details) = self.store_details_for(&app_id) else {
+                continue;
+            };
+            if let Some(overview) = &details.overview {
+                candidate.overview = Some(overview.clone());
+            }
+            if !details.genres.is_empty() {
+                candidate.genres = details.genres.clone();
+            }
+            if details.release_year.is_some() {
+                candidate.release_year = details.release_year;
+            }
+            if !details.people.is_empty() {
+                let people: Vec<serde_json::Value> = details
+                    .people
+                    .iter()
+                    .map(|(role, name)| serde_json::json!({ "role": role, "name": name }))
+                    .collect();
+                if let Some(object) = candidate.data.as_object_mut() {
+                    object.insert("people".to_owned(), serde_json::Value::Array(people));
+                }
+            }
+        }
+    }
+
+    /// The cached store detail for an appid, fetching it at most once per process.
+    fn store_details_for(&self, app_id: &str) -> Option<StoreDetails> {
+        if let Some(cached) = self
+            .store_details
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(app_id).cloned())
+        {
+            return Some(cached);
+        }
+        let body = self.web.get(&store_details_url(app_id)).ok()?;
+        let details = parse_store_details(&body, app_id)?;
+        if let Ok(mut cache) = self.store_details.lock() {
+            cache.insert(app_id.to_owned(), details.clone());
+        }
+        Some(details)
     }
 }
 
