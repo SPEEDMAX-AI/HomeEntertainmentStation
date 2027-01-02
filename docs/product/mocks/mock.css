@@ -190,6 +190,13 @@ html, body {
 }
 .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
+/* R4 #74: a card title clamps to two lines, with an ellipsis on the second
+   (the shell's CARD_TITLE_LINES = 2) - home rows and search result cards alike.
+   The poster wall draws the same card with one line (media.css .wall .title,
+   R4 #43) because its 12 tiles are two rows of poster plus a one-line title
+   block. The nowrap + ellipsis this rule used to carry was what the frames
+   drew; no frame has a title long enough to reach the clamp, so no reference
+   PNG moves. */
 .title {
   margin-top: 12px;
   font-family: var(--font-title);
@@ -197,9 +204,10 @@ html, body {
   font-size: 23px;
   letter-spacing: -0.015em;
   color: var(--ink);
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
 }
 
@@ -344,7 +352,11 @@ html, body {
    the stops above the caption are unchanged - in px, so the band over the words
    stays exactly where it was: 0 at the art's bottom edge, 72 % at the title's
    centre (30.8 px), 88 % from the kind line down (54.67 px), 88 % to the
-   caption's bottom (77 px), 0 at the end of the 24 px tail. */
+   caption's bottom (77 px), 0 at the end of the 24 px tail. The stops are
+   written against the caption block's own height (40 % and 71 % of it, its
+   bottom, plus the 24 px tail), so the same rule holds when a title wraps to
+   the two lines #74 allows: at the 77 px block the frames draw it is
+   30.8 px / 54.67 px / 77 px / 101 px. */
 .screen.search .card::before {
   content: '';
   position: absolute;
@@ -354,9 +366,9 @@ html, body {
   bottom: -24px; /* 24 px tail below the caption block, faded out */
   background: linear-gradient(180deg,
     color-mix(in srgb, var(--bg) 0%, transparent) 0,
-    color-mix(in srgb, var(--bg) 72%, transparent) 30.8px,
-    color-mix(in srgb, var(--bg) 88%, transparent) 54.67px,
-    color-mix(in srgb, var(--bg) 88%, transparent) 77px,
+    color-mix(in srgb, var(--bg) 72%, transparent) calc(40% - 9.6px),
+    color-mix(in srgb, var(--bg) 88%, transparent) calc(71% - 17.04px),
+    color-mix(in srgb, var(--bg) 88%, transparent) calc(100% - 24px),
     color-mix(in srgb, var(--bg) 0%, transparent) 100%);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%, transparent 100%);
   mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%, transparent 100%);

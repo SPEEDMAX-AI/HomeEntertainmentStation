@@ -20,6 +20,10 @@
   margin-top: 22px;
 }
 .wall .card { width: auto; }
+/* the wall keeps the card's title on one line (R4 #43, #74): two rows of 2:3
+   poster plus a one-line title block is what the 12 tiles of 20-poster-wall
+   fit at 1080p - a second title line takes the second row. */
+.wall .title { -webkit-line-clamp: 1; }
 /* the same card, with a 2:3 poster (artwork.poster) instead of the 16:9 thumb */
 .wall .art.poster { height: auto; aspect-ratio: 2 / 3; }
 /* 64: the series row takes that same 2:3 poster tile into a scrolling row. The
