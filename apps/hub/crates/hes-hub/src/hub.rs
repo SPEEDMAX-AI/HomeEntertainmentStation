@@ -2867,7 +2867,7 @@ mod english_copy_tests {
 
     use super::Hub;
     use hes_http::HubApi;
-    use hes_proto::{NewSource, PluginSurface, SessionControl};
+    use hes_proto::{ErrorCode, NewSource, PluginSurface, SessionControl};
     use std::sync::Arc;
 
     fn has_cjk(text: &str) -> bool {
@@ -2925,6 +2925,16 @@ mod english_copy_tests {
                 english(what, body);
             }
         }
+
+        // 两条写在 `hes-http` 里的 wire 文案：锁屏 PIN 错（401）与搜索的空 query（400）。
+        // 它们的处理函数在 `hes-http` 自己里，所以文案也由那边给函数，在这里钉住。
+        let wrong_pin = hes_http::wrong_pin_error();
+        english("unlock: wrong PIN", &wrong_pin.message);
+        assert_eq!(wrong_pin.code, ErrorCode::InvalidArgument);
+        assert_eq!(wrong_pin.message, "That PIN was not right. Try again.");
+        let empty_query = hes_http::empty_query_error();
+        english("search: empty query", &empty_query.message);
+        assert_eq!(empty_query.code, ErrorCode::InvalidArgument);
     }
 
     #[test]
