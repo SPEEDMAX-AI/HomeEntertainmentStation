@@ -33,3 +33,34 @@ impl FocusId {
         matches!(self, FocusId::Tab(_) | FocusId::Search | FocusId::Settings)
     }
 }
+
+/// P0-3 (external visual design review, 2027-01-01): **one focus per screen** - "the shell must not
+/// paint the background ring while an overlay or dialog is open".
+///
+/// The rule has two sides and both are here so neither can drift: a ring on the *page* under an
+/// open overlay is suppressed, and the ring *inside* that overlay (the quick menu's focused row,
+/// the 52 dialog's `Try again`) is not - the overlay is the one focus the screen gets. `overlay_open`
+/// is the quick menu (12.0·15) or the source-error dialog being up; `in_overlay` says which side
+/// the ring is being drawn for.
+pub fn ring_visible(focused: bool, overlay_open: bool, in_overlay: bool) -> bool {
+    focused && (in_overlay || !overlay_open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_open_overlay_suppresses_the_pages_ring_and_keeps_its_own() {
+        // Quick menu or 52 dialog open: the page underneath keeps its text and art but draws no
+        // brackets, and the overlay's own focus stop still draws them - one ring, not zero and not
+        // two. This is the side the first cut of P0-3 got wrong.
+        assert!(!ring_visible(true, true, false), "page ring while an overlay is open");
+        assert!(ring_visible(true, true, true), "the overlay's own focus stop");
+        assert!(!ring_visible(false, true, true), "an unfocused overlay row stays bare");
+        // With no overlay up the page draws its ring exactly as before.
+        assert!(ring_visible(true, false, false));
+        assert!(!ring_visible(false, false, false));
+        assert!(ring_visible(true, false, true), "no overlay: nothing to suppress");
+    }
+}
