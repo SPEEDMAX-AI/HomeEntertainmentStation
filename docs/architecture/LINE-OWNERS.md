@@ -20,8 +20,8 @@
 | **QA 发版线 · Release & install**（QA 线子线程） | `ksQQfSape2ObSHuD9evqhOZRWZLOAHoYWJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 合并 / 构建 / 装机 / 验收：**只合架构线批准过的 sha**（合进 `dev` 或架构线指定的发版分支）、**只操作 `vm-qa`**（不碰其它 VM）、报「合了什么 + 两个 workspace 结果 + 装的 `commit=`」 |
 | **设计线 · Design** | `ksQQ9QA-1frrTDKKVDOq68NMVJLOACHmhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/mocks/**`（含 `FAILURE-COPY.md` 的文案定稿） |
 | **产品线 · Product** | `ksQQ0JdI47ftT-Cx1whc5RBoPZLOAA3XqJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/**`（PRD / CONTRACT / domain 研究） |
-| **SRE 线 · Pool ops** | **待建（管理者开线程；ID 建好后填这里）** | **`ops/**`**：测试池的盘点/采样、hog|idle|leftover 分类、按白名单的容器清理、容量读数。**不连 `vm-qa`（规则 10）**；VM 池生命周期仍归环境线；目录见 `OPS-AND-PERF-LINES.md` §1 |
-| **性能线 · Performance** | **待建（管理者开线程；ID 建好后填这里）** | **`perf/**`**：壳 + hub 的 harness、基线数字、报告；**不写产品代码**（`apps/**`/`crates/**`）也不碰 `qa/**`；VM 数字靠 QA 窗口代跑；目录见 `OPS-AND-PERF-LINES.md` §2 |
+| **SRE 线 · Pool ops** | `ksQQy-b9BOZdTDaSn7_2jzNLLJLOAL27AZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **`ops/**`**：测试池的盘点/采样、hog / idle / leftover 分类、按白名单的容器清理、容量读数。**不连 `vm-qa`（规则 10）**；VM 池生命周期仍归环境线；目录见 `OPS-AND-PERF-LINES.md` §1。**2027-01-03 建线程，管理者已批：名字、`hes-demo` 进白名单、`ops/**` 目录** |
+| **性能线 · Performance** | `ksQQ8HEjM6x9Q26JcN_GQjPMdJLOAL27NpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **`perf/**`**：壳 + hub 的 harness、基线数字、报告；**不写产品代码**（`apps/**`/`crates/**`）也不碰 `qa/**`；VM 数字靠 QA 窗口代跑；目录见 `OPS-AND-PERF-LINES.md` §2。**2027-01-03 建线程，管理者已批：名字、`perf/**` 目录** |
 | **统筹 · Manager** | `ksQQeCNNrsTASkSKJLQaQsL7xpLOAApM8JIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 派活、路标、`AGENTS.md` 本身；**线程改名也由它**（架构线登记） |
 | **IPTV 线 · IPTV dev**（fork，**无目录**） | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAITBIZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `shell 线 · Shell owner`（`ksQQxWjE…nJ`，旧名 `IPTV gpui dev`） fork 出来的工作线程**（自带 worktree / 对话副本）。**2027-01-02 起：被激活做一项临时窄任务——只做验证，不写代码、不拿目录所有权：在它自己的 dev 容器里做 F-37 与 W3/W4 的 `viewAll` 重测，证据（页面标识 + build sha，否则记 `unproven`）交给 QA 发版线。** `apps/shell/**` 仍归 shell 线。 |
 | **连接器线 · Connector dev**（fork，**无目录**） | `ksQQdoRxF2c0Qrepz7QejCuM35LOAIThhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `连接器线 · Connectors`（`ksQQdoRx…jJ`） fork 出来的工作线程**。同上：**现在不持有目录，等 owner 发话**。 |
