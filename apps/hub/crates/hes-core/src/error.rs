@@ -102,6 +102,8 @@ impl ErrorCode {
             error: crate::ApiErrorBody {
                 code: self.to_wire(),
                 message: message.into(),
+                title: None,
+                body: None,
             },
         }
     }

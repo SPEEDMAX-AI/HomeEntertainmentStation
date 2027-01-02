@@ -428,13 +428,15 @@ pub fn execute(
 
 fn refused(code: &str, item_title: &str, device_id: &str) -> hes_http::ApiError {
     let copy = device_failure_copy(code, item_title, device_id);
-    // 原因来自 hub：这两句就是壳要上屏的文案，`message` 把它们一起带过去。
+    // 原因来自 hub：这两句就是壳要上屏的文案。`message` 把它们拼成一句（老壳与日志照旧读它），
+    // `title` / `body` 分开带（QA F-39）：壳按 12.0·6 的对话框分开画标题与正文。
     let error_code = if code == UNREACHABLE {
         ErrorCode::Unavailable
     } else {
         ErrorCode::NotPlayable
     };
     hes_http::ApiError::new(error_code, format!("{} {}", copy.title, copy.body))
+        .with_copy(copy.title, copy.body)
 }
 
 #[cfg(test)]
@@ -784,6 +786,20 @@ mod tests {
             err.message.contains("YouTube needs an app that is no longer on tv-avd."),
             "{}",
             err.message
+        );
+        // QA F-39：同一对句子分开带，壳才能按 12.0·6 的对话框分开画标题与正文；`message` 不变。
+        assert_eq!(err.title.as_deref(), Some("Can’t open this on the TV"));
+        assert_eq!(
+            err.body.as_deref(),
+            Some("YouTube needs an app that is no longer on tv-avd.")
+        );
+        assert_eq!(
+            err.message,
+            format!(
+                "{} {}",
+                err.title.as_deref().unwrap(),
+                err.body.as_deref().unwrap()
+            )
         );
         // 一次主步骤 + 一次 step 级的 `onFailure`（退到只拉起包名），不多不少。
         let posts = seen

@@ -548,8 +548,26 @@ pub(crate) fn arc_of(hub: &Hub) -> Option<Arc<Hub>> {
     hub.self_ref.upgrade()
 }
 
-fn api_error(error: ActionError) -> hes_http::ApiError {
-    hes_http::ApiError::new(error.code().to_wire(), error.to_string())
+/// 解 plan 失败 → `ApiError`。`message` 仍是 `ActionError` 的一句；**有规范文案的失败**再分开
+/// 带上 `title` / `body`（QA F-39）：现在只有「这个格式放不了」那一条（`FAILURE-COPY`：`Can’t play
+/// this file` · `<条目名> uses a format this box can’t play.`，照片也走这一句）。其余（未知
+/// `offerId`、会话冲突、设备不可达等）只给 `code` + `message`。
+fn api_error(error: ActionError, item_title: &str) -> hes_http::ApiError {
+    let api = hes_http::ApiError::new(error.code().to_wire(), error.to_string());
+    match &error {
+        ActionError::NotPlayable {
+            reason_code: "unsupported-format",
+            ..
+        } => {
+            let item = item_title.trim();
+            let item = if item.is_empty() { "This item" } else { item };
+            api.with_copy(
+                "Can\u{2019}t play this file",
+                format!("{item} uses a format this box can\u{2019}t play."),
+            )
+        }
+        _ => api,
+    }
 }
 
 impl HubApi for Hub {
@@ -875,7 +893,7 @@ impl HubApi for Hub {
                 library: &library,
             },
         )
-        .map_err(api_error)?;
+        .map_err(|error| api_error(error, &item.title))?;
 
         // 接管时前一个会话的进度要先落盘，不能因为换了片就把位置丢了。
         let mut replaced_session: Option<SessionId> = None;
@@ -2171,6 +2189,128 @@ mod progress_guard_tests {
         assert_eq!(err.code, hes_proto::ErrorCode::NotPlayable);
         assert!(stored(&hub, &photo).is_none(), "and it never gets progress");
         assert!(!continue_ids(&hub).iter().any(|entry| entry == photo.as_str()));
+    }
+}
+
+#[cfg(test)]
+mod error_copy_tests {
+    //! QA F-39：409 体里的可选 `title` / `body`——有规范文案的失败才给，`message` 不变。
+
+    use super::{api_error, Hub};
+    use hes_actions::plan::{ActionError, ActionRequest};
+    use hes_core::{ActionKind, Availability, ConnectorId, ItemCandidate, ItemKind, Offer, SourceId};
+    use hes_http::HubApi;
+    use hes_proto::ErrorCode;
+    use std::sync::Arc;
+
+    #[test]
+    fn only_failures_with_a_frozen_sentence_carry_title_and_body() {
+        // 「这个格式放不了」（FAILURE-COPY 第 16 行）：标题与正文分开两句，`message` 不动。
+        let err = api_error(
+            ActionError::NotPlayable {
+                reason_code: "unsupported-format",
+                reason: "无扩展名，认不出格式：/media/movies/weird".to_owned(),
+            },
+            "Weird",
+        );
+        assert_eq!(err.code, ErrorCode::NotPlayable);
+        assert_eq!(err.title.as_deref(), Some("Can\u{2019}t play this file"));
+        assert_eq!(
+            err.body.as_deref(),
+            Some("Weird uses a format this box can\u{2019}t play.")
+        );
+        assert_eq!(err.message, "无扩展名，认不出格式：/media/movies/weird");
+
+        // 条目没名字也出整句。
+        let err = api_error(
+            ActionError::NotPlayable {
+                reason_code: "unsupported-format",
+                reason: "x".to_owned(),
+            },
+            "  ",
+        );
+        assert_eq!(
+            err.body.as_deref(),
+            Some("This item uses a format this box can\u{2019}t play.")
+        );
+
+        // 没有规范文案的：只给 `code` + `message`，`title` / `body` 缺省。
+        let unknown_offer = api_error(
+            ActionError::UnknownOffer {
+                offer_id: "of_deadbeef".to_owned(),
+            },
+            "Sintel",
+        );
+        assert_eq!(unknown_offer.code, ErrorCode::InvalidArgument);
+        assert!(unknown_offer.title.is_none() && unknown_offer.body.is_none());
+        let conflict = api_error(ActionError::SessionConflict, "Sintel");
+        assert_eq!(conflict.code, ErrorCode::SessionConflict);
+        assert!(conflict.title.is_none() && conflict.body.is_none());
+        let missing_core = api_error(
+            ActionError::NotPlayable {
+                reason_code: "missing-core",
+                reason: "缺核心".to_owned(),
+            },
+            "Sonic",
+        );
+        assert!(missing_core.title.is_none() && missing_core.body.is_none());
+    }
+
+    #[test]
+    fn a_plan_that_cannot_play_the_format_answers_with_title_and_body() {
+        use crate::config::HubConfig;
+        let dir = std::env::temp_dir().join(format!("hes-hub-error-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            mpv: std::path::PathBuf::from("hes-test-no-such-mpv"),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry =
+            hes_connector_api::ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, Arc::new(crate::bus::Bus::new())).unwrap();
+        let mut weird = ItemCandidate::new("movie:test:weird", ItemKind::Movie, "Weird");
+        weird.offers.push(Offer {
+            connector_id: ConnectorId::new("folder"),
+            action: ActionKind::Play,
+            locator: "/media/movies/weird.mxf".to_owned(),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
+        hub.writer()
+            .apply_scan(ConnectorId::new("folder"), SourceId::new("movies"), vec![weird])
+            .unwrap();
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        let item_id = library
+            .iter()
+            .find(|entry| entry.item.kind == ItemKind::Movie)
+            .expect("the film")
+            .item_id
+            .clone();
+
+        let err = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id: item_id.clone(), action: None, offer_id: None },
+        )
+        .expect_err("an .mxf cannot be played");
+        assert_eq!(err.code, ErrorCode::NotPlayable);
+        assert_eq!(err.title.as_deref(), Some("Can\u{2019}t play this file"));
+        assert_eq!(
+            err.body.as_deref(),
+            Some("Weird uses a format this box can\u{2019}t play.")
+        );
+
+        // 未知的 `offerId`：400，只有 code + message。
+        let err = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id, action: None, offer_id: Some("of_deadbeef".to_owned()) },
+        )
+        .expect_err("an unknown version is refused");
+        assert_eq!(err.code, ErrorCode::InvalidArgument);
+        assert!(err.title.is_none() && err.body.is_none());
     }
 }
 

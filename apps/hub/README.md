@@ -533,6 +533,18 @@ failure dialog is the copy from `FAILURE-COPY.md`, built by `device_failure_copy
 failures, never retried automatically. `target == self` steps are the shell's (CONTRACT §1.2):
 the hub returns that plan and posts nothing.
 
+**Error bodies carry their copy separately** (QA F-39): the `error` envelope is still
+`{ code, message }`, and a failure that has a frozen sentence from `FAILURE-COPY.md` also carries
+optional `title` and `body` fields - so the shell can draw the 12.0·6 dialog with its own title
+and body instead of splitting one string. `message` is unchanged (still the joined sentence; logs
+and older shells read it). Today two paths
+fill them: a device step that failed (`device_failure_copy`: `Can’t open this on the TV` /
+`<item> needs an app that is no longer on <device>.`, the same pair for `BACKGROUND_BLOCKED`, and
+`Can’t reach <device>` for an unreachable device) and `unsupported-format` (`Can’t play this
+file` / `<item> uses a format this box can’t play.`). Everything else - an unknown `offerId`,
+`SESSION_CONFLICT`, `missing-core`, an item that does not exist - keeps `code` + `message` and
+omits the two fields.
+
 **Device artwork is proxied by the hub too** (QA O-15): the TV serves its covers at
 `/v1/assets/<file>` **only with `Authorization: Bearer <token>`**, which the shell never has, so
 the `android-tv` connector passes a key - `device:asset:<file>` - instead of a device URL, and

@@ -1133,6 +1133,14 @@ pub struct ApiErrorBody {
     pub code: ErrorCode,
     #[serde(default)]
     pub message: String,
+    /// `FAILURE-COPY.md` 的标题（只增字段，不改形状）：只有「有规范文案」的失败才带，
+    /// 壳按 12.0·6 的对话框分开画标题与正文（QA F-39）。`message` 仍是拼好的整句，
+    /// 老壳、日志、已有断言照旧读它。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// 同一行的正文那一句（同上，缺省不带）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<String>,
 }
 
 /// The hub's error tokens. A code this list does not know reads as [`ErrorCode::Unknown`] so a

@@ -132,11 +132,18 @@ pub enum MediaSource {
     },
 }
 
-/// 路由层统一错误。`code` 直接进 JSON 的 `error.code`（wire 形状在 `hes_proto::ApiError`）。
+/// 路由层统一错误。`code` 直接进 JSON 的 `error.code`（wire 形状在 `hes_proto::
+/// ApiError`）。
+///
+/// `title` / `body` 是**可选**的 `FAILURE-COPY.md` 两句（只增字段，不改形状，QA F-39）：有规范
+/// 文案的失败（设备步骤失败、不支持的格式等）把它们分开带上，壳才能按 12.0·6 的对话框分开画；
+/// `message` 仍然是拼好的整句（日志与老壳读它）。没有规范文案的错误只给 `code` + `message`。
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub code: ErrorCode,
     pub message: String,
+    pub title: Option<String>,
+    pub body: Option<String>,
 }
 
 impl ApiError {
@@ -144,18 +151,32 @@ impl ApiError {
         Self {
             code,
             message: message.into(),
+            title: None,
+            body: None,
+        }
+    }
+
+    /// 带上 `FAILURE-COPY.md` 的标题与正文（`message` 不动）。
+    pub fn with_copy(mut self, title: impl Into<String>, body: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self.body = Some(body.into());
+        self
+    }
+
+    fn into_envelope(self) -> WireError {
+        WireError {
+            error: ApiErrorBody {
+                code: self.code,
+                message: self.message,
+                title: self.title,
+                body: self.body,
+            },
         }
     }
 
     /// 错误信封不变，但状态码由调用方定（401 这类 `ErrorCode` 表里没有的）。
     pub fn into_response_with(self, status: StatusCode) -> Response {
-        let envelope = WireError {
-            error: ApiErrorBody {
-                code: self.code,
-                message: self.message,
-            },
-        };
-        (status, Json(envelope)).into_response()
+        (status, Json(self.into_envelope())).into_response()
     }
 }
 
@@ -179,13 +200,61 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = StatusCode::from_u16(http_status(&self.code))
             .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        let envelope = WireError {
-            error: ApiErrorBody {
-                code: self.code,
-                message: self.message,
-            },
-        };
-        (status, Json(envelope)).into_response()
+        (status, Json(self.into_envelope())).into_response()
+    }
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+    use http_body_util::BodyExt;
+
+    async fn body_json(response: Response) -> serde_json::Value {
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_error_with_copy_carries_title_and_body_and_the_envelope_is_unchanged() {
+        // 有规范文案的失败：`code` + `message`（拼好的整句，不变）+ `title` / `body`（QA F-39）。
+        let with_copy = ApiError::new(ErrorCode::NotPlayable, "Can’t play this file X uses a format this box can’t play.")
+            .with_copy("Can’t play this file", "X uses a format this box can’t play.");
+        let json = body_json(with_copy.into_response()).await;
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "error": {
+                    "code": "NOT_PLAYABLE",
+                    "message": "Can’t play this file X uses a format this box can’t play.",
+                    "title": "Can’t play this file",
+                    "body": "X uses a format this box can’t play."
+                }
+            })
+        );
+
+        // 没有规范文案的错误：只给 `code` + `message`，两个新字段根本不出现。
+        let plain = ApiError::new(ErrorCode::InvalidArgument, "这个条目没有这个版本：of_deadbeef");
+        let json = body_json(plain.into_response()).await;
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "error": {
+                    "code": "INVALID_ARGUMENT",
+                    "message": "这个条目没有这个版本：of_deadbeef"
+                }
+            })
+        );
+        assert!(json["error"].get("title").is_none());
+        assert!(json["error"].get("body").is_none());
+
+        // 自定义状态码那一条分支也是同一个信封。
+        let response = ApiError::new(ErrorCode::Internal, "boom")
+            .into_response_with(StatusCode::UNAUTHORIZED);
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            body_json(response).await,
+            serde_json::json!({ "error": { "code": "INTERNAL", "message": "boom" } })
+        );
     }
 }
 
@@ -193,7 +262,6 @@ impl IntoResponse for ApiError {
 pub struct AppState {
     pub hub: Arc<dyn HubApi>,
 }
-
 /// 装配 `/v1/*` 路由。
 pub fn router(hub: Arc<dyn HubApi>) -> Router {
     let state = AppState { hub };
