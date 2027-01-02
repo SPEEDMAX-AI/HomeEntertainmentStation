@@ -67,7 +67,7 @@
 
 ## R3 — bug-fix mode 第一批（owner 口径 2027-01-02；冻结 A 照旧，无新功能/新端点/新行）
 
-**基线**：`origin/dev` = `b1fdce0`（1a/1b/1c 候合、#2 已合入 `042df9c`）。**范围就是这张表**（不动别处）；每条一个缺陷一个 commit，允许多人各开子线程并行（规则 C），但同一文件别撞；**由发版线按本表顺序合**（表内顺序：**1a ✓ → 1b ✓ → 1c → 1（`64f2977`） → 2 ✓（`042df9c`） → 其余**）。**已有非壳产品代码（#2 O-8）→ 发版线在新 build 上重跑 headless 25/25**。
+**基线**：`origin/dev` = `dafda4f`（**已合**：1a `eb7043c`、1b `0dc72e5`、1 `15f275c`、1c `ce151af`、1d `79c21ab`、2 `042df9c`、3 `dafda4f`）。**已合产品代码 = #2 O-8 + #3 O-10 → 25/25 headless 要在 R3 build 上重跑（R2 #6 test-only 单独记）。** **范围就是这张表**（不动别处）；每条一个缺陷一个 commit；**由发版线按本表顺序合**。**只等 shell 线 R3 的 sha**（到齐就可开窗口）。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
@@ -81,7 +81,13 @@
 | 3 | `origin/fix/hub-o10-song-artwork`（**hub 线 出笔**，目录属连接器线、经管理者批准由 hub 线改） | **`cf482d2`** | **O-10**：`hes-connectors/src/jellyfin.rs` 新增 `inherit_album_covers`（扫码末尾调用）：远端 song 从同一扫里的 album 继承 poster/thumb（按 `parent_native_key`）；song 自己有 `Primary` 保留；album 无图 → song 仍 null（不造 404 键）；同规则本地 folder 连接器已用。测试：`tests/jellyfin.rs` 新一条（假传输：有封面的 album + 无 tag 的 song 继承 `remote:primary:<albumId>`；无图 album 的 song 仍 null） | 单笔、只 `hes-connectors/{src,tests}/jellyfin.rs`（+127/-2）；试合无冲突；hub **41** + shell **5** 套件全绿；**产品代码 → 25/25 在新 build 上重跑**；**未在真 Jellyfin/Emby 上重测（假传输而已）** |
 | 4..n | shell 线 R3 缺陷（**待推 sha**） | awaited | **F-35**、**F-36（+ 3b）**、**F-37**、**顶栏时钟**、**无封面占位（壳侧）** | 等 sha；只 `apps/shell/**`；逐一试合 + 两个 workspace 绿 |
 
-**窗口（守门之后，来自发版线的计划，owner 已批）**：在 `vm-qa` 上**一段连贯的 ~75–90 分钟**；`vm-dev` 关、AVD 除非需要否则不起、**别人不得驱动界面**（规则 9/10）、**窗口内不装机（后续修复算新的一轮）**。分区：**A = R3 修复项**；**B = L5 / S4 / S5**（上轮未跑、must-run，并入本轮）；**C = G3–G5 壳侧半**；**K7、S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份，不要两份）**。
+**窗口（守门之后，来自发版线的计划，owner 已批；2027-01-02 管理器确认的窗口规则）**：
+
+- **开窗条件**：**等 shell 线 R3 的 sha（给 ~45 分钟）**，到齐即可开。**到齐** → 一段连贯的 ~75–90 分钟在 `vm-qa` 上跑 **A + B + C**，产物是 R3 build。
+- **若 shell 没到齐**：**窗口只跑 B + C**（**L5 / S4 / S5** + **G3–G5 壳侧半**）于**已装的 `3ffd4bc`** 上，**本窗不装机**——不为了几个后端提交把整个 build 批装上去。**A（shell R3）与 R3 build 的安装挪到下一个窗口**。
+- **漏窗规则**：任何 shell 项或 `hes-media` classify 修复**没赶在开窗前拿到 sha** → 转下一轮（classify 修复为 R4 #1），**不得拖住窗口**。
+- **headless 25/25 在 dev 容器里跑**（dev + O-8 + O-10 + 文档；`run-dev.sh check`），**不上 VM**；容器结果只算 **API 层的结论**（带 d3d12/dzn + null ALSA 的 caveat）。它**不得成为开窗的理由**。
+- **窗口内不装机**（后续修复算新的一轮）；`vm-dev` 关、AVD 除非需要否则不起、**别人不得驱动界面**（规则 9/10）。分区：**A = R3 修复项** → **B = L5 / S4 / S5（must-run）** → **C = G3–G5 壳侧半**；**K7、S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份）**。
 
 ## 格式（以后每一轮照此）
 
