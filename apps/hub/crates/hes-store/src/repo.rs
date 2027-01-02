@@ -213,7 +213,8 @@ const ITEM_SELECT: &str = "SELECT i.id, i.canonical_id, i.kind, i.title, i.subti
         i.retro_core, i.retro_core_state, i.retro_bios_state,
         i.input_device_id, i.input_input_id, i.input_label, i.input_strategy,
         i.runnable_state,
-        (SELECT p.kind FROM items p WHERE p.id = i.parent_id)
+        (SELECT p.kind FROM items p WHERE p.id = i.parent_id),
+        i.added_at
    FROM items i";
 
 /// Columns 0..24 are the item, 24..30 are the joined user_state, 31..37 the live-channel columns,
@@ -280,6 +281,9 @@ fn map_item_row(row: &Row<'_>) -> rusqlite::Result<Item> {
             None => None,
         },
         data: serde_json::from_str(&row.get::<_, String>(23)?).unwrap_or(serde_json::Value::Null),
+        // When the row first entered the library (migration v6, R6 #3): the store's own clock,
+        // rewritten only on insert, never on a rescan (`updated_at` is the rescan time).
+        added_at: row.get::<_, Option<String>>(46)?.map(parse_time),
     })
 }
 
@@ -733,8 +737,9 @@ fn upsert_item(
             game_runnable, game_related_ids, game_last_played, data, updated_at,
             live_channel_id, live_number, live_group, live_stream, live_runnable, live_programmes,
             retro_core, retro_core_state, retro_bios_state,
-            input_device_id, input_input_id, input_label, input_strategy, runnable_state
-         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39)
+            input_device_id, input_input_id, input_label, input_strategy, runnable_state,
+            added_at
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,?39,?40)
          ON CONFLICT(id) DO UPDATE SET
             canonical_id = excluded.canonical_id,
             kind = excluded.kind,
@@ -814,6 +819,9 @@ fn upsert_item(
             input_label,
             input_strategy,
             runnable_state,
+            // R6 #3: written once, on the insert that creates the row; `ON CONFLICT` above does
+            // not touch it, so a rescan never moves an item to the front of "newest first".
+            now.clone(),
         ],
     )?;
 

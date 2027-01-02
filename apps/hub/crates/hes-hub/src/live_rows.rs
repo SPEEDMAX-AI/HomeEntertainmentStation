@@ -103,6 +103,58 @@ pub fn groups(items: &[ItemWithUserState]) -> Vec<LiveGroup<'_>> {
     out
 }
 
+/// 首页上的直播行上限（v0.3，R6 #3）：收藏、最近、再加**三个**频道最多的分组（帧
+/// `50-live-rows`、`ROW-TITLES.md` 的 v0.3 表）。其余分组留在 Live TV 页：`groups` 不截断，
+/// 每个组的行 id 照样能通过 `GET /v1/items/<rowId>/children` 打开。
+pub const MAX_HOME_GROUPS: usize = 3;
+
+/// 首页用的直播分组：`groups` 的全部伪分组（收藏、最近），加上频道最多的三个频道分组。
+///
+/// 选哪三个：频道数多的优先；**并列时按播单顺序** —— 组里最早的频道在播单里的位置
+/// （`data.playlistIndex`，`live` 连接器扫的时候写的）；没有那个字段的旧行排在后面，
+/// 再并列就按组名。选出来的三行**按组名**排，和 `groups` 一样，所以重启后位置不变。
+pub fn home_groups(items: &[ItemWithUserState]) -> Vec<LiveGroup<'_>> {
+    let all = groups(items);
+    let (mut pseudo, channel_groups): (Vec<LiveGroup<'_>>, Vec<LiveGroup<'_>>) = all
+        .into_iter()
+        .partition(|group| group.kind != KIND_CHANNEL);
+
+    // 排名只看“哪三个”，不决定三行的顺序。
+    let mut ranked: Vec<usize> = (0..channel_groups.len()).collect();
+    ranked.sort_by(|&a, &b| {
+        let left = &channel_groups[a];
+        let right = &channel_groups[b];
+        right
+            .entries
+            .len()
+            .cmp(&left.entries.len())
+            .then_with(|| playlist_rank(left).cmp(&playlist_rank(right)))
+            .then_with(|| left.name.cmp(&right.name))
+    });
+    let mut keep: Vec<bool> = vec![false; channel_groups.len()];
+    for index in ranked.into_iter().take(MAX_HOME_GROUPS) {
+        keep[index] = true;
+    }
+    pseudo.extend(
+        channel_groups
+            .into_iter()
+            .enumerate()
+            .filter(|(index, _)| keep[*index])
+            .map(|(_, group)| group),
+    );
+    pseudo
+}
+
+/// 一个分组在播单里的位置：组内频道 `data.playlistIndex` 的最小值。
+/// 没有任何频道带这个字段就是 `None`（并列时排在有号的后面）。
+fn playlist_rank(group: &LiveGroup<'_>) -> Option<u64> {
+    group
+        .entries
+        .iter()
+        .filter_map(|entry| entry.item.data.get("playlistIndex").and_then(|value| value.as_u64()))
+        .min()
+}
+
 /// 组名 → 行 id 的一段：ASCII 字母数字保留下划线化，其余字符一律 `_`。
 /// 两个不同的组名撞了同一个 slug 时，后一个带上名字的稳定哈希——行 id 不能重复。
 pub fn slug(name: &str) -> String {
@@ -171,6 +223,7 @@ mod tests {
                     programmes: Vec::new(),
                     runnable: hes_core::RunnableState::Ready,
                 }),
+                added_at: None,
             },
             user_state: UserState {
                 favorite,
@@ -266,5 +319,91 @@ mod tests {
                 "a group name reaches the screen; it is English: {name}"
             );
         }
+    }
+
+    /// 一个频道在播单里的位置（`live` 连接器扫的时候写进 `data.playlistIndex`）。
+    fn in_playlist(mut entry: ItemWithUserState, index: u64) -> ItemWithUserState {
+        entry.item.data = serde_json::json!({ "playlistIndex": index });
+        entry
+    }
+
+    /// v0.3 (R6 #3): the home keeps `Live TV · Favourites`, `Live TV · Recent` and the **three**
+    /// groups with the most channels; a tie in channel count is broken in playlist order; every
+    /// other group stays a group (`groups` is not capped, so its row id still opens it).
+    #[test]
+    fn the_home_keeps_favourites_recent_and_the_three_biggest_groups() {
+        let mut items = vec![
+            // favourites: one channel in a big group, so the pseudo group exists too.
+            channel("fav", Some("News"), true),
+            // recent: one channel with a progress row.
+            channel("rec", Some("News"), false),
+        ];
+        // News: 4 channels (playlist 0, 20, 21, 22) - the biggest.
+        items.push(in_playlist(channel("n0", Some("News"), false), 0));
+        items.push(in_playlist(channel("n1", Some("News"), false), 20));
+        items.push(in_playlist(channel("n2", Some("News"), false), 21));
+        items.push(in_playlist(channel("n3", Some("News"), false), 22));
+        // Films: 3 channels.
+        for (index, id) in [(10u64, "f0"), (11, "f1"), (12, "f2")] {
+            items.push(in_playlist(channel(id, Some("Films"), false), index));
+        }
+        // Sport and Music tie at 2: Sport comes first in the playlist (1 < 5).
+        items.push(in_playlist(channel("s0", Some("Sport"), false), 1));
+        items.push(in_playlist(channel("s1", Some("Sport"), false), 2));
+        items.push(in_playlist(channel("mu0", Some("Music"), false), 5));
+        items.push(in_playlist(channel("mu1", Some("Music"), false), 6));
+        // Kids: 1 channel - the one group that drops off the home.
+        items.push(in_playlist(channel("k0", Some("Kids"), false), 3));
+        // 最近看过：给 rec 一条进度。
+        if let Some(recent) = items.iter_mut().find(|entry| entry.item_id.as_str() == "rec") {
+            recent.user_state.progress = Some(hes_core::Progress::new(1_000, 60_000));
+        }
+
+        let home: Vec<String> = home_groups(&items).into_iter().map(|group| group.id).collect();
+        assert_eq!(
+            home,
+            vec![
+                FAVORITES_ID.to_owned(),
+                RECENT_ID.to_owned(),
+                "live:films".to_owned(),
+                "live:news".to_owned(),
+                "live:sport".to_owned(),
+            ],
+            "Favourites, Recent, then the three biggest groups in name order"
+        );
+        assert!(!home.iter().any(|id| id == "live:music"), "{home:?}");
+        assert!(!home.iter().any(|id| id == "live:kids"), "{home:?}");
+
+        // 没被截断：全部六个分组还在，而且每个组的行 id 都能打开（Live TV 页靠它）。
+        let all: Vec<String> = groups(&items).into_iter().map(|group| group.id).collect();
+        assert_eq!(all.len(), 7, "{all:?}");
+        assert!(all.contains(&"live:music".to_owned()));
+        assert!(all.contains(&"live:kids".to_owned()));
+    }
+
+    /// The playlist tie-break decides **which** group makes the cut: four groups with two
+    /// channels each and one with a single channel, so the three kept are the playlist-earliest
+    /// of the tied four, not the alphabetically first.
+    #[test]
+    fn a_tie_goes_to_the_group_that_comes_first_in_the_playlist() {
+        let mut items = Vec::new();
+        // Zulu(0,1) Bravo(2,3) Middle(4,5) Alpha(6,7): all two channels.
+        for (first, name) in [(0u64, "Zulu"), (2, "Bravo"), (4, "Middle"), (6, "Alpha")] {
+            items.push(in_playlist(channel(&format!("{name}-0"), Some(name), false), first));
+            items.push(in_playlist(channel(&format!("{name}-1"), Some(name), false), first + 1));
+        }
+        // A single-channel group with the earliest slot of all: fewer channels, so it drops off.
+        items.push(in_playlist(channel("kids-0", Some("Kids"), false), 0));
+
+        let home: Vec<String> = home_groups(&items).into_iter().map(|group| group.id).collect();
+        assert_eq!(
+            home,
+            vec![
+                "live:bravo".to_owned(),
+                "live:middle".to_owned(),
+                "live:zulu".to_owned(),
+            ],
+            "Alpha (last in the playlist) and Kids (one channel) are the two that drop"
+        );
     }
 }

@@ -38,6 +38,7 @@ fn input_item(strategy: InputStrategy, offers: Vec<Offer>) -> Item {
         }),
         runnable: None,
         data: serde_json::Value::Null,
+        added_at: None,
     }
 }
 

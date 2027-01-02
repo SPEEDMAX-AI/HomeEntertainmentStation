@@ -159,6 +159,18 @@ pub const MIGRATIONS: &[Migration] = &[
     ALTER TABLE items ADD COLUMN runnable_state TEXT;
     ",
     },
+    Migration {
+        // v0.3 (R6 #3): when the item entered the library. `updated_at` is rewritten on every
+        // scan, so the Films / Series rows ("Top 12, newest first") need a timestamp that is
+        // written once; existing rows take the best value there is, their `updated_at`.
+        // Additive only.
+        version: 6,
+        destructive: false,
+        sql: "
+    ALTER TABLE items ADD COLUMN added_at TEXT;
+    UPDATE items SET added_at = updated_at WHERE added_at IS NULL;
+    ",
+    },
 ];
 
 /// Bring the database up to the latest schema version.

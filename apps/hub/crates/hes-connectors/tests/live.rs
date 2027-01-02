@@ -139,6 +139,19 @@ fn playlist_yields_channels_with_group_number_and_stream() {
         cctv5.offers[0].locator,
         "http://provider/proxy/641886683.m3u8"
     );
+
+    // v0.3 (R6 #3): every channel carries its slot in the playlist - the home caps the live
+    // rows at three groups and breaks a tie in channel count in playlist order. The five cards
+    // are the playlist's channels in order, so their indices are 0..4.
+    let indices: Vec<u64> = candidates
+        .iter()
+        .map(|candidate| {
+            candidate.data["playlistIndex"]
+                .as_u64()
+                .expect("every live channel knows where it sits in the playlist")
+        })
+        .collect();
+    assert_eq!(indices, vec![0, 1, 2, 3, 4]);
 }
 
 #[test]
@@ -251,6 +264,7 @@ fn a_channel_with_an_unplayable_url_is_offline_and_carries_no_offer() {
         input: None,
         runnable: None,
         data: serde_json::Value::Null,
+        added_at: None,
     };
     let item_ref = hes_core::item_ref(
         &item,

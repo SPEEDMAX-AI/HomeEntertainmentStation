@@ -359,7 +359,7 @@ impl Connector for LiveConnector {
 
         let source_key = fnv1a_hex(&playlist_url);
         let mut candidates = Vec::with_capacity(playlist.channels.len());
-        for channel in playlist.channels {
+        for (playlist_index, channel) in playlist.channels.into_iter().enumerate() {
             let playable = is_playable_stream(&channel.url);
             let channel_id = channel_id(&channel.tvg_id, &channel.name);
             let programmes = guide.programmes_for(
@@ -373,6 +373,10 @@ impl Connector for LiveConnector {
             );
             // No artwork: a live card draws the TV icon, the channel number and the programme
             // title (V0.2-WIRE §1). `tvg-logo` is parsed but deliberately not projected.
+            // v0.3 (R6 #3): where this channel sits in the playlist. The home caps the live
+            // rows at three groups and breaks a tie in channel count **in playlist order**
+            // (`hes-hub::live_rows::home_groups`); this is the only place that order exists.
+            candidate.data = serde_json::json!({ "playlistIndex": playlist_index });
             candidate.live = Some(LiveInfo {
                 channel_id,
                 number: channel.number,

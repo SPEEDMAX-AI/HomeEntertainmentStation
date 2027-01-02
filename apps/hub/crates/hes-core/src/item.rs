@@ -139,6 +139,11 @@ pub struct Item {
     /// Kind-specific extras that do not deserve a first-class field yet.
     #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub data: serde_json::Value,
+    /// When the hub first put this item in the library, from the store's own clock (v0.3,
+    /// R6 #3). The Films / Series rows are "Top 12, newest first" and this is what "newest"
+    /// means; a rescan leaves it alone. `None` for an item the store has not stamped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl Item {
