@@ -154,8 +154,27 @@ What the sign-off walk has to cover (each on `afd8513`):
 | screen | shot in `shots-signoff-afd8513/` | read |
 |---|---|---|
 | cheap facts (no shot) | — | `/v1/plugins` = `[]` and `~/.local/share/hes/plugins` has 0 entries (both example plugins gone); `/v1/items/all/children` = **63 cards — movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** |
-| home top | `01-01-home-top.png` | **clean** — top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction` — the R4 #49 shelf on screen), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`), `查看全部` cards at the row ends. All titles one line and clear of the row heads in this settled frame. |
-| wall · settled home scrolled · podcast detail · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+| home top | `01-01-home-top.png` | **not clean — 4 `查` view-all tiles in frame** (one per visible row: Continue watching, Recently played, Live TV · Animation, Live TV · Classic). Otherwise: top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction`), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`). All titles one line and clear of the row heads in this settled frame. |
+| wall | `02-02-wall.png` | **clean** — `All 63`; **12 tiles, two rows of six** (before #43 the wall fitted fewer) with **one-line ellipsized titles** (`Aakasamlo Ok…`, `Avengers: Doo…`, `Backyard Frien…`, `Between 2 Fam…`, `Blender Shorts…`, `Bad Monkey`, `Balatro` …) and **no subtitle under the tiles**; focus ring on tile 1; **no `B` placeholder** — `Backyard Frien…` now carries a real 2:3 poster, the Steam tiles show CDN posters. One frame covers #43's clamp on the wall side, 0 poster-less at 63 cards, 12-tile density |
+| settled home scrolled · podcast detail · home card two-line with a real subtitle · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+
+### Open visual defect on `afd8513` — the `查` view-all tiles (manager's read of `01-01-home-top.png`)
+
+The view-all card at the end of each row renders as a **dark placeholder tile with the character `查`** —
+**4 of them in the home-top frame** (one per visible row: Continue watching, Recently played,
+Live TV · Animation, Live TV · Classic); the rows below the fold carry one each as well. Root
+cause is two-sided:
+
+- **hub**: the label is a hardcoded Chinese constant — `apps/hub/crates/hes-hub/src/home.rs:47`,
+  `pub const VIEW_ALL_LABEL: &str = "查看全部";` (used for the entry's `label` at l.500);
+- **shell**: the view-all entry has no artwork, so it falls into the letter-placeholder path
+  (`apps/shell/crates/hes-shell/src/poster.rs`: a card without art draws the muted tile with the
+  label's first letter — `initial()`) instead of the mock's `va` chevron tile (`Card.jsx:57`);
+  design's mock has the tile carry the count (`All 12`).
+
+**Same family as `全部影片` / `提醒`** (placeholder-looking chrome the boss called garbage UI).
+Rows open (hub + shell); design rules the copy. **The home screen is not clean while these tiles
+are on it** — the sign-off line has to say so.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
