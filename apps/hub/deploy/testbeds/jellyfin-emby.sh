@@ -35,8 +35,9 @@
 #     o+rX the media tree first, otherwise library creation answers
 #     "400 The specified path does not exist".
 #   - Jellyfin 12.4.0: /etc/jellyfin/network.xml sets 8097; IsStartupWizardCompleted must be
-#     false or POST /Startup/User is a 404; `/Library/VirtualFolders` needs a body shape that
-#     X-Emby-Token (401) and MediaBrowser Token (400) did not satisfy yet - see README.md.# 
+#     false or POST /Startup/User is a 404; `/Library/VirtualFolders` needs
+#     `Authorization: MediaBrowser Token="..."` (X-Emby-Token answers 401) AND a
+#     `{"LibraryOptions":{"PathInfos":[{"Path":...}]}}` body - see README.md.
 set -eu
 
 MEDIA_ROOT="${TESTBED_MEDIA_ROOT:-/home/arch/hes-fixtures/media}"
@@ -85,17 +86,24 @@ setup() {
   python3 - "$@" <<'PY'
 import json, sys, urllib.request, urllib.parse
 
-base, user, password, media_root = sys.argv[1:5]
+base, user, password, media_root, style = sys.argv[1:6]
 auth = ('MediaBrowser Client="hes-testbed", Device="vm", DeviceId="hes-vm", Version="1.0.0"')
+
+# AuthenticateByName takes the Client= header on both servers. After that the two versions part
+# ways: Jellyfin 12.4.0 answers 401 to `X-Emby-Token` and wants `Authorization: MediaBrowser
+# Token="..."`, while Emby takes either (the bench uses X-Emby-Token).
+def token_header(token):
+    if style == "jellyfin":
+        return ("Authorization", 'MediaBrowser Token="%s"' % token)
+    return ("X-Emby-Token", token)
 
 def call(path, body=None, token=None, method=None, query=None):
     url = base + path + ("?" + urllib.parse.urlencode(query) if query else "")
     data = json.dumps(body).encode() if body is not None else None
     request = urllib.request.Request(url, data=data, method=method or ("POST" if data else "GET"))
     request.add_header("Content-Type", "application/json")
-    request.add_header("Authorization", auth)
-    if token:
-        request.add_header("X-Emby-Token", token)
+    name, value = token_header(token) if token else ("Authorization", auth)
+    request.add_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             raw = response.read()
@@ -130,18 +138,31 @@ for name, collection, path in Libraries:
     if name in have:
         print(f"{base}: library {name} already exists")
         continue
+    # Jellyfin 12.4.0 takes the path from LibraryOptions.PathInfos in the JSON body; the `paths`
+    # query parameter alone is accepted by Emby but ignored (400) by Jellyfin.
+    body = None
+    if style == "jellyfin":
+        body = {
+            "LibraryOptions": {
+                "Enabled": True,
+                "EnablePhotos": True,
+                "EnableRealtimeMonitor": True,
+                "PathInfos": [{"Path": path}],
+            }
+        }
     status, result = call(
         "/Library/VirtualFolders",
         method="POST",
         token=token,
+        body=body,
         query={"name": name, "collectionType": collection, "paths": path, "refreshLibrary": "true"},
     )
     print(f"{base}: library {name} -> {path} ({status})")
 PY
 }
 
-setup "$JELLYFIN_URL" "$JELLYFIN_USER" "$JELLYFIN_ADMIN_PASSWORD" "$MEDIA_ROOT"
-setup "$EMBY_URL" "$EMBY_USER" "$EMBY_ADMIN_PASSWORD" "$MEDIA_ROOT"
+setup "$JELLYFIN_URL" "$JELLYFIN_USER" "$JELLYFIN_ADMIN_PASSWORD" "$MEDIA_ROOT" jellyfin
+setup "$EMBY_URL" "$EMBY_USER" "$EMBY_ADMIN_PASSWORD" "$MEDIA_ROOT" emby
 
 echo "Jellyfin: $JELLYFIN_URL  (admin $JELLYFIN_USER, password in \$JELLYFIN_ADMIN_PASSWORD)"
 echo "Emby:     $EMBY_URL  (admin $EMBY_USER, password in \$EMBY_ADMIN_PASSWORD)"
