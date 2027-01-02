@@ -182,12 +182,16 @@ build_output() { # src_cache out_path op src_id
     copy)
       cp "$cache" "$target" ;;
     clip:*)
-      # clip:START:SECONDS - re-encode to 720p h264 + aac so every clip plays on the box
-      local start len
+      # clip:START:SECONDS[:HEIGHT] - re-encode to h264 + aac so every clip plays on the box.
+      # HEIGHT defaults to 720; the multi-version fixture asks for 1080 to make two real
+      # resolutions of the same film (Emby turns them into one item with two MediaSources).
+      local start len height
       start="$(printf '%s' "$op" | cut -d: -f2)"
       len="$(printf '%s' "$op" | cut -d: -f3)"
+      height="$(printf '%s' "$op" | cut -d: -f4)"
+      [ -n "$height" ] || height=720
       ffmpeg -nostdin -loglevel error -ss "$start" -t "$len" -i "$cache" \
-        -c:v libx264 -preset veryfast -crf 23 -vf 'scale=-2:720' \
+        -c:v libx264 -preset veryfast -crf 23 -vf "scale=-2:$height" \
         -c:a aac -b:a 128k -ac 2 -movflags +faststart -y "$target" ;;
     posterfrom:*)
       # posterfrom:SECONDS:relative/path.mp4 - 2:3 portrait crop from an already built clip

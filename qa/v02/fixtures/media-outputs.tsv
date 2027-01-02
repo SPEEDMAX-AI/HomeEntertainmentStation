@@ -75,3 +75,8 @@ p04	files/Holiday 2027/beach.jpg	copy
 -	files/Holiday 2027/pack list.txt	text:packlist
 -	files/Read me first.txt	text:notes
 -	files/Manual.pdf	pdf
+
+# ---- multi-version fixture: one film, two real resolutions (Emby -> one item, 2 MediaSources) ----
+cama1	movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 720p.mp4	clip:0:90:720
+cama1	movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 1080p.mp4	clip:0:90:1080
+-	movies/Caminandes - Llama Drama (Versions)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 1080p.mp4
