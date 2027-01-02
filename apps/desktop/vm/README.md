@@ -7,7 +7,7 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 
 | 路径 | 跑在哪 | 作用 |
 | --- | --- | --- |
-| `apps/desktop/vm/host/run-vm.ps1` | Windows | 启动 QEMU（`virtio-vga-gl` + GTK、whpx、ssh 2222 端口转发），`-Gui` 时自动调用下一行脚本 |
+| `apps/desktop/vm/host/run-vm.ps1` | Windows | 启动 QEMU：按 `-Name` 选一台 VM（`vm-qa` ssh 2222、`vm-dev` ssh 2223），每个名字一个 qcow2 overlay、backing file 是同一个 golden；`-Reset` 删掉 overlay 回出厂；`-Gui` 时自动调用下一行脚本 |
 | `apps/desktop/vm/host/move-vm-display.ps1` | Windows | 把 QEMU 窗口搬到专用虚拟显示器（`VDD by MTT`），去边框全屏，并向左外扩 1px 抵消窗口隐形边 |
 | `apps/desktop/vm/host/capture-vdd.ps1` | Windows | DPI-aware 截图：**按 QEMU 窗口自己的 rect 取**，取不到才退回副屏（VDD）/主屏；`-ResizeWidth 1817` 去掉 DWM 的 4/3 上采样，得到 guest 帧缓冲尺寸。**默认不动宿主焦点**（只有传 `-Focus` 才把窗口提到前台），窗口被挡住时拒绝出图并点名遮挡者 |
 | `apps/desktop/vm/host/install-host.ps1` | Windows | 把上面几个脚本复制到放 qcow2 的目录（`C:\Users\xjttt\vms\arch`），那边是实际运行副本 |
@@ -29,6 +29,45 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 | `apps/desktop/scripts/tvui-lock-auth.c` | Arch | PAM 认证 helper（`/usr/local/libexec/tvui-lock-auth`，setuid root） |
 
 宿主的 qcow2、`vms/arch/` 里的运行副本、screenshots 不在仓库里。
+
+## VM 池（vm-qa / vm-dev）
+
+一台 VM 一个 overlay，backing file 是同一份 golden：
+`C:\Users\xjttt\vms\arch\Arch-Linux-x86_64-basic.qcow2`（约 35 GB，**只读、不直接启动、不改它**）。
+overlay 在各自目录 `C:\Users\xjttt\vms\arch\<name>\<name>.qcow2`，几十 MB 起、按需长大；
+回滚到出厂就是删掉那个 overlay。
+
+| VM | ssh | 内存 / vCPU | 归谁 | 什么时候开 |
+| --- | --- | --- | --- | --- |
+| `vm-qa` | 2222 | 12288 MB / 8 | QA 独占（验收窗口） | QA 窗口才开 |
+| `vm-dev` | 2223 | 6144 MB / 6 | linux dev（F-42/mpv 复现、试装） | 平时开着 |
+
+**第三台暂不建，也不预留 2224 端口**：它没有对应职责。只有 QA 窗口和 linux dev 复现真撞在同一时段、
+且 headless 判据下沉（B）之后 VM 窗口仍然紧，才从同一 golden 起一台（三分钟的事），
+到那时再定名字和端口（`run-vm.ps1 -Name <name> -SshPort <port>`；名字没有默认端口时会直接报错）。
+
+```powershell
+# 起（第一次会自动建 overlay）；池里的 VM 开 GTK 窗口，不占专屏、不抢宿主焦点
+C:\Users\xjttt\vms\arch\run-vm.ps1 -Name vm-dev -Gui -Windowed
+C:\Users\xjttt\vms\arch\run-vm.ps1 -Name vm-qa -Gui    # QA 那台照旧全屏到专用屏（VDD）
+
+# 关（先干净关机，QEMU 随 guest 断电退出；同名 VM 还在跑时 run-vm.ps1 会报错、不会起第二份）
+ssh -p 2223 arch@127.0.0.1 'sudo systemctl poweroff'
+
+# 回滚到 golden（必须先关机；overlay 删了重建，VM 里装的东西/QA 状态全部丢掉）
+C:\Users\xjttt\vms\arch\run-vm.ps1 -Name vm-dev -Reset -Gui -Windowed
+```
+
+参数：`-Name`（`vm-qa` / `vm-dev`）、`-MemoryMB` / `-Cpus` / `-SshPort`（不传按表里给）、`-Reset`
+（先删 overlay）、`-Windowed`、`-NoGl`。
+
+golden 不要直接动：要给它装东西就在一台 overlay 里装好、关机，然后 `qemu-img commit` 把那个
+overlay 合回 golden（只写变化的簇，不拷 35 GB），再删掉 overlay 让各 VM 重建。
+
+宿主内存：31.1 GB 总，VM 全关时可用 ~16 GB，Docker Desktop 的 WSL 上限还是默认 16 GB
+（`.wslconfig` 还不存在）。**所以现在只开 vm-dev 一台**，别同时开 vm-qa；等 `.wslconfig`
+的 `memory=8GB` 批下来再谈同时开两台。实测 vm-dev（6144 MB）在宿主的 working set ~6.1 GB，
+拉起后宿主可用内存 15.8 → 10.5 GB。
 
 ## 接线
 
