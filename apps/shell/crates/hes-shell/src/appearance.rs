@@ -259,9 +259,9 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const CARD_TITLE_SIZE: f32 = 23.0;
     pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
     pub const CARD_SUB_SIZE: f32 = 19.0;
-    /// R3 blank poster: the monogram plate a card without artwork draws, the size of its initial,
-    /// and the dot that stands in when the label has no letter or digit to show.
-    pub const PLACEHOLDER_PLATE: f32 = 72.0;
+    /// P1-8: the size of the monogram a card without artwork centres in its tile, and the dot that
+    /// stands in when the label has no letter or digit to show. The tile is the art box itself now
+    /// (surface + hairline), so there is no inner plate to size.
     pub const PLACEHOLDER_INITIAL_SIZE: f32 = 34.0;
     pub const PLACEHOLDER_GLYPH: f32 = 8.0;
 

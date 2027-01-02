@@ -5281,38 +5281,35 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
     )
 }
 
-/// R3 "blank poster": what a card tile with no picture draws - a muted monogram plate (the
-/// item's initial, or a dot when the label has no letter or digit) on the raised surface, outlined
-/// with the theme's panel border. Every colour and size is a token, so it reads as a deliberate
-/// "no cover" mark in both themes instead of an empty rectangle.
+/// P1-8 (external visual design review, 2027-01-01): a card with no picture **is its own tile** -
+/// `--surface` with a hairline, and the first-letter monogram (or a dot when the label carries no
+/// letter or digit) centred in secondary ink. No inner frame, no purple: an inset plate inside the
+/// art box was the "inner frame" the review objected to.
 fn placeholder_tile(initial: Option<&str>, u: U, tokens: appearance::Tokens) -> Div {
-    let mut plate = div()
+    let tile = div()
         .flex()
-        .flex_none()
+        .size_full()
         .items_center()
         .justify_center()
-        .w(u.px(metrics::PLACEHOLDER_PLATE))
-        .h(u.px(metrics::PLACEHOLDER_PLATE))
         .rounded(u.px(tokens.card_radius))
-        .bg(rgb(tokens.surface_raised))
+        .bg(rgb(tokens.surface))
         .border_1()
         .border_color(rgba(
             (tokens.panel_border << 8) | (tokens.panel_border_alpha * 255.0).round() as u32,
         ));
-    plate = match initial {
-        Some(text) => plate
+    match initial {
+        Some(text) => tile
             .text_size(u.px(metrics::PLACEHOLDER_INITIAL_SIZE))
-            .font_weight(FontWeight::BOLD)
-            .text_color(rgb(tokens.text_muted))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(tokens.text_secondary))
             .child(text.to_string()),
-        None => plate.child(
+        None => tile.child(
             div()
                 .size(u.px(metrics::PLACEHOLDER_GLYPH))
                 .rounded_full()
-                .bg(rgb(tokens.text_muted)),
+                .bg(rgb(tokens.text_secondary)),
         ),
-    };
-    div().size_full().flex().items_center().justify_center().child(plate)
+    }
 }
 
 /// The overlay that just closed, kept for `OVERLAY_OUT` so it can still be drawn on its way out
