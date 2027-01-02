@@ -61,11 +61,21 @@ def _iso_ms(text: str) -> int:
 
 
 def _all_items(ctx: Ctx, home: dict | None = None) -> list[dict]:
-    """Every item ref the home screen hands the shell (all rows, all items)."""
+    """Every distinct card the home screen hands the shell (all rows, deduped by item id).
+
+    A card can legitimately sit in two rows — 继续看 and 全部 — so concatenating rows without
+    deduping counted the same item twice (QA round 28, G1).
+    """
     home = home or ctx.home()
     items: list[dict] = []
+    seen: set[str] = set()
     for row in home.get("rows", []):
-        items.extend(row.get("items", []))
+        for item in row.get("items", []):
+            item_id = item.get("id")
+            if item_id in seen:
+                continue
+            seen.add(item_id)
+            items.append(item)
     return items
 
 
@@ -537,15 +547,16 @@ def check_g5(ctx: Ctx) -> None:
     ctx.expect(len(set(ids)) == len(ids), f"recovery duplicated cards: {ids}")
 
 
-@check("O-14", "O-14 剧集不重复", "同名剧集只一张卡、children 4 集、详情有 seasons/primary", "linux dev")
+@check("O-14", "O-14 剧集不重复", "同一目录被两个源扫到：一张 series 卡、children 4 集、详情有 seasons/primary", "linux dev")
 def check_o14(ctx: Ctx) -> None:
     items = ctx.search("Blender")
     series = [i for i in items if i.get("kind") == "series"]
     ctx.expect(
         len(series) == 1,
         f"search 'Blender' returns {len(series)} series cards "
-        f"({[ (s.get('title'), s.get('sourceId')) for s in series ]}); the two folder sources point at "
-        "the same show and must collapse to one card",
+        f"({[(s.get('title'), s.get('sourceId')) for s in series]}); the `movies` and `series` "
+        "sources scan the same directory, and a series container is keyed on `series:` + that "
+        "absolute directory, so they must collapse to one card",
     )
     card = series[0]
     children = ctx.children(card["id"])
@@ -620,8 +631,10 @@ def check_photo(ctx: Ctx) -> None:
 
 @check("progress", "进度写入规则", "<2 s 不覆盖续播点、≥2 s 覆盖、≥95% 算看完、回来后回继续看", "linux dev")
 def check_progress(ctx: Ctx) -> None:
-    sample = _find(_all_items(ctx), "Sample")
-    ctx.expect(sample is not None, f"the movie 'Sample' is not on the home screen: {[i['title'] for i in _all_items(ctx)]}")
+    # The 全部 row is capped (12 of N), so a movie need not be on the home screen: resolve it
+    # through /v1/search instead (QA round 28).
+    sample = next((item for item in ctx.search("Sample") if item.get("title") == "Sample"), None)
+    ctx.expect(sample is not None, "search 'Sample' returned no movie titled 'Sample'")
     item_id = sample["id"]
 
     def report(position_ms: int, duration_ms: int = 12_000) -> None:

@@ -1,0 +1,15 @@
+=== commit lines ===
+Jan 02 04:19:50 archlinux hes-hub[3138]: hub:start t=0 commit=3ffd4bc
+Jan 02 04:19:52 archlinux hes-shell[3158]: shell:first_frame t=595 commit=3ffd4bc
+=== /v1/health ===
+{"ok":true,"revision":67,"version":"0.1.0"}
+=== /v1/lock ===
+{"enabled":false,"pinSet":false,"locked":false}
+=== /v1/sessions ===
+{"revision":1,"sessions":[]}
+=== mpv ===
+0
+0
+=== backup dirs ===
+/home/arch/hes-backup/197cea3-20270102-041029
+/home/arch/hes-backup/3ffd4bc-20270102-041907

@@ -1,0 +1,234 @@
+{
+  "run_at": "2027-01-02T04:21:07Z",
+  "hub_bin": "/home/arch/.local/bin/hes-hub",
+  "hub_version": null,
+  "checks": [
+    {
+      "id": "L1",
+      "criterion": "L1 首页有 LIVE 行",
+      "title": "直播行形状：一组一行、去重、不可播无 play",
+      "owners": "ip tv dev + linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "L2",
+      "criterion": "L2 有节目单的频道有 now/next",
+      "title": "EPG now/next + progressMs 由 hub 时钟算",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "L6",
+      "criterion": "L6 没有节目单的频道不说假话",
+      "title": "无 EPG 的频道 now/next 为空",
+      "owners": "ip tv dev + linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "O-13",
+      "criterion": "O-13 直播频道不写进度",
+      "title": "直播 plan 的 startPositionMs 恒为 0、不进继续看",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 1.21
+    },
+    {
+      "id": "I1",
+      "criterion": "I1 首页有 INPUT 行",
+      "title": "输入源行形状：卡数、无卡命、不出现在「全部」、children 一致",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "I2",
+      "criterion": "I2 确认切输入源",
+      "title": "actuate plan = select_input / target self / 无会话",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "I3",
+      "criterion": "I3 不再出现 app 图标",
+      "title": "/v1/apps 空、首页无 app 卡",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "G1",
+      "criterion": "G1 Google TV 源的形状",
+      "title": "android-tv 源 active、displayName=设备 id、令牌不外泄",
+      "owners": "ip tv dev + linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "G2",
+      "criterion": "G2 设备步骤由 hub 发出",
+      "title": "deeplink plan = open_intent / target 设备 / 设备收到 Bearer",
+      "owners": "Android TV dev + linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "G3",
+      "criterion": "G3 设备步骤失败",
+      "title": "坏包 409 + title/body/message 一致 + 退路只跑一次 + 无会话",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "O-15",
+      "criterion": "O-15 设备封面过 hub 代理",
+      "title": "artwork 是 hub 的 /v1/remote URL、匿名 200、带令牌回源",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "G4",
+      "criterion": "G4 设备掉线",
+      "title": "设备不应答 → 源 error + 两句文案 + Try again",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.8
+    },
+    {
+      "id": "G5",
+      "criterion": "G5 设备掉线不丢条目",
+      "title": "掉线期间条目仍在；回来不重复",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.31
+    },
+    {
+      "id": "O-14",
+      "criterion": "O-14 剧集不重复",
+      "title": "同一目录被两个源扫到：一张 series 卡、children 4 集、详情有 seasons/primary",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "photo",
+      "criterion": "照片卡没有 play",
+      "title": "photo：actions 无 play、runnable unsupported-format、play 被 409 拒",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.01
+    },
+    {
+      "id": "progress",
+      "criterion": "进度写入规则",
+      "title": "<2 s 不覆盖续播点、≥2 s 覆盖、≥95% 算看完、回来后回继续看",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.02
+    },
+    {
+      "id": "K1",
+      "criterion": "K1 锁屏默认关",
+      "title": "新库 /v1/lock = {enabled:false,pinSet:false,locked:false}",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "K5",
+      "criterion": "K5 对 PIN 解锁",
+      "title": "无 PIN 不能开、对 PIN 204 后 locked=false、错 PIN 401",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "K3",
+      "criterion": "K3 PIN 限流",
+      "title": "连错 4 次 401，第 5 次 429 + retryAfterMs",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "K6",
+      "criterion": "K6 PIN 不明文落盘",
+      "title": "data_dir 与 hub.toml 里没有 4 位 PIN 明文",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "K8",
+      "criterion": "K8 Restore defaults 不关锁屏",
+      "title": "外观恢复默认后 /v1/lock 不变",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "O-16",
+      "criterion": "O-16 revision 不倒退",
+      "title": "重启后 /v1/health revision 前进且与库里一致",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 1.91
+    },
+    {
+      "id": "steam",
+      "criterion": "Steam 本机库",
+      "title": "StateFlags 4/6/1 → ready/not-ready/not-installed、228980 不是游戏、缺库不报错",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "steam-config",
+      "criterion": "Steam 没配置时的文案",
+      "title": "配置错：不是 set up yet 标题 + 无主按钮 + 不是不应答",
+      "owners": "linux dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    },
+    {
+      "id": "R3",
+      "criterion": "远端库连不上的文案",
+      "title": "不应答的 Emby 源：一句 not answering + Try again",
+      "owners": "linux dev + ip tv dev",
+      "status": "pass",
+      "detail": "",
+      "seconds": 0.0
+    }
+  ],
+  "passed": 25,
+  "total": 25
+}

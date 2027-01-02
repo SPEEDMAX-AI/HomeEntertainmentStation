@@ -67,24 +67,25 @@ def write_fixtures(root: Path) -> dict:
     """Lay out every fixture file this set needs and return the paths the hub.toml wants."""
     fx = root / "fixtures"
     media = fx / "media"
-    movies = media / "movies"
-    series = media / "series"
+    library = media / "library"
     photos = media / "photos"
     live = fx / "live"
     steam = fx / "steam"
     steam2 = fx / "steam-lib2"
 
     # --- folders. The folder connector only reads the filesystem: any bytes count as a video.
-    _write(movies / "Sample.mp4", b"not a real video\n")
-    _write(movies / "Second Clip.mp4", b"also not a real video\n")
-    # The same series sits under BOTH sources (O-14): it must still be one series card.
-    for name in ("movies", "series"):
-        for episode in (1, 2, 3, 4):
-            _write(
-                media / name / "Blender Shorts" / f"Blender Shorts S01E0{episode}.mp4",
-                b"episode bytes\n",
-            )
-    _write(series / "Blender Shorts" / "poster.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 32)
+    _write(library / "Sample.mp4", b"not a real video\n")
+    _write(library / "Second Clip.mp4", b"also not a real video\n")
+    # One show in ONE directory, scanned by two sources (`movies` with library_kind=movie and
+    # `series` with library_kind=series). That is the O-14 case: a series container is keyed on
+    # `series:` + the absolute directory, so the two sources must share one card and four episodes
+    # (two different directories would be two shows by design).
+    for episode in (1, 2, 3, 4):
+        _write(
+            library / "Blender Shorts" / f"Blender Shorts S01E0{episode}.mp4",
+            b"episode bytes\n",
+        )
+    _write(library / "Blender Shorts" / "poster.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 32)
     _write(photos / "Album One" / "Sunset.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 64)
     _write(photos / "Album One" / "Beach.jpg", b"\xff\xd8\xff\xe0" + b"\0" * 64)
 
@@ -104,7 +105,7 @@ def write_fixtures(root: Path) -> dict:
         "",
     ]
     _write(live / "epg.xml", "\n".join(epg))
-    sample_file = (movies / "Sample.mp4").resolve()
+    sample_file = (library / "Sample.mp4").resolve()
     m3u = [
         f'#EXTM3U x-tvg-url="{live / "epg.xml"}"',
         '#EXTINF:-1 tvg-id="qa.one" tvg-name="Channel One" tvg-chno="101" group-title="News",Channel One',
@@ -160,8 +161,7 @@ def write_fixtures(root: Path) -> dict:
     manifest(steam2, "901004", "Fixture Uninstalled", 1, 0)
 
     return {
-        "movies": movies,
-        "series": series,
+        "library": library,
         "photos": photos,
         "live_m3u": live / "iptv.m3u",
         "live_noepg": live / "iptv-noepg.m3u",
@@ -186,6 +186,10 @@ class FakeDevice:
     def __init__(self, port: int | None = None) -> None:
         self.port = port or free_port()
         self.requests: list[dict] = []
+        # True while `stop()` has taken the TV off the network. Established connections must not
+        # keep answering (G4/G5): without this a keep-alive connection the hub already holds goes
+        # on being served and the refresh legitimately succeeds.
+        self.down = False
         device = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -201,13 +205,24 @@ class FakeDevice:
                 self.send_response(status)
                 self.send_header("content-type", content_type)
                 self.send_header("content-length", str(len(body)))
+                # Never keep the connection alive: a client that pooled one would keep talking to a
+                # device that is supposed to be gone.
+                self.send_header("connection", "close")
+                self.close_connection = True
                 self.end_headers()
                 self.wfile.write(body)
+
+            def _gone(self) -> bool:
+                return device.down
 
             def do_GET(self):
                 device.requests.append(
                     {"method": "GET", "path": self.path, "auth": self.headers.get("authorization")}
                 )
+                if self._gone():
+                    self._send(503, b'{"error":{"code":"UNREACHABLE","message":"device is down"}}',
+                               "application/json")
+                    return
                 if not self._authorized():
                     self._send(
                         401,
@@ -219,7 +234,7 @@ class FakeDevice:
                     self._send(200, json.dumps(device.watching()).encode(), "application/json")
                     return
                 if self.path.startswith("/v1/assets/"):
-                    self._send(200, self.JPEG, "image/jpeg")
+                    self._send(200, device.JPEG, "image/jpeg")
                     return
                 self._send(404, b"{}", "application/json")
 
@@ -244,6 +259,10 @@ class FakeDevice:
                         b'{"error":{"code":"UNAUTHORIZED","message":"Device token required"}}',
                         "application/json",
                     )
+                    return
+                if self._gone():
+                    self._send(503, b'{"error":{"code":"UNREACHABLE","message":"device is down"}}',
+                               "application/json")
                     return
                 if self.path != "/d1/execute":
                     self._send(404, b"{}", "application/json")
@@ -311,7 +330,8 @@ class FakeDevice:
         }
 
     def stop(self) -> None:
-        """Close the socket: every call fails, the way `adb forward --remove` makes the TV vanish."""
+        """Take the TV off the network: no new connections, and nothing established answers either."""
+        self.down = True
         self.httpd.shutdown()
         self.httpd.server_close()
 
@@ -358,13 +378,15 @@ class Hub:
             "[[sources]]",
             'id = "movies"',
             'connector = "folder"',
-            f'location = "{f["movies"]}"',
+            f'location = "{f["library"]}"',
             'library_kind = "movie"',
             "",
+            "# Same directory, a second source: the series container is keyed on the absolute",
+            "# directory, so the two sources must produce ONE series card (O-14).",
             "[[sources]]",
             'id = "series"',
             'connector = "folder"',
-            f'location = "{f["series"]}"',
+            f'location = "{f["library"]}"',
             'library_kind = "series"',
             "",
             "[[sources]]",
@@ -396,10 +418,13 @@ class Hub:
             'connector = "steam"',
             'location = ""',
             "",
+            "# Configured (has credentials) but nothing listens on that port: an outage, not a",
+            "# missing setting — the outage wording is what R3 is about.",
             "[[sources]]",
             'id = "emby-dead"',
             'connector = "emby"',
             f'location = "http://127.0.0.1:{self.dead_emby_port}"',
+            'options = { username = "headless", password = "headless" }',
             "",
             "[[devices]]",
             'id = "self"',
