@@ -37,7 +37,7 @@
 | 2 | `origin/feat/dev-image-mpv-ffmpeg`（**环境线 出笔**） | **`4b5f5dc`** | dev 镜像加 `mpv` + `ffmpeg`（`Dockerfile` 一行 `pacman`，`README` 新增 Player 行 + 「What it cannot verify」里的 caveat：容器 Vulkan 是 d3d12/dzn、ALSA 是 null → 只算参数/生命周期/`cfg(unix)` 证据，**不是 F-42 virgl 冻结、硬件解码、4K、性能的判据**；实测镜像 5054→**5619 MB**，mpv 0.42.0、ffmpeg 9.1） | 单笔、只改 `apps/hub/deploy/dev/{Dockerfile,README.md}`（+14/-4）；试合无冲突；不动 Rust（hub 41 / shell 5 套件全绿） |
 | 3 | `origin/fix/dev-container-gpu-env`（**环境线 出笔**） | **`2899928`** | `entry.sh` 把 `DISPLAY`/`VK_DRIVER_FILES`/`VK_ICD_FILENAMES`/`LD_LIBRARY_PATH`（及 `LIBGL_ALWAYS_SOFTWARE` 如果设了）写进 `/etc/profile.d/hes-gpu.sh` 并从 `/root/.bashrc` 「`docker exec` 进来的 shell 看不到这些变量 → `VK_ERROR_INITIALIZATION_FAILED`、mpv/vulkaninfo 默默回退 llvmpipe」；README 记一段 | 单笔、只改 `apps/hub/deploy/dev/{entry.sh,README.md}`（+20）；试合无冲突；不动 Rust |
 | 4 | `origin/fix/guest-tvui-session-align`（**环境线 出笔**） | **`8692530`** | 仓库里的 `apps/desktop/vm/guest/tvui-session.sh` 对齐 golden：`systemctl --user restart hes-shell.service`（unit 名存在：`apps/hub/deploy/systemd/hes-shell.service`）；**开机不起** focus 监视 / `steam -silent` / AVD（D15：AVD-in-VM 只在 E2E 验收窗口）；README 同步 | 单笔、只改 `apps/desktop/vm/{README.md,guest/tvui-session.sh}`（+20/-29）；试合无冲突；不动 Rust |
-| 5 | `origin/qa/v0.2-acceptance`（**QA 线 出笔**，R1 #1 的修正） | **`0b170e7`** | R1 #1（`a95970c`）之后四笔：`c679818`（假设备 JPEG 走 `device.JPEG`）+ `1501ed2`（**round 28 的 7 条失败全是判据/夹具问题**：`_all_items` 按 item id 去重、O-14 改用**同一个目录**两个源、`progress` 改走 `/v1/search`（`全部` 行封顶 12）、`emby-dead` 配上 credentials（考 outage 文案）、`FakeDevice.stop()` 真把连接闭上 + `connection: close`、资产图 JPEG 取对对象）+ 两轮证据（`artifacts/qa/v0.2/round-197cea3/`、`round-3ffd4bc/`）与交接文档 | 只 `qa/**` + `artifacts/**` + `docs/**`，**无产品代码**；试合无冲突；**改后的判据在已装的 `3ffd4bc` 上跑出 25/25**（发版线跑的，证据在 `round-3ffd4bc/`） |
+| 5 | `origin/qa/v0.2-acceptance`（**QA 线 出笔**，R1 #1 的修正） | **`95478a6`** | R1 #1（`a95970c`）之后五笔：`c679818`（假设备 JPEG 走 `device.JPEG`）+ `1501ed2`（**round 28 的 7 条失败全是判据/夹具问题**：`_all_items` 按 item id 去重、O-14 改用**同一个目录**两个源、`progress` 改走 `/v1/search`（`全部` 行封顶 12）、`emby-dead` 配上 credentials（考 outage 文案）、`FakeDevice.stop()` 真把连接闭上 + `connection: close`、资产图 JPEG 取对对象）+ `0b170e7`（round 29 证据）+ `95478a6`（docs：§0 表下加「headless 集 25/25 on `3ffd4bc`」与覆盖行清单、交接页状态改指向 `round-3ffd4bc`、明写 `dev` 里是旧判据集） | 只 `qa/**` + `artifacts/**` + `docs/**`，**无产品代码**；试合无冲突；**改后的判据在已装的 `3ffd4bc` 上跑出 25/25**（发版线跑的，证据在 `round-3ffd4bc/`） |
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
@@ -50,3 +50,4 @@
 
 - **R*n* — 标题**：基线 sha、表（# / 分支 / sha / 改了什么 / 守门）、绿门结果、还欠什么。
 - 新条目只能由**架构线**追加；发版线发现表外分支想合，先回消息问。
+- **只改判据/夹具/测试代码的分支，入单前先要一次真实运行输出**（round 28 → 29 的 18/25 → 25/25 就是教训：首次真跑几乎一定有校准）。
