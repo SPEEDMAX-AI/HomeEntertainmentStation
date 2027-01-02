@@ -1,0 +1,36 @@
+{
+  "planId": "pl_5d2722858fff",
+  "action": "play",
+  "itemId": "19e7b45f-b558-4fd9-bd83-927ea379abe2",
+  "itemKind": "movie",
+  "issuedAt": "2027-01-02T01:40:48Z",
+  "expiresAt": "2027-01-02T01:41:48Z",
+  "session": null,
+  "steps": [
+    {
+      "id": "s1",
+      "target": "tv-avd",
+      "op": "open_intent",
+      "when": "immediate",
+      "timeoutMs": 10000,
+      "params": {
+        "component": null,
+        "extras": {},
+        "package": "com.speedtv.qa.mediafixture",
+        "uri": "intent:#Intent;action=com.netflix.ninja.action.PLAY;package=com.netflix.ninja;end"
+      },
+      "onFailure": {
+        "op": "open_intent",
+        "params": {
+          "package": "com.speedtv.qa.mediafixture",
+          "uri": ""
+        }
+      }
+    }
+  ],
+  "onStepFailure": "abort",
+  "ui": {
+    "hint": null,
+    "focus": null
+  }
+}
