@@ -59,7 +59,7 @@ pub fn source_config_error_copy(
         )
     };
     SourceConfigErrorCopy {
-        title: format!("{title_name} isn't set up yet"),
+        title: format!("{title_name} isn’t set up yet"),
         body,
     }
 }
@@ -88,7 +88,7 @@ mod tests {
             0,
             "this source needs a token, or a username and password",
         );
-        assert_eq!(copy.title, "emby-toml isn't set up yet");
+        assert_eq!(copy.title, "emby-toml isn’t set up yet");
         assert!(
             copy.body.contains("needs a token, or a username and password"),
             "{}",
@@ -104,7 +104,7 @@ mod tests {
 
         // 没名字 / 没原因也不出半截话。
         let copy = source_config_error_copy("  ", 0, "");
-        assert_eq!(copy.title, "This source isn't set up yet");
+        assert_eq!(copy.title, "This source isn’t set up yet");
         assert_eq!(
             copy.body,
             "The hub is missing a setting it needs for this source. Nothing has been scanned from it yet."

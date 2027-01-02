@@ -148,7 +148,12 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
   of the drive letter - stripping every leading slash turned every `file://` source into a relative
   path on Linux (F-32).
   Channel URLs are playable when they are `http(s)` or `file://` (mpv handles both); `rtp://`,
-  `udp://`, `rtsp://` and empty entries are `offline`.
+  `udp://`, `rtsp://` and empty entries are `offline`. A `file://` channel URL is spelled the same
+  way everywhere it is read - **one rule, `hes_core::local_path`**, used by the connector, by the
+  hub's media endpoint (`media_stream`) and by the plan-time playability probe
+  (`hes-actions::ExtensionProbe`). The probe used to hand the raw `file:///…/loop-1.mp4` string to
+  `fs::metadata`, so every local channel came back `NOT_PLAYABLE 读不到文件` before a session
+  existed (F-35); a file that is really missing is still `NOT_PLAYABLE` with the same sentence.
 - **Header leniency**: leading comment lines above `#EXTM3U` are accepted (providers and the QA
   fixture both write a banner there); anything that is not a comment before the header is an error.
 - **Duplicates by channel identity**: `tvg-id` when present, else the display name; the first entry
@@ -411,7 +416,7 @@ options = { coresDir = "/home/hes/cores", biosDir = "/home/hes/bios" }
   new path (`hes-hub::supervisor` and `hub::source_entry_tests` unit tests).
 - **A configuration error is not an outage.** When a connector refuses a source because a field is
   missing or wrong (`ConnectorError::Config`), `last_error` is stored as `config: <the connector's
-  sentence>` and `GET /v1/sources` gets its own copy: title `<name> isn't set up yet`, a body that
+  sentence>` and `GET /v1/sources` gets its own copy: title `<name> isn’t set up yet`, a body that
   names what is missing, `state: "error"`, and **no `action`** - a Try-again button cannot fix a
   missing setting (`hes_core::source_config_error_copy`). An unreachable server and rejected
   credentials keep `Emby is not answering` / `Emby rejected the sign-in` with `Try again`. A source

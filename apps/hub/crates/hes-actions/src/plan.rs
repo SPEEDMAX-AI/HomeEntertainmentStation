@@ -892,6 +892,49 @@ mod tests {
     }
 
     #[test]
+    fn a_live_channel_written_as_a_file_url_solves_to_a_play_plan() {
+        // F-35：直播夹具的频道 URL 是 `file:///…/loop-1.mp4`。plan 期的探测必须先按
+        // 同一条 `local_path` 规则把它解成路径，否则 `fs::metadata("file://…")` 必
+        // ENOENT，一个本地能放的文件在 plan 阶段就 409 NOT_PLAYABLE。
+        let probe = ExtensionProbe;
+        let dir = std::env::temp_dir().join("hes-actions-plan-live-file-url");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("loop-1.mp4");
+        std::fs::write(&file, b"fake channel bytes").unwrap();
+        let text = file.to_string_lossy().replace('\\', "/");
+        let url = if text.starts_with('/') {
+            format!("file://{text}")
+        } else {
+            format!("file:///{text}")
+        };
+        let mut item = movie_item(&url);
+        item.kind = ItemKind::Channel;
+        item.title = "Looped test channel".into();
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .expect("a file:// channel solves to a play plan");
+        assert_eq!(solved.plan.action, WireActionKind::Play);
+        assert_eq!(solved.plan.steps[0].op, "play");
+        assert!(matches!(solved.effect, PlanEffect::StartPlayback { .. }));
+
+        // 文件不在：仍是 409 NOT_PLAYABLE，文案还是「读不到文件」。
+        let mut missing = item.clone();
+        missing.offers[0].locator = url.replace("loop-1.mp4", "gone.mp4");
+        let err = solve(
+            &ctx,
+            &SolveRequest { item: &missing, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+        assert_eq!(err.reason_code(), Some("offline"));
+        assert!(err.to_string().starts_with("读不到文件"), "{err}");
+    }
+
+    #[test]
     fn not_installed_game_is_refused_without_a_plan() {
         let probe = ExtensionProbe;
         let item = game_item("304430", RunnableState::NotInstalled);

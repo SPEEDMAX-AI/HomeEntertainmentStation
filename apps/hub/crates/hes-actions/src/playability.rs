@@ -79,6 +79,16 @@ impl MediaProbe for ExtensionProbe {
             return ProbeResult::Playable;
         }
 
+        // `file:///…` 是本地路径的 URL 写法（直播夹具的频道 URL 就这么写，QA F-35）：先按
+        // **和媒体端点同一条规则**（[`hes_core::local_path`]）解成路径，再判扩展名和文件
+        // 在不在。把整串 `file://…` 交给 `fs::metadata` 必然 ENOENT，plan 阶段就 409 了。
+        let path = hes_core::local_path(locator);
+        let locator = path
+            .as_deref()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| locator.to_owned());
+        let locator = locator.as_str();
+
         let Some(ext) = Self::extension_of(locator) else {
             return ProbeResult::Unsupported(format!("无扩展名，认不出格式：{locator}"));
         };
@@ -145,5 +155,30 @@ mod tests {
         std::fs::write(&file, b"not really a movie").unwrap();
         let probe = ExtensionProbe;
         assert!(probe.probe(file.to_str().unwrap()).is_playable());
+    }
+
+    #[test]
+    fn a_file_url_is_judged_as_the_file_it_points_at() {
+        // F-35：直播夹具的频道 URL 写成 `file:///…/loop-1.mp4`；探测必须把它解成路径，
+        // 否则 `fs::metadata("file://…")` 必 ENOENT，好端端的本地频道 409。
+        let dir = std::env::temp_dir().join("hes-actions-probe-file-url");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("loop-1.mp4");
+        std::fs::write(&file, b"fake channel bytes").unwrap();
+        let text = file.to_string_lossy().replace('\\', "/");
+        let url = if text.starts_with('/') {
+            format!("file://{text}")
+        } else {
+            format!("file:///{text}")
+        };
+        let probe = ExtensionProbe;
+        assert_eq!(probe.probe(&url), ProbeResult::Playable, "{url}");
+
+        // 文件不在：仍是「字节取不到」，文案照旧是「读不到文件」。
+        let missing = url.replace("loop-1.mp4", "gone.mp4");
+        let result = probe.probe(&missing);
+        assert!(matches!(result, ProbeResult::Unreadable(_)), "got {result:?}");
+        assert_eq!(result.reason_code(), Some("offline"));
+        assert!(result.reason().unwrap().starts_with("读不到文件"), "{result:?}");
     }
 }

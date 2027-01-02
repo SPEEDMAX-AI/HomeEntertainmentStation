@@ -1279,7 +1279,9 @@ impl HubApi for Hub {
             return self.remote_stream(&item, &remote);
         }
         // 直播的本地夹具可以用 `file://` 写频道 URL（直播连接器允许）；这里就是本地文件。
-        let locator = hes_connectors::live::local_path(&locator)
+        // 归一化只此一条规则（`hes_core::local_path`）：plan 期的可播性探测（`ExtensionProbe`）
+        // 用的是同一条，否则一个 `file://` 频道在 plan 阶段就 409（F-35）。
+        let locator = hes_core::local_path(&locator)
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or(locator);
         let content_type = match locator.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
@@ -1532,6 +1534,33 @@ mod hub_probe_tests {
             ProbeResult::Unsupported(_)
         ));
     }
+
+    #[test]
+    fn a_file_url_channel_is_probed_as_the_file_it_points_at() {
+        // F-35：直播夹具的频道 URL 是 `file:///…/loop-1.mp4`。plan 阶段的可播性探测
+        // 和媒体端点（`media_stream`）走同一条 `local_path` 规则，才不会把好端端的
+        // 本地频道 409 掉。
+        let dir = std::env::temp_dir().join("hes-hub-probe-file-url");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("loop-1.mp4");
+        std::fs::write(&file, b"fake channel bytes").unwrap();
+        let text = file.to_string_lossy().replace('\\', "/");
+        let url = if text.starts_with('/') {
+            format!("file://{text}")
+        } else {
+            format!("file:///{text}")
+        };
+        assert_eq!(HubProbe.probe(&url), ProbeResult::Playable, "{url}");
+
+        // 文件不在：仍是「字节取不到」，文案还是「读不到文件」。
+        let missing = url.replace("loop-1.mp4", "gone.mp4");
+        let result = HubProbe.probe(&missing);
+        assert!(matches!(result, ProbeResult::Unreadable(_)), "got {result:?}");
+        assert!(
+            result.reason().unwrap().starts_with("读不到文件"),
+            "{result:?}"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1606,7 +1635,7 @@ mod source_entry_tests {
             0,
         );
         let copy = source_error_copy(&config, "emby-toml").expect("copy");
-        assert_eq!(copy.title, "emby-toml isn't set up yet");
+        assert_eq!(copy.title, "emby-toml isn’t set up yet");
         assert!(
             copy.body.contains("needs a token, or a username and password"),
             "{}",
@@ -1628,7 +1657,7 @@ mod source_entry_tests {
             0,
         );
         let copy = source_error_copy(&live, "IPTV").expect("copy");
-        assert_eq!(copy.title, "IPTV isn't set up yet");
+        assert_eq!(copy.title, "IPTV isn’t set up yet");
         assert_eq!(copy.action, None);
     }
 

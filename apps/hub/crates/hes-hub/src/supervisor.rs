@@ -508,7 +508,7 @@ mod tests {
             .expect("the source is listed");
         assert_eq!(entry.state, hes_proto::SourceState::Error);
         let error = entry.error.as_ref().expect("a config error has its own copy");
-        assert!(error.title.ends_with("isn't set up yet"), "{}", error.title);
+        assert!(error.title.ends_with("isn’t set up yet"), "{}", error.title);
         assert!(
             error.body.contains("needs a token, or a username and password"),
             "{}",
