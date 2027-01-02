@@ -1,6 +1,6 @@
 # Design mocks - the React app is the source
 
-> **Status (after #1c).** The hand-written HTML frame set is retired. `app/` is the design source: one data fixture per frame in `app/src/fixtures/<frame>.js`, shared components and family views in `app/src/`, CSS in `mock.css` + per-family sheets. The 67 PNGs moved to `baseline/` and are the golden regression baseline: `cd app && node scripts/export.mjs` renders every fixture and compares it against `baseline/<frame>.png`, printing one line per frame (67 of 67 identical). Open a frame with `npm run dev` and `?frame=<id>`. References to `*.html` frames in the historical notes and `DEMAND-*.md` files below are records of the retired set; the equivalent today is the fixture id and `baseline/<frame>.png`.
+> **Status (after #1c).** The hand-written HTML frame set is retired. `app/` is the design source: one data fixture per frame in `app/src/fixtures/<frame>.js`, shared components and family views in `app/src/`, CSS in `mock.css` + per-family sheets. The 68 PNGs moved to `baseline/` and are the golden regression baseline: `cd app && node scripts/export.mjs` renders every fixture and compares it against `baseline/<frame>.png`, printing one line per frame (68 of 68 identical). Open a frame with `npm run dev` and `?frame=<id>`. References to `*.html` frames in the historical notes and `DEMAND-*.md` files below are records of the retired set; the equivalent today is the fixture id and `baseline/<frame>.png`.
 
 1920×1080 frames for a 10-foot remote UI. Open `app/` in a browser for the gallery, or any screen file on its own. Screenshots of each frame sit next to it as `.png`.
 
@@ -203,7 +203,7 @@ The top bar's round logo is `apps/web-launcher-mock/design-system/assets/logo_av
 
 ## Component app (R5 #1, stage 0)
 
-`app/` is the React + Vite app the frames are being ported into: shared components (`TopBar`, `RowHead`, `Card`, `Poster`, `ListItem`, `FocusRing`, `Dialog`, `Keypad`, `ProgressBar`), one data fixture per frame and the scripted Chrome-headless export with its pixel diff (`npm run export`). Slice 0 ported `01-home`; the port is closed at 67 of 67 frames and the hand-written HTML set is retired. Run and contract: `app/README.md`. See also **open for v0.3** above: B progress off the accent colour, C open list rows, D type floors and `.screen.dense`, E the `--ink-3` / `--panel` / `.switch.on` tokens and the missing red `!` on lock `102` - the port keeps those as tokens/props so they stay one-file changes.
+`app/` is the React + Vite app the frames are being ported into: shared components (`TopBar`, `RowHead`, `Card`, `Poster`, `ListItem`, `FocusRing`, `Dialog`, `Keypad`, `ProgressBar`), one data fixture per frame and the scripted Chrome-headless export with its pixel diff (`npm run export`). Slice 0 ported `01-home`; the port is closed at 68 of 68 frames and the hand-written HTML set is retired. Run and contract: `app/README.md`. See also **open for v0.3** above: B progress off the accent colour, C open list rows, D type floors and `.screen.dense`, E the `--ink-3` / `--panel` / `.switch.on` tokens and the missing red `!` on lock `102` - the port keeps those as tokens/props so they stay one-file changes.
 
 ## Leftovers from the v0.2 pass (R4 #65)
 

@@ -1,7 +1,9 @@
 // Frame fixture - data only. No markup, no classes, no sizes.
 //
-// 50-live-rows: HomeRow.kind = LIVE - one row per group, Favourites and Recent
-// first, then a playlist group. A card is a channel: no poster art, so the art
+// 50-live-rows: HomeRow.kind = LIVE - one row per group, and the home carries at
+// most five of them (R6 #3): Favourites, Recent and the **three** playlist groups
+// with the most channels (ties in playlist order). Every other group stays
+// reachable on the Live TV page. A card is a channel: no poster art, so the art
 // box carries the channel number the hub sends (live.number) and a stroked TV
 // glyph. The second line is the hub's now, the bar its progress. Every row ends
 // in its viewAll card, which opens that group's channels (51).
@@ -19,7 +21,7 @@ export default {
     tag: 'SPEC',
     num: 'v0.2 · 50',
     name: 'Live rows',
-    note: "HomeRow.kind = LIVE: one row per group. Card = channel, second line is the hub's now, the bar is its progressMs. Favourites and Recent first.",
+    note: 'HomeRow.kind = LIVE, capped: Favourites + Recent + the top 3 groups by channel count; the rest stay in Live TV. Card = channel, bar = progressMs.',
   },
   screen: {
     // Three live rows plus the channel sub-line need the tighter scroller
@@ -37,7 +39,7 @@ export default {
       {
         title: 'Favourites',
         meta: 5,
-        specTag: 'Live · one row per group · viewAll card ends each row',
+        specTag: 'Capped: Favourites + Recent + top 3 groups · rest in Live TV',
         cards: [
           { variant: 'lv', icon: 'live-tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55, focus: { id: 'favourites/ch-1', flag: 'Focus' } },
           { variant: 'lv', icon: 'live-tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
