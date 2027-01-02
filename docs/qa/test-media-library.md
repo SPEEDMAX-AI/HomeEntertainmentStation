@@ -53,6 +53,22 @@ qa/.media/
    show (iTunes gives the newest episode's date, not the start year — not guessed), and the
    characters Windows refuses in a file name are replaced in the stem (the real title lives in
    the `.nfo`, which the hub prefers over the name).
+6. **Steam shelf (real games, fake `steamapps` tree)** — the hub's steam connector reads local
+   files only (`steamapps/libraryfolders.vdf` + `appmanifest_<appid>.acf`); the manifest carries
+   the appid and the appid then pulls the rest from two public, key-less endpoints: Steam's store
+   `appdetails` (`short_description` → overview, `genres`, `release_date` → year, `developers` /
+   `publishers` → credits) and Steam's CDN (`library_600x900_2x.jpg` poster, `header.jpg`
+   backdrop — the connector builds those URLs itself). `python qa/v02/media/steam_library.py
+   --root qa/.media/library/Steam --report qa/.media/_source/steam-report.json` writes the
+   manifests + `libraryfolders.vdf`; the report lists appid, store title, year, genres, credits,
+   overview length and the CDN HTTP status for each. Six games, 2022–2025: ELDEN RING, Balatro,
+   ANIMAL WELL, Hollow Knight: Silksong, Clair Obscur: Expedition 33, Split Fiction — all
+   `StateFlags=4` (fully installed), two with a `LastPlayed` so the recently-played row has cards.
+   **No Steam client and no install** (no `steamapps/common/`, nothing launches; `SizeOnDisk` is
+   hand-set because the store API has no install size), and **no API key**. The one requirement is
+   on the VM, not on this script: outbound HTTPS to `store.steampowered.com` and
+   `cdn.cloudflare.steamstatic.com` — without it the cards still scan but overview, genres, year,
+   credits and artwork stay empty.
 
 ## Share it to the VM (SMB via Docker on the Windows host)
 
@@ -93,6 +109,19 @@ world-readable (`0644/0755`) — Jellyfin runs as `jellyfin` and Emby as a dynam
   ```
 
   (`library_kind` is the TOML key; the connector schema spells the same field `libraryKind`.)
+
+  The Steam shelf is its own source (`steam` sources are not created through `POST /v1/sources`):
+
+  ```toml
+  [[sources]]
+  id = "steam"
+  connector = "steam"
+  location = "/mnt/hes-qa-media/library/Steam"
+  ```
+
+  It replaces the four `9010xx` fixture games (`Fixture Installed One`, …) that carry no appid, so
+  their cards showed no metadata. Those fixtures stay in `qa/v02/api/harness.py` for the headless
+  StateFlags 4 / 6 / 1 checks; they are not part of the library.
 
 ## The catalogue (recent titles, 2022–2026)
 
@@ -135,6 +164,41 @@ misses come from. Two known gaps on the folder route, reported not worked around
   container (per-episode `.nfo` is read). The same shows via emby/jellyfin are 3/3.
 - **one series per `Season NN` directory** — the connector builds the series key from the episode's
   own directory, so 3 shows with 2 seasons each come back as 6 series (hub-side row, R4 #40).
+
+### After the one-source cleanup and the `hub.db` reset (2027-01-02)
+
+R4 #48 (`DELETE /v1/sources/<id>` disables a source, it does not delete its rows):
+`hes-store/src/repo.rs::items_for_home` filters `IFNULL(s.enabled, 1) = 1`, so a **disabled
+source's rows stay in `items`** (and keep their progress) while they leave `/v1/home`. A
+`group by title` over the DB therefore still counted 157 duplicated titles (`Aakasamlo Oka Tara`
+×3) after the cleanup — those are the contract-kept rows, not cards on the wall. The manager's
+ruling (option b) was a fresh `hub.db` and one source per media type:
+
+| source | items after the reset |
+|---|---|
+| `emby` | 132 (movies + TV + the 14 old fixture movies) |
+| `qa-library-music` | 83 |
+| `qa-library-photos` | 44 |
+| `qa-library-podcasts` | 13 |
+| `qa-library-live` | 40 |
+| `steam` | 4 fixture games at the read (6 from the Steam shelf once the source is re-pointed) |
+| `inputs:self` | 2 |
+| `android-tv:tv-avd` | error, 0 |
+
+`GET /v1/items/all/children` on that DB: **107 cards, 0 duplicate titles** (`by source: emby 103,
+steam 4`). The per-kind poster/overview/year table above was read before the reset; a
+`completeness.py` run on the reset DB is the follow-up reading.
+
+**After the `f5b603c` install** (R4 #44 — series-owned episodes off the `all` wall — and R5 #15),
+the same read is **61 cards: movie 54, series 3, game 4, 0 episodes, 0 duplicate titles**
+(`emby` 57 + `steam` 4). The 107 → 61 difference is exactly the 46 episodes the `all` wall used
+to carry; movies, series and games are unchanged. That is the wall the re-shoot reads.
+
+**From R4 #48 (`bfa7c8a`, hub) on, a fresh `hub.db` is no longer the tool for dropping a source**:
+deleting the `[[sources]]` entry from `hub.toml` and restarting the hub disables it at once, and
+its rows leave `/v1/home` and `/v1/search` (the rows stay in `items` — the contract above). Two
+edges to know: an API-deleted source that is **still declared** in `hub.toml` comes back on the
+next restart, and an **unreachable remote** keeps its rows on purpose.
 
 ## The other types (music, photos, podcasts, IPTV)
 
