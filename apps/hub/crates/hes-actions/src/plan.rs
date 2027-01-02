@@ -16,12 +16,18 @@
 //! 就是解这一步的唯一入口，产出的 `Step` 绑在目标设备上、没有会话；hub 把它 POST 到
 //! `<device>/d1/execute`。设备步骤解不出来（连接器说它没有这一步）就是**没有 plan**，
 //! 绝不拿一份只能失败的 plan 去让用户按。
+//!
+//! v0.2 还补了多媒体的两个参数（A4：进 `open`/`play` 的 `params`，不新增 op）：
+//!
+//! - 相册的 `open` 带 `orderedIds`（幻灯顺序，就是 `GET /v1/items/<album>/children` 那份）；
+//! - 从专辑里播的歌带 `queue`（整张专辑的曲目，`GET /v1/sessions` 把它回给壳）。
 
 use chrono::{DateTime, Duration, Utc};
 use hes_connector_api::{ConnectorRegistry, DeviceStep};
 use hes_core::{
-    ActionPlan, Availability, DeviceId, ErrorCode, Item, ItemId, PlanUi, RunnableState, Session,
-    SessionId, Step, StepFailure, StepWhen, UserState, WireActionKind,
+    ActionPlan, Availability, DeviceId, ErrorCode, Item, ItemId, ItemWithUserState, PlanUi,
+    QueueEntry, RunnableState, Session, SessionId, Step, StepFailure, StepWhen, UserState,
+    WireActionKind,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -116,6 +122,9 @@ pub struct SolveRequest<'a> {
     /// 这条目的 offer 要交给哪台设备执行（`hub.toml` 的 `[[devices]]`）。`None` = 这台盒子
     /// 自己执行（`play` / `launch_steam`）。有值 = 设备步骤（deeplink / 切输入），hub 负责发过去。
     pub device_target: Option<&'a DeviceId>,
+    /// 整个库的条目（`items_for_home`）：相册的幻灯顺序和专辑的播放队列都要从父子关系里算，
+    /// 求解器自己不查库。
+    pub library: &'a [ItemWithUserState],
 }
 
 /// plan 被接受后 hub 要做的**唯一**一件事。hub 的 executor 只认这三个分支。
@@ -137,6 +146,8 @@ pub enum PlanEffect {
         device_id: String,
         step: DeviceStep,
     },
+    /// plan 是给壳自己执行的（相册幻灯）：hub 不起来什么，也没有会话。
+    Nothing,
 }
 
 #[derive(Debug, Clone)]
@@ -161,14 +172,13 @@ pub fn solve(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPla
                 solve_play(ctx, req)
             }
         }
-        // v0.1 的首页只有「播放 / 启动」这一种确认语义（PRD 12.2 规则 2）。
-        // `open` / `actuate` 是契约里的动词，但本机没有产出它们的条目（设备连接器的条目走上面那条）。
-        hes_core::ActionKind::Open | hes_core::ActionKind::Actuate => {
-            Err(ActionError::NotPlayable {
-                reason_code: "unknown",
-                reason: "这个条目在本机没有可执行的动作".to_owned(),
-            })
-        }
+        // V0.2：相册的 `open` 是幻灯（04 §2.4.3(1) 的 `orderedIds`）。
+        hes_core::ActionKind::Open => solve_open(ctx, req),
+        // 家居/切源的 `actuate` 走设备那支；本机没有产出它的条目。
+        hes_core::ActionKind::Actuate => Err(ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: "这个条目在本机没有可执行的动作".to_owned(),
+        }),
     }
 }
 
@@ -316,7 +326,7 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
         format!("{}/v1/media/{session_id}/stream", ctx.media_base.trim_end_matches('/'))
     };
 
-    let params = json!({
+    let mut params = json!({
         "media": {
             "source": if external { "external" } else { "hub-http" },
             "url": media_url,
@@ -328,6 +338,11 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
         "title": item.title,
         "durationMs": item.runtime_ms,
     });
+    // 从专辑里播一首歌：整张专辑进队列（PRD §13.2「从曲目列表整张连续放」）。空队列不上线。
+    let queue = album_queue(item, req.library);
+    if !queue.is_empty() {
+        params["queue"] = serde_json::to_value(&queue).unwrap_or(serde_json::Value::Null);
+    }
 
     let plan = ActionPlan {
         plan_id: new_plan_id(),
@@ -367,6 +382,99 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     };
 
     Ok(SolvedPlan { plan, effect })
+}
+
+/// 相册的 `open` = 幻灯（V0.2-WIRE §1，04 §2.4.3(1) 的 `orderedIds`）。
+///
+/// 相册自己不带 offer：要放的是它的子项，顺序就是 `hes_core::children` 那一份（和
+/// `GET /v1/items/<album>/children` 同一份，网格与幻灯不会不一致）。幻灯是壳在画图，hub
+/// 不起任何东西：没有会话，effect 是 [`PlanEffect::Nothing`]。
+fn solve_open(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPlan, ActionError> {
+    let item = req.item;
+    let children = hes_core::children::ordered_children(item, req.library);
+    let is_photo_album = item.kind == hes_core::ItemKind::Album
+        && children
+            .iter()
+            .any(|child| child.item.kind == hes_core::ItemKind::Photo);
+    if !is_photo_album {
+        return Err(ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: "这个条目没有可以打开的幻灯".to_owned(),
+        });
+    }
+
+    let now = ctx.now;
+    let expires_at = now + Duration::seconds(ctx.plan_ttl_seconds);
+    let ordered_ids: Vec<&str> = children
+        .iter()
+        .filter(|child| child.item.kind == hes_core::ItemKind::Photo)
+        .map(|child| child.item.id.as_str())
+        .collect();
+    let params = json!({
+        "itemId": item.id.as_str(),
+        "title": item.title,
+        // 启动器不重排（04 §2.4.3 的 `orderedIds`）：这就是幻灯要放的顺序。
+        "orderedIds": ordered_ids,
+        // A4：「打开方式 + 原因」是「为什么这样放」的单个真相（04 §2.4.3(1)）。
+        "openWith": {
+            "how": "slide",
+            "reason": "a photo album plays as a slideshow",
+        },
+    });
+
+    let plan = ActionPlan {
+        plan_id: new_plan_id(),
+        action: WireActionKind::Open,
+        item_id: item.id.as_str().to_owned(),
+        item_kind: item.kind.as_key().to_owned(),
+        issued_at: iso(now),
+        expires_at: iso(expires_at),
+        // 幻灯不占播放器，也不打断正在看的东西：没有会话。
+        session: None,
+        steps: vec![Step {
+            id: "s1".to_owned(),
+            target: ctx.hub_device.as_str().to_owned(),
+            op: "play".to_owned(),
+            when: StepWhen::Immediate,
+            timeout_ms: 8_000,
+            params,
+            on_failure: None,
+        }],
+        on_step_failure: StepFailure::Abort,
+        ui: PlanUi::default(),
+    };
+
+    Ok(SolvedPlan {
+        plan,
+        effect: PlanEffect::Nothing,
+    })
+}
+
+/// 一首歌所属专辑的曲目，按专辑的子项顺序（`data.track` 等，`hes_core::children`）。
+/// 不是歌、不在专辑里、或库里找不到专辑就是空：单曲没有队列。
+fn album_queue(item: &Item, library: &[ItemWithUserState]) -> Vec<QueueEntry> {
+    if item.kind != hes_core::ItemKind::Track {
+        return Vec::new();
+    }
+    let Some(parent) = item.parent_ref.as_ref() else {
+        return Vec::new();
+    };
+    if parent.kind != hes_core::ItemKind::Album {
+        return Vec::new();
+    }
+    let Some(album) = library.iter().find(|entry| entry.item.id == parent.item_id) else {
+        return Vec::new();
+    };
+    hes_core::children::ordered_children(&album.item, library)
+        .into_iter()
+        .filter(|child| child.item.kind == hes_core::ItemKind::Track)
+        .map(|child| QueueEntry {
+            id: child.item.id.as_str().to_owned(),
+            title: child.item.title.clone(),
+            // 时长只有播放时才知道（v0.2 的 folder 连接器不读标签）；不知道就不编。
+            duration_ms: child.item.runtime_ms,
+        })
+        .collect()
 }
 
 fn solve_game(
@@ -562,7 +670,7 @@ mod tests {
         let item = movie_item(&locator);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None })
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] })
             .expect("plan");
 
         let plan = &solved.plan;
@@ -610,7 +718,7 @@ mod tests {
         let ctx = context(&probe, None);
         let solved = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None },
+            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None, library: &[] },
         )
         .unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 3_120_000);
@@ -628,11 +736,11 @@ mod tests {
         let ctx = context(&probe, None);
 
         let finished = user_state(8_000_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None, device_target: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None, device_target: None, library: &[] }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
 
         let untouched = user_state(5_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None, device_target: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None, device_target: None, library: &[] }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
     }
 
@@ -644,7 +752,7 @@ mod tests {
         let state = user_state(0, 0);
         let active = SessionId::new("ses_old");
         let ctx = context(&probe, Some(&active));
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
         let session = solved.plan.session.unwrap();
         assert_eq!(session.mode, "takeover");
         assert_eq!(session.replaces, Some("ses_old".to_owned()));
@@ -656,7 +764,7 @@ mod tests {
         let item = movie_item("/media/movies/weird.mxf");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("unsupported-format"));
     }
@@ -667,7 +775,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotInstalled);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotInstalled);
         assert_eq!(err.reason_code(), Some("not-installed"));
     }
@@ -679,7 +787,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotReady);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("not-ready"));
     }
@@ -690,7 +798,7 @@ mod tests {
         let item = game_item("304430", RunnableState::Ready);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
         assert!(solved.plan.session.is_none());
         let step = &solved.plan.steps[0];
         assert_eq!(step.op, "launch_steam");
@@ -708,7 +816,7 @@ mod tests {
         let item = movie_item("https://cdn.example.test/movie.mp4");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
         let step = &solved.plan.steps[0];
         assert_eq!(step.params["media"]["source"], "external");
         assert_eq!(step.params["media"]["url"], "https://cdn.example.test/movie.mp4");
@@ -721,7 +829,7 @@ mod tests {
         item.offers.clear();
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
     }
 
@@ -822,7 +930,7 @@ mod tests {
         };
         let solved = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv) },
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), library: &[] },
         )
         .expect("plan");
 
@@ -863,7 +971,7 @@ mod tests {
         };
         let err = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv) },
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), library: &[] },
         )
         .unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
@@ -889,5 +997,197 @@ mod tests {
             on_failure: None,
         };
         assert_eq!(hint_for(&picker).as_deref(), Some("Pick the input on the TV."));
+    }
+
+    /// 一个带父条目的条目（相册里的照片、专辑里的歌）。
+    fn child_item(id: &str, kind: ItemKind, title: &str, parent: &Item, data: serde_json::Value) -> Item {
+        let mut item = movie_item("");
+        item.id = ItemId::new(id);
+        item.kind = kind;
+        item.title = title.to_owned();
+        item.offers.clear();
+        item.actions.clear();
+        item.parent_ref = Some(hes_core::ParentRef {
+            item_id: parent.id.clone(),
+            kind: parent.kind,
+        });
+        item.data = data;
+        item
+    }
+
+    fn library(entries: Vec<Item>) -> Vec<hes_core::ItemWithUserState> {
+        let profile = hes_core::ProfileId::default_profile();
+        entries
+            .into_iter()
+            .map(|item| hes_core::ItemWithUserState {
+                item_id: item.id.clone(),
+                item,
+                user_state: UserState::empty(profile.clone()),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn opening_a_photo_album_carries_the_slideshow_order() {
+        // 04 §2.4.3(1) 的 `orderedIds`：相册的 `open` plan 就是幻灯，顺序由 hub 给定。
+        let probe = ExtensionProbe;
+        let mut album = movie_item("");
+        album.id = ItemId::new("album-1");
+        album.kind = ItemKind::Album;
+        album.title = "Summer 2024".into();
+        album.offers.clear();
+        album.actions.clear();
+
+        let late = child_item(
+            "p-late",
+            ItemKind::Photo,
+            "late",
+            &album,
+            serde_json::json!({ "takenAt": "2026-08-02T10:00:00Z" }),
+        );
+        let early = child_item(
+            "p-early",
+            ItemKind::Photo,
+            "early",
+            &album,
+            serde_json::json!({ "takenAt": "2026-08-01T10:00:00Z" }),
+        );
+        let entries = library(vec![album.clone(), late, early]);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &album,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Open),
+                device_target: None,
+                library: &entries,
+            },
+        )
+        .expect("slideshow plan");
+
+        let plan = &solved.plan;
+        assert_eq!(plan.action, WireActionKind::Open);
+        assert_eq!(plan.item_kind, "album");
+        // 幻灯不占播放器：没有会话，hub 也不起任何东西。
+        assert!(plan.session.is_none());
+        assert_eq!(solved.effect, PlanEffect::Nothing);
+        let step = &plan.steps[0];
+        assert_eq!(step.op, "play");
+        assert_eq!(
+            step.params["orderedIds"],
+            serde_json::json!(["p-early", "p-late"])
+        );
+        assert_eq!(step.params["openWith"]["how"], "slide");
+    }
+
+    #[test]
+    fn opening_something_without_a_slideshow_yields_no_plan() {
+        let probe = ExtensionProbe;
+        let album = {
+            let mut album = movie_item("");
+            album.kind = ItemKind::Album;
+            album.title = "Nocturnes".into();
+            album.offers.clear();
+            album.actions.clear();
+            album
+        };
+        let entries = library(vec![album.clone()]);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let err = solve(
+            &ctx,
+            &SolveRequest {
+                item: &album,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Open),
+                device_target: None,
+                library: &entries,
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+    }
+
+    #[test]
+    fn a_song_played_from_an_album_carries_the_album_queue() {
+        // PRD §13.2：从曲目列表整张连续放。队列在 plan 的 play params 里，由 hub 放进会话。
+        let probe = ExtensionProbe;
+        let mut album = movie_item("");
+        album.id = ItemId::new("album-1");
+        album.kind = ItemKind::Album;
+        album.title = "Nocturnes".into();
+        album.offers.clear();
+        album.actions.clear();
+
+        let song = |id: &str, title: &str, track: u64| {
+            let mut item = child_item(
+                id,
+                ItemKind::Track,
+                title,
+                &album,
+                serde_json::json!({ "track": track }),
+            );
+            item.offers.push(Offer {
+                connector_id: "folder".into(),
+                action: hes_core::ActionKind::Play,
+                locator: temp_movie(),
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+            item.actions = Item::actions_from_offers(&item.offers);
+            item.runtime_ms = Some(180_000);
+            item
+        };
+        let second = song("t2", "Op. 27", 2);
+        let first = song("t1", "Op. 9", 1);
+        let entries = library(vec![album.clone(), second, first.clone()]);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &first,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Play),
+                device_target: None,
+                library: &entries,
+            },
+        )
+        .expect("play plan");
+
+        let queue = solved.plan.steps[0].params["queue"]
+            .as_array()
+            .expect("queue");
+        assert_eq!(queue.len(), 2);
+        assert_eq!(queue[0]["id"], "t1");
+        assert_eq!(queue[0]["title"], "Op. 9");
+        assert_eq!(queue[0]["durationMs"], 180_000);
+        assert_eq!(queue[1]["id"], "t2");
+    }
+
+    #[test]
+    fn a_single_song_without_an_album_has_no_queue() {
+        let probe = ExtensionProbe;
+        let mut song = movie_item(&temp_movie());
+        song.kind = ItemKind::Track;
+        song.title = "Loose track".into();
+        let entries = library(vec![song.clone()]);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &song,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Play),
+                device_target: None,
+                library: &entries,
+            },
+        )
+        .expect("play plan");
+        assert!(solved.plan.steps[0].params.get("queue").is_none());
     }
 }

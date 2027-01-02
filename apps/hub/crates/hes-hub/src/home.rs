@@ -4,14 +4,24 @@
 //!
 //! - `continue`——看过没看完，按最近看排（F-02）；看完（>=95%）或刚开头（<15s）的不算。
 //! - `recent-games`——玩过的游戏，按最近玩排。
-//! - `all`——全部内容，按标题排。**按标题+id 排是为了验收 8：重启后位置不变**。
+//! - `live:<group>`——直播频道一组一行（V0.2-WIRE §1）。
+//! - `retro:games`——复古连接器的游戏（行 id 带 `retro`，壳按它报 `kind=retro`）。
+//! - `photo:albums` / `music:artists` / `music:albums`——相册、歌手、音乐专辑（V0.2-WIRE §1）。
+//! - `files:root`——文件浏览的顶层（文件夹在前，designer `91`）。
+//! - `all`——其余内容（影视 + 游戏），按标题排。**按标题+id 排是为了验收 8：重启后位置不变**。
+//!
+//! **每一行都能整页打开**：`viewAll.route` 是行自己的 id，壳拿它打
+//! `GET /v1/items/<rowId>/children`；[`row_entries`] 就是那一支，和建行用同一套成员与顺序，
+//! 只是不截断到 [`MAX_ROW_ITEMS`]。
 //!
 //! 一个源都没有、或者扫不出东西时，不发空行，改发 `slots`（验收 2：「去接入内容」）。
 //!
 //! 卡片到 wire 形状的投影只有一处：`hes_core::item_ref`（`crates/hes-proto` 的 `ItemRef`）。
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
-use hes_core::{ItemRef, ItemWithUserState};
+use hes_core::{ItemId, ItemKind, ItemRef, ItemWithUserState};
 use hes_proto::{
     CardShape, HomeRow, HomeSnapshot, HomeTab, HomeWidget, Role, RowKind, SourceSlot,
 };
@@ -20,6 +30,13 @@ use hes_proto::{
 pub const ROW_CONTINUE: &str = "continue";
 pub const ROW_RECENT_GAMES: &str = "recent-games";
 pub const ROW_ALL: &str = "all";
+/// 复古游戏行（V0.2-WIRE §1）：**行 id 必须含 `retro`**——壳用它把 `kind=game` 的卡报成
+/// `shell:focus kind=retro`（`hes-shell::home::focus_kind`）。
+pub const ROW_RETRO: &str = "retro:games";
+pub const ROW_PHOTO: &str = "photo:albums";
+pub const ROW_MUSIC_ARTISTS: &str = "music:artists";
+pub const ROW_MUSIC: &str = "music:albums";
+pub const ROW_FILES: &str = "files:root";
 /// “去接入内容”卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
 /// `HomeRow.viewAll.label`（V0.2-WIRE §7.1）：每行都有，`route` 是行自己的 id。
@@ -27,6 +44,11 @@ pub const VIEW_ALL_LABEL: &str = "查看全部";
 
 /// 一行最多放 12 张卡；剩下的用 `total` 表示（数据是数据，UI 不推算）。
 const MAX_ROW_ITEMS: usize = 12;
+
+/// 父条目 → 它的子项（`hes_core::children::by_parent` 的结果）。
+///
+/// 建首页时一次建好：相册与音乐专辑都是 `album`，靠子项是照片还是曲目区分；文件行只挑顶层。
+type ChildIndex<'a> = BTreeMap<&'a ItemId, Vec<&'a ItemWithUserState>>;
 
 pub struct HomeInput<'a> {
     pub revision: u64,
@@ -45,51 +67,28 @@ fn card(entry: &ItemWithUserState, now: DateTime<Utc>) -> ItemRef {
 
 pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     let now = Utc::now();
+    let children = hes_core::children::by_parent(input.items);
     let mut rows: Vec<HomeRow> = Vec::new();
 
     // 继续看：看过没看完，按最后观看时间倒序。
-    let mut continue_items: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| entry.user_state.progress.map(|progress| in_progress(&progress)).unwrap_or(false))
-        .collect();
-    continue_items.sort_by(|a, b| {
-        b.user_state
-            .last_watched_at
-            .cmp(&a.user_state.last_watched_at)
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
     if let Some(row) = make_row(
         ROW_CONTINUE,
         RowKind::Continue,
         "继续看",
         CardShape::Landscape,
-        &continue_items,
+        &continue_entries(input.items),
         now,
     ) {
         rows.push(row);
     }
 
     // 最近玩过：游戏且有玩过的痕迹（Steam 的 LastPlayed 或 hub 自己的观看时间）。
-    let mut recent_games: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| {
-            entry.item.game.is_some()
-                && (game_last_played(entry).is_some() || entry.user_state.last_watched_at.is_some())
-        })
-        .collect();
-    recent_games.sort_by(|a, b| {
-        game_last_played(b)
-            .cmp(&game_last_played(a))
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
     if let Some(row) = make_row(
         ROW_RECENT_GAMES,
         RowKind::Recent,
         "最近玩过",
         CardShape::Landscape,
-        &recent_games,
+        &recent_game_entries(input.items),
         now,
     ) {
         rows.push(row);
@@ -110,20 +109,68 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         }
     }
 
-    // 全部：所有非直播条目按标题排，次序跳重启稳定（验收 8）。直播频道在外面的 LIVE 行里。
-    let mut all: Vec<&ItemWithUserState> = input
-        .items
-        .iter()
-        .filter(|entry| !crate::live_rows::is_channel(entry))
-        .collect();
-    all.sort_by(|a, b| {
-        a.item
-            .title
-            .to_lowercase()
-            .cmp(&b.item.title.to_lowercase())
-            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
-    });
-    if let Some(row) = make_row(ROW_ALL, RowKind::Discovery, "全部", CardShape::Poster, &all, now) {
+    // 其余内容行（V0.2-WIRE §1）：复古、相册、歌手、专辑、文件。空行不出现，所以没内容的源
+    // 不会多出一排空壳（PRD 12.2 规则 4）。
+    if let Some(row) = make_row(
+        ROW_RETRO,
+        RowKind::Retro,
+        "复古游戏",
+        CardShape::Landscape,
+        &retro_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row(
+        ROW_PHOTO,
+        RowKind::Photo,
+        "相册",
+        CardShape::Poster,
+        &photo_entries(input.items, &children),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row(
+        ROW_MUSIC_ARTISTS,
+        RowKind::MusicArtist,
+        "歌手",
+        CardShape::Poster,
+        &music_artist_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row(
+        ROW_MUSIC,
+        RowKind::Music,
+        "专辑",
+        CardShape::Poster,
+        &music_album_entries(input.items, &children),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row(
+        ROW_FILES,
+        RowKind::Files,
+        "文件",
+        CardShape::Landscape,
+        &files_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+
+    // 全部：影视与游戏，按标题排（验收 8：重启后位置不变）。
+    if let Some(row) = make_row(
+        ROW_ALL,
+        RowKind::Discovery,
+        "全部",
+        CardShape::Poster,
+        &all_entries(input.items),
+        now,
+    ) {
         rows.push(row);
     }
 
@@ -150,6 +197,186 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         widgets: input.widgets,
         tabs: input.tabs,
     }
+}
+
+/// `GET /v1/items/<rowId>/children` 的行那一支（V0.2-WIRE §7.1）：行里**全部**条目，按首页
+/// 那一份顺序（不截断到 12 张）。`None` = 没有这个行 id。
+pub fn row_entries(
+    row_id: &str,
+    items: &[ItemWithUserState],
+    now: DateTime<Utc>,
+) -> Option<Vec<ItemRef>> {
+    let entries: Vec<&ItemWithUserState> = if row_id == ROW_CONTINUE {
+        continue_entries(items)
+    } else if row_id == ROW_RECENT_GAMES {
+        recent_game_entries(items)
+    } else if row_id == ROW_RETRO {
+        retro_entries(items)
+    } else if row_id == ROW_PHOTO {
+        photo_entries(items, &hes_core::children::by_parent(items))
+    } else if row_id == ROW_MUSIC_ARTISTS {
+        music_artist_entries(items)
+    } else if row_id == ROW_MUSIC {
+        music_album_entries(items, &hes_core::children::by_parent(items))
+    } else if row_id == ROW_FILES {
+        files_entries(items)
+    } else if row_id == ROW_ALL {
+        all_entries(items)
+    } else {
+        // 直播分组（含 favorites / recent 两个伪分组）的 id 也在这一支里。
+        crate::live_rows::groups(items)
+            .into_iter()
+            .find(|group| group.id == row_id)?
+            .entries
+    };
+    Some(entries.iter().map(|entry| card(entry, now)).collect())
+}
+
+fn continue_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry
+                .user_state
+                .progress
+                .map(|progress| in_progress(&progress))
+                .unwrap_or(false)
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        b.user_state
+            .last_watched_at
+            .cmp(&a.user_state.last_watched_at)
+            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
+}
+
+fn recent_game_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry.item.game.is_some()
+                && (game_last_played(entry).is_some() || entry.user_state.last_watched_at.is_some())
+        })
+        .collect();
+    entries.sort_by(|a, b| {
+        game_last_played(b)
+            .cmp(&game_last_played(a))
+            .then_with(|| a.item.id.as_str().cmp(b.item.id.as_str()))
+    });
+    entries
+}
+
+/// 复古游戏行（V0.2-WIRE §1）：**只收 `retro` 连接器的游戏**（`Item.retro` 是它的标记），
+/// Steam 的 `game` 条目一个都不进来。可运行性是 v0.1 那套（`missing-core` / `missing-bios`），
+/// 这里不重算。
+fn retro_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| entry.item.kind == ItemKind::Game && entry.item.retro.is_some())
+        .collect();
+    entries.sort_by(|a, b| hes_core::children::by_title(a, b));
+    entries
+}
+
+/// 相册行：一本相册一张卡（照片是它的子项），外加不属于任何相册的单张照片（远端库的照片不
+/// 在本地相册目录里）。相册按标题，单张照片按拍摄时间。
+fn photo_entries<'a>(
+    items: &'a [ItemWithUserState],
+    children: &ChildIndex<'a>,
+) -> Vec<&'a ItemWithUserState> {
+    let mut albums: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry.item.kind == ItemKind::Album && has_child_of_kind(children, entry, ItemKind::Photo)
+        })
+        .collect();
+    albums.sort_by(|a, b| hes_core::children::by_title(a, b));
+
+    let mut loose: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry.item.kind == ItemKind::Photo
+                && !entry
+                    .item
+                    .parent_ref
+                    .as_ref()
+                    .is_some_and(|parent| parent.kind == ItemKind::Album)
+        })
+        .collect();
+    loose.sort_by(|a, b| {
+        hes_core::children::taken_key(a)
+            .cmp(&hes_core::children::taken_key(b))
+            .then_with(|| hes_core::children::by_title(a, b))
+    });
+    albums.extend(loose);
+    albums
+}
+
+/// 音乐专辑行：子项是曲目的那些 `album`（与相册靠子项种类区分）。
+fn music_album_entries<'a>(
+    items: &'a [ItemWithUserState],
+    children: &ChildIndex<'a>,
+) -> Vec<&'a ItemWithUserState> {
+    let mut albums: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            entry.item.kind == ItemKind::Album && has_child_of_kind(children, entry, ItemKind::Track)
+        })
+        .collect();
+    albums.sort_by(|a, b| hes_core::children::by_title(a, b));
+    albums
+}
+
+fn music_artist_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut artists: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| entry.item.kind == ItemKind::Artist)
+        .collect();
+    artists.sort_by(|a, b| hes_core::children::by_title(a, b));
+    artists
+}
+
+/// 文件浏览的顶层（V0.2-WIRE §1 `FILES`）：没有父文件夹的 `folder` / `file` 条目。
+fn files_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            matches!(entry.item.kind, ItemKind::Folder | ItemKind::File)
+                && entry.item.parent_ref.is_none()
+        })
+        .collect();
+    hes_core::children::sort_file_browser(&mut entries);
+    entries
+}
+
+/// “全部”行：影视与游戏。照片 / 相册 / 歌手 / 曲目 / 文件各有自己的行（V0.2-WIRE §1），不进
+/// 海报墙（PRD §13.2 图片验收：相册不混进封面海报）；直播频道在 LIVE 行里。
+fn all_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut all: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| {
+            !crate::live_rows::is_channel(entry)
+                && !matches!(
+                    entry.item.kind,
+                    ItemKind::Photo
+                        | ItemKind::Album
+                        | ItemKind::Artist
+                        | ItemKind::Track
+                        | ItemKind::Folder
+                        | ItemKind::File
+                )
+        })
+        .collect();
+    all.sort_by(|a, b| hes_core::children::by_title(a, b));
+    all
+}
+
+fn has_child_of_kind(children: &ChildIndex<'_>, parent: &ItemWithUserState, kind: ItemKind) -> bool {
+    children
+        .get(&parent.item.id)
+        .is_some_and(|children| children.iter().any(|child| child.item.kind == kind))
 }
 
 /// 继续观看只看**当前**进度（PRD F-02：看过没看完排第一、看完消失、重启后仍在）。
@@ -207,7 +434,10 @@ fn game_last_played(entry: &ItemWithUserState) -> Option<DateTime<Utc>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hes_core::{ActionKind, Artwork, GameInfo, Item, ItemId, ItemKind, Progress, ProfileId, RunnableState, UserState};
+    use hes_core::{
+        ActionKind, Artwork, GameInfo, Item, ItemId, ItemKind, ParentRef, Progress, ProfileId,
+        RetroInfo, RetroState, RunnableState, UserState,
+    };
     use std::collections::BTreeSet;
 
     fn item(id: &str, title: &str, kind: ItemKind) -> Item {
@@ -392,5 +622,138 @@ mod tests {
         // 可运行的卡：要么没有 runnable，要么 ok=true（WIRE §2：缺失 = 可运行）。
         assert!(card.runnable.as_ref().map(|runnable| runnable.ok).unwrap_or(true));
         assert_eq!(card.actions, vec!["play".to_owned()]);
+    }
+
+    fn child(id: &str, title: &str, kind: ItemKind, parent: &str, data: serde_json::Value) -> Item {
+        let mut item = item(id, title, kind);
+        item.parent_ref = Some(ParentRef {
+            item_id: ItemId::new(parent),
+            kind: ItemKind::Album,
+        });
+        item.data = data;
+        item
+    }
+
+    fn plain(item: Item) -> ItemWithUserState {
+        entry(item, UserState::empty(ProfileId::default_profile()))
+    }
+
+    fn retro_game(id: &str, title: &str, runnable: RunnableState, bios: RetroState) -> Item {
+        let mut item = item(id, title, ItemKind::Game);
+        item.game = Some(GameInfo {
+            platform: "nes".into(),
+            runnable,
+            related_ids: Vec::new(),
+            last_played_at: None,
+        });
+        item.retro = Some(RetroInfo::new("mesen", RetroState::Ready, Some(bios)));
+        item
+    }
+
+    #[test]
+    fn the_retro_row_is_retro_games_only_and_its_id_says_so() {
+        // V0.2-WIRE §1: the shell reports `shell:focus kind=retro` from the row id containing
+        // `retro` plus `kind == game`, so the id must carry it; a Steam game never lands here.
+        let rom = retro_game("nes-1", "Super Mario Bros.", RunnableState::MissingBios, RetroState::Missing);
+        let steam = game("304430", "INSIDE", RunnableState::Ready, None);
+        let snapshot = build(&[plain(rom), plain(steam)], true);
+
+        let retro = snapshot
+            .rows
+            .iter()
+            .find(|row| row.kind == RowKind::Retro)
+            .expect("retro row");
+        assert!(retro.id.contains("retro"), "{}", retro.id);
+        assert_eq!(retro.items.len(), 1);
+        assert_eq!(retro.items[0].title, "Super Mario Bros.");
+        // The precheck and the v0.1 runnable token both ride on the card.
+        assert_eq!(retro.items[0].retro.as_ref().unwrap().bios_state, "missing");
+        assert_eq!(
+            retro.items[0].runnable.as_ref().unwrap().reason_code.as_deref(),
+            Some("missing-bios")
+        );
+        // The Steam game never lands in the retro row (`all` still lists games, as in v0.1).
+        let all = snapshot.rows.iter().find(|row| row.id == ROW_ALL).unwrap();
+        assert!(all.items.iter().any(|item| item.title == "INSIDE"));
+    }
+
+    #[test]
+    fn photo_albums_and_music_albums_are_told_apart_by_their_children() {
+        let photo_album = item("pa", "Summer", ItemKind::Album);
+        let photo = child(
+            "p1",
+            "Beach",
+            ItemKind::Photo,
+            "pa",
+            serde_json::json!({ "takenAt": "2026-08-01T10:00:00Z" }),
+        );
+        let music_album = item("ma", "Nocturnes", ItemKind::Album);
+        let song = child("t1", "Op. 9", ItemKind::Track, "ma", serde_json::json!({ "track": 1 }));
+        let artist = item("ar", "Chopin", ItemKind::Artist);
+        let movie = item("m1", "Alpha", ItemKind::Movie);
+        let snapshot = build(
+            &[
+                plain(photo_album),
+                plain(photo),
+                plain(music_album),
+                plain(song),
+                plain(artist),
+                plain(movie),
+            ],
+            true,
+        );
+
+        let row = |kind: RowKind| snapshot.rows.iter().find(|row| row.kind == kind);
+        let photos = row(RowKind::Photo).expect("photo row");
+        assert_eq!(photos.id, ROW_PHOTO);
+        assert_eq!(photos.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["pa"]);
+        let music = row(RowKind::Music).expect("music album row");
+        assert_eq!(music.id, ROW_MUSIC);
+        assert_eq!(music.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["ma"]);
+        let artists = row(RowKind::MusicArtist).expect("artist row");
+        assert_eq!(artists.id, ROW_MUSIC_ARTISTS);
+        assert_eq!(artists.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["ar"]);
+        // Photos, albums, artists and songs have their own rows, so `all` (the poster wall) is
+        // films and games only.
+        let all = row(RowKind::Discovery).expect("all row");
+        assert_eq!(all.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), vec!["m1"]);
+    }
+
+    #[test]
+    fn the_files_row_holds_the_top_level_with_folders_first() {
+        let folder = item("d1", "Downloads", ItemKind::Folder);
+        let nested = child("d2", "Holiday 2024", ItemKind::Folder, "d1", serde_json::Value::Null);
+        let file = item("f1", "clip.mp4", ItemKind::File);
+        let snapshot = build(&[plain(folder), plain(nested), plain(file)], true);
+        let files = snapshot
+            .rows
+            .iter()
+            .find(|row| row.kind == RowKind::Files)
+            .expect("files row");
+        assert_eq!(files.id, ROW_FILES);
+        assert_eq!(
+            files.items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(),
+            vec!["d1", "f1"],
+            "the nested folder belongs to its parent's page, not the row"
+        );
+    }
+
+    #[test]
+    fn a_row_page_returns_the_whole_row_in_the_home_order() {
+        // `GET /v1/items/<rowId>/children` answers the whole row, not the 12 cards the home screen
+        // shows, in the same order (`viewAll.route` is the row id).
+        let items: Vec<ItemWithUserState> = (0..15)
+            .map(|index| {
+                plain(item(
+                    &format!("m{index:02}"),
+                    &format!("Title {index:02}"),
+                    ItemKind::Movie,
+                ))
+            })
+            .collect();
+        let page = row_entries(ROW_ALL, &items, Utc::now()).expect("the all row");
+        assert_eq!(page.len(), 15);
+        assert_eq!(page[0].id, "m00");
+        assert!(row_entries("no-such-row", &items, Utc::now()).is_none());
     }
 }

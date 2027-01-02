@@ -5,6 +5,7 @@
 //! depends on it, not the other way round (HUB-RUNTIME 2027-01-01 revision). See [`wire`] for the
 //! re-exports and the domain -> wire projections.
 
+pub mod children;
 mod error;
 mod identity;
 mod ids;
@@ -17,6 +18,7 @@ mod retro;
 mod user;
 mod wire;
 
+pub use children::*;
 pub use error::*;
 pub use identity::*;
 pub use ids::*;

@@ -5,7 +5,7 @@
 //! 调用方去写 store——这样这个模块没有 IO，也没绑定 wire 类型，逻辑可以单测。
 
 use chrono::{DateTime, Utc};
-use hes_core::{DeviceId, ItemId, PlanId, ProfileId, SessionId};
+use hes_core::{DeviceId, ItemId, PlanId, ProfileId, QueueEntry, SessionId};
 use std::collections::HashMap;
 
 /// 会话的生命周期。`stalled` 与 `transfer` 是 v0.2 的事。
@@ -30,6 +30,9 @@ pub struct Session {
     pub started_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     pub return_to: Option<String>,
+    /// 播放队列（v0.2）：从专辑里播的歌带整张专辑的曲目（`GET /v1/sessions` 的 `queue`）；
+    /// 单曲、影片、直播没有队列。
+    pub queue: Vec<QueueEntry>,
     /// 上次落盘的位置：进度不必每帧写，也别丢掉。
     persisted_ms: u64,
 }
@@ -69,6 +72,8 @@ pub struct PlanOpen {
     pub device_id: DeviceId,
     pub return_to: Option<String>,
     pub duration_ms: u64,
+    /// 播放队列（V0.2）：从 plan 的 `play.params.queue` 里解出来的（`solve_play`）。
+    pub queue: Vec<QueueEntry>,
 }
 
 /// 接管一个还在播的会话时要什么（hub 重启后从接管档案 + 播放器的 `time-pos` 填）。
@@ -83,6 +88,8 @@ pub struct AdoptedSession {
     pub duration_ms: u64,
     pub started_at: DateTime<Utc>,
     pub return_to: Option<String>,
+    /// 播放队列（V0.2）：hub 重启后从接管档案里认回来（`executor`）。
+    pub queue: Vec<QueueEntry>,
 }
 
 /// 进度多久落一次盘。播放器大约每秒报几次位置，5 秒一次写对 SQLite 足够友好。
@@ -155,6 +162,7 @@ impl SessionManager {
             started_at: now,
             updated_at: now,
             return_to: open.return_to.clone(),
+            queue: open.queue.clone(),
             persisted_ms: 0,
         };
         self.sessions.insert(open.session_id.clone(), session);
@@ -180,6 +188,7 @@ impl SessionManager {
             started_at: adopted.started_at,
             updated_at: now,
             return_to: adopted.return_to,
+            queue: adopted.queue,
             persisted_ms: adopted.position_ms,
         };
         if session.state != SessionState::Ended {
@@ -331,6 +340,7 @@ mod tests {
             device_id: DeviceId::new("hub"),
             return_to: Some("home".into()),
             duration_ms,
+            queue: Vec::new(),
         }
     }
 
@@ -350,6 +360,7 @@ mod tests {
             duration_ms: 90_000,
             started_at: now - Duration::seconds(30),
             return_to: Some("home".into()),
+            queue: Vec::new(),
         };
         manager.adopt(adopted);
 
@@ -474,6 +485,32 @@ mod tests {
             manager.session(&SessionId::new("ses_old")).unwrap().state,
             SessionState::Ended
         );
+    }
+
+    #[test]
+    fn a_song_played_from_an_album_keeps_its_queue_on_the_session() {
+        // PRD §13.2: 「从曲目列表整张连续放」 - the queue rides on the session, so the shell reads
+        // it from GET /v1/sessions rather than from the item.
+        let mut manager = SessionManager::new();
+        let profile = ProfileId::default_profile();
+        let now = Utc::now();
+        let mut opening = open("ses_q", 180_000);
+        opening.queue = vec![
+            QueueEntry {
+                id: "t1".into(),
+                title: "Op. 9".into(),
+                duration_ms: Some(180_000),
+            },
+            QueueEntry {
+                id: "t2".into(),
+                title: "Op. 27".into(),
+                duration_ms: None,
+            },
+        ];
+        manager.plan_accepted(&opening, &profile, now);
+        let session = manager.session(&SessionId::new("ses_q")).unwrap();
+        assert_eq!(session.queue.len(), 2);
+        assert_eq!(session.queue[0].title, "Op. 9");
     }
 
     #[test]

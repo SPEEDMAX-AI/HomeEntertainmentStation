@@ -9,7 +9,8 @@ pub use hes_proto::{
     Appearance, Artwork as WireArtwork, Badge, BadgeTone, CardShape, ErrorCode as WireErrorCode,
     FailureStep, Health, HomeRow, HomeSnapshot, HomeTab, HomeWidget, IconOverride, IconTarget,
     Icons, InputRef, Invalidate, ItemMeta, ItemRef, LiveRef, PlanUi, PluginNode, PluginSummary,
-    PluginSurface, PluginView, Program, Progress as WireProgress, ProgressReport, RetroRef, Role,
+    PluginSurface, PluginView, Program, Progress as WireProgress, ProgressReport, QueueEntry,
+    RetroRef, Role,
     RowKind, Runnable, SearchResponse, Session, SourceSlot, Step, StepFailure, StepWhen, Topic,
     ViewTarget, Wallpaper, WallpaperSource,
 };
