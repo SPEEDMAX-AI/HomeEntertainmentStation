@@ -43,12 +43,9 @@ const SOURCE_WATCH_EVERY: Duration = Duration::from_secs(3);
 const SOURCE_WATCH_POLLS: u32 = 10;
 
 /// What a held OK resolves to on the page that is up (`Shell::held_detail_target`): the item to
-/// open, a card that cannot be opened (sounds `edge`), or nothing to do.
-enum DetailHold {
-    Item(String),
-    Edge,
-    None,
-}
+/// open, a card that cannot be opened (sounds `edge`), or nothing to do. R6 #4: the rule itself is
+/// `hes_shell::hold`, so every page answers it the same way.
+type DetailHold = hes_shell::hold::HoldTarget;
 
 /// One thing the user asked for, from the keyboard or the gamepad alike.
 enum Control {
@@ -2210,38 +2207,54 @@ impl Shell {
         self.fire_detail();
     }
 
-    /// R4 #52: which card a held OK opens on the page that is up - one arm per page that keeps a
-    /// card under the ring, each reading **its own** focus. The poster wall keeps `focus` over
-    /// `self.children` and never writes the home model, so reading the home model there found the
-    /// `viewAll` card the wall was entered from and opened nothing (and the hold had latched, so
-    /// the release was swallowed too); with a home card still focused behind the wall the same
-    /// path would have opened that card's detail instead.
+    /// R6 #4: which card a held OK opens on the page that is up - one arm per page that keeps a
+    /// card under the ring, each reading **its own** focus. The manager's ruling is one gesture
+    /// wherever the focused thing has a detail; a tap keeps whatever it means on that page.
     ///
-    /// R6 #4 (waiting on design/product): whether a card in the search results or in a child list
-    /// also answers a hold is a new arm here - and one more page in `on_key`'s hold branch. Letter
-    /// cells, `Done` and the tabs are not cards and must not become long-pressable (F-29).
+    /// R4 #52 was the poster-wall half: the wall keeps `focus` over `self.children` and never
+    /// writes the home model, so reading the home model there found the `viewAll` card the wall
+    /// was entered from and opened nothing (and the hold had latched, so the release was swallowed
+    /// too); with a home card still focused behind the wall it would have opened that card's
+    /// detail instead. Every arm below reads the page it is on for the same reason.
     fn held_detail_target(&self) -> DetailHold {
         match &self.page {
-            Page::PosterWall { focus, .. } => {
-                match hes_shell::wall::hold_target(&self.children, *focus) {
-                    hes_shell::wall::WallHold::Open(item) => DetailHold::Item(item),
-                    hes_shell::wall::WallHold::Edge => DetailHold::Edge,
-                    hes_shell::wall::WallHold::Nothing => DetailHold::None,
-                }
+            // The wall and a child list are the same shape: the page's own `focus` over its cards.
+            Page::PosterWall { focus, .. } | Page::Children { focus, .. } => {
+                hes_shell::hold::list_target(&self.children, *focus)
             }
+            // Search only while the focus is inside the result list: on the keyboard a hold means
+            // nothing and Enter keeps pressing the focused cell or `Done` (F-29).
+            Page::Search => hes_shell::hold::search_target(
+                self.search_results.as_deref(),
+                self.search_in_results,
+                self.search_result_focus,
+                self.online,
+            ),
             Page::Home => {
                 let Some(pos) = self.focus_pos else {
-                    return DetailHold::None;
+                    return DetailHold::Nothing;
                 };
                 let Some(FocusId::Item { item, .. }) = self.screen.focus_id(pos).cloned() else {
-                    return DetailHold::None;
+                    return DetailHold::Nothing;
                 };
                 if matches!(self.screen.confirm(pos), Confirm::Nothing) {
                     return DetailHold::Edge;
                 }
                 DetailHold::Item(item)
             }
-            _ => DetailHold::None,
+            _ => DetailHold::Nothing,
+        }
+    }
+
+    /// R6 #4: whether a press of OK on this page should wait for its release, so a hold can become
+    /// the detail page. True wherever the focused thing is a card with a detail - the home rows,
+    /// the poster wall, a child list, and the search **results**; false on the search keyboard,
+    /// where a letter cell, `Done`, a mode tab or the query row must keep Enter (F-29).
+    fn ok_waits_for_release(&self) -> bool {
+        match &self.page {
+            Page::Home | Page::PosterWall { .. } | Page::Children { .. } => true,
+            Page::Search => self.search_in_results,
+            _ => false,
         }
     }
 
@@ -2256,7 +2269,7 @@ impl Shell {
                 self.chime(hes_shell::sound::Sound::Edge);
                 return;
             }
-            DetailHold::None => return,
+            DetailHold::Nothing => return,
         };
         self.chime(hes_shell::sound::Sound::Ok);
         self.open_detail(&item);
@@ -3162,7 +3175,7 @@ impl Shell {
             // hold never reached 600 ms before the next repeat reset it, and the release took the
             // tap path. `ok_pressed` is Some for exactly as long as the key is down (the key-up
             // clears it), so a keydown that finds it set is a repeat and only refreshes nothing.
-            "enter" if matches!(self.page, Page::Home | Page::PosterWall { .. }) => {
+            "enter" if self.ok_waits_for_release() => {
                 // R4 #47: a key repeat must not restart the 600 ms clock - the X11 backend hands
                 // the shell the X server's repeats as fresh keydowns. `OkHold::key_down` keeps a
                 // press that is already down.
