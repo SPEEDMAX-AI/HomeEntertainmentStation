@@ -94,6 +94,22 @@ mod tests {
     }
 
     #[test]
+    fn a_small_bracket_pops_as_well_and_both_land_on_the_static_inset() {
+        // F-45: the ring takes the node's own bracket, so both inset pairs have to be wired - the
+        // large one for cards and rows (8 -> 12), the small one for buttons and choices (14 -> 8).
+        // Either way the rest inset is the one the static bracket drew, or the ring would jump as
+        // the pop settles.
+        assert_eq!(focus_pop(None, true).1, crate::appearance::metrics::BRACKET_INSET_LG);
+        assert_eq!(focus_pop(None, false).1, crate::appearance::metrics::BRACKET_INSET);
+        let (opacity, inset) = focus_pop(Some(0.0), false);
+        assert_eq!((opacity, inset), (0.0, BRACKET_INSET_SMALL));
+        let (_, half) = focus_pop(Some(0.5), false);
+        assert!((half - 11.0).abs() < 0.001, "halfway between 14 and 8, got {half}");
+        // A call site that passes the large bracket for a small node would land 4 px out.
+        assert_ne!(focus_pop(Some(0.5), false).1, focus_pop(Some(0.5), true).1);
+    }
+
+    #[test]
     fn the_page_fade_and_the_overlay_both_end_where_they_start_from() {
         assert_eq!(page_fade(None), (1.0, 0.0));
         assert_eq!(page_fade(Some(0.0)), (0.0, PAGE_FADE_OFFSET));
