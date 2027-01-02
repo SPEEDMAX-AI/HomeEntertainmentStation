@@ -769,6 +769,23 @@ v0.1 交付物：一台 Linux 机器上的**后端进程 + 一个全屏界面**�
 8. 同一部片子出现在两行里时，上下移动焦点不能跳错行。
 9. 开机默认焦点在内容行第一张，不在顶栏。Settings 在顶栏、Search 的右边，按上才能聚焦。
 
+**Row labels.** Every home row title is a stable area label, plus a group name when the row is one group inside that area. The separator is ` · ` (space, U+00B7, space). No new screen and no new tab.
+
+| Row | Title |
+|---|---|
+| Continue | `Continue watching` |
+| Recently played | `Recently played` |
+| All | `All` |
+| Live TV group | `Live TV · <group>` |
+| Live TV favourites / recent / ungrouped | `Live TV · Favourites`, `Live TV · Recent`, `Live TV · Ungrouped` |
+| Retro games | `Retro games` |
+| Photo albums | `Photo albums` (one row of album cards, not one row per album) |
+| Music artists / albums | `Music · Artists`, `Music · Albums` |
+| Files | `Files` |
+| Inputs | `Inputs` |
+| Android TV | reserved, not sent today. If a dedicated row ever exists, its title is `Android TV · <device>`. Google TV items stay on Continue watching and All. |
+| Videos | reserved, not sent today. There is no personal-video home row yet. |
+
 ### 12.3 明确不做（v0.1）
 
 转码、HDR 与音频直通处理、字幕、刮削以外的元数据修正、直播、网盘、图片、音乐、文件浏览、家居、NAS、软路由、多用户、账号体系、云服务、远程访问、内置大模型、插件商店、主题商店与自定义布局、Android TV 改造。
