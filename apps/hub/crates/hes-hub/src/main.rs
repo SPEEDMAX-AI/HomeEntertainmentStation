@@ -8,6 +8,7 @@
 
 mod bus;
 mod config;
+mod devices;
 mod executor;
 mod home;
 mod hub;
@@ -81,6 +82,8 @@ async fn run() -> Result<(), String> {
     let bus = Arc::new(Bus::new());
     let hub = Hub::open(config.clone(), store, registry, bus).map_err(|e| format!("hub open: {e}"))?;
     supervisor::apply_config_sources(&hub, &config.sources);
+    // 设备表（`[[devices]]`）也是源：`android-tv:<deviceId>` 与 `inputs:<deviceId>`。
+    devices::apply_device_sources(&hub);
     let supervisor_task = supervisor::spawn(hub.clone(), config.source_refresh_seconds);
 
     // 6. 绑端口（最后一次可能失败的步骤，之前的失败都不会让壳拿到半成品）。

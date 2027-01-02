@@ -43,6 +43,10 @@ pub struct HubConfig {
     /// shows what the admin listed here.
     #[serde(default)]
     pub apps: Vec<AppDecl>,
+    /// 设备表（V0.2-WIRE §5）：电视（`kind = "android-tv"`）与它们申报的输入。每个设备后面
+    /// 的连接器源由 hub 从这张表生成（`devices.rs`），连接器自己不读这个文件。
+    #[serde(default)]
+    pub devices: Vec<crate::devices::DeviceDecl>,
 }
 
 /// `hub.toml` 里的一节 `[[apps]]`。`id` 缺省用 `name` 的小写连字符形式。
@@ -89,6 +93,7 @@ impl Default for HubConfig {
             sources: Vec::new(),
             media_roots: Vec::new(),
             apps: Vec::new(),
+            devices: Vec::new(),
         }
     }
 }
@@ -204,5 +209,29 @@ mod tests {
         let path = dir.join("hub.toml");
         std::fs::write(&path, "port = \"not a number\"\n").unwrap();
         assert!(HubConfig::load(&path).is_err());
+    }
+
+    #[test]
+    fn devices_are_declared_with_their_inputs() {
+        let dir = std::env::temp_dir().join("hes-hub-config-devices");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hub.toml");
+        std::fs::write(
+            &path,
+            "[[devices]]\nid = \"tv-avd\"\nkind = \"android-tv\"\nurl = \"http://127.0.0.1:8788\"\n\n[[devices.inputs]]\nid = \"hdmi1\"\nlabel = \"HDMI 1\"\ntype = \"hdmi\"\nswitch = \"system_picker\"\n",
+        )
+        .unwrap();
+        let cfg = HubConfig::load(&path).unwrap();
+        assert_eq!(cfg.devices.len(), 1);
+        let tv = &cfg.devices[0];
+        assert_eq!(tv.id, "tv-avd");
+        assert_eq!(tv.kind.as_deref(), Some("android-tv"));
+        assert_eq!(tv.url.as_deref(), Some("http://127.0.0.1:8788"));
+        assert!(tv.token.is_none(), "no token in the repo");
+        assert_eq!(tv.inputs.len(), 1);
+        assert_eq!(tv.inputs[0].id, "hdmi1");
+        assert_eq!(tv.inputs[0].label, "HDMI 1");
+        assert_eq!(tv.inputs[0].kind.as_deref(), Some("hdmi"));
+        assert_eq!(tv.inputs[0].switch.as_deref(), Some("system_picker"));
     }
 }

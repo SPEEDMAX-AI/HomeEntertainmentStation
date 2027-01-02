@@ -11,8 +11,14 @@
 //!
 //! - 影视库条目 → `play`（`media.url` 是唯一字节来源，自有资产走 `<hub>/v1/media/<session>/stream`）
 //! - Steam 游戏 → `launch_steam`（只有 `runnable == ready` 才生成；未安装/下载中一律拒绕，验收 4/5）
+//!
+//! v0.2 加第三条：**设备连接器的 offer 是一条设备步骤**（V0.2-WIRE §5.2）。`device_step`
+//! 就是解这一步的唯一入口，产出的 `Step` 绑在目标设备上、没有会话；hub 把它 POST 到
+//! `<device>/d1/execute`。设备步骤解不出来（连接器说它没有这一步）就是**没有 plan**，
+//! 绝不拿一份只能失败的 plan 去让用户按。
 
 use chrono::{DateTime, Duration, Utc};
+use hes_connector_api::{ConnectorRegistry, DeviceStep};
 use hes_core::{
     ActionPlan, Availability, DeviceId, ErrorCode, Item, ItemId, PlanUi, RunnableState, Session,
     SessionId, Step, StepFailure, StepWhen, UserState, WireActionKind,
@@ -97,6 +103,9 @@ pub struct SolveContext<'a> {
     /// 当前正在跑的播放会话（有的话新 plan 走 `takeover`）。
     pub active_session: Option<&'a SessionId>,
     pub probe: &'a dyn MediaProbe,
+    /// 把 offer 解成设备步骤的那张表（`Connector::device_step`）。设备连接器的 locator 只对它
+    /// 自己的连接器有意义，求解器不解释它。
+    pub connectors: &'a ConnectorRegistry,
 }
 
 /// 求解要看的条目事实。
@@ -104,10 +113,13 @@ pub struct SolveRequest<'a> {
     pub item: &'a Item,
     pub user_state: &'a UserState,
     pub action: Option<hes_core::ActionKind>,
+    /// 这条目的 offer 要交给哪台设备执行（`hub.toml` 的 `[[devices]]`）。`None` = 这台盒子
+    /// 自己执行（`play` / `launch_steam`）。有值 = 设备步骤（deeplink / 切输入），hub 负责发过去。
+    pub device_target: Option<&'a DeviceId>,
 }
 
-/// plan 被接受后 hub 要做的**唯一**一件事。hub 的 executor 只认这两个分支。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// plan 被接受后 hub 要做的**唯一**一件事。hub 的 executor 只认这三个分支。
+#[derive(Debug, Clone, PartialEq)]
 pub enum PlanEffect {
     StartPlayback {
         session_id: SessionId,
@@ -120,6 +132,11 @@ pub enum PlanEffect {
         app_id: String,
         uri: String,
     },
+    /// 这一步由另一台设备执行：hub 把它 POST 到 `<device>/d1/execute`（04 §2.5.8）。
+    ExecuteOnDevice {
+        device_id: String,
+        step: DeviceStep,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -131,6 +148,11 @@ pub struct SolvedPlan {
 /// 求解入口。
 pub fn solve(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPlan, ActionError> {
     let action = req.action.unwrap_or(hes_core::ActionKind::Play);
+    // 设备连接器的 offer 不是本机播放：deeplink、切输入都落在另一台设备上，hub 只负责把它
+    // 送过去（V0.2-WIRE §5.2）。所以先走设备分支，再走本地的 play / launch_steam。
+    if let Some(target_device) = req.device_target {
+        return solve_device(ctx, req, action, target_device);
+    }
     match action {
         hes_core::ActionKind::Play => {
             if let Some(game) = &req.item.game {
@@ -140,14 +162,104 @@ pub fn solve(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPla
             }
         }
         // v0.1 的首页只有「播放 / 启动」这一种确认语义（PRD 12.2 规则 2）。
-        // `open` / `actuate` 是契约里的动词，但 v0.1 没有产出它们的条目。
+        // `open` / `actuate` 是契约里的动词，但本机没有产出它们的条目（设备连接器的条目走上面那条）。
         hes_core::ActionKind::Open | hes_core::ActionKind::Actuate => {
             Err(ActionError::NotPlayable {
                 reason_code: "unknown",
-                reason: "v0.1 只有 play（播放或启动）".to_owned(),
+                reason: "这个条目在本机没有可执行的动作".to_owned(),
             })
         }
     }
+}
+
+/// `POST <device>/d1/execute` 等多久。设备在本机局域网上，命令几秒内要么被接住要么失败。
+pub const DEVICE_STEP_TIMEOUT_MS: u32 = 10_000;
+
+/// 一个 `DeviceStep` 长成 wire 上的哪一步。plan 里展示的是它，hub 发到 `/d1/execute` 的
+/// **body 也是它**（04 §2.5.8：body 就是 step 对象），所以 id、`when`、超时只在这一处定。
+pub fn wire_step(device_id: &str, step: &DeviceStep) -> Step {
+    Step {
+        id: "s1".to_owned(),
+        target: device_id.to_owned(),
+        op: step.op.clone(),
+        when: StepWhen::Immediate,
+        timeout_ms: DEVICE_STEP_TIMEOUT_MS,
+        params: step.params.clone(),
+        on_failure: step.on_failure.clone(),
+    }
+}
+
+/// 设备步骤（V0.2-WIRE §5.2）：连接器交出 op/params/onFailure，hub 填 `target`。
+///
+/// 解不出来（没有这台设备的 offer、连接器说它没有这一步）就是**没有 plan**：
+/// 一份只能失败的 plan 比让用户按下去没反应更糟。
+fn solve_device(
+    ctx: &SolveContext<'_>,
+    req: &SolveRequest<'_>,
+    action: hes_core::ActionKind,
+    target_device: &DeviceId,
+) -> Result<SolvedPlan, ActionError> {
+    let item = req.item;
+    let offer = item
+        .offers
+        .iter()
+        .find(|offer| offer.action == action)
+        .ok_or_else(|| ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: "这条目没有要发给设备的步骤".to_owned(),
+        })?;
+    let connector = ctx
+        .connectors
+        .get(&offer.connector_id)
+        .ok_or_else(|| ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: format!("连接器 {} 不在注册表里", offer.connector_id),
+        })?;
+    // A `device_step` error means this entry has nothing a device can be told to do (the TV
+    // entry lost its `launch` block, an input's strategy is not switchable): no plan, not a
+    // broken one.
+    let step = connector
+        .device_step(&offer.locator, target_device.as_str())
+        .map_err(|error| ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: format!("{} 在 {} 上执行不了：{error}", item.title, target_device),
+        })?;
+
+    let now = ctx.now;
+    let expires_at = now + Duration::seconds(ctx.plan_ttl_seconds);
+    let plan = ActionPlan {
+        plan_id: new_plan_id(),
+        action: WireActionKind::from(action),
+        item_id: item.id.as_str().to_owned(),
+        item_kind: item.kind.as_key().to_owned(),
+        issued_at: iso(now),
+        expires_at: iso(expires_at),
+        // 设备步骤不是本机播放：没有会话，所以不会打断正在看的东西（04 §2.4.3(5) 对
+        // `actuate` 的要求同样适用于切输入与 deeplink）。
+        session: None,
+        steps: vec![wire_step(target_device.as_str(), &step)],
+        on_step_failure: StepFailure::Abort,
+        ui: PlanUi {
+            hint: hint_for(&step),
+            focus: None,
+        },
+    };
+
+    Ok(SolvedPlan {
+        plan,
+        effect: PlanEffect::ExecuteOnDevice {
+            device_id: target_device.as_str().to_owned(),
+            step,
+        },
+    })
+}
+
+/// 04 §2.4.3(3)：`system_picker` 要把选择器拉起来，用户还得再按一下——这种情况 hub **必须**
+/// 在 plan 里给 `ui.hint`。
+fn hint_for(step: &DeviceStep) -> Option<String> {
+    let strategy = step.params.get("strategy").and_then(|value| value.as_str())?;
+    (step.op == "select_input" && strategy == "system_picker")
+        .then(|| "Pick the input on the TV.".to_owned())
 }
 
 fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPlan, ActionError> {
@@ -430,14 +542,16 @@ mod tests {
     }
 
     fn context<'a>(probe: &'a ExtensionProbe, active: Option<&'a SessionId>) -> SolveContext<'a> {
+        // 测试里泄露一个静态的 hub 设备 id 和一张空注册表，免得每个用例都拖一个局部变量。
+        static NO_CONNECTORS: std::sync::OnceLock<ConnectorRegistry> = std::sync::OnceLock::new();
         SolveContext {
-            // 测试里泄露一个静态的 hub 设备 id，免得每个用例都拖一个局部变量。
             hub_device: Box::leak(Box::new(DeviceId::new("hub"))),
             media_base: "http://127.0.0.1:8787",
             now: Utc::now(),
             plan_ttl_seconds: 60,
             active_session: active,
             probe,
+            connectors: NO_CONNECTORS.get_or_init(|| ConnectorRegistry::new(Vec::new())),
         }
     }
 
@@ -448,7 +562,7 @@ mod tests {
         let item = movie_item(&locator);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None })
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None })
             .expect("plan");
 
         let plan = &solved.plan;
@@ -496,7 +610,7 @@ mod tests {
         let ctx = context(&probe, None);
         let solved = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play) },
+            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None },
         )
         .unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 3_120_000);
@@ -514,11 +628,11 @@ mod tests {
         let ctx = context(&probe, None);
 
         let finished = user_state(8_000_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None, device_target: None }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
 
         let untouched = user_state(5_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None, device_target: None }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
     }
 
@@ -530,7 +644,7 @@ mod tests {
         let state = user_state(0, 0);
         let active = SessionId::new("ses_old");
         let ctx = context(&probe, Some(&active));
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
         let session = solved.plan.session.unwrap();
         assert_eq!(session.mode, "takeover");
         assert_eq!(session.replaces, Some("ses_old".to_owned()));
@@ -542,7 +656,7 @@ mod tests {
         let item = movie_item("/media/movies/weird.mxf");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("unsupported-format"));
     }
@@ -553,7 +667,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotInstalled);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotInstalled);
         assert_eq!(err.reason_code(), Some("not-installed"));
     }
@@ -565,7 +679,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotReady);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("not-ready"));
     }
@@ -576,7 +690,7 @@ mod tests {
         let item = game_item("304430", RunnableState::Ready);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
         assert!(solved.plan.session.is_none());
         let step = &solved.plan.steps[0];
         assert_eq!(step.op, "launch_steam");
@@ -594,7 +708,7 @@ mod tests {
         let item = movie_item("https://cdn.example.test/movie.mp4");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap();
         let step = &solved.plan.steps[0];
         assert_eq!(step.params["media"]["source"], "external");
         assert_eq!(step.params["media"]["url"], "https://cdn.example.test/movie.mp4");
@@ -607,7 +721,173 @@ mod tests {
         item.offers.clear();
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
+    }
+
+    /// 一个只会把 `launch:` locator 解成 `open_intent` 的设备连接器（和 `android-tv` 同一个形状）。
+    struct LaunchConnector {
+        manifest: hes_connector_api::ConnectorManifest,
+    }
+
+    impl LaunchConnector {
+        fn new() -> Self {
+            Self {
+                manifest: hes_connector_api::ConnectorManifest {
+                    id: hes_core::ConnectorId::new("android-tv"),
+                    display_name: "Android TV".to_owned(),
+                    kind: hes_core::ConnectorKind::Device,
+                    hosting: hes_core::Hosting::InProcess,
+                    item_types: vec![ItemKind::Movie],
+                    actions: vec![hes_core::ActionKind::Play],
+                    refresh: hes_connector_api::RefreshPolicy {
+                        mode: hes_connector_api::RefreshMode::Poll,
+                        interval_seconds: None,
+                    },
+                    config_schema: serde_json::json!({}),
+                    secrets: Vec::new(),
+                    limits: hes_connector_api::ConnectorLimits {
+                        scan_concurrency: 1,
+                        call_timeout_ms: 1_000,
+                        memory_mb: 16,
+                    },
+                    protocol_version: hes_connector_api::PROTOCOL_VERSION,
+                },
+            }
+        }
+    }
+
+    impl hes_connector_api::Connector for LaunchConnector {
+        fn manifest(&self) -> &hes_connector_api::ConnectorManifest {
+            &self.manifest
+        }
+
+        fn refresh(
+            &self,
+            _ctx: &hes_connector_api::ScanContext,
+        ) -> Result<Vec<hes_core::ItemCandidate>, hes_connector_api::ConnectorError> {
+            Ok(Vec::new())
+        }
+
+        fn device_step(
+            &self,
+            locator: &str,
+            _target_device: &str,
+        ) -> Result<DeviceStep, hes_connector_api::ConnectorError> {
+            if !locator.starts_with("launch:") {
+                return Err(hes_connector_api::ConnectorError::Unsupported(
+                    "nothing to launch".to_owned(),
+                ));
+            }
+            Ok(DeviceStep {
+                op: "open_intent".to_owned(),
+                params: serde_json::json!({
+                    "uri": "https://www.youtube.com/watch?v=abc123",
+                    "package": "com.google.android.youtube.tv",
+                    "component": null,
+                    "extras": {},
+                }),
+                on_failure: Some(hes_core::FailureStep {
+                    op: "open_intent".to_owned(),
+                    params: serde_json::json!({"uri": "", "package": "com.google.android.youtube.tv"}),
+                }),
+            })
+        }
+    }
+
+    fn device_items() -> &'static ConnectorRegistry {
+        static REGISTRY: std::sync::OnceLock<ConnectorRegistry> = std::sync::OnceLock::new();
+        REGISTRY.get_or_init(|| ConnectorRegistry::new(vec![Box::new(LaunchConnector::new())]))
+    }
+
+    fn tv_item(locator: &str) -> Item {
+        let mut item = movie_item(locator);
+        // 一个设备连接器的条目：来源和 offer 都指向那台设备上的连接器。
+        item.source_id = hes_core::ConnectorId::scoped("android-tv", "tv-avd");
+        for offer in &mut item.offers {
+            offer.connector_id = hes_core::ConnectorId::new("android-tv");
+        }
+        item
+    }
+
+    #[test]
+    fn a_device_offer_becomes_one_step_on_that_device_with_no_session() {
+        let probe = ExtensionProbe;
+        let item = tv_item("launch:{\"uri\":\"https://example.test/u\",\"package\":\"com.example\"}");
+        let state = user_state(0, 0);
+        let tv = DeviceId::new("tv-avd");
+        let ctx = SolveContext {
+            connectors: device_items(),
+            ..context(&probe, None)
+        };
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv) },
+        )
+        .expect("plan");
+
+        let plan = &solved.plan;
+        // 设备步骤不是本机播放：没有会话，所以不会打断正在看的东西。
+        assert!(plan.session.is_none());
+        assert_eq!(plan.item_id, "item-1");
+        let step = &plan.steps[0];
+        // target = 设备 id（不是 self，也不是 hub）：壳忽略它，hub 负责发过去（V0.2-WIRE §5.2）。
+        assert_eq!(step.target, "tv-avd");
+        assert_eq!(step.op, "open_intent");
+        assert_eq!(step.params["package"], "com.google.android.youtube.tv");
+        // 退路是 step 级的 `onFailure`（不能是 `params.fallback`）。
+        let fallback = step.on_failure.as_ref().expect("onFailure");
+        assert_eq!(fallback.op, "open_intent");
+        assert_eq!(fallback.params["package"], "com.google.android.youtube.tv");
+        assert!(step.params.get("fallback").is_none());
+
+        match &solved.effect {
+            PlanEffect::ExecuteOnDevice { device_id, step } => {
+                assert_eq!(device_id, "tv-avd");
+                assert_eq!(step.op, "open_intent");
+            }
+            other => panic!("unexpected effect: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_entry_the_device_cannot_be_told_to_open_yields_no_plan() {
+        // 连接器说没有这一步 → 没有 plan，绝不生成一份只能失败的 plan。
+        let probe = ExtensionProbe;
+        let item = tv_item("not-a-launch-locator");
+        let state = user_state(0, 0);
+        let tv = DeviceId::new("tv-avd");
+        let ctx = SolveContext {
+            connectors: device_items(),
+            ..context(&probe, None)
+        };
+        let err = solve(
+            &ctx,
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv) },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+    }
+
+    #[test]
+    fn a_system_picker_input_asks_the_hub_for_a_hint() {
+        // 04 §2.4.3(3)：`system_picker` 要拉起选择器，用户还得再按一下 → plan 必须带 `ui.hint`。
+        // 只有 `system_picker` 需要；`native` 设备自己切，不给提示（也不用用户再按）。
+        let native = DeviceStep {
+            op: "select_input".to_owned(),
+            params: serde_json::json!({"inputId": "hdmi4", "label": "HDMI 4", "strategy": "native"}),
+            on_failure: None,
+        };
+        assert!(hint_for(&native).is_none());
+        let picker = DeviceStep {
+            op: "select_input".to_owned(),
+            params: serde_json::json!({
+                "inputId": "hdmi4",
+                "label": "HDMI 4",
+                "strategy": "system_picker"
+            }),
+            on_failure: None,
+        };
+        assert_eq!(hint_for(&picker).as_deref(), Some("Pick the input on the TV."));
     }
 }

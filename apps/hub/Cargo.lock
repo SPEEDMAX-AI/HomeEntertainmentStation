@@ -352,6 +352,7 @@ name = "hes-actions"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hes-connector-api",
  "hes-core",
  "serde",
  "serde_json",

@@ -191,11 +191,21 @@ impl ConnectorRegistry {
         self.connectors.iter().map(|c| c.manifest()).collect()
     }
 
+    /// Look a connector up by id.
+    ///
+    /// A device-scoped id (`<connector>:<deviceId>`, what a hub writes on a per-device source -
+    /// domain 09 §2.1) resolves to the connector that serves that device: one compiled
+    /// `android-tv` connector serves every TV.
     pub fn get(&self, id: &ConnectorId) -> Option<&dyn Connector> {
-        self.connectors
-            .iter()
-            .find(|c| &c.manifest().id == id)
-            .map(|c| c.as_ref())
+        let find = |connector: &ConnectorId| {
+            self.connectors
+                .iter()
+                .find(|c| &c.manifest().id == connector)
+                .map(|c| c.as_ref())
+        };
+        find(id).or_else(|| {
+            find(&ConnectorId::new(id.connector()))
+        })
     }
 
     /// Connectors that speak the same protocol version as this hub. Others are disabled, not
