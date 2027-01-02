@@ -6,8 +6,11 @@ transcribed from the frame HTML and checked verbatim against it (caption, dialog
 copy, card titles, badges, progress widths, row heads, art paths). No markup and no
 components are proposed here — this is what the frames need from the frozen layer.
 
-Paths are a proposal: the fixtures sit at `docs/product/mocks/fixtures/` because the
-app root is not published yet. Move them at the freeze and I will adapt the format.
+Paths follow the convention the design line fixed for all 14 batches: fixtures sit flat
+at `docs/product/mocks/fixtures/<frame>.js` (the file name is the frame id, because
+`play-frames.js` and the export look a frame up by id), one demand doc per batch at
+`docs/product/mocks/fixtures/DEMAND-<batch>.md`. The fixture *shape* is still mine until
+the freeze publishes it.
 
 ## 1. Fixture shape I used (will adapt to the published one)
 
@@ -57,11 +60,12 @@ Per frame, one default export:
 - text shadow `0 1px 12px rgba(0,0,0,.6)` on wordmark, labels, clock.
 
 ### RowHead
-- title rendered **uppercase Doto**, 26px/700, `'ROND' 20`, letter-spacing .08em —
-  the data stays sentence case (`Continue watching`), the casing is type, not copy.
-  (This rule changed on `origin/dev` after my first read; my fixtures match the
-  current `mock.css`.)
-- `meta` 20/450 `--ink-3`.
+- title in Instrument Sans 500, 28px, sentence case (`--font-title`, letter-spacing
+  −.015em, line-height 1.2) — visual review P0-5, commit `c65c88a`. The data carries
+  the sentence-case label (`Continue watching`); the frame's `dot-txt` class stays in
+  the markup but `.row h2` wins, so the head is **not** Doto. `origin/dev` as of
+  `3b6ddc4` still has the superseded uppercase Doto rule — see §4.1.
+- `meta` 20/450 `--ink-2` (same commit; `origin/dev` still has `--ink-3`).
 - optional `specTag` review pill, `position: static` inside the heading row, sits in
   the flow (60's `Games, not emulators · reason said at cataloguing`).
 
@@ -187,11 +191,26 @@ Fixtures reference `/artwork/*.jpg`, `/wallpapers/*.jpg` (the launcher.js idiom)
 build time. I do not copy binaries into `docs/**` myself.
 
 ## 4. Assumptions to confirm at the freeze
-1. `mock.css`'s row-head rule (uppercase Doto 26/700 `'ROND' 20`) and `meta` colour
-   `--ink-3` are the intended design — they landed on `origin/dev` after the frames
-   were written; the frames themselves were not edited.
-2. Fonts: the four `@font-face` faces (Doto with the `ROND` axis, Instrument Sans,
-   NType82, …) ship with the frozen layer. Row heads depend on the variable axis.
+1. **Row-head type — ruled by the design line, but the base does not match yet.** The
+   ruling: row heads are Instrument Sans 500 / 28px / sentence case and `.meta` is
+   `--ink-2` (visual review P0-5, commit `c65c88a`), reference PNGs are the ones that
+   commit re-rendered, port against that and diff to 0.
+   What `origin/dev` (`3b6ddc4`) actually carries today: `mock.css` still has the
+   uppercase Doto rule (26px/700, `'ROND' 20`, `text-transform: uppercase`) and
+   `.meta { color: var(--ink-3) }`, and the PNGs for 52/60/61 are the **pre-`c65c88a`**
+   blobs (`git rev-parse origin/dev:docs/product/mocks/60-retro-row.png` ≠ the same path
+   on `design/screens-2`). `c65c88a` exists only on `origin/design/screens-2`; my four
+   frames' HTML, `live.css` and `v02.css` are identical on both branches, so the only
+   differences are that one CSS hunk plus the 27 re-rendered PNGs.
+   Nothing to change in the port either way — the CSS and the reference PNG just have to
+   come from the same commit. My four frames are base-agnostic: once `c65c88a` (or an
+equivalent) is on the base I port from, the row head is what the frozen `RowHead`
+   renders and both targets agree. Flagging it because every home-frame batch that
+   ports against `origin/dev` as of `3b6ddc4` gets the old CSS with the old PNGs.
+2. Fonts: the four `@font-face` faces ship with the frozen layer (imported from
+   `apps/web-launcher-mock/design-system/speed.css`, not copied). Row heads are
+   Instrument Sans; the Doto `ROND` axis is still needed for the wordmark, the clock
+   and the top-bar type.
 3. `row-head .spec-tag` and the caption strip are review annotation, not UI — they
    must still be drawn verbatim for the pixel diff (nothing in my frames hides them).
 4. Live card number comes from `live.number` and may be absent (frame `50` has a
