@@ -37,11 +37,21 @@ case "${1:-up}" in
     if dk ps -a --format '{{.Names}}' | grep -qx "$name"; then
       dk start "$name" >/dev/null
     else
-      dk run -d --name "$name" \
-        -v "$workdir:/work" -w /work \
-        -v hes-cargo-registry:/root/.cargo/registry \
-        -p "127.0.0.1:$port:6080" \
-        "$image" >/dev/null
+      # Prefer the host GPU: Docker Desktop exposes it as /dev/dxg plus the WSL driver
+      # dir. On a host without it the first run fails, so fall back to software rendering.
+      gpu_args="--device /dev/dxg -v /usr/lib/wsl:/usr/lib/wsl"
+      if ! dk run -d --name "$name" $gpu_args \
+          -v "$workdir:/work" -w /work \
+          -v hes-cargo-registry:/root/.cargo/registry \
+          -p "127.0.0.1:$port:6080" \
+          "$image" >/dev/null 2>&1; then
+        dk rm -f "$name" >/dev/null 2>&1 || true
+        dk run -d --name "$name" \
+          -v "$workdir:/work" -w /work \
+          -v hes-cargo-registry:/root/.cargo/registry \
+          -p "127.0.0.1:$port:6080" \
+          "$image" >/dev/null
+      fi
     fi
     echo "container: $name"
     echo "checkout:  $repo"
