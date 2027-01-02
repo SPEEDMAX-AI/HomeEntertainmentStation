@@ -1923,15 +1923,16 @@ impl Shell {
     }
 
     /// Designer `52`: `OK` sends `POST /v1/sources/<id>/refresh` (V0.2-WIRE §7) and closes the
-    /// dialog; `Back` just closes it. A source whose error carries no `action` has no button, so
-    /// there `OK` does nothing either - it must not look like a retry that never happens.
+    /// dialog; `Back` just closes it. A notice with no `action` (a configuration error, F-33) has
+    /// no button, so `OK` does nothing there - it must not look like a retry that never happens,
+    /// and it must not close the dialog either.
     fn apply_source_error_control(&mut self, control: Control) {
         match control {
             Control::Confirm => {
                 let Some((id, error)) = self.source_error.clone() else {
                     return;
                 };
-                if error.action.is_some() {
+                if let Some(id) = hes_shell::settings::confirm_retries_source(&id, &error) {
                     self.source_error = None;
                     self.refresh_source(id);
                 }
@@ -3839,6 +3840,9 @@ impl Shell {
         u: U,
         tokens: appearance::Tokens,
     ) -> Div {
+        // Taken before the title and body are moved out; `None` means the notice has no action
+        // and therefore no button (a configuration error, F-33).
+        let button = hes_shell::settings::error_button(&error).map(str::to_owned);
         let mut panel = div()
             .flex()
             .flex_col()
@@ -3881,7 +3885,7 @@ impl Shell {
                     .text_color(rgb(tokens.text_secondary))
                     .child(error.body),
             );
-        if let Some(label) = error.action {
+        if let Some(label) = button {
             panel = panel.child(
                 div()
                     .relative()

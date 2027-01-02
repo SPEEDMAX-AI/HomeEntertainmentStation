@@ -212,7 +212,10 @@ impl Hat {
 
 /// One gilrs event -> the pad keys it presses or releases. Both ways a D-pad is reported are
 /// accepted: **buttons** (`Button::DPad*`, and a raw evdev `BTN_DPAD_*` on a pad gilrs could not
-/// name) and the **hat axis** above. Everything the shell does not use returns nothing.
+/// name) and the **hat axis** above (`ABS_HAT0X`/`ABS_HAT0Y`). A pad whose D-pad arrives on the
+/// left stick axis (`LeftHatX`/`LeftHatY` in SDL's words, `Axis::LeftStickX/Y` in gilrs') feeds
+/// the same state machine, so a device that reports the D-pad as both hat and stick - which many
+/// do - still produces only one edge. Everything the shell does not use returns nothing.
 pub fn pad_edges(event: gilrs::EventType, hat: &mut Hat) -> Vec<(PadKey, bool)> {
     use gilrs::{Axis, EventType};
     match event {
@@ -222,8 +225,10 @@ pub fn pad_edges(event: gilrs::EventType, hat: &mut Hat) -> Vec<(PadKey, bool)> 
         EventType::ButtonReleased(button, code) => {
             pad_button(button, code).map(|key| (key, false)).into_iter().collect()
         }
-        EventType::AxisChanged(Axis::DPadX, value, _) => hat.axis(HatAxis::X, value),
-        EventType::AxisChanged(Axis::DPadY, value, _) => hat.axis(HatAxis::Y, value),
+        EventType::AxisChanged(Axis::DPadX, value, _)
+        | EventType::AxisChanged(Axis::LeftStickX, value, _) => hat.axis(HatAxis::X, value),
+        EventType::AxisChanged(Axis::DPadY, value, _)
+        | EventType::AxisChanged(Axis::LeftStickY, value, _) => hat.axis(HatAxis::Y, value),
         _ => Vec::new(),
     }
 }
@@ -317,6 +322,24 @@ mod tests {
         assert_eq!(
             pad_edges(EventType::ButtonPressed(Button::Unknown, code), &mut hat),
             vec![(PadKey::Up, true)]
+        );
+
+        // Form 4: a pad whose D-pad arrives on the left stick axis (`LeftHatX` in SDL's words).
+        // It feeds the same `Hat`, so a device that reports the D-pad as both hat and stick does
+        // not move twice.
+        let mut stick = Hat::default();
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::LeftStickX, -1.0, code), &mut stick),
+            vec![(PadKey::Left, true)]
+        );
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadX, -1.0, code), &mut stick),
+            vec![],
+            "the same direction from the other axis is not a second press"
+        );
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::LeftStickY, 1.0, code), &mut stick),
+            vec![(PadKey::Down, true)]
         );
 
         // A hat press that is then let go leaves nothing held, so `Repeat` stops exactly as a
