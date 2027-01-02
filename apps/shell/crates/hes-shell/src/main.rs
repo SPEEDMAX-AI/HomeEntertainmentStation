@@ -2693,7 +2693,13 @@ impl Shell {
 
     /// Designer `20`: the wall's title then six 2:3 posters per row, the focused one wearing the
     /// corner dots. Only the rows around the focus are drawn.
-    fn render_wall(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
+    fn render_wall(
+        &self,
+        focus: usize,
+        u: U,
+        tokens: appearance::Tokens,
+        measure: &TitleMeasure,
+    ) -> Div {
         let mut column = div()
             .flex_1()
             .flex()
@@ -2749,7 +2755,7 @@ impl Shell {
                 .h(u.px(row_h));
             for index in start..(start + metrics::WALL_COLUMNS).min(self.children.len()) {
                 let entry = &self.children[index];
-                strip = strip.child(self.render_card(entry, size, index == focus, u));
+                strip = strip.child(self.render_card(entry, size, index == focus, measure, u));
             }
             column = column.child(strip);
         }
@@ -3634,7 +3640,7 @@ impl Render for Shell {
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
-            Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens),
+            Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens, &measure),
             Page::Detail { focus } => self.render_detail(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
@@ -5261,7 +5267,7 @@ impl Shell {
                 .gap(u.px(metrics::CARD_GAP));
             for (col, entry) in row.entries.iter().enumerate() {
                 let focused = self.focus_pos == Some(Focus::Row { row: row_index, col });
-                strip = strip.child(self.render_card(entry, CardSize::HOME, focused, u));
+                strip = strip.child(self.render_card(entry, CardSize::HOME, focused, measure, u));
             }
             let (stiffness, damping, mass) = hes_shell::motion::row_scroll_spring();
             let strip = strip.with_spring(
@@ -5335,6 +5341,7 @@ impl Shell {
         entry: &Entry,
         size: CardSize,
         focused: bool,
+        measure: &TitleMeasure,
         u: U,
     ) -> Div {
         let tokens = self.theme.tokens;
@@ -5459,7 +5466,15 @@ impl Shell {
                     (false, true) => tokens.text_secondary,
                     (false, false) => tokens.text_primary,
                 }))
-                .child(entry.label.clone()),
+                // R4 #75: a two-line title that does not fit is cut here, ending its second line
+                // with `…` (the manager's ruling: the missing ellipsis is no longer accepted).
+                // `truncate()` cannot be used with a two-line clamp - it widens the budget to
+                // `width * lines` and lays the text out on one line, which was the #43 overflow -
+                // so the prefix is measured with `shape_text` and the element still just clamps.
+                .child(match size.title_lines {
+                    1 => entry.label.clone(),
+                    lines => measure.clamped(&entry.label, u.px(size.w), lines),
+                }),
         );
         if let Some(subtitle) = entry.subtitle.as_ref().filter(|_| size.sub) {
             // P1-13: a live card's second line is the programme on now, or "No programme info" -
@@ -5487,43 +5502,106 @@ impl Shell {
     }
 }
 
-/// R4 #43 (UI gate): how many lines a card title wraps to at the card's width. gpui measures the
-/// wrap itself but does not hand the count out, so the wrap is done over the width of one
-/// character at a time (`hes_shell::text_fit`) in the title's own family, weight and size. The
-/// clamp is `CARD_TITLE_LINES`, the same one the text element clips at, so the row height and what
-/// is drawn cannot disagree.
+/// R4 #43 (UI gate) / R4 #57 / R4 #75: how many lines a card title wraps to at the card's width,
+/// and the title to draw when it does not fit its clamp.
+///
+/// Both come from the same `shape_text` call the text element makes - same font, same size, same
+/// wrap width, same clamp - because a second wrap rule drifts: the first version summed the width
+/// of one character at a time (`hes_shell::text_fit`) and on `vm-qa` that disagreed with the drawn
+/// wrap (`Chopin - Ballades and Nocturnes` wrapped to two lines on screen and measured as one), so
+/// the row came out `CARD_TITLE_H` (30 units) short and the next row head was drawn over the cards.
+///
+/// The ellipsis is measured the same way (manager's ruling of 2027-01-03): the longest prefix that
+/// still wraps into the clamp, ended with `…`. `truncate()` and `line_clamp` cannot be combined in
+/// gpui at two lines - `truncate()` widens the budget to `width * lines` and lays the text out on
+/// one line, which was the #43 overflow - so the last clamped line is cut here instead, before the
+/// text element sees it, and the drawing itself stays a plain `line_clamp`.
 struct TitleMeasure {
     text_system: std::rc::Rc<gpui::WindowTextSystem>,
-    font_id: gpui::FontId,
+    font: gpui::Font,
     size: gpui::Pixels,
 }
 
 impl TitleMeasure {
     fn new(window: &Window, u: U) -> Self {
-        let font = gpui::Font {
-            family: metrics::FAMILY_TITLE.into(),
-            weight: FontWeight::SEMIBOLD,
-            ..Default::default()
-        };
         let text_system = window.text_system().clone();
         Self {
-            font_id: text_system.resolve_font(&font),
             text_system,
+            font: gpui::Font {
+                family: metrics::FAMILY_TITLE.into(),
+                weight: FontWeight::SEMIBOLD,
+                ..Default::default()
+            },
             size: u.px(metrics::CARD_TITLE_SIZE),
         }
     }
 
-    fn lines(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> usize {
-        let width_of = |run: &str| -> f32 {
-            run.chars()
-                .map(|ch| {
-                    self.text_system
-                        .layout_width(self.font_id, self.size, ch)
-                        .as_f32()
-                })
-                .sum()
+    /// How many visual lines `text` wraps to at `width`, clamped to `clamp` when the drawing would
+    /// be clamped (a `None` asks for the unwrapped count, which is what the ellipsis search needs).
+    fn shape_lines(&self, text: &str, width: gpui::Pixels, clamp: Option<usize>) -> usize {
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: self.font.clone(),
+            color: gpui::black(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
         };
-        hes_shell::text_fit::wrapped_lines(text, width.as_f32(), &width_of).clamp(1, max_lines.max(1))
+        let shaped = self
+            .text_system
+            .shape_text(text.to_string().into(), self.size, &[run], Some(width), clamp);
+        // `shape_text` returns one `WrappedLine` per *explicit* line (it splits on `\n`); the
+        // wraps a paragraph took are its `wrap_boundaries`, so the visual line count is one more
+        // than the boundaries on each of them.
+        let lines: usize = shaped
+            .map(|shaped| {
+                shaped
+                    .iter()
+                    .map(|line| line.wrap_boundaries.len() + 1)
+                    .sum()
+            })
+            .unwrap_or(1);
+        match clamp {
+            Some(max) => lines.clamp(1, max.max(1)),
+            None => lines.max(1),
+        }
+    }
+
+    fn lines(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> usize {
+        self.shape_lines(text, width, Some(max_lines))
+    }
+
+    /// The title as it is drawn: the text itself while it fits `max_lines` at this width,
+    /// otherwise the longest prefix that still does, ended with `…`. Measured with `shape_text` at
+    /// the same font, size and width the text element draws with - never by character count.
+    fn clamped(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> String {
+        let max_lines = max_lines.max(1);
+        if self.shape_lines(text, width, None) <= max_lines {
+            return text.to_string();
+        }
+        let chars: Vec<char> = text.chars().collect();
+        let fits = |count: usize| -> bool {
+            let mut candidate: String = chars[..count].iter().collect();
+            candidate.push('…');
+            self.shape_lines(&candidate, width, None) <= max_lines
+        };
+        // Longest prefix that fits: a prefix one character longer can only wrap the same or more.
+        let (mut low, mut high) = (0usize, chars.len());
+        while low < high {
+            let mid = (low + high).div_ceil(2);
+            if fits(mid) {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        let mut cut: String = chars[..low].iter().collect();
+        // No trailing space before the ellipsis.
+        while cut.ends_with(' ') {
+            cut.pop();
+        }
+        cut.push('…');
+        cut
     }
 }
 
