@@ -596,26 +596,25 @@ pub(crate) fn arc_of(hub: &Hub) -> Option<Arc<Hub>> {
     hub.self_ref.upgrade()
 }
 
-/// 解 plan 失败 → `ApiError`。`message` 仍是 `ActionError` 的一句；**有规范文案的失败**再分开
-/// 带上 `title` / `body`（QA F-39）：现在只有「这个格式放不了」那一条（`FAILURE-COPY`：`Can’t play
-/// this file` · `<条目名> uses a format this box can’t play.`，照片也走这一句）。其余（未知
-/// `offerId`、会话冲突、设备不可达等）只给 `code` + `message`。
+/// 解 plan 失败 → `ApiError`。**有规范文案的失败**把 `title` / `body` 分开带上（QA F-39），
+/// `message` 与设备步骤失败那条一样 = `"{title} {body}"`（拼好的整句，日志与老壳读它）。
+/// 现在只有「这个格式放不了」那一条走这里（`FAILURE-COPY`：`Can’t play this file` ·
+/// `<条目名> uses a format this box can’t play.`，照片也走这一句）；其余（未知 `offerId`、会话
+/// 冲突、设备不可达等）只给 `code` + `message`。
 fn api_error(error: ActionError, item_title: &str) -> hes_http::ApiError {
-    let api = hes_http::ApiError::new(error.code().to_wire(), error.to_string());
-    match &error {
-        ActionError::NotPlayable {
-            reason_code: "unsupported-format",
-            ..
-        } => {
-            let item = item_title.trim();
-            let item = if item.is_empty() { "This item" } else { item };
-            api.with_copy(
-                "Can\u{2019}t play this file",
-                format!("{item} uses a format this box can\u{2019}t play."),
-            )
-        }
-        _ => api,
+    if let ActionError::NotPlayable {
+        reason_code: "unsupported-format",
+        ..
+    } = &error
+    {
+        let item = item_title.trim();
+        let item = if item.is_empty() { "This item" } else { item };
+        let title = "Can\u{2019}t play this file".to_owned();
+        let body = format!("{item} uses a format this box can\u{2019}t play.");
+        return hes_http::ApiError::new(error.code().to_wire(), format!("{title} {body}"))
+            .with_copy(title, body);
     }
+    hes_http::ApiError::new(error.code().to_wire(), error.to_string())
 }
 
 impl HubApi for Hub {
@@ -2287,7 +2286,8 @@ mod error_copy_tests {
 
     #[test]
     fn only_failures_with_a_frozen_sentence_carry_title_and_body() {
-        // 「这个格式放不了」（FAILURE-COPY 第 16 行）：标题与正文分开两句，`message` 不动。
+        // 「这个格式放不了」（FAILURE-COPY 第 16 行）：标题与正文分开两句，`message` 与设备步骤
+        // 失败那条一样 = `"{title} {body}"`（拼好的整句）。
         let err = api_error(
             ActionError::NotPlayable {
                 reason_code: "unsupported-format",
@@ -2301,7 +2301,19 @@ mod error_copy_tests {
             err.body.as_deref(),
             Some("Weird uses a format this box can\u{2019}t play.")
         );
-        assert_eq!(err.message, "无扩展名，认不出格式：/media/movies/weird");
+        assert_eq!(
+            err.message,
+            "Can\u{2019}t play this file Weird uses a format this box can\u{2019}t play."
+        );
+        assert_eq!(
+            err.message,
+            format!(
+                "{} {}",
+                err.title.as_deref().unwrap(),
+                err.body.as_deref().unwrap()
+            ),
+            "both error paths join title and body the same way (device step failure does too)"
+        );
 
         // 条目没名字也出整句。
         let err = api_error(
@@ -2314,6 +2326,10 @@ mod error_copy_tests {
         assert_eq!(
             err.body.as_deref(),
             Some("This item uses a format this box can\u{2019}t play.")
+        );
+        assert_eq!(
+            err.message,
+            "Can\u{2019}t play this file This item uses a format this box can\u{2019}t play."
         );
 
         // 没有规范文案的：只给 `code` + `message`，`title` / `body` 缺省。
@@ -2383,6 +2399,11 @@ mod error_copy_tests {
         assert_eq!(
             err.body.as_deref(),
             Some("Weird uses a format this box can\u{2019}t play.")
+        );
+        assert_eq!(
+            err.message,
+            "Can\u{2019}t play this file Weird uses a format this box can\u{2019}t play.",
+            "the message is the joined pair, exactly like a failed device step"
         );
 
         // 未知的 `offerId`：400，只有 code + message。
