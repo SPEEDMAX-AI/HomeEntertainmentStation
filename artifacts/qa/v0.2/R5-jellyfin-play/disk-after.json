@@ -1,0 +1,10 @@
+{
+  "/home/arch/hes-fixtures/media": {
+    "files": 81,
+    "bytes": 554800193
+  },
+  "/home/arch/.local/share/hes": {
+    "files": 15,
+    "bytes": 5952611
+  }
+}

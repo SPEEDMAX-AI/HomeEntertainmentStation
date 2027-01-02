@@ -1,0 +1,47 @@
+{
+  "status": 200,
+  "plan": {
+    "planId": "pl_7d478c443f1c",
+    "action": "play",
+    "itemId": "327508e7-2f3b-4a6c-a195-57593e90e28a",
+    "itemKind": "movie",
+    "issuedAt": "2027-01-02T00:37:47Z",
+    "expiresAt": "2027-01-02T00:38:47Z",
+    "session": {
+      "sessionId": "ses_b9f35faa098e",
+      "mode": "new",
+      "replaces": null,
+      "controller": "hub",
+      "focusDevice": "hub",
+      "returnTo": "home"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "target": "hub",
+        "op": "play",
+        "when": "immediate",
+        "timeoutMs": 8000,
+        "params": {
+          "durationMs": 30000,
+          "itemId": "327508e7-2f3b-4a6c-a195-57593e90e28a",
+          "media": {
+            "expiresAt": "2027-01-02T00:38:47Z",
+            "source": "hub-http",
+            "url": "http://127.0.0.1:8787/v1/media/ses_b9f35faa098e/stream"
+          },
+          "sessionId": "ses_b9f35faa098e",
+          "startPositionMs": 0,
+          "title": "Backyard Friends"
+        },
+        "onFailure": null
+      }
+    ],
+    "onStepFailure": "abort",
+    "ui": {
+      "hint": null,
+      "focus": null
+    }
+  },
+  "ms": 157
+}

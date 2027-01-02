@@ -1,0 +1,380 @@
+{
+  "revision": 6,
+  "role": "hub",
+  "slots": [],
+  "rows": [
+    {
+      "id": "continue",
+      "kind": "CONTINUE",
+      "title": "继续看",
+      "metaCount": 4,
+      "stale": false,
+      "cardShape": "LANDSCAPE",
+      "items": [
+        {
+          "id": "f392bb89-5e0c-47eb-a7fb-52d06569d8a5",
+          "kind": "movie",
+          "title": "Sintel",
+          "sourceId": "emby",
+          "subtitle": null,
+          "canonicalId": "c:h:f139dc7b508b4199",
+          "artwork": {
+            "poster": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60",
+            "backdrop": null,
+            "thumb": null
+          },
+          "badges": [],
+          "progress": {
+            "positionMs": 42000,
+            "durationMs": 120000
+          },
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2010,
+            "durationMs": 120000
+          }
+        },
+        {
+          "id": "4c5235d9-5469-4754-aeed-5f487f506614",
+          "kind": "episode",
+          "title": "Blender Shorts S01E01",
+          "sourceId": "folder",
+          "subtitle": null,
+          "canonicalId": "c:h:5036bddea71a1c8f",
+          "artwork": {
+            "poster": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E01-poster.jpg",
+            "backdrop": null,
+            "thumb": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E01-poster.jpg"
+          },
+          "badges": [],
+          "progress": {
+            "positionMs": 20500,
+            "durationMs": 70000
+          },
+          "runnable": null,
+          "actions": [
+            "play"
+          ]
+        },
+        {
+          "id": "f4fb97ef-5b94-42bf-85d6-72dea7ddd3ce",
+          "kind": "movie",
+          "title": "Big Buck Bunny",
+          "sourceId": "folder",
+          "subtitle": null,
+          "canonicalId": "c:h:695a61011372302a",
+          "artwork": {
+            "poster": "/home/arch/media/movies/Big Buck Bunny (2008)/poster.jpg",
+            "backdrop": null,
+            "thumb": "/home/arch/media/movies/Big Buck Bunny (2008)/poster.jpg"
+          },
+          "badges": [],
+          "progress": {
+            "positionMs": 10292,
+            "durationMs": 120000
+          },
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008
+          }
+        },
+        {
+          "id": "f8300631-238a-40a1-a49d-2e9304fcaf57",
+          "kind": "movie",
+          "title": "Sample",
+          "sourceId": "folder",
+          "subtitle": null,
+          "canonicalId": "c:h:7e3195998ab92285",
+          "artwork": null,
+          "badges": [],
+          "progress": {
+            "positionMs": 3533,
+            "durationMs": 12000
+          },
+          "runnable": null,
+          "actions": [
+            "play"
+          ]
+        }
+      ],
+      "total": 4,
+      "viewAll": {
+        "label": "查看全部",
+        "route": "continue"
+      }
+    },
+    {
+      "id": "all",
+      "kind": "DISCOVERY",
+      "title": "全部",
+      "metaCount": 99,
+      "stale": false,
+      "cardShape": "POSTER",
+      "items": [
+        {
+          "id": "327508e7-2f3b-4a6c-a195-57593e90e28a",
+          "kind": "movie",
+          "title": "Backyard Friends",
+          "sourceId": "jellyfin",
+          "subtitle": null,
+          "canonicalId": "c:h:c61651bc1dd46259",
+          "artwork": {
+            "poster": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:primary:13602338b7d104f6559c5103ce4f3047",
+            "backdrop": null,
+            "thumb": null
+          },
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "durationMs": 30000
+          }
+        },
+        {
+          "id": "7a3dea91-3907-4263-b682-78528b2e8503",
+          "kind": "movie",
+          "title": "Backyard Friends",
+          "sourceId": "emby",
+          "subtitle": null,
+          "canonicalId": "c:h:c61651bc1dd46259",
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "durationMs": 30000
+          }
+        },
+        {
+          "id": "3f896951-6ca8-4def-a1cc-81763391e576",
+          "kind": "song",
+          "title": "Ballade no. 1 - Op. 23",
+          "sourceId": "jellyfin",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 613589
+          }
+        },
+        {
+          "id": "57ee2f46-e911-49ff-aecc-cdad2f9842c8",
+          "kind": "song",
+          "title": "Ballade no. 1 - Op. 23",
+          "sourceId": "emby",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 613632
+          }
+        },
+        {
+          "id": "24cbe613-0739-4d55-ae3f-942db08a638a",
+          "kind": "song",
+          "title": "Ballade no. 2 - Op. 38",
+          "sourceId": "emby",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 494736
+          }
+        },
+        {
+          "id": "a1176eb3-85fd-4515-a8e7-849957b67790",
+          "kind": "song",
+          "title": "Ballade no. 2 - Op. 38",
+          "sourceId": "jellyfin",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 494689
+          }
+        },
+        {
+          "id": "a79215fe-f4c0-438e-b4d7-2814c7626422",
+          "kind": "song",
+          "title": "Ballade no. 3 - Op. 47",
+          "sourceId": "emby",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 507072
+          }
+        },
+        {
+          "id": "db15e85c-3583-48d0-9855-3924b64c6418",
+          "kind": "song",
+          "title": "Ballade no. 3 - Op. 47",
+          "sourceId": "jellyfin",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 507045
+          }
+        },
+        {
+          "id": "7adf03bc-c179-41b3-bcc6-65be1e4a9c96",
+          "kind": "song",
+          "title": "Ballade no. 4 - Op. 52",
+          "sourceId": "emby",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 762048
+          }
+        },
+        {
+          "id": "7f4ce683-9d79-48c4-a2e3-c723f0988ee2",
+          "kind": "song",
+          "title": "Ballade no. 4 - Op. 52",
+          "sourceId": "jellyfin",
+          "subtitle": "Chopin - Ballades and Impromptus",
+          "canonicalId": null,
+          "artwork": null,
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 762009
+          }
+        },
+        {
+          "id": "5de65009-9a69-400d-960f-1c84fb9edc65",
+          "kind": "movie",
+          "title": "Big Buck Bunny",
+          "sourceId": "emby",
+          "subtitle": null,
+          "canonicalId": "c:h:695a61011372302a",
+          "artwork": {
+            "poster": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:59",
+            "backdrop": null,
+            "thumb": null
+          },
+          "badges": [],
+          "progress": null,
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008,
+            "durationMs": 120000
+          }
+        },
+        {
+          "id": "f4fb97ef-5b94-42bf-85d6-72dea7ddd3ce",
+          "kind": "movie",
+          "title": "Big Buck Bunny",
+          "sourceId": "folder",
+          "subtitle": null,
+          "canonicalId": "c:h:695a61011372302a",
+          "artwork": {
+            "poster": "/home/arch/media/movies/Big Buck Bunny (2008)/poster.jpg",
+            "backdrop": null,
+            "thumb": "/home/arch/media/movies/Big Buck Bunny (2008)/poster.jpg"
+          },
+          "badges": [],
+          "progress": {
+            "positionMs": 10292,
+            "durationMs": 120000
+          },
+          "runnable": null,
+          "actions": [
+            "play"
+          ],
+          "meta": {
+            "year": 2008
+          }
+        }
+      ],
+      "total": 99,
+      "viewAll": {
+        "label": "查看全部",
+        "route": "all"
+      }
+    }
+  ],
+  "widgets": [
+    {
+      "pluginId": "reminders",
+      "title": "提醒"
+    }
+  ],
+  "tabs": [
+    {
+      "pluginId": "library-tab",
+      "title": "全部影片"
+    }
+  ]
+}

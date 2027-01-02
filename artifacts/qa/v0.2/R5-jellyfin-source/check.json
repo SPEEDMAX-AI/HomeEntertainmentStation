@@ -1,0 +1,124 @@
+{
+  "sources_status": 200,
+  "source_entry": [
+    {
+      "id": "jellyfin",
+      "kind": "jellyfin",
+      "displayName": "Jellyfin",
+      "config": {
+        "root": "http://127.0.0.1:8097"
+      },
+      "state": "active",
+      "lastScanAt": "2027-01-02T00:37:22Z",
+      "itemCount": 43
+    }
+  ],
+  "secrets_in_sources_body": false,
+  "secrets_in_home_body": false,
+  "credential_keys_in_sources_body": [],
+  "rows": [
+    {
+      "id": "continue",
+      "title": "继续看",
+      "kind": "CONTINUE",
+      "items": 4,
+      "total": 4,
+      "viewAll": true
+    },
+    {
+      "id": "all",
+      "title": "全部",
+      "kind": "DISCOVERY",
+      "items": 12,
+      "total": 99,
+      "viewAll": true
+    }
+  ],
+  "home_item_count": 16,
+  "source_ids": [
+    "emby",
+    "folder",
+    "jellyfin"
+  ],
+  "remote_items_shown": 12,
+  "remote_kinds": {
+    "movie": 4,
+    "song": 8
+  },
+  "remote_posters": [
+    [
+      "Sintel",
+      "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60"
+    ],
+    [
+      "Backyard Friends",
+      "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:primary:13602338b7d104f6559c5103ce4f3047"
+    ],
+    [
+      "Backyard Friends",
+      null
+    ],
+    [
+      "Ballade no. 1 - Op. 23",
+      null
+    ],
+    [
+      "Ballade no. 1 - Op. 23",
+      null
+    ],
+    [
+      "Ballade no. 2 - Op. 38",
+      null
+    ]
+  ],
+  "remote_posters_total": 3,
+  "remote_posters_none": [
+    "Backyard Friends",
+    "Ballade no. 1 - Op. 23",
+    "Ballade no. 1 - Op. 23",
+    "Ballade no. 2 - Op. 38",
+    "Ballade no. 2 - Op. 38",
+    "Ballade no. 3 - Op. 47",
+    "Ballade no. 3 - Op. 47",
+    "Ballade no. 4 - Op. 52",
+    "Ballade no. 4 - Op. 52"
+  ],
+  "poster_hosts": [
+    "http://127.0.0.1:8787"
+  ],
+  "poster_fetch": [
+    {
+      "title": "Sintel",
+      "url": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 19551
+    },
+    {
+      "title": "Backyard Friends",
+      "url": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:primary:13602338b7d104f6559c5103ce4f3047",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 106332
+    },
+    {
+      "title": "Big Buck Bunny",
+      "url": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:59",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 63839
+    }
+  ],
+  "remote_counts": {
+    "MovieCount": 14,
+    "SeriesCount": 0,
+    "EpisodeCount": 0,
+    "AudioCount": null,
+    "MusicAlbumCount": null,
+    "PhotoCount": null,
+    "BoxSetCount": 0,
+    "BookCount": 0
+  },
+  "remote_total_record_count": 43,
+  "sintel_home": []
+}

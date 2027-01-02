@@ -1,0 +1,26 @@
+{
+  "revision": 14,
+  "sessions": [
+    {
+      "sessionId": "ses_7aa62f2ab266",
+      "itemId": "f392bb89-5e0c-47eb-a7fb-52d06569d8a5",
+      "op": "play",
+      "state": "playing",
+      "startedAt": "2027-01-02T00:34:56Z",
+      "positionMs": 50292,
+      "durationMs": 120000,
+      "paused": false,
+      "tracks": {
+        "subtitleId": null,
+        "audioId": "1",
+        "subtitles": [],
+        "audio": [
+          {
+            "id": "1",
+            "label": "eng"
+          }
+        ]
+      }
+    }
+  ]
+}

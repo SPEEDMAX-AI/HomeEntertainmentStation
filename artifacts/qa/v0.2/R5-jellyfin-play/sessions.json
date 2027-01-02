@@ -1,0 +1,31 @@
+{
+  "samples": [
+    {
+      "t": 1.37,
+      "sessions": [
+        {
+          "sessionId": "ses_b9f35faa098e",
+          "itemId": "327508e7-2f3b-4a6c-a195-57593e90e28a",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-02T00:37:47Z",
+          "positionMs": 0,
+          "durationMs": 30000,
+          "paused": false,
+          "tracks": {
+            "subtitleId": null,
+            "audioId": "1",
+            "subtitles": [],
+            "audio": [
+              {
+                "id": "1",
+                "label": "eng"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "mpv": "327692 mpv --no-config --input-default-bindings=no --no-osc --no-input-cursor --no-input-terminal --no-terminal --idle=no --audio-fallback-to-null=yes --force-window=yes --keep-open=no --resume-playback=no --osd-level=0 --msg-level=all=warn --input-ipc-server=/run/user/1000/hes/mpv-ses_b9f35faa098e.sock --fullscreen --title=Backyard Friends -- http://127.0.0.1:8787/v1/media/ses_b9f35faa098e/stream\n"
+}

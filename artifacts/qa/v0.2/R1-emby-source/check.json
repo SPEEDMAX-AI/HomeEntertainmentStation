@@ -1,0 +1,141 @@
+{
+  "sources_status": 200,
+  "source_entry": [
+    {
+      "id": "emby",
+      "kind": "emby",
+      "displayName": "Emby",
+      "config": {
+        "root": "http://127.0.0.1:8096"
+      },
+      "state": "active",
+      "lastScanAt": "2027-01-02T00:33:14Z",
+      "itemCount": 43
+    }
+  ],
+  "secrets_in_sources_body": false,
+  "secrets_in_home_body": false,
+  "credential_keys_in_sources_body": [],
+  "rows": [
+    {
+      "id": "continue",
+      "title": "继续看",
+      "kind": "CONTINUE",
+      "items": 4,
+      "total": 4,
+      "viewAll": false
+    },
+    {
+      "id": "all",
+      "title": "全部",
+      "kind": "DISCOVERY",
+      "items": 12,
+      "total": 56,
+      "viewAll": false
+    }
+  ],
+  "home_item_count": 16,
+  "source_ids": [
+    "emby",
+    "folder"
+  ],
+  "remote_items_shown": 9,
+  "remote_kinds": {
+    "movie": 5,
+    "song": 4
+  },
+  "remote_posters": [
+    [
+      "Sintel",
+      "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60"
+    ],
+    [
+      "Backyard Friends",
+      null
+    ],
+    [
+      "Ballade no. 1 - Op. 23",
+      null
+    ],
+    [
+      "Ballade no. 2 - Op. 38",
+      null
+    ],
+    [
+      "Ballade no. 3 - Op. 47",
+      null
+    ],
+    [
+      "Ballade no. 4 - Op. 52",
+      null
+    ]
+  ],
+  "remote_posters_total": 4,
+  "remote_posters_none": [
+    "Backyard Friends",
+    "Ballade no. 1 - Op. 23",
+    "Ballade no. 2 - Op. 38",
+    "Ballade no. 3 - Op. 47",
+    "Ballade no. 4 - Op. 52"
+  ],
+  "poster_hosts": [
+    "http://127.0.0.1:8787"
+  ],
+  "poster_fetch": [
+    {
+      "title": "Sintel",
+      "url": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:60",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 19551
+    },
+    {
+      "title": "Big Buck Bunny",
+      "url": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:59",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 63839
+    },
+    {
+      "title": "Blender Shorts S01E01",
+      "url": "http://127.0.0.1:8787/v1/remote/emby/image/remote:primary:65",
+      "status": 200,
+      "ctype": "image/jpeg",
+      "bytes": 143361
+    }
+  ],
+  "remote_counts": {
+    "MovieCount": 15,
+    "SeriesCount": 0,
+    "EpisodeCount": 0,
+    "AudioCount": null,
+    "MusicAlbumCount": null,
+    "PhotoCount": null,
+    "BoxSetCount": 0,
+    "BookCount": 0
+  },
+  "remote_total_record_count": 43,
+  "sintel_remote": [
+    {
+      "Id": "60",
+      "Name": "Sintel",
+      "UserData": {
+        "PlayedPercentage": 35,
+        "PlaybackPositionTicks": 420000000,
+        "PlayCount": 0,
+        "IsFavorite": false,
+        "Played": false
+      }
+    }
+  ],
+  "sintel_home": [
+    {
+      "id": "f392bb89-5e0c-47eb-a7fb-52d06569d8a5",
+      "progress": {
+        "positionMs": 42000,
+        "durationMs": 120000
+      },
+      "userState": null
+    }
+  ]
+}

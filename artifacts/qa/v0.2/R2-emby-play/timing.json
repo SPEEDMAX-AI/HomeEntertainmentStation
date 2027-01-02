@@ -1,0 +1,14 @@
+{
+  "delta": {
+    "/home/arch/hes-fixtures/media": {
+      "files": 0,
+      "bytes": 0
+    },
+    "/home/arch/.local/share/hes": {
+      "files": 0,
+      "bytes": 12360
+    }
+  },
+  "plan_ms": 106,
+  "session_id": "ses_fb32daff824e"
+}

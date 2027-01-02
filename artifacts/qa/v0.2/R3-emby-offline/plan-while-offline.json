@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "plan": {
+    "planId": "pl_4ac564dc62c5",
+    "action": "play",
+    "itemId": "f392bb89-5e0c-47eb-a7fb-52d06569d8a5",
+    "itemKind": "movie",
+    "issuedAt": "2027-01-02T00:35:37Z",
+    "expiresAt": "2027-01-02T00:36:37Z",
+    "session": {
+      "sessionId": "ses_9bda2960d8cb",
+      "mode": "new",
+      "replaces": null,
+      "controller": "hub",
+      "focusDevice": "hub",
+      "returnTo": "home"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "target": "hub",
+        "op": "play",
+        "when": "immediate",
+        "timeoutMs": 8000,
+        "params": {
+          "durationMs": 120000,
+          "itemId": "f392bb89-5e0c-47eb-a7fb-52d06569d8a5",
+          "media": {
+            "expiresAt": "2027-01-02T00:36:37Z",
+            "source": "hub-http",
+            "url": "http://127.0.0.1:8787/v1/media/ses_9bda2960d8cb/stream"
+          },
+          "sessionId": "ses_9bda2960d8cb",
+          "startPositionMs": 50292,
+          "title": "Sintel"
+        },
+        "onFailure": null
+      }
+    ],
+    "onStepFailure": "abort",
+    "ui": {
+      "hint": null,
+      "focus": null
+    }
+  }
+}
