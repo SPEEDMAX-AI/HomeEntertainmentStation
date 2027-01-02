@@ -22,6 +22,11 @@
 .wall .card { width: auto; }
 /* the same card, with a 2:3 poster (artwork.poster) instead of the 16:9 thumb */
 .wall .art.poster { height: auto; aspect-ratio: 2 / 3; }
+/* 64: the series row takes that same 2:3 poster tile into a scrolling row. The
+   wall's column is ~237 px, so the row card is 236 px wide (a 16:9 row card is
+   300); the tile, the corner radius and the name under it are the card's own. */
+.scroller.posters .card { width: 236px; }
+.scroller.posters .art.poster { height: auto; aspect-ratio: 2 / 3; }
 /* the version badge sits on the right, so it never meets the Focus pill */
 .state.right { left: auto; right: 12px; }
 /* the stand-in art for the invented titles is a 2×2 tile of a wallpaper; showing one

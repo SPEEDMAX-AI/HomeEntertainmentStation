@@ -39,6 +39,32 @@ Notes:
 3. **Photos has exactly one row** (`photo:albums`, cards are albums), so its label is the single `Photo albums` — no `Photo albums · <album>` rows, no new rows.
 4. **Music has two rows and both carry the area first**: `Music · Albums` and `Music · Artists`, the same `<Area> · <Group>` shape as `Live TV · <group>`, so the two list rows cannot be mistaken for two different features.
 
+## New rows (v0.3, R6 #3) — agreed, hub not emitting them yet
+
+Manager ruling 2027-01-03 (`V0.3-SCOPE.md` §0b): two new row kinds put films and series on the
+home, and the live groups are capped.
+
+| row id | `HomeRow.kind` | title the hub sends | area the viewer reads | frame |
+|---|---|---|---|---|
+| `movies` | `movies` | `Films` | Films | `64-films-series-rows` |
+| `series` | `series` | `Series` | Series | `64-films-series-rows` |
+
+- **Top 12, newest first** — ordered by when the item was added to the library, most recent
+  first. `metaCount` is still the whole row's count (`Films 42`), not the twelve drawn.
+- **No `viewAll` card** on these two rows: the `All` row at the foot of the home is the whole
+  library, and a films-only page does not exist. If one ships, the row ends in a `viewAll` card
+  the way `50-live-rows` does.
+- **Card shape**: a film is the standard 16:9 row card. A series is the wall's 2:3 poster tile
+  (`artVariant: 'poster'`, a `crops/2x3-*` cut) at 236 px wide in a row — `media.css
+  .scroller.posters`. Both use the same `Card` component; neither carries a sub line or a bar.
+- **Live rows are capped**: the home carries `Live TV · Favourites`, `Live TV · Recent` and
+  **three** playlist groups — the three with the most channels, ties broken by playlist order.
+  Every other group stays reachable on the Live TV page (each live row's `viewAll` opens its
+  group). Frame `50-live-rows`.
+- **Home order (v0.3)**: `Continue watching` → `Recently played` → `Films` → `Series` →
+  `Live TV · Favourites` → `Live TV · Recent` → `Live TV · <group>` ×3 → `Inputs` →
+  `Photo albums` → `Music · Artists` → `Music · Albums` → `Podcasts` → `All`.
+
 ## Reserved labels — not emitted today, do not send yet
 
 | area | label | when |
