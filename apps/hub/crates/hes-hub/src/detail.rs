@@ -82,10 +82,12 @@ fn people(item: &Item) -> Vec<Credit> {
         .unwrap_or_default()
 }
 
-/// 剧的集按 `seasonNumber` 分组，季按号升序、集按号升序（V0.2-WIRE §7.2）。
+/// 详情页的下级分组：剧的集按 `seasonNumber` 分组，季按号升序、集按号升序
+/// （V0.2-WIRE §7.2）。
 ///
-/// 播客节目（v0.3 契约）沿用同一个形状：分集没有季号，全部落在唯一的一组 `Episodes` 里
-/// ——**不新增第二个字段**。
+/// R4 #60：**组数、组名跟着条目种类走，不套一种剧的模板**。剧按季分组（`Season 1`…，
+/// 没季号的集落在 `Seasons`），播客节目、相册、音乐专辑、歌手、文件夹各自只有一组，
+/// 组名是它自己的名词（见 [`child_group`]）；没有任何下级分组的种类一条不发。
 fn seasons(
     item: &Item,
     episodes: &[ItemWithUserState],
@@ -95,12 +97,19 @@ fn seasons(
     if episodes.is_empty() {
         return Vec::new();
     }
+    let children: Vec<&ItemWithUserState> = episodes.iter().collect();
+    let Some(group) = child_group(item.kind, &children) else {
+        return Vec::new();
+    };
     let mut by_season: BTreeMap<Option<u16>, Vec<&ItemWithUserState>> = BTreeMap::new();
     for episode in episodes {
-        by_season
-            .entry(episode.item.season_number)
-            .or_default()
-            .push(episode);
+        // 只有剧按季号分组；其余种类季号不参与分组，全部落在唯一的一组里。
+        let key = if group.by_season() {
+            episode.item.season_number
+        } else {
+            None
+        };
+        by_season.entry(key).or_default().push(episode);
     }
     let mut groups: Vec<(Option<u16>, Vec<&ItemWithUserState>)> = by_season.into_iter().collect();
     // BTreeMap 把 `None` 排在最前（没季号的集）；它们不属于任何一季，放到最后。
@@ -109,7 +118,7 @@ fn seasons(
         .into_iter()
         .map(|(number, mut entries)| {
             // 和 `/v1/items/<parentId>/children` 同一份顺序（`hes_core::children`）：剧按季/集号，
-            // 播客按 `data.episode`。
+            // 播客按 `data.episode`，相册按 `data.takenAt`，专辑按 `data.track`。
             hes_core::children::sort_children_for(item.kind, &mut entries);
             let mut refs: Vec<ItemRef> = entries
                 .iter()
@@ -119,18 +128,67 @@ fn seasons(
                 proxy(episode);
             }
             Season {
-                title: season_title(number),
+                title: group.title(number),
                 episodes: refs,
             }
         })
         .collect()
 }
 
-/// 季的标题由 hub 给（壳不拿序号拼）。
-fn season_title(number: Option<u16>) -> String {
-    match number {
-        Some(number) => format!("Season {number}"),
-        None => "Episodes".to_owned(),
+/// 详情页上的下级分组（`ItemDetail.seasons`，R4 #60）：**组名跟着条目种类走**——
+/// 相册发的是 `Photos`，不是 `Episodes`（QA 的 `05-05-photo-album.png` 上那个错）。
+///
+/// 只有真的有下级的种类才有分组；其它种类（影片、剧集、游戏、频道、输入源、相机……）
+/// 返回 `None`，就算脏数据里有 `parent_ref` 指向它也不发一组。
+///
+/// 组名（2027-01-03 管理者裁定）：剧 → `Season <n>`（没季号的集 → `Seasons`），
+/// 相册 → `Photos`，音乐专辑 → `Tracks`，播客节目 → `Episodes`，歌手 → `Albums`，
+/// 文件夹 → `Files`。**`Episodes` 只属于播客节目**，别的种类不会再拿到它。
+fn child_group(kind: ItemKind, children: &[&ItemWithUserState]) -> Option<ChildGroup> {
+    match kind {
+        // 剧：一季一组（`Season 1`…），没季号的集不属任何一季，落在 `Seasons` 这一组里。
+        ItemKind::Series => Some(ChildGroup::Seasons),
+        // 播客节目（v0.3 契约）：分集没有季号，全部落在唯一的一组 `Episodes`（设计帧 `55`）。
+        ItemKind::Podcast => Some(ChildGroup::Single("Episodes")),
+        // 相册 / 音乐专辑：一个 `Album` 装照片还是曲目由子项自己说（`hes_core::children`
+        // 的同一份判据），组名跟着它——`Photos`（设计帧 `30` 的 kicker）/ `Tracks`
+        // （设计帧 `34` 的 `9 tracks · 37 min`）。
+        ItemKind::Album if hes_core::children::album_holds_tracks(children) => {
+            Some(ChildGroup::Single("Tracks"))
+        }
+        ItemKind::Album => Some(ChildGroup::Single("Photos")),
+        // 歌手与文件夹的详情页也走同一条列表：组名取行标题里的同一个英文名词。
+        ItemKind::Artist => Some(ChildGroup::Single("Albums")),
+        ItemKind::Folder => Some(ChildGroup::Single("Files")),
+        _ => None,
+    }
+}
+
+/// 一个种类的下级分组怎么分（R4 #60）。
+enum ChildGroup {
+    /// 按季号一组一组（剧）。
+    Seasons,
+    /// 全部子项一组，组名固定。
+    Single(&'static str),
+}
+
+impl ChildGroup {
+    /// 这一组的组名（V0.2-WIRE §7.2）：由 hub 给，壳不拿序号或种类拼。
+    fn title(&self, number: Option<u16>) -> String {
+        match self {
+            // 有季号就是 `Season 1`…；一整部剧都没季号（连接器读不到）时用该种类自己的
+            // 名词 `Seasons`——`Episodes` 是播客节目的字。
+            ChildGroup::Seasons => match number {
+                Some(number) => format!("Season {number}"),
+                None => "Seasons".to_owned(),
+            },
+            ChildGroup::Single(title) => (*title).to_owned(),
+        }
+    }
+
+    /// 这个分组按季号分吗（`Single` 只有一组，季号不参与分组）。
+    fn by_season(&self) -> bool {
+        matches!(self, ChildGroup::Seasons)
     }
 }
 
@@ -426,6 +484,139 @@ mod tests {
         assert_eq!(primary.item_id, "pe-1", "continues the episode being listened to");
         assert_eq!(primary.action, "play");
         assert!(detail.versions.is_empty());
+    }
+
+    /// 一个父条目指定的子项（`parent_ref` 指向 `parent`），`data` 是连接器写的那份
+    /// （`takenAt` / `track` / `episode`）。
+    fn child_of(
+        parent: &str,
+        id: &str,
+        kind: ItemKind,
+        title: &str,
+        data: serde_json::Value,
+    ) -> ItemWithUserState {
+        let mut item = base(id, kind, title);
+        item.parent_ref = Some(hes_core::ParentRef {
+            item_id: ItemId::new(parent),
+            kind: ItemKind::Album,
+        });
+        item.data = data;
+        entry(item, 0, 0)
+    }
+
+    fn detail_of(item: &Item, children: &[ItemWithUserState]) -> ItemDetail {
+        item_detail(
+            item,
+            &UserState::empty(ProfileId::default_profile()),
+            children,
+            Utc::now(),
+            &no_proxy(),
+        )
+    }
+
+    /// R4 #60 (QA's `05-05-photo-album.png`): a photo album's children group read `Episodes`
+    /// because the group title was one series template with no kind in it. A photo album now
+    /// gets `Photos` (design frame `30`'s kicker), one group, in `takenAt` order.
+    #[test]
+    fn a_photo_album_groups_its_photos_under_photos_not_episodes() {
+        let album = base("al-photos", ItemKind::Album, "Summer 2024");
+        let photos = vec![
+            child_of("al-photos", "p-late", ItemKind::Photo, "z", serde_json::json!({ "takenAt": "2026-08-02T10:00:00Z" })),
+            child_of("al-photos", "p-undated", ItemKind::Photo, "a", serde_json::Value::Null),
+            child_of("al-photos", "p-early", ItemKind::Photo, "b", serde_json::json!({ "takenAt": "2026-08-01T10:00:00Z" })),
+        ];
+        let detail = detail_of(&album, &photos);
+        let titles: Vec<&str> = detail.seasons.iter().map(|season| season.title.as_str()).collect();
+        assert_eq!(titles, vec!["Photos"], "one group, titled for an album of photos");
+        assert_ne!(detail.seasons[0].title, "Episodes", "a photo album never says seasons");
+        let ids: Vec<&str> = detail.seasons[0]
+            .episodes
+            .iter()
+            .map(|photo| photo.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["p-early", "p-late", "p-undated"], "by takenAt, undated last");
+        assert!(detail.versions.is_empty());
+        assert!(detail.primary.is_none(), "a photo album has no play button");
+    }
+
+    /// A music album is the same `Album` kind with tracks under it (`hes_core::children`'s
+    /// predicate): its group is `Tracks` (design frame `34`: `9 tracks · 37 min`), ordered by
+    /// `data.track`. The two albums are told apart by their children, never by a second kind.
+    #[test]
+    fn a_music_album_groups_its_tracks_under_tracks() {
+        let album = base("al-tracks", ItemKind::Album, "Low Horizon");
+        let tracks = vec![
+            child_of("al-tracks", "t-2", ItemKind::Track, "Salt Air", serde_json::json!({ "track": 2 })),
+            child_of("al-tracks", "t-1", ItemKind::Track, "Low Horizon", serde_json::json!({ "track": 1 })),
+        ];
+        let detail = detail_of(&album, &tracks);
+        assert_eq!(detail.seasons.len(), 1);
+        assert_eq!(detail.seasons[0].title, "Tracks");
+        let ids: Vec<&str> = detail.seasons[0]
+            .episodes
+            .iter()
+            .map(|track| track.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["t-1", "t-2"], "by data.track");
+    }
+
+    /// An artist's albums and a folder's files share the children list: each gets its own
+    /// noun, never the series' one.
+    #[test]
+    fn an_artist_and_a_folder_group_at_their_own_nouns() {
+        let artist = base("ar-1", ItemKind::Artist, "Ilsa Vane");
+        let albums = vec![
+            child_of("ar-1", "al-2", ItemKind::Album, "Nocturnes", serde_json::Value::Null),
+            child_of("ar-1", "al-1", ItemKind::Album, "Ballades", serde_json::Value::Null),
+        ];
+        let detail = detail_of(&artist, &albums);
+        assert_eq!(detail.seasons.len(), 1);
+        assert_eq!(detail.seasons[0].title, "Albums");
+
+        let folder = base("f-1", ItemKind::Folder, "Films");
+        let files = vec![
+            child_of("f-1", "a-file", ItemKind::File, "b.mkv", serde_json::Value::Null),
+            child_of("f-1", "z-folder", ItemKind::Folder, "Extras", serde_json::Value::Null),
+        ];
+        let detail = detail_of(&folder, &files);
+        assert_eq!(detail.seasons.len(), 1);
+        assert_eq!(detail.seasons[0].title, "Files");
+        let ids: Vec<&str> = detail.seasons[0]
+            .episodes
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["z-folder", "a-file"], "folders before files");
+    }
+
+    /// Only the kinds that have children get a group: a film (or a game, a channel) with a stray
+    /// `parent_ref` pointing at it sends no group at all - the shell draws no list for an empty one,
+    /// and an empty `seasons` is absent from the wire entirely.
+    #[test]
+    fn a_kind_without_a_children_group_sends_none() {
+        let film = base("m-1", ItemKind::Movie, "Big Buck Bunny");
+        let stray = vec![child_of("m-1", "x-1", ItemKind::Photo, "stray", serde_json::Value::Null)];
+        let detail = detail_of(&film, &stray);
+        assert!(detail.seasons.is_empty(), "a film has no children group");
+        let json = serde_json::to_value(&detail).expect("serialises");
+        assert!(json.get("seasons").is_none(), "an empty group list stays off the wire: {json}");
+    }
+
+    /// A series whose episodes carry no season number groups under its own noun `Seasons` -
+    /// `Episodes` belongs to a podcast show (2027-01-03 ruling).
+    #[test]
+    fn a_series_without_season_numbers_still_groups_under_seasons() {
+        let series = base("s-1", ItemKind::Series, "Blender Shorts");
+        let mut first = base("e-1", ItemKind::Episode, "Episode one");
+        first.parent_ref = Some(hes_core::ParentRef {
+            item_id: ItemId::new("s-1"),
+            kind: ItemKind::Series,
+        });
+        let mut second = base("e-2", ItemKind::Episode, "Episode two");
+        second.parent_ref = first.parent_ref.clone();
+        let detail = detail_of(&series, &[entry(second, 0, 0), entry(first, 0, 0)]);
+        let titles: Vec<&str> = detail.seasons.iter().map(|season| season.title.as_str()).collect();
+        assert_eq!(titles, vec!["Seasons"]);
     }
 
     /// R4 #39: a game's credits come from `item.data["people"]` (the Steam connector writes

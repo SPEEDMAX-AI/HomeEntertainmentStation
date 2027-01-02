@@ -591,8 +591,13 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
 `hes-hub::home::row_entries` maps a home row id back to the whole row.
 
 - **`GET /v1/items/<id>`** -> `{ item, seasons?, versions?, primary? }`. `item` is the ordinary
-  `ItemRef`; `seasons` is a series' episodes grouped by `seasonNumber` (seasons ascending, episodes
-  by `episodeNumber`), titled by the hub (`Season 1`); `versions` is present **only** when the item
+  `ItemRef`; `seasons` is the item's children as groups, and **the group title follows the item's
+  kind** (R4 #60): a series' episodes by `seasonNumber` (`Season 1`, episodes by `episodeNumber`,
+  `Seasons` when the episodes carry no season numbers), one group for a podcast show
+  (`Episodes`), a photo album (`Photos`), a music album (`Tracks`), an artist (`Albums`) and a
+  folder (`Files`) - all ordered by `hes_core::children`'s rule for that kind. Only the kinds
+  that have children get a group at all: a film, game or channel with a stray `parent_ref` sends
+  none (an empty `seasons` is off the wire). `versions` is present **only** when the item
   has more than one version; `primary` is `{ action, itemId, offerId?, label }` - the episode to
   continue for a series (`Continue S01E03`), `Play` for a film, `Open`/`Switch` for an app or an
   input, and absent when the item has no offer at all (an album, a folder). An unknown id is 404.
@@ -678,7 +683,10 @@ the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFa
 run exactly once, and a 302 never being followed (S11); and for the detail page: offer ids derived
 and round-tripped, the default pick being the highest resolution, single-version items getting no
 badge or version list, `offerId` choosing the version in a plan and an unknown one being refused,
-a series listing its seasons in order with `Continue S01E03` as the main button, `actuate` input
+a series listing its seasons in order with `Continue S01E03` as the main button, a photo album's
+children group titled `Photos` (never `Episodes`) with a music album's `Tracks`, an artist's
+`Albums` and a folder's `Files` beside it, and no group at all for a kind that has no children,
+`actuate` input
 sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
 with the whole row; and for the v0.2 media slices: `hes_core::children` ordering (tracks by
 `data.track`, photos by `data.takenAt`, folders before files), the photo/music/files/retro rows,
