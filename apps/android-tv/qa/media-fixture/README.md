@@ -3,8 +3,9 @@
 A separate normal-signed Android application (`com.speedtv.qa.mediafixture`) that publishes
 demo rows into the device's TvProvider so the launcher (and the desktop GPUI shell that
 reads the launcher's `/v1/watching` API) has content to show on an emulator or any device
-without streaming apps: **5 Watch Next rows** and **a default preview channel with 5
-programs**. Speed TV itself never publishes, updates or deletes provider rows.
+without streaming apps: **5 Watch Next rows**, **a default preview channel with 5
+launchable programs** and **one recommendation for an app that is not installed**.
+Speed TV itself never publishes, updates or deletes provider rows.
 
 This is what an AVD needs to answer `/v1/watching` with anything: a fresh Google TV image
 has an empty `watch_next_program` / `preview_program` table, so the launcher honestly
@@ -34,6 +35,27 @@ Every row carries:
 The preview channel also draws its own 128×128 logo bitmap: `PreviewChannelHelper` refuses
 to publish a channel without a logo (`Failed to add logo, so channel (ID=N) was not
 created`).
+
+### The `QA Bad Package` recommendation (G3)
+
+`QA Bad Package` is the sixth recommendation in the same channel. Its intent names an app
+nobody installs on a QA device (`com.netflix.ninja`, private action, no component); the
+pending `intent` launch URI is `intent:#Intent;action=com.netflix.ninja.action.PLAY;package=com.netflix.ninja;end`.
+
+Why it is built this way:
+
+- **TvProvider stamps `package_name` with the publishing package.** Writing another package
+  there (or leaving it blank) does not stick: the provider stores
+  `com.speedtv.qa.mediafixture`. So the only way a row can point at another app is the
+  `package=` inside its intent URI, and that is what the launcher reports as
+  `launch.package` (and the hub sends as `open_intent.params.package` and its app-only
+  `onFailure`).
+- **The row keeps the fixture's own row ownership** (same preview channel, same publisher),
+  so `seed-watching.sh` and `adb uninstall` still clean it up.
+
+The expected result when the hub opens that row is
+`{"status":"failed","error":{"code":"INTENT_UNRESOLVED"}}` — both the intent and the
+app-only fallback name `com.netflix.ninja`, which is not installed.
 
 ## Build
 
@@ -75,7 +97,7 @@ Or by hand:
 adb -s emulator-5554 pm grant com.speedtv.launcher android.permission.READ_TV_LISTINGS
 adb -s emulator-5554 install -r app-debug.apk
 adb -s emulator-5554 shell am start -n com.speedtv.qa.mediafixture/.FixtureActivity
-adb -s emulator-5554 logcat -d -s QaMediaFixture | tail -3   # QA_FIXTURE_READY ... watchNext=5 recommendations=5
+adb -s emulator-5554 logcat -d -s QaMediaFixture | tail -3   # QA_FIXTURE_READY ... watchNext=5 recommendations=6 missingApp=com.netflix.ninja
 ```
 
 Then confirm the launcher's API returns the rows (forward 8788, which is the port the GPUI

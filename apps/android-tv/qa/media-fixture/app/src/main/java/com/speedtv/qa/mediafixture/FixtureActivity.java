@@ -28,6 +28,11 @@ import java.util.List;
  */
 public final class FixtureActivity extends Activity {
   public static final String ACTION_PLAY = "com.speedtv.qa.mediafixture.PLAY";
+  /**
+   * Target of the "QA Bad Package" recommendation. Nothing on a QA device installs this app, so
+   * opening the row has to fail with INTENT_UNRESOLVED (G3) instead of starting anything.
+   */
+  static final String MISSING_PACKAGE = "com.netflix.ninja";
   private static final String TAG = "QaMediaFixture";
   private TextView status;
 
@@ -95,6 +100,14 @@ public final class FixtureActivity extends Activity {
     return new Intent(ACTION_PLAY)
       .setClassName(getPackageName(), FixtureActivity.class.getName())
       .putExtra("qa_title", title);
+  }
+
+  /**
+   * Deep link aimed at an app that is not installed. No component and a private action, so no
+   * activity on the device can match it.
+   */
+  private Intent missingAppLink() {
+    return new Intent(MISSING_PACKAGE + ".action.PLAY").setPackage(MISSING_PACKAGE);
   }
 
   private Uri artworkFor(String key) {
@@ -184,8 +197,27 @@ public final class FixtureActivity extends Activity {
           .build();
         helper.publishPreviewProgram(program);
       }
-      Log.i(TAG, "QA_FIXTURE_READY package=" + getPackageName() + " watchNext=5 recommendations=5 channel=" + channelId);
-      runOnUiThread(() -> status.setText("Speed TV QA Media Fixture\n5 Watch Next + 5 recommendations published"));
+      // The G3 row: a recommendation whose launch names an app nobody installs. TvProvider stamps
+      // package_name with the publishing package, so the missing app is named only inside the
+      // intent URI; the launcher reports that as launch.package, so both the hub's open_intent
+      // and its app-only fallback target com.netflix.ninja and fail with INTENT_UNRESOLVED.
+      PreviewProgram missingApp = new PreviewProgram.Builder()
+        .setChannelId(channelId)
+        .setType(TvContractCompat.PreviewProgramColumns.TYPE_MOVIE)
+        .setWeight(6)
+        .setTitle("QA Bad Package")
+        .setEpisodeTitle("Milestone 2 QA")
+        .setDescription("Speed TV QA recommendation row for an app that is not installed")
+        .setPackageName(getPackageName())
+        .setSearchable(true)
+        .setBrowsable(true)
+        .setIntent(missingAppLink())
+        .setPosterArtUri(artworkFor("rec-bad-package"))
+        .setInternalProviderId("qa-m2-rec-bad-package")
+        .build();
+      helper.publishPreviewProgram(missingApp);
+      Log.i(TAG, "QA_FIXTURE_READY package=" + getPackageName() + " watchNext=5 recommendations=6 missingApp=" + MISSING_PACKAGE + " channel=" + channelId);
+      runOnUiThread(() -> status.setText("Speed TV QA Media Fixture\n5 Watch Next + 6 recommendations published"));
     } catch (Exception error) {
       Log.e(TAG, "QA_FIXTURE_PUBLISH_FAILED " + error.getClass().getSimpleName(), error);
       runOnUiThread(() -> status.setText("QA fixture publish failed\n" + error.getClass().getSimpleName()));
