@@ -1,0 +1,41 @@
+# Headless 25/25 on the R3 build — dev container, not the VM
+
+Per the manager's window rule, the headless re-run for R3 runs **in the dev container**, not on
+`vm-qa`. No VM, no install.
+
+## Build the reading belongs to
+
+- **checkout:** `origin/dev` **`48d29d9`** (a clean detached checkout, not my QA branch)
+- **where:** the dev container — `apps/hub/deploy/dev/run-dev.sh up` then `run-dev.sh check`
+  (Docker 29.10.2 on the release-line host; container `hes-dev-2163135060`, image
+  `hes-dev:local-9b6eccdfd5f2`)
+- **log:** `check-48d29d9.log` (sha256 `4cf50ad179c6331005ddc8a235e0dcd697acee6cad520813ecbd588cb36e9f10`)
+- **result:** `25/25 passed`; `PASS cargo test apps/hub`, `PASS cargo test apps/shell`,
+  `PASS python3 qa/v02/api/run.py`; exit 0
+
+## What is in that build (product commits since the installed `3ffd4bc`)
+
+| commit | item | file |
+|---|---|---|
+| R3 #2 `11819cb` | O-8 source-refresh logging field fix | `hes-hub/src/supervisor.rs` |
+| R3 #3 `cf482d2` | O-10 song inherits album cover | `hes-connectors/{src,tests}/jellyfin.rs` |
+| R3 #4 `b3c7cf1` | F-43 audio-probe classification | `hes-media/src/error.rs` |
+| R3 #5 `bc80a84` | blank-poster placeholder (shell) | `hes-shell/{poster.rs,main.rs,lib.rs,appearance.rs}` |
+| R3 #6 `944d8fe` | plugin-view focus order (shell) | `hes-shell/{main.rs,plugin_view.rs,timeline.rs}` |
+| — | R2 #6 `d5d4876` — **test-only**, recorded separately | `hes-actions/src/plan.rs` (`mod tests`) |
+
+## Caveat to quote with this reading
+
+**A container reading is an API-level verdict only.** It runs the hub with `mpv = /bin/true`
+and a fake device: it says nothing about the shell on real hardware, the poster wall, animation,
+sound, or mpv. The **`3ffd4bc` 25/25 is history** and does not cover this build — this one does.
+
+The criteria themselves are unchanged from the `3ffd4bc` run (25 checks); no check was edited
+for this build.
+
+## Ordering note
+
+A reading was first started on `eebde5d` (dev + O-8 + O-10 + F-43 + blank-poster) and it also
+passed 25/25. While it ran, R3 #6 was gated, so the checkout was re-pointed to `48d29d9` and
+the set re-run — **the reading cited here is the one on `48d29d9`**, the true `dev` tip at the
+time. The earlier `eebde5d` log is not cited (shell-only difference).
