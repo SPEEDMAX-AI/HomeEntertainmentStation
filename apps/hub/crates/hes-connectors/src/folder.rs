@@ -24,8 +24,8 @@ const VIDEO_EXTENSIONS: [&str; 14] = [
     "iso",
 ];
 
-/// Photos a phone or camera drop into a folder. No EXIF decoding in v0.2: the file's mtime is
-/// the timeline date (documented in the README).
+/// Photos a phone or camera drop into a folder. The photo's own EXIF date is the timeline date
+/// when it has one (R4 #77); a PNG/WebP/HEIC has no date we read.
 const IMAGE_EXTENSIONS: [&str; 9] = [
     "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif",
 ];
@@ -457,8 +457,11 @@ fn album_title(relative: &Path, fallback: &str) -> String {
 
 /// `library_kind = "photo"`: one album per directory, one `photo` card per image.
 ///
-/// No EXIF decoding (domain 05 §3 / architect call): the file's mtime becomes `data.takenAt`
-/// (ISO 8601 UTC) and the year lands in `release_year`, which is what the timeline sorts on.
+/// **A photo's year and `data.takenAt` come from the photo's own capture date only** (R4 #77,
+/// manager's ruling 2027-01-03); `crate::exif` reads EXIF `DateTimeOriginal` out of the image,
+/// and when the file carries no date the photo has **no** year and no `takenAt` - never file
+/// mtime, never the scan year, never a year parsed out of the name ("Blade Runner 2049" is not
+/// a 2049 photo). A fixture that wants a year on screen carries EXIF dates.
 fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
     let mut dirs: Vec<MediaDir> = Vec::new();
     collect_media_dirs(root, root, 0, ctx, &IMAGE_EXTENSIONS, &mut dirs);
@@ -532,14 +535,18 @@ fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, Con
                 thumb: Some(source.clone()),
             };
             photo.fingerprint = read_fingerprint(&absolute);
-            if let Ok(metadata) = fs::metadata(&absolute) {
-                if let Ok(modified) = metadata.modified() {
-                    let taken: chrono::DateTime<chrono::Utc> = modified.into();
-                    photo.release_year = Some(chrono::Datelike::year(&taken).max(0) as u16);
-                    photo.data = serde_json::json!({
-                        "takenAt": taken.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-                    });
-                }
+            // R4 #77（2027-01-03 管理者裁定）：照片的年份与 `data.takenAt` **只来自它自己
+            // 嵌的拍摄时间**（`crate::exif` 读 EXIF `DateTimeOriginal`）；没有就两样都不写
+            // ——不拿文件 mtime（拷贝那一天就是扫描那年）、不拿扫描年份、不从文件名里猜。
+            // 没日期的照片在相册里排最后（`hes_core::children::taken_key`），`meta.year` 缺省，
+            // 壳不画年份。
+            if let Some(taken) =
+                read_photo_head(&absolute).and_then(|head| crate::exif::capture_date(&head))
+            {
+                photo.release_year = Some(chrono::Datelike::year(&taken).max(0) as u16);
+                photo.data = serde_json::json!({
+                    "takenAt": taken.to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                });
             }
             // R4 #61: 单张照片**不再挂 `open`**。照片自己没有查看页（v0.3 才有），
             // `solve_open` 只接受相册，报个 `open` 只会引出只能 409 `NOT_PLAYABLE` 的
@@ -1206,6 +1213,17 @@ fn find_artwork(root: &Path, video: &Path) -> Artwork {
 }
 
 /// Read up to 64 KiB from each end of the file (D1). Returns `None` when the file is unreadable.
+/// 照片头部这么多字节就够读 EXIF 了：JPEG 的 `APP1` 紧跟在 `SOI` 后面，TIFF 的 IFD 也在开头。
+/// 读不到就是没日期（R4 #77），不拿 mtime 或别的日期顶上。
+fn read_photo_head(path: &Path) -> Option<Vec<u8>> {
+    const HEAD_BYTES: usize = 256 * 1024;
+    let file = fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut head = Vec::with_capacity(HEAD_BYTES.min(size as usize));
+    file.take(HEAD_BYTES as u64).read_to_end(&mut head).ok()?;
+    Some(head)
+}
+
 fn read_fingerprint(path: &Path) -> Option<FileFingerprint> {
     let mut file = fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();

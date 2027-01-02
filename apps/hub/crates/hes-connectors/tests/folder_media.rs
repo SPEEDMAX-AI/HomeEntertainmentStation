@@ -94,8 +94,8 @@ fn photos_become_an_album_per_directory_with_a_parent_link() {
         )
     );
     assert!(
-        beach.data.get("takenAt").is_some(),
-        "mtime becomes the timeline date"
+        beach.data.get("takenAt").is_none() && beach.release_year.is_none(),
+        "a JPEG with no EXIF date has no year and no takenAt: mtime is not a taken date (R4 #77)"
     );
 
     // A loose photo gets the root album.
@@ -349,4 +349,72 @@ fn a_podcast_library_is_one_show_per_directory_with_episodes_under_it() {
     assert_eq!(second.parent_native_key.as_deref(), Some("podcast:show a"));
     assert_eq!(second.data.get("episode"), Some(&serde_json::json!(2)));
     assert_eq!(second.overview.as_deref(), Some("About two."));
+}
+
+/// 一张最小的 JPEG，带 EXIF `DateTimeOriginal`（`YYYY:MM:DD HH:MM:SS`）——相机拍出来就是这个形状。
+fn jpeg_with_capture_date(date: &str) -> Vec<u8> {
+    let field = format!("{date}\0");
+    let ifd0_at = 8usize;
+    let exif_ifd_at = ifd0_at + 2 + 12 + 4;
+    let values_at = exif_ifd_at + 2 + 12 + 4;
+    let mut tiff = Vec::new();
+    tiff.extend_from_slice(b"II");
+    tiff.extend_from_slice(&42u16.to_le_bytes());
+    tiff.extend_from_slice(&(ifd0_at as u32).to_le_bytes());
+    tiff.extend_from_slice(&1u16.to_le_bytes());
+    tiff.extend_from_slice(&0x8769u16.to_le_bytes()); // ExifIFD 指针
+    tiff.extend_from_slice(&4u16.to_le_bytes());
+    tiff.extend_from_slice(&1u32.to_le_bytes());
+    tiff.extend_from_slice(&(exif_ifd_at as u32).to_le_bytes());
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.extend_from_slice(&1u16.to_le_bytes());
+    tiff.extend_from_slice(&0x9003u16.to_le_bytes()); // DateTimeOriginal
+    tiff.extend_from_slice(&2u16.to_le_bytes());
+    tiff.extend_from_slice(&(field.len() as u32).to_le_bytes());
+    tiff.extend_from_slice(&(values_at as u32).to_le_bytes());
+    tiff.extend_from_slice(&0u32.to_le_bytes());
+    tiff.extend_from_slice(field.as_bytes());
+
+    let mut app1 = b"Exif\0\0".to_vec();
+    app1.extend_from_slice(&tiff);
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    jpeg.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+    jpeg.extend_from_slice(&app1);
+    jpeg.extend_from_slice(&[0xFF, 0xD9]);
+    jpeg
+}
+
+/// R4 #77（2027-01-03 管理者裁定）：照片的年份与 `data.takenAt` **只来自它自己嵌的拍摄时间**
+/// （EXIF `DateTimeOriginal`），或者根本没有——**不拿文件 mtime（拷贝那一天就是扫描那年）、
+/// 不拿扫描年份、不从文件名里猜**。签名走的是真实的 EXIF 段，不是 mock。
+#[test]
+fn a_photos_year_comes_from_its_exif_date_and_never_from_the_file() {
+    let root = temp_dir("photos-exif");
+    write(
+        &root.join("Trip/01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun.jpg"),
+        &jpeg_with_capture_date("1990:08:12 14:03:22"),
+    );
+    write(&root.join("Trip/plain.jpg"), b"jpeg with no EXIF at all");
+    let candidates = scan(&root, "photo").unwrap();
+
+    let dated = find(&candidates, "01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun");
+    assert_eq!(
+        dated.release_year,
+        Some(1990),
+        "the EXIF capture date is the year, not the year the file was copied in"
+    );
+    assert_eq!(
+        dated.data["takenAt"],
+        serde_json::json!("1990-08-12T14:03:22Z")
+    );
+
+    let plain = find(&candidates, "plain");
+    assert_eq!(
+        plain.release_year, None,
+        "no EXIF date -> no year at all; never the current year and never a year from the name"
+    );
+    assert!(
+        plain.data.get("takenAt").is_none(),
+        "and no takenAt either - mtime is not a taken date"
+    );
 }

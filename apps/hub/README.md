@@ -102,8 +102,17 @@ not left to Jellyfin/Emby):
   (**no offer at all**, see below). Loose images in the source root get an album titled `Photos`.
   Cover art files (`poster.jpg`, `folder.jpg`, `cover.png`, `fantart.*`, `*-poster.*`) are
   artwork, not
-  photos. No EXIF decoding: the file's mtime becomes `data.takenAt` (ISO 8601 UTC) and its year
-  `release_year`, which is what a timeline sorts on. The album takes `data.photoCount` and its
+  photos. **A photo's year comes only from its own capture date** (R4 #77, manager's ruling
+  2027-01-03): `hes_connectors::exif` reads EXIF `DateTimeOriginal` (`0x9003`) out of the image
+  - that one field and nothing else: `0x9004` `DateTimeDigitized` is the digitised/scan date (a
+  1990 print scanned today would read the scan year) and IFD0's `DateTime` is the file's change
+  date, so both are ignored. `OffsetTimeOriginal` when present turns the time into UTC, no
+  offset means UTC - and the result becomes `data.takenAt` (ISO 8601 UTC) and `release_year`.
+  **A file with no embedded capture date gets neither** - never file mtime (a fixture copied
+  today is not a photo from today), never the scan year, never a year parsed out of the file
+  name (`Blade Runner 2049` is not a 2049 photo). Photos without a date sort last in their album
+  (`hes_core::children::taken_key`) and their detail page shows no year. Only JPEG `APP1`/`Exif`
+  and TIFF headers are read; a PNG/WebP/HEIC date is not decoded, so it is simply absent. The album takes `data.photoCount` and its
   poster from the cover file (falling back to the first image) and **advertises no action**
   (R4 #73): `/v1/home`'s `photo:albums` card is `actions: []` and `/v1/items/<album>` has
   `primary: null`, so the card's Confirm falls back to the album's **children page** (its photo
@@ -697,7 +706,9 @@ read-out, and `device_step` producing the documented `open_intent` step with its
 `actuate` action on the offer, the `select_input` step and its strategy guard, and the store round
 trip of the input columns
 (migration v4); and for local photos/music: one album per directory, the root album, cover art not
-becoming a photo, `takenAt` from mtime, `NN - Title` split, the artist card, and `parent_ref.kind`
+becoming a photo, the year and `takenAt` coming only from EXIF `DateTimeOriginal` (an image
+without one has neither, never mtime or the scan year), `NN - Title` split, the artist card, and
+`parent_ref.kind`
 keeping the parent's own kind (album / artist / series); and for the files browser: directories
 before files, a folder with no offer, `open` on previewable files, `unsupported-format` and no offer
 on the rest, hidden entries skipped, stable keys; and for `ItemRef.meta` + the generic `runnable`:
