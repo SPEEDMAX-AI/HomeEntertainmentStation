@@ -92,12 +92,16 @@ html, body {
 .tv-clock { font-variant-numeric: tabular-nums; }
 
 /* the top bar sits straight on the wallpaper, so its text carries the same shadow as a row title */
-.tv-brand .wm, .tv-tab, .tv-clock, .tv-search .label, .tv-net .label {
+.tv-brand .wm, .tv-tab, .tv-clock, .tv-search .label, .tv-settings .label, .tv-net .label {
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
 }
 
-.tv-search { position: relative; display: flex; align-items: center; gap: 12px; }
-.tv-search .label, .tv-net .label { font-family: var(--font-label); font-size: 20px; font-weight: 450; color: var(--ink-2); }
+/* Search and Settings are the top bar's two named entries: same icon + label shape, 26 px apart.
+   Settings lives here (owner decision, 2027-01-01) so every settings page is one D-pad Up and
+   OK away instead of hiding behind the Menu key. The default focus path is still the content
+   rows - the bar is only reached by an explicit Up. */
+.tv-search, .tv-settings { position: relative; display: flex; align-items: center; gap: 12px; }
+.tv-search .label, .tv-settings .label, .tv-net .label { font-family: var(--font-label); font-size: 20px; font-weight: 450; color: var(--ink-2); }
 .tv-net { display: flex; align-items: center; gap: 10px; }
 .tv-net .ok-dot, .tv-net .off-dot {
   width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex-shrink: 0;
