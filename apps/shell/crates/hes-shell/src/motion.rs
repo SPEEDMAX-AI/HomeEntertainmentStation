@@ -77,6 +77,24 @@ pub fn overlay_out_progress(elapsed_ms: u64) -> Option<f32> {
     (elapsed_ms < OVERLAY_OUT_MS).then(|| elapsed_ms as f32 / OVERLAY_OUT_MS as f32)
 }
 
+/// `OVERLAY_IN` / `OVERLAY_OUT` for an overlay that hides itself on a timer rather than on a key:
+/// the playback control bar is on screen from the last key until `hide_at` (5 s, V0.2-WIRE §2).
+/// Given how many milliseconds are left of that window it says `Some(false)` while the overlay is
+/// entering, `Some(true)` while it is leaving, and `None` in between - when it is simply up.
+pub fn timed_overlay_motion(left_ms: i64, visible_ms: u64) -> Option<bool> {
+    if left_ms <= 0 {
+        return None;
+    }
+    let elapsed = visible_ms as i64 - left_ms;
+    if elapsed < OVERLAY_IN_MS as i64 {
+        Some(false)
+    } else if left_ms <= OVERLAY_OUT_MS as i64 {
+        Some(true)
+    } else {
+        None
+    }
+}
+
 /// `ease_out_quint` as in gpui, kept here so the fallback and the drawing agree.
 pub fn ease_out_quint(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(5)
@@ -149,6 +167,23 @@ mod tests {
         let (opacity, rise) = overlay(Some(1.0 - overlay_out_progress(119).unwrap()));
         assert!(opacity < 0.05 && rise > 23.0, "and nearly gone by the end: {opacity} {rise}");
         assert!(OVERLAY_OUT_MS < OVERLAY_IN_MS, "an overlay leaves faster than it arrives");
+    }
+
+    #[test]
+    fn a_timed_overlay_enters_at_the_start_and_leaves_in_the_last_120_ms() {
+        // F-46: the playback control bar's 5 s window, read off its `hide_at`.
+        const VISIBLE: u64 = 5000;
+        assert_eq!(timed_overlay_motion(5000, VISIBLE), Some(false), "just shown: entering");
+        assert_eq!(timed_overlay_motion(5000 - 179, VISIBLE), Some(false));
+        assert_eq!(timed_overlay_motion(5000 - 180, VISIBLE), None, "the in window is over");
+        assert_eq!(timed_overlay_motion(1000, VISIBLE), None, "up and not moving");
+        assert_eq!(timed_overlay_motion(121, VISIBLE), None);
+        assert_eq!(timed_overlay_motion(120, VISIBLE), Some(true), "the last 120 ms: leaving");
+        assert_eq!(timed_overlay_motion(1, VISIBLE), Some(true));
+        assert_eq!(timed_overlay_motion(0, VISIBLE), None, "hidden");
+        assert_eq!(timed_overlay_motion(-50, VISIBLE), None, "past the end");
+        // A key resets `hide_at`, so the bar enters again from the top.
+        assert_eq!(timed_overlay_motion(5000, VISIBLE), Some(false));
     }
 
     #[test]
