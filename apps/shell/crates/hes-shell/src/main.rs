@@ -5137,6 +5137,20 @@ impl Shell {
         // the library's decision (`hes_shell::poster::tile_art`).
         let artwork = artwork_image(entry, &self.art, u);
         let tile_art = poster::tile_art(entry, artwork.is_some());
+        // P1-9 (visual design review): the focus brackets wrap the **art tile** only - `mock.css`
+        // `.tile { position: relative }` says it in as many words, "the focus brackets wrap the
+        // tile, so the title stays outside them". One ring for every focus target, with the bracket
+        // size of the node it sits on (`large` here: a card).
+        let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
+        let ring = tokens.focus_ring;
+        let mark = self.focus_ring(
+            format!("focusring-{:?}-{}", entry.focus, entry.label),
+            focused,
+            true,
+            ring,
+            focus_alpha,
+            u,
+        );
         let mut card = div()
             .flex()
             .flex_none()
@@ -5144,16 +5158,26 @@ impl Shell {
             .w(u.px(card_w))
             .when(entry.dimmed, |el| el.opacity(0.45));
         card = card.child(
+            // P1-9: the ring's host is this box, and it must **not** clip. `focus_ring` puts its
+            // corners `inset` outside the box it is given (12 px on a large bracket) and gpui
+            // installs a content mask for any `overflow_hidden()` - clipped there, the brackets
+            // would land inside the art instead of around it, which is what the mock's unclipped
+            // `.tile { position: relative }` avoids. The art tile inside keeps its own clip, so a
+            // picture still rounds and crops; the brackets sit outside it.
             div()
                 .relative()
                 .w(u.px(card_w))
                 .h(u.px(art_h))
-                .rounded(u.px(tokens.card_radius))
-                .bg(rgb(tokens.surface))
-                .overflow_hidden()
-                // V0.2-WIRE §1 + P1-13: a live channel card has no poster - the design's stroked TV
-                // glyph and the channel number the hub sent in the top-left corner, then `now.title`
-                // and the bar below.
+                .child(
+                    div()
+                        .relative()
+                        .size_full()
+                        .rounded(u.px(tokens.card_radius))
+                        .bg(rgb(tokens.surface))
+                        .overflow_hidden()
+                        // V0.2-WIRE §1 + P1-13: a live channel card has no poster - the design's
+                        // stroked TV glyph and the channel number the hub sent in the top-left
+                        // corner, then `now.title` and the bar below.
                 .when(entry.live.is_none(), |el| el.children(artwork))
                 .when(matches!(tile_art, poster::TileArt::Placeholder { .. }), |el| {
                     el.child(placeholder_tile(tile_art.initial(), u, tokens))
@@ -5192,7 +5216,11 @@ impl Shell {
                             .text_size(u.px(metrics::BADGE_SIZE))
                             .child(badge.text.clone()),
                     )
-                }),
+                })
+                )
+                // The ring is this wrapper's own box (P1-9): no clip, so its corners sit outside
+                // the art, and the title below stays outside the brackets.
+                .child(mark),
         );
         card = card.child(
             div()
@@ -5224,21 +5252,7 @@ impl Shell {
                     .child(subtitle.clone()),
             );
         }
-        // MOTION-SOUND.md §2: the corner dots enter on `FOCUS_POP` instead of popping in - one
-        // ring for every focus target, with the bracket size of the node it sits on (`large`).
-        let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
-        let ring = tokens.focus_ring;
-        // The mark sits in a zero-inset box that covers the card, so the corners keep the same
-        // coordinates they had when they were children of the card itself.
-        let mark = self.focus_ring(
-            format!("focusring-{:?}-{}", entry.focus, entry.label),
-            focused,
-            true,
-            ring,
-            focus_alpha,
-            u,
-        );
-        card = card.relative().child(mark);
+        // The mark already sits on the art tile (P1-9); the card itself carries no ring.
         card
     }
 }
