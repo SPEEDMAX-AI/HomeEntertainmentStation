@@ -7,11 +7,7 @@ packages.
 | server | port | unit | status on the VM |
 |---|---|---|---|
 | Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 4 libraries, `/Items` returns Movie 10 / Audio 15 / Photo 12 |
-<<<<<<< HEAD
 | Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
-=======
-| Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin created; libraries were still open at the last look - see "Jellyfin 12.4.0 on the bench" below for what the JSON API and the media endpoints actually do |
->>>>>>> 68dd756 (deploy/testbeds: record what Jellyfin 12.4 actually accepts)
 
 Ports are the other way round than the first plan: **both packages default to 8096**, and Emby
 ignores `network.xml` before its data dir exists, so Jellyfin is the one moved to 8097.
