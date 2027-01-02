@@ -32,6 +32,7 @@
 | R4 | 远端库进度只读 | **pass** | `R4-emby-progress/` | linux dev |
 | R5 | Jellyfin 同源一遍 | **pass** | `R5-jellyfin-*/` | linux dev + ip tv dev |
 | S1 | 按键音硬项 | **pass** | `S-sound/`、`S-retest/` | gpui dev |
+| R5 | Jellyfin 同源跑一遍 | **pass** | `writeoff-run-4.md`（安静 VM 上补完 play/progress 半：plan 200 / hub stream / playing / stop 204 / Jellyfin ticks 未变）+ 源与海报半 pass | linux dev + ip tv dev |
 | S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | gpui dev |
 | S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | gpui dev |
 | S4 | 动画对 token | `unrun` | 本窗待跑（只做了 S6） | gpui dev |
@@ -50,7 +51,7 @@
 | K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
 | K7 | 休眠唤醒不重新上锁 | `blocked` | VM 无唤醒源（同 v0.1 验收 13） | linux dev + gpui dev |
 | K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
-| W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** | 卡片 300×234 u（1.28:1）非 2:3；墙内无 `shell:focus`；首页不滚 → **F-35 / F-36** | hub 侧 + gpui dev |
+| W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** → 转 v0.3 | 卡片 ≈315×590 px（1568 宽下scale）≈ **1:1.87** 非 2:3（**F-35**）；墙内无 `shell:focus`（**F-36**）；**本版新现象：顶栏 tab 进墙后焦点进不了网格**（四向全 `edge`）；`viewAll` 卡 ENTER 不开墙。`window-3ffd4bc/w1-poster/` | hub 侧 + gpui dev |
 | W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
 | W3 | 多版本角标 / 单版本无 | **pass**（数据） / UI `unrun` | 多版本卡在屏外行（F-37） | gpui dev + ip tv dev |
 | W4 | 版本可选 + `offerId` | **pass**（数据） / UI `unrun` | `W3-W4-versions/` | gpui dev + ip tv dev |
@@ -65,7 +66,7 @@
 | `fail` | 1 | 0 | **W1**（F-35 / F-36） |
 | `blocked` | 1 | 1 | K7（VM 无唤醒源） |
 | `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
-| `unrun` | 3 | 3 | L5 S4 S5（另：R5 的 play/progress 半本版作废记 `unrun`，行本身仍 `pass`/上版全量） |
+| `unrun` | 3 | 3 | L5 S4 S5（窗口关了没跑） |
 | **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但不收口，W3/W4 数据半但 UI 被 F-37 挡） |
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
@@ -75,12 +76,18 @@
   那行 `Error` → `43 items`）· **R1 R2 R4** 在真 Emby 上重验（R5 只重验了源+海报半）。
   见 `window-3ffd4bc/writeoff-run-2.md` + `f41-o17/`。
 - 第三轮：**L4**（直播源弄坏 → 文案对 + 两条 LIVE 行还在 + 仍能播）。见 `writeoff-run-3.md`。
+- 第四轮（窗口关闭前最后一轮）：**R5 补完 play/progress 半 = `pass`**（Jellyfin `Sintel`：plan 200、
+  `media.url` hub stream、playing、`op=stop` 204、**`PlaybackPositionTicks` 非零项 前 `[]` → 后 `[]`**）；
+  **W1 复核仍 `fail`**（本版新现象：从顶栏 tab 进墙后焦点留在 tab、四向全 `edge`，**D-pad 进不了网格**；
+  `viewAll` 卡 ENTER 不开墙）；两张源已用两次 `POST /v1/sources` 补回（8 源、8 条 LIVE 行）。见 `writeoff-run-4.md`。
+
+**窗口已关闭（2027-01-02）**：装机 `3ffd4bc` 未变，本窗口未入新 R 单、未重装；`dev` tip `fb070c7`
+（之后架构线只改 `docs/architecture/**`）。证据：`artifacts/qa/v0.2/window-3ffd4bc/`。
 
 **读这张表要知道的保留**：
-- **R5 的 play/progress 半**本版 **作废，记 `unrun`**（与窗口内并行播放撞了，见下面的窗口记录）；行自身上版已全量 `pass`。
-- **G3 / G4 / G5 的壳侧 52 对话框**本窗没重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里没有坏包条目，
-  没为它编场景）。
-- **L5 / S4 / S5** 本窗未跑；**W1 复核**未做（本版结论按早前记录 `fail`）。
+- **R5 的 play/progress 半**已在第四轮**在安静 VM 上补跑完**（首跑与人工干预撞了而作废）。
+- **G3 / G4 / G5 的壳侧 52 对话框**本窗没重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里没有坏包条目）。
+- **L5 / S4 / S5** 窗口关了没跑（S5 仅观测到：顶栏 tab 移动打 `shell:focus kind=tab`，但 `shell:sound name=tab` 从未响；软项不响不算错）。
 
 ## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
@@ -94,10 +101,9 @@
   发版线自己的会话被 `replaced player stopped`。
 
 处理：
-- **R5 的 play/progress 半作废，记 `unrun`**（与人工干预撞了）；R5 行本身仍为「上版全量 `pass` / 本版 `partial`」。
+- **R5 的 play/progress 半当时作废、记 `unrun`**（与人工干预撞了）；**已在第四轮于安静 VM 上补跑完 = `pass`**。
 - **L4 赶在人工干预前跑完，保留 `pass`**（05:00:3x）。
-- 被删的两个源（`movies`、`src_05a184e1`）用 `bash qa/v02/seed-media.sh` 补回后再跑剩下的
-  （见 `writeoff-run-3.md`）。
+- 被删的两个源（`movies`、`src_05a184e1`）已补回（两次 `POST /v1/sources`；`seed-media.sh` 的 dry-run 还想额外加一个 `videos` 源，所以没用它）：8 源全 `active`、`/v1/home` 回到 8 条 LIVE 行。
 
 以后：**老板或任何人要在窗口里手点，先说一声**，QA 把那段从测量里摘出去（口径已落在
 `LINE-OWNERS.md` 规则 10 与 `ARCHITECT-DECISIONS.md` D16）。
