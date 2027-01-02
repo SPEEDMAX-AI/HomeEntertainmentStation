@@ -47,7 +47,7 @@ Removing the folder uninstalls it.
 ```json
 {
   "id": "reminders",
-  "title": "提醒",
+  "title": "Reminders",
   "provides": ["widget"],
   "permissions": ["display", "data"]
 }
@@ -68,7 +68,7 @@ Removing the folder uninstalls it.
 ## 3. View files: `view.tab.json` / `view.widget.json`
 
 ```json
-{ "title": "提醒", "root": { "type": "row", "children": [ … ] } }
+{ "title": "Reminders", "root": { "type": "row", "children": [ … ] } }
 ```
 
 `title` is optional (the manifest title is used when absent). `root` is one node.
@@ -104,14 +104,14 @@ Rules the host enforces / the shell relies on:
 Put a flat JSON object in `data.json`:
 
 ```json
-{ "next": "倒垃圾", "count": 3 }
+{ "next": "Take the bins out", "count": 3 }
 ```
 
 and reference its top-level keys from any `text`, `badge` or `action.label`:
 
 ```json
-{ "type": "text", "text": "下一件：{{next}}" }
-{ "type": "badge", "text": "还有 {{count}} 件" }
+{ "type": "text", "text": "Next up: {{next}}" }
+{ "type": "badge", "text": "{{count}} more" }
 ```
 
 - Strings, numbers and booleans are substituted (as text).
