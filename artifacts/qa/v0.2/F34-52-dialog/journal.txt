@@ -1,0 +1,16 @@
+01:08:25+00:00 archlinux hes-hub[10415]: 2027-01-02T01:08:25.161917Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+01:08:25+00:00 archlinux hes-hub[10415]: 2027-01-02T01:08:25.936490Z  WARN %message source=emby-toml2 connector=emby
+01:08:51+00:00 archlinux hes-hub[10415]: 2027-01-02T01:08:51.774380Z  WARN %message source=emby connector=emby
+01:08:55+00:00 archlinux hes-hub[10415]: 2027-01-02T01:08:55.937675Z  WARN %message source=emby-toml2 connector=emby
+01:09:26+00:00 archlinux hes-hub[10415]: 2027-01-02T01:09:26.240401Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+01:09:55+00:00 archlinux hes-hub[10415]: 2027-01-02T01:09:55.940376Z  WARN %message source=emby-toml2 connector=emby
+01:10:21+00:00 archlinux hes-hub[10415]: 2027-01-02T01:10:21.111196Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+01:10:40+00:00 archlinux hes-hub[10415]: 2027-01-02T01:10:40.159348Z  INFO source disabled source=movies
+01:10:41+00:00 archlinux hes-hub[10415]: 2027-01-02T01:10:41.928193Z  INFO source disabled source=movies
+01:11:05+00:00 archlinux hes-hub[11888]: 2027-01-02T01:11:05.014861Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+01:11:05+00:00 archlinux hes-hub[11888]: 2027-01-02T01:11:05.568133Z  WARN %message source=emby-toml2 connector=emby
+01:11:16+00:00 archlinux hes-hub[11888]: 2027-01-02T01:11:16.269425Z  INFO source disabled source=emby-toml2
+=== shell
+01:09:03+00:00 archlinux hes-shell[9410]: shell:sound name=ok t=221307
+01:10:54+00:00 archlinux hes-shell[9410]: shell:sound name=back t=332155
+01:10:55+00:00 archlinux hes-shell[9410]: shell:sound name=back t=333194
