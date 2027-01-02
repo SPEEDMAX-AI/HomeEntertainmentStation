@@ -391,16 +391,34 @@ fn a_username_and_password_signs_in_and_uses_the_returned_token() {
     assert_eq!(candidates.len(), 7);
 
     let calls = transport.calls();
+    let sign_ins = calls
+        .iter()
+        .filter(
+            |call| matches!(call, Call::Post(url, _) if url.ends_with("/Users/AuthenticateByName")),
+        )
+        .count();
+    assert_eq!(sign_ins, 1, "sign in once for the whole scan");
     assert_eq!(
-        calls,
-        vec![
-            Call::Post(
-                format!("{BASE}/Users/AuthenticateByName"),
-                serde_json::json!({ "Username": "alice", "Pw": "hunter2" })
-            ),
-            Call::Get(items_url(BASE, "signed-in-user")),
-        ],
-        "sign in once, then list items with the returned token"
+        calls[0],
+        Call::Post(
+            format!("{BASE}/Users/AuthenticateByName"),
+            serde_json::json!({ "Username": "alice", "Pw": "hunter2" })
+        )
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|call| *call == Call::Get(items_url(BASE, "signed-in-user"))),
+        "the listing follows the sign-in, with the returned token: {calls:?}"
+    );
+    // Playable items are read once more for their versions (`MediaSources`), never the folders.
+    assert_eq!(
+        calls
+            .iter()
+            .filter(|call| matches!(call, Call::Get(url) if url.contains("/Items/") && url.contains("Fields=MediaSources")))
+            .count(),
+        2,
+        "movie-1 and episode-1 only: {calls:?}"
     );
     assert_eq!(
         transport
@@ -602,6 +620,130 @@ fn the_user_id_is_asked_for_when_the_config_has_none() {
         .calls()
         .iter()
         .any(|call| *call == Call::Get(format!("{BASE}/Users/Me"))));
+}
+
+/// Emby 4.10.3 groups the two files of `Caminandes - Llama Drama (2013)` into **one** item (id 78)
+/// with two `MediaSources` - but only the item itself says so: the list endpoint trims
+/// `MediaSources` to the primary source (measured: `/Items?Ids=78&Fields=MediaSources` → 1 source,
+/// `/Users/{uid}/Items/78?Fields=MediaSources` → 2). Values below are copied from that instance.
+fn multi_version_list_body() -> String {
+    serde_json::json!({
+        "Items": [
+            {
+                "Id": "78",
+                "Name": "Caminandes - Llama Drama",
+                "Type": "Movie",
+                "ProductionYear": 2013,
+                "MediaSources": [
+                    {
+                        "Id": "mediasource_78",
+                        "Name": "Caminandes - Llama Drama (2013) - 1080p",
+                        "Bitrate": 1_961_501,
+                        "MediaStreams": [
+                            {
+                                "Type": "Video",
+                                "Codec": "h264",
+                                "Width": 1920,
+                                "Height": 1080,
+                                "BitRate": 1_850_000,
+                                "VideoRange": "SDR"
+                            }
+                        ]
+                    }
+                ]
+            },
+            {
+                "Id": "64",
+                "Name": "Caminandes 3 - Llamigos",
+                "Type": "Movie",
+                "ProductionYear": 2016
+            }
+        ]
+    })
+    .to_string()
+}
+
+fn multi_version_detail_body() -> String {
+    serde_json::json!({
+        "Id": "78",
+        "Name": "Caminandes - Llama Drama",
+        "Type": "Movie",
+        "MediaSources": [
+            {
+                "Id": "mediasource_78",
+                "Name": "1080p",
+                "Bitrate": 1_961_501,
+                "MediaStreams": [
+                    {
+                        "Type": "Video",
+                        "Codec": "h264",
+                        "Width": 1920,
+                        "Height": 1080,
+                        "BitRate": 1_850_000,
+                        "VideoRange": "SDR"
+                    }
+                ]
+            },
+            {
+                "Id": "mediasource_79",
+                "Name": "720p",
+                "Bitrate": 926_711,
+                "MediaStreams": [
+                    {
+                        "Type": "Video",
+                        "Codec": "h264",
+                        "Width": 1280,
+                        "Height": 720,
+                        "BitRate": 900_000,
+                        "VideoRange": "SDR"
+                    }
+                ]
+            }
+        ]
+    })
+    .to_string()
+}
+
+#[test]
+fn versions_of_a_title_come_from_the_item_itself_not_from_the_list() {
+    let detail_url = format!("{BASE}/Users/user-1/Items/78?Fields=MediaSources");
+    let transport = FakeTransport::new()
+        .get(&items_url(BASE, "user-1"), &multi_version_list_body())
+        .get(&detail_url, &multi_version_detail_body());
+    let connector = RemoteConnector::new(Flavour::Emby, transport.clone());
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+
+    let llama = candidates
+        .iter()
+        .find(|candidate| candidate.title == "Caminandes - Llama Drama")
+        .expect("the movie is catalogued");
+    assert_eq!(
+        llama.offers.len(),
+        2,
+        "both versions become offers, even though the list only showed one"
+    );
+    assert_eq!(llama.offers[0].locator, "item:78#mediasource_78");
+    assert_eq!(llama.offers[1].locator, "item:78#mediasource_79");
+    let hd = llama.offers[0].quality.as_ref().expect("quality");
+    assert_eq!((hd.width, hd.height), (Some(1920), Some(1080)));
+    assert_eq!(hd.bitrate_kbps, Some(1_961));
+    let sd = llama.offers[1].quality.as_ref().expect("quality");
+    assert_eq!((sd.width, sd.height), (Some(1280), Some(720)));
+    assert_eq!(sd.bitrate_kbps, Some(926));
+    // The item itself is the only place those versions were visible.
+    assert!(transport.calls().contains(&Call::Get(detail_url)));
+
+    // An item whose detail call fails (or answers one source) keeps the offer the list gave it.
+    let other = candidates
+        .iter()
+        .find(|candidate| candidate.title == "Caminandes 3 - Llamigos")
+        .expect("the single-version movie is catalogued");
+    assert_eq!(other.offers.len(), 1);
+    assert_eq!(other.offers[0].locator, "item:64");
 }
 
 /// Two versions of the same title: the server answers two `MediaSources`, so the connector has to

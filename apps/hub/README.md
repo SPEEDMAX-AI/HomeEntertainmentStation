@@ -224,6 +224,15 @@ them out of `GET /v1/sources`.
   the plain `item:<id>` locator; several versions name their `MediaSourceId` after `#`
   (`item:<id>#<mediaSourceId>`) so the hub can ask for that exact version when the viewer picks
   one. The `2160p` badge and the version list are the hub's: it reads `Offer.quality`.
+- **Versions come from the item, not the list**: Emby 4.10.3 groups the two files of a movie into
+  one item with two `MediaSources` only when they sit in the movie's own folder and their names
+  match apart from a ` - <version>` suffix - and then **the list endpoints still trim
+  `MediaSources` to the primary source** (`/Items?Ids=78&Fields=MediaSources` → 1 source,
+  `/Users/{id}/Items/78?Fields=MediaSources` → 2). So the connector re-reads every playable item
+  (`Movie`/`Episode`/`Video`) once and takes its offers from that answer; if the call fails the
+  single offer from the list stands. That is one extra request per playable item per scan -
+  the price of multi-version on Emby/Jellyfin, and it is what makes `item:<id>#<mediaSourceId>`
+  reachable from real data.
 - **Album membership is the server's**: a `song` (or `photo`) whose payload carries `AlbumId` points
   at that album; when it does not, the card stays unparented - the connector never groups by a rule
   of its own. Measured on the Emby 4.10 testbed: before the mp3s carried album tags its 15 `Audio`
