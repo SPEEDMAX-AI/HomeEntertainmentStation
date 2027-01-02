@@ -8,18 +8,28 @@
 
 use hes_client::{ClientError, HubApiError};
 
+/// Codes whose `message` is a sentence written **for the screen** (FAILURE-COPY.md: the shell shows
+/// the hub's words and never writes its own for a code the table does not name).
+///
+/// Anything else is a hub-internal failure: its message can carry a file path, an entity id or
+/// other log detail (`cannot read file: entity not found` is the one the visual design review saw
+/// on screen), which FAILURE-COPY rule 3 keeps off the TV. Such a failure falls back to the
+/// generic 12.0·6 sentence instead of printing raw backend text.
+const USER_FACING_CODES: &[&str] = &["NOT_PLAYABLE", "INVALID_ARGUMENT", "SESSION_CONFLICT"];
+
 /// `Some((title, body))` to draw on 12.0·6, `None` to fall back to the generic sentence.
 ///
 /// Three shapes, in the order the hub sends them:
 /// - **`title` + `body`** - the failures that are a dialog of their own (a device step that
-///   failed, an unsupported format) arrive as two fields and are drawn as two: title on top,
-///   body underneath.
-/// - **only `message`** - an unknown `offerId`, a session conflict, a missing core. The message is
-///   shown verbatim with no body under it; the shell neither re-cuts nor re-words it.
+///   failed, an unsupported format, a misconfigured or unreachable source) arrive as two fields
+///   the hub composed from `FAILURE-COPY.md`, and are drawn as two: title on top, body underneath.
+/// - **only `message`** - an unknown `offerId`, a session conflict, a missing core: shown verbatim
+///   with no body under it, but **only for a code in `USER_FACING_CODES`**. A message that comes
+///   without that shape is hub-internal detail, not copy (P1-14).
 /// - **no hub answer at all** (unreachable, timeout, a 5xx) - `None`, so the caller keeps the
 ///   generic "Can’t play this file" sentence.
 pub fn plan_failure_copy(error: &ClientError) -> Option<(String, String)> {
-    let ClientError::Api(HubApiError { status, message, title, body, .. }) = error else {
+    let ClientError::Api(HubApiError { status, code, message, title, body, .. }) = error else {
         return None;
     };
     // A 5xx is the hub's own trouble, not something it said about this item.
@@ -30,6 +40,11 @@ pub fn plan_failure_copy(error: &ClientError) -> Option<(String, String)> {
     let body = body.as_deref().map(str::trim).unwrap_or_default();
     if !title.is_empty() && !body.is_empty() {
         return Some((title.to_string(), body.to_string()));
+    }
+    // A message-only refusal is only copy when the hub wrote it for the screen; an unknown code's
+    // message is log detail (P1-14) and must not reach the TV.
+    if !USER_FACING_CODES.contains(&code.as_str()) {
+        return None;
     }
     let message = message.trim();
     (!message.is_empty()).then(|| (message.to_string(), String::new()))
@@ -97,12 +112,27 @@ mod tests {
             );
         }
 
-        // A title without a body is not a dialog of two fields either - the message says it all.
+        // A title without a body is not a dialog of two fields either - the message says it all
+        // (a user-facing code, so it may show its message).
         let half = api(409, "NOT_PLAYABLE", "Can’t reach tv-avd", Some("Can’t reach tv-avd"), None);
         assert_eq!(
             plan_failure_copy(&half),
             Some(("Can’t reach tv-avd".to_string(), String::new()))
         );
+
+        // P1-14 (visual design review): a message that came without a `title`+`body` pair and
+        // without a user-facing code is hub-internal detail, not copy. The build printed
+        // `cannot read file: entity not found` on the TV; it must fall back to the generic
+        // sentence instead (FAILURE-COPY rule 3: no logs, no internal detail).
+        let raw = api(
+            404,
+            "NOT_FOUND",
+            "读不到文件：entity not found",
+            None,
+            None,
+        );
+        assert_eq!(plan_failure_copy(&raw), None, "raw backend text never reaches the TV");
+        assert_eq!(plan_failure_copy(&api(500, "INTERNAL", "cannot read file", None, None)), None);
 
         // No message, a 5xx, or not reaching the hub at all: the generic 12.0·6 sentence.
         assert!(plan_failure_copy(&api(409, "NOT_PLAYABLE", "  ", None, None)).is_none());
