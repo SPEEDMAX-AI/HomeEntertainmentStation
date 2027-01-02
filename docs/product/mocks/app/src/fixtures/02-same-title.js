@@ -1,12 +1,14 @@
 // Frame fixture - data only. No markup, no classes, no sizes.
 //
 // 12.0 · 2 One item in two rows: `Dune: Part Two` sits in Continue watching and
-// in All. Focus is a card's own prop, so the focused copy is the one that says
-// `focus: true`; the other copy carries only the `same` pill naming its row.
+// in All. Focus is data on the card that draws it and its id carries the row:
+// the focused copy is `continue:dune-part-two`; the All copy carries no focus,
+// only the `same` pill naming the row it also sits in.
 export default {
   id: '02-same-title',
   documentTitle: '12.0 · 2 Same item in two rows',
   view: 'rows',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 2',
@@ -26,7 +28,7 @@ export default {
         title: 'Continue watching',
         meta: 4,
         cards: [
-          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32, focus: true, flag: 'Focus', same: 'Also in All' },
+          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32, focus: { id: 'continue:dune-part-two', flag: 'Focus' }, same: 'Also in All' },
           { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us', progress: 68 },
           { art: 'artwork/the-batman.jpg', title: 'The Batman', progress: 61 },
           { art: 'artwork/interstellar.jpg', title: 'Interstellar', progress: 74 },

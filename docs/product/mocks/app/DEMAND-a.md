@@ -1,80 +1,55 @@
-# Batch a — demand list (Phase A, updated after the stage-0 read)
+# Batch a — demand list
 
 Frames: **01-home-offline**, **02-same-title**, **03-no-sources**, **04-game-states**.
-Fixtures: `app/src/fixtures/<frame>.js` (flat, one file per frame, the 01-home shape).
+Fixtures: `app/src/fixtures/<frame>.js` — all four are `view: 'rows'`, frozen format
+(`API.md` @ `1e6c146`), no colour, font size, radius or geometry in the data.
 
-Base for everything below: `origin/design/screens-2` @ `40d6fd9` (stage 0).
+## Where they stand
 
-## State after porting onto stage 0
+Exported on `1e6c146` (the `rows` view / `Card` as they stood before pass 1):
 
-| frame | view | pixel diff vs the frame PNG | needs |
-| --- | --- | --- | --- |
-| 01-home-offline | `rows` | **0 of 2073600**, byte-identical | — |
-| 02-same-title | `rows` | **0 of 2073600**, byte-identical | — |
-| 03-no-sources | `empty` | not rendered | a new view + the empty-state entry card |
-| 04-game-states | `rows` (`variant: 'games'`) | **0 of 2073600**, byte-identical | — |
+| frame | differing pixels | max delta | difference box | what is missing |
+| --- | --- | --- | --- | --- |
+| 01-home-offline | 4546 | 232 | x 108..289, y 214..238 | the `Focus · OK does nothing` pill |
+| 02-same-title | 1446 | 225 | x 108..165, y 214..238 | the `Focus` pill |
+| 03-no-sources | 274041 | 233 | x 500..1419, y 386..709 | the empty-state entry card |
+| 04-game-states | 1446 | 209 | x 108..165, y 214..238 | the `Focus` pill |
 
-No shared file was edited and no fixture carries a colour, size, radius or font.
+The box is the missing pill (and, on 03, the whole `.entry` panel) — nothing else
+moved. All four pass the fixture-vs-frame-HTML check; they were byte-identical
+before the fixtures moved to the frozen focus shape (`focus: { id, flag }`).
 
-## Covered by stage 0 — no request
+## Pass 1 needs from the shared layer
 
-The nine components and the `rows` view already reproduce everything in 01, 02
-and 04 that the Phase-A demand list asked for:
+1. **`focus: { id, flag }` (API §2)** — draw the pill from `focus.flag`. Today's
+   `Card` reads a separate `flag` prop, which is why the three pills are the only
+   diff on 01 / 02 / 04.
+2. **`screen.empty` in the `rows` view (API §7)** — 03 has `rows: []` plus
+   `empty: { title, body, hint, focus: { id, flag } }`; today `RowsView` draws
+   nothing for it. That is `EntryCard`.
 
-- `TopBar` — plain brand (no divider, no tabs), `Search` + `Settings`, `net.online: false`
-  for the offline frame, pinned clock with the design system's `.dcolon`.
-- `RowHead` / `Row` — sentence-case title, number-only `meta`, 40 px strip.
-- `Card` — `inert` / `loading`, `progress`, `download`, `play`, `state` badge,
-  `flag`, `inertTag`, `same`, `focus`, `weak`, `brackets`.
-- `FocusRing` — `lg` vs `sm`, and `weak` giving the small half-strength mark.
-- `ProgressBar` — `prog` (value) and `dl`.
-- `Screen` — `variant: 'games'`.
+Everything else batch a needed is already in the layer: `inert` / `loading`,
+`weak`, `brackets`, `same`, `inertTag`, `state` badge, `download`, `play`,
+`Screen variant: 'games'`, plain `TopBar` with `net.online: false`.
 
-Two Phase-A requests are now moot, so they are closed:
+## Shape decisions taken here (say the word and I change them)
 
-- **Row-scoped focus** — the format makes focus a card's own prop (`focus: true`),
-  so the two copies of `Dune: Part Two` cannot share it. Nothing to add.
-- **Per-card state** — `inert` / `loading` are already per-card props; 01 sets them
-  on every card, 04 mixes them in one row. No screen-level mirror.
+- **Focus id carries the row**: `continue:dune-part-two` (02's point), `add-content`
+  for the entry card.
+- **Card state is the two booleans** `inert` / `loading`, because `state` is already
+  the short reason badge's prop (`Not installed`, `Downloading 42%`). So 04's
+  "ready | inert | loading" is `neither` / `inert: true` / `loading: true`.
 
-## Still open
+## Recorded, not blocking
 
-1. **`empty` view + entry card (03-no-sources) — blocking.** `src/views/index.js`
-   has only `rows`. The frame is `.empty` (a 800 px flex centre) wrapping
-   `.entry.t-panel` with the large bracket, a `Focus` pill, `h1` 64 px, body
-   32 px and the `hint` line — `Dialog` is a different shape (1040 px, centred at
-   46 % over a dimmed launcher), so please add an `EntryCard` rather than
-   overloading it. My fixture currently proposes
-   `screen.empty = { title, body, hint, focus, flag }`; `view: 'empty'`. Change
-   the shape at the freeze and I will follow. Today the app renders its
-   "names view … which src/views/index.js does not have" fallback for this
-   fixture, which is why it is not committed as passing.
-2. **`ProgressBar kind="dl"` takes no value.** `mock.css` hardcodes
-   `.dl i { width: 42% }` while the badge text is the separate string
-   `Downloading 42%`. The frame matches today, but the bar and the badge are two
-   independent 42s. Per point 4 of the Phase-B rules this is exactly the shape
-   of an accepted defect that must stay switchable: please give `dl` a `value`
-   (the accent/number is data, the colour stays CSS) so a different download
-   cannot draw a 42 % bar. My fixture passes no number — `download: true` only.
-3. **Progress colour is a token, not a fixture field.** `.prog i` is `--accent`
-   today and the review's target is `--ink` (deferred to v0.3). 01 and 02 read
-   `progress: 32` / `68` / `61` / `74` and nothing else, so the v0.3 switch stays
-   one CSS edit. Please keep it that way.
-4. **04's brackets on unfocused cards.** `brackets: true` + `weak: true` on the
-   two non-runnable cards reproduces the frame, and it stays a prop. Worth
-   recording that this frame draws the weak mark on cards that are not focused
-   while `60-retro-row` does not — the PNG is the gate, so batch a keeps it; if
-   the design line ever rules the frame wrong, dropping `brackets` is the whole
-   change.
-
-## Notes for the freeze
-
-- **Extra sheets**: none of these four frames links anything but `mock.css`, so
-  they omit `sheets` (as 01-home does). Confirm that is the intended default.
-- **`README.md` State** still says "Ported and pixel-matched: `01-home`"; it can
-  list 01-home-offline / 02-same-title / 04-game-states once this lands.
-- **Fixture paths** now follow the convention: `app/src/fixtures/<frame>.js`, one
-  frame per file, no per-batch folders. The Phase-A `fixtures/batch-a/` folder is
-  gone.
-- **Asset paths** are the tails `assets.js` resolves (`artwork/…`, `wallpapers/…`),
-  and the top bar logo stays the component's own `assets/logo_avatar.png`.
+- **B: progress fill.** `.prog i` is `--accent` today, target `--ink`. Fixtures
+  carry only the 0-100 value; the colour stays a token (API §5).
+- **`kind="download"` has no value.** `mock.css` hardcodes `.dl i { width: 42% }`
+  while the badge is the separate string `Downloading 42%`. The frame matches
+  today; a real download would need the number (API §4 gives `ProgressBar` a
+  `value` and a `kind`, so this is likely already covered).
+- **04's ring on unfocused cards** stays `brackets: true` + `weak: true` — a
+  component prop, never CSS or fixture geometry. `60-retro-row` does not draw
+  that mark; the PNG is the gate here.
+- **`sheets: []`** on all four (only `mock.css`, as `01-home`).
+- **`app/README.md` State** still says only `01-home` is ported.

@@ -1,14 +1,15 @@
 // Frame fixture - data only. No markup, no classes, no sizes.
 //
-// 12.0 · 4 Game states: one row of games in the `games` card size. Only the
-// installed card starts; the other two are reachable and do nothing - they dim,
-// carry a short reason badge and the small half-strength bracket. This frame
-// draws that bracket on both non-runnable cards although neither is focused,
-// which is Card's `brackets` prop.
+// 12.0 · 4 Game states: one row of games in the `games` card size, three card
+// states in it - installed (starts, play mark), not installed (`inert` + badge)
+// and downloading (`loading` + badge + bar). The two non-runnable cards stay
+// reachable: they dim, carry a short reason badge and the small half-strength
+// ring, and this frame draws that ring although neither is focused (`brackets`).
 export default {
   id: '04-game-states',
   documentTitle: '12.0 · 4 Game states',
   view: 'rows',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 4',
@@ -29,9 +30,9 @@ export default {
         title: 'Recently played',
         meta: 3,
         cards: [
-          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: true, flag: 'Focus' },
-          { art: 'wallpapers/lake.jpg', title: 'Dust Circuit', state: 'Not installed', inert: true, brackets: true, weak: true, inertTag: 'Reachable · OK does nothing' },
-          { art: 'wallpapers/city.jpg', title: 'Pale Circuit', state: 'Downloading 42%', download: true, loading: true, brackets: true, weak: true },
+          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: { id: 'recent-games:harbor-run', flag: 'Focus' } },
+          { art: 'wallpapers/lake.jpg', title: 'Dust Circuit', state: 'Not installed', inert: true, weak: true, brackets: true, inertTag: 'Reachable · OK does nothing' },
+          { art: 'wallpapers/city.jpg', title: 'Pale Circuit', state: 'Downloading 42%', download: true, loading: true, weak: true, brackets: true },
         ],
       },
     ],

@@ -1,14 +1,14 @@
 // Frame fixture - data only. No markup, no classes, no sizes.
 //
-// 12.0 · 3 No source connected: every row is empty, empty rows are hidden, so
-// there are no rows at all and the screen is the one focusable entry card.
-//
-// Needs a view the app does not have yet - `empty` (empty-state entry card).
-// The shape of `screen.empty` here is a proposal; see DEMAND-a.md.
+// 12.0 · 3 No source connected: every row is empty and empty rows are hidden,
+// so `rows` is empty and the screen is the one focusable entry card. Copy is
+// the hub's three slot strings; the OK hint is on screen, not only in the strip.
+// The rows view draws `screen.empty` when there are no rows (API §7 pass 1).
 export default {
   id: '03-no-sources',
   documentTitle: '12.0 · 3 No sources',
-  view: 'empty',
+  view: 'rows',
+  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 3',
@@ -28,8 +28,7 @@ export default {
       title: 'Add content',
       body: 'No movie folder is connected yet.',
       hint: 'Press OK to open Settings › Content sources.',
-      focus: true,
-      flag: 'Focus',
+      focus: { id: 'add-content', flag: 'Focus' },
     },
   },
 };
