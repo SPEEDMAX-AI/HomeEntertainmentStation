@@ -52,16 +52,16 @@ pub struct ActionRequest {
 /// `runnable.reasonCode` 用（WIRE-V0.1 §2 的稳定 token）。
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ActionError {
-    #[error("条目不存在：{0}")]
+    #[error("item not found: {0}")]
     ItemNotFound(ItemId),
     /// Steam 游戏没装：确认不能启动下载（验收 4）。
-    #[error("游戏未安装")]
+    #[error("this game is not installed")]
     NotInstalled,
     /// 游戏正在下载/更新：看起来可用会误启动下载（验收 5）。
-    #[error("游戏还没就绪（正在下载或更新）")]
+    #[error("this game is still downloading or updating")]
     NotReady,
     /// 其余不可运行状态（缺核心 / 缺 BIOS / 主机离线）。
-    #[error("游戏不可运行：{0:?}")]
+    #[error("this game can’t start right now ({0:?})")]
     NotRunnable(RunnableState),
     /// 格式解不了，或压根没有可执行的 offer（D3：在生成 plan 时判定）。
     #[error("{reason}")]
@@ -70,13 +70,13 @@ pub enum ActionError {
         reason: String,
     },
     /// 没有任何设备认领这个动作（v0.1：hub 自己总是认领，属于保留分支）。
-    #[error("没有设备能执行这个动作")]
+    #[error("no device can run this action")]
     NoCapableDevice,
     /// 已有会话，且不允许接管。
-    #[error("已有会话，且不能接管")]
+    #[error("something is already playing and can’t be taken over")]
     SessionConflict,
     /// `offerId` 不指向这个条目的任何一个 offer（别的条目的、上一次扫描的、编的）。
-    #[error("这个条目没有这个版本：{offer_id}")]
+    #[error("this item has no version {offer_id}")]
     UnknownOffer { offer_id: String },
 }
 
@@ -194,7 +194,7 @@ pub fn solve(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPla
         // 家居/切源的 `actuate` 走设备那支；本机没有产出它的条目。
         hes_core::ActionKind::Actuate => Err(ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: "这个条目在本机没有可执行的动作".to_owned(),
+            reason: "this item has no action this box can run".to_owned(),
         }),
     }
 }
@@ -234,7 +234,7 @@ fn solve_device(
         .get(&offer.connector_id)
         .ok_or_else(|| ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: format!("连接器 {} 不在注册表里", offer.connector_id),
+            reason: format!("the connector {} is not registered in this hub", offer.connector_id),
         })?;
     // A `device_step` error means this entry has nothing a device can be told to do (the TV
     // entry lost its `launch` block, an input's strategy is not switchable): no plan, not a
@@ -243,7 +243,7 @@ fn solve_device(
         .device_step(&offer.locator, target_device.as_str())
         .map_err(|error| ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: format!("{} 在 {} 上执行不了：{error}", item.title, target_device),
+            reason: format!("{} can’t be run on {}: {error}", item.title, target_device),
         })?;
 
     let now = ctx.now;
@@ -293,7 +293,7 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
         return Err(ActionError::NotPlayable {
             reason_code: state.reason_code().unwrap_or("unknown"),
             reason: hes_core::reason_text(state)
-                .unwrap_or("这个盒子还不能显示照片")
+                .unwrap_or("this box can’t show photos yet")
                 .to_owned(),
         });
     }
@@ -303,7 +303,7 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     if offer.availability == Availability::NeedsFetch {
         return Err(ActionError::NotPlayable {
             reason_code: "not-ready",
-            reason: "内容还没下载到本地".to_owned(),
+            reason: "this file hasn’t been downloaded to this box yet".to_owned(),
         });
     }
 
@@ -312,7 +312,7 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     if !probe.is_playable() {
         return Err(ActionError::NotPlayable {
             reason_code: probe.reason_code().unwrap_or("unknown"),
-            reason: probe.reason().unwrap_or("播不了").to_owned(),
+            reason: probe.reason().unwrap_or("this file can’t be played").to_owned(),
         });
     }
 
@@ -426,7 +426,7 @@ fn solve_open(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     if !is_photo_album {
         return Err(ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: "这个条目没有可以打开的幻灯".to_owned(),
+            reason: "this item has no slideshow to open".to_owned(),
         });
     }
 
@@ -521,7 +521,7 @@ fn solve_retro(
         .map(|offer| offer.locator.clone())
         .ok_or_else(|| ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: "这个复古游戏没有 ROM 路径".to_owned(),
+            reason: "this retro game has no ROM path".to_owned(),
         })?;
     let core = retro
         .core
@@ -529,7 +529,7 @@ fn solve_retro(
         .filter(|core| !core.trim().is_empty())
         .ok_or_else(|| ActionError::NotPlayable {
             reason_code: "missing-core",
-            reason: "这个平台没有指定模拟器核心".to_owned(),
+            reason: "no emulator core is set for this platform".to_owned(),
         })?;
 
     let now = ctx.now;
@@ -600,7 +600,7 @@ fn solve_game(
 
     let app_id = steam_app_id(req.item).ok_or_else(|| ActionError::NotPlayable {
         reason_code: "unknown",
-        reason: "游戏条目上没有 Steam appid".to_owned(),
+        reason: "this game has no Steam app id".to_owned(),
     })?;    let uri = format!("steam://rungameid/{app_id}");
     let now = ctx.now;
 
@@ -681,14 +681,14 @@ fn chosen_offer<'a>(
             if offer.action != action {
                 return Err(ActionError::NotPlayable {
                     reason_code: "unknown",
-                    reason: "这个版本做不了这个动作".to_owned(),
+                    reason: "this version can’t do that action".to_owned(),
                 });
             }
             Ok(offer)
         }
         None => hes_core::default_offer_for(item, action).ok_or_else(|| ActionError::NotPlayable {
             reason_code: "unknown",
-            reason: "这个条目没有可执行的路径".to_owned(),
+            reason: "this item has no offer for that action".to_owned(),
         }),
     }
 }
@@ -952,7 +952,7 @@ mod tests {
         assert_eq!(solved.plan.steps[0].op, "play");
         assert!(matches!(solved.effect, PlanEffect::StartPlayback { .. }));
 
-        // 文件不在：仍是 409 NOT_PLAYABLE，文案还是「读不到文件」。
+        // 文件不在：仍是 409 NOT_PLAYABLE，文案还是探针那句 `can’t read the file`。
         let mut missing = item.clone();
         missing.offers[0].locator = url.replace("loop-1.mp4", "gone.mp4");
         let err = solve(
@@ -962,7 +962,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("offline"));
-        assert!(err.to_string().starts_with("读不到文件"), "{err}");
+        assert!(err.to_string().starts_with("can’t read the file"), "{err}");
     }
 
     #[test]
@@ -1771,5 +1771,175 @@ mod tests {
         let step = &solved.plan.steps[0];
         assert_eq!(step.params["media"]["source"], "external");
         assert_eq!(step.params["media"]["url"], "http://provider.example/channel.m3u8");
+    }
+
+    /// R4 #63（2027-01-03 管理者裁定）：**hub 发给屏幕上的每一个字都是英文**。这里不走
+    /// 拼句子，而是把 plan 求解的每一条失败都走一遍，看 409 体里真的会出现的 `message`
+    /// （`NOT_PLAYABLE` 里就是那句 `reason`）：不能有中文。
+    #[test]
+    fn every_plan_failure_message_is_english() {
+        fn has_cjk(text: &str) -> bool {
+            text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+        }
+
+        let probe = ExtensionProbe;
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let failure = |item: &Item,
+                       action: Option<hes_core::ActionKind>,
+                       offer_id: Option<&str>|
+         -> String {
+            solve(
+                &ctx,
+                &SolveRequest {
+                    item,
+                    user_state: &state,
+                    action,
+                    device_target: None,
+                    offer_id,
+                    library: &[],
+                },
+            )
+            .expect_err("a failure")
+            .to_string()
+        };
+
+        let mut messages: Vec<String> = Vec::new();
+
+        // 探针的四种结果：扩展名不认、没扩展名、文件不在、文件是空的。
+        messages.push(failure(&movie_item("/media/clip.mxf"), None, None));
+        messages.push(failure(&movie_item("/media/no-extension"), None, None));
+        messages.push(failure(&movie_item("/media/definitely/not/here.mkv"), None, None));
+        let empty = movie_item(&temp_movie());
+        // 空文件：把同一份片子截成 0 字节。
+        std::fs::write(empty.offers[0].locator.as_str(), b"").unwrap();
+        messages.push(failure(&empty, None, None));
+        // 字节还没落到本地（网盘、远端库）。
+        let mut pending = movie_item(&temp_movie());
+        pending.offers[0].availability = Availability::NeedsFetch;
+        messages.push(failure(&pending, None, None));
+
+        // 照片不得解出 `play`。
+        let mut photo = movie_item(&temp_movie());
+        photo.kind = ItemKind::Photo;
+        messages.push(failure(&photo, None, None));
+
+        // 没有 offer 的条目、没幻灯的 `open`、本机没有的 `actuate`。
+        let mut bare = movie_item(&temp_movie());
+        bare.offers.clear();
+        messages.push(failure(&bare, None, None));
+        messages.push(failure(&album_item("album-1", "Nocturnes"), Some(hes_core::ActionKind::Open), None));
+        messages.push(failure(&movie_item(&temp_movie()), Some(hes_core::ActionKind::Actuate), None));
+
+        // 版本：编的 offerId，以及拿着另一种动作的 offer。
+        messages.push(failure(&movie_item(&temp_movie()), None, Some("of_deadbeef")));
+        let mut versions = movie_item(&temp_movie());
+        let mut other = versions.offers[0].clone();
+        other.action = hes_core::ActionKind::Open;
+        versions.offers.push(other);
+        let open_id = hes_core::offer_id(&versions.offers[1]);
+        messages.push(failure(&versions, Some(hes_core::ActionKind::Play), Some(&open_id)));
+
+        // 游戏：没装、还没就绪、缺核心、拿不到 Steam appid。
+        messages.push(failure(&game_item("304430", RunnableState::NotInstalled), None, None));
+        messages.push(failure(&game_item("304430", RunnableState::NotReady), None, None));
+        messages.push(failure(&game_item("304430", RunnableState::MissingCore), None, None));
+        let mut steamless = game_item("304430", RunnableState::Ready);
+        steamless.offers.clear();
+        steamless.external_ids.clear();
+        messages.push(failure(&steamless, None, None));
+
+        // 复古游戏：没 ROM、没核心。
+        let retro = |rom: bool, core: Option<&str>| {
+            let mut item = game_item("", RunnableState::Ready);
+            item.offers.clear();
+            item.external_ids.clear();
+            if rom {
+                item.offers.push(Offer {
+                    connector_id: "retro".into(),
+                    action: hes_core::ActionKind::Play,
+                    locator: "/roms/nes/Mega Man.nes".to_owned(),
+                    requires: None,
+                    quality: None,
+                    availability: Availability::Ready,
+                });
+            }
+            item.retro = Some(hes_core::RetroInfo {
+                core: core.map(str::to_owned),
+                core_state: if core.is_some() {
+                    hes_core::RetroState::Ready
+                } else {
+                    hes_core::RetroState::Missing
+                },
+                bios_state: hes_core::RetroState::Ready,
+            });
+            item
+        };
+        messages.push(failure(&retro(false, Some("nestopia")), None, None));
+        messages.push(failure(&retro(true, None), None, None));
+
+        // 设备那支：连接器不在注册表里。
+        let tv = DeviceId::new("tv-1");
+        let unknown_connector = solve(
+            &ctx,
+            &SolveRequest {
+                item: &movie_item(&temp_movie()),
+                user_state: &state,
+                action: None,
+                device_target: Some(&tv),
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .expect_err("no such connector")
+        .to_string();
+        messages.push(unknown_connector);
+
+        for message in &messages {
+            assert!(!message.trim().is_empty(), "a failure needs a sentence");
+            assert!(
+                !has_cjk(message),
+                "the hub sends English only; this reached the screen: {message}"
+            );
+        }
+    }
+
+    /// 连接器说它执行不了这一步：那半句也是英文（`ConnectorError` 自己的 Display）。
+    #[test]
+    fn a_device_step_failure_message_is_english() {
+        let probe = ExtensionProbe;
+        let state = user_state(0, 0);
+        let active = device_items();
+        let ctx = SolveContext {
+            hub_device: Box::leak(Box::new(DeviceId::new("hub"))),
+            media_base: "http://127.0.0.1:8787",
+            now: Utc::now(),
+            plan_ttl_seconds: 60,
+            active_session: None,
+            probe: &probe,
+            connectors: active,
+        };
+        // `android-tv` 只认 `launch:` / `select:` 开头的 locator：这一条它执行不了。
+        let mut tv_item = movie_item("nothing-to-launch");
+        tv_item.offers[0].connector_id = "android-tv".into();
+        let tv = DeviceId::new("tv-1");
+        let message = solve(
+            &ctx,
+            &SolveRequest {
+                item: &tv_item,
+                user_state: &state,
+                action: None,
+                device_target: Some(&tv),
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .expect_err("the connector has nothing to launch")
+        .to_string();
+        assert!(message.contains("tv-1"), "{message}");
+        assert!(
+            !message.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch)),
+            "English only: {message}"
+        );
     }
 }

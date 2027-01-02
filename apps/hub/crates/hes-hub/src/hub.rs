@@ -1908,11 +1908,12 @@ mod hub_probe_tests {
         assert_eq!(HubProbe.probe(&url), ProbeResult::Playable, "{url}");
 
         // 文件不在：仍是「字节取不到」，文案还是「读不到文件」。
+        // 文件不在：仍是「字节取不到」，
         let missing = url.replace("loop-1.mp4", "gone.mp4");
         let result = HubProbe.probe(&missing);
         assert!(matches!(result, ProbeResult::Unreadable(_)), "got {result:?}");
         assert!(
-            result.reason().unwrap().starts_with("读不到文件"),
+            result.reason().unwrap().starts_with("can’t read the file"),
             "{result:?}"
         );
     }

@@ -206,8 +206,9 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
   way everywhere it is read - **one rule, `hes_core::local_path`**, used by the connector, by the
   hub's media endpoint (`media_stream`) and by the plan-time playability probe
   (`hes-actions::ExtensionProbe`). The probe used to hand the raw `file:///…/loop-1.mp4` string to
-  `fs::metadata`, so every local channel came back `NOT_PLAYABLE 读不到文件` before a session
-  existed (F-35); a file that is really missing is still `NOT_PLAYABLE` with the same sentence.
+  `fs::metadata`, so every local channel came back `NOT_PLAYABLE` before a session
+  existed (F-35); a file that is really missing is still `NOT_PLAYABLE`, with the probe's
+  `can’t read the file (…)` sentence (English like every other hub message, R4 #63).
 - **Header leniency**: leading comment lines above `#EXTM3U` are accepted (providers and the QA
   fixture both write a banner there); anything that is not a comment before the header is an error.
 - **Duplicates by channel identity**: `tvg-id` when present, else the display name; the first entry
