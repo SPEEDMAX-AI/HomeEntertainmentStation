@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `24a5cef9` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `97d609ed` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -514,20 +514,33 @@ needs the #61 shell half installed.
 | **#65** `59b5b3c` → `9f00cbd` | design leftovers, merged (mocks only), in `c580cc5` |
 | **#76** `3dbf9fe` → `662218a` | **spec half merged (mocks only, no install); row OPEN on the sign-off build** — `01-00-search-beach.png` shows the captions on the bright mosaic (`## 0f`). Shell implementation branch awaited; gate = full-size shot + design `pass` |
 | **#77** | **opened 2027-01-03 → hub** — a photo’s year is the scan / file-mtime year (`2027 · Photo` on an `Aug 1990` photo, seen in `02-01`). Rule: the photo’s own embedded capture date (`EXIF DateTimeOriginal`) or no year at all — never mtime, never the scan year, never a parsed name; `data.takenAt` the same. **Fixture images need EXIF dates** to show a year for acceptance; without them the fixed behaviour shows no year, which is correct |
+| **#78** | **opened 2027-01-03 → shell** from the `09-08` music-album observation: **an action-less detail draws no focus ring** (the music album and the single photo). Shell lands focus on the next real control and **the ring must always be visible**; the **hub line is asked whether a music album should advertise `play`** (“check before assuming”), and shell is told **not to invent an action meanwhile**. Gate includes a full-size shot of the action-less detail + design’s `pass` |
+| **R6 #3 design frame half `5e01529`** | **gated and in `待合`** — new frame `64-films-series-rows` (`Films` 16:9 row and `Series` 2:3 poster row, Top 12 newest first, **no `viewAll`**), `50-live-rows` now states the live cap, `ROW-TITLES.md`, READMEs to 68; `export.mjs` on the trial tree **68 of 68 identical**. **The frame count is now 68.** Hub’s half (two `RowKind` values, cap, ordering) is still awaited — **no device change yet** |
+
+**Rule recorded for every sign-off line (manager backs it):** a sign-off line may only claim **frames that
+exist and are what their name says** — **earlier-build frames do not carry over**. The eight screens
+(poster wall, series detail + episodes, podcast episode list, photo album detail, photo rows, live +
+EPG, games row, settings) are **NOT EVIDENCED on `c580cc5`**; the seven evidenced screens stand, plus
+the #61 pair and `01-00`. **The release line re-shoots them on `c580cc5` and, before committing,
+confirms distinct hashes and the named screen on each file.**
 
 **Owed / open after the sign-off walk (`## 0f`):**
 
 1. **re-shoot the 8 screens whose frames on `c580cc5` do not show the screen** — poster wall, series
    detail + episode list, podcast episode list, photo album detail, photo rows, live + EPG detail,
-   games row, settings; until then they are **not evidenced on the sign-off build**;
+   games row, settings; **confirm distinct hashes and the named screen on each file** before
+   committing. Until then they are **not evidenced on the sign-off build**;
 2. **#76** — open on `c580cc5`; shell implements against `3dbf9fe`’s selector, gate = a full-size shot
    on the bright Mosaic + design `pass`;
 3. **#77** — hub: EXIF `DateTimeOriginal` or no year; add EXIF dates to the QA fixture images so a
    photo with a year exists to check;
-4. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
-5. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
+4. **#78** — shell: an action-less detail must draw a visible ring on the next real control (hub is
+   asked whether a music album should advertise `play`; not to be invented meanwhile), gate = a
+   full-size shot + design `pass`;
+5. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
+6. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
    `MissingCore` / `MissingBios`) for a device check;
-6. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
+7. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
 
 ## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
 
@@ -709,12 +722,14 @@ EPG detail, the games row or the settings screen on `c580cc5`. Those screens wer
 builds (§0c–§0e), but **that is not this build** — they need a re-shoot before the sign-off line can
 call them clean on the sign-off build.
 
-**Observation, not a row (an action-less detail has no focus ring).** On `09-08` the music album detail
+**R4 #78 (opened 2027-01-03 from this observation, → shell).** On `09-08` the music album detail
 draws **no `Play`** — the intended result of `2f46b17`: the hub gives an `Album` no offer, so `primary`
 is `null`. With the Play button at focus index 0 and the season tabs starting at index 1, that leaves
 **no widget wearing the focus** and the frame draws **no ring at all**; the track rows are read-only.
-Same for a single photo (`02-01`). Worth a shell look — a detail page with nothing to focus is a dead
-end for the ring.
+Same for a single photo (`02-01`). **#78**: shell lands focus on the next real control and **the ring
+must always be visible**; the hub line is asked whether a music album should advertise `play`
+(“check before assuming”) and shell is told **not to invent an action meanwhile**; gate = a full-size
+shot of the action-less detail + design’s `pass`.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 

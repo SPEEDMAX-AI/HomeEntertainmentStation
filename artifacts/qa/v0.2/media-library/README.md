@@ -211,4 +211,10 @@ unit-verified only** (no retro fixture), **#77 opened** (photo year = scan/mtime
 are byte-identical copies of the podcast-episode dialog, `15-14`/`16-15` are podcast detail/dialog,
 `06-05` is a plugin tab view and `07-06` is a movie detail — so the poster wall, series detail +
 episodes, podcast episode list, photo album detail, photo rows, live + EPG, games row and settings
-need a re-shoot on this build.
+need a re-shoot on this build — and the rule recorded is that a sign-off line may only claim frames
+that exist and are what their name says; earlier-build frames do not carry over. **#78** was opened
+from the `09-08` observation (an action-less detail draws no focus ring — shell lands focus on the
+next real control; hub is asked whether a music album should advertise `play`). `origin/dev`
+`97d609ed`: **R6 #3’s design frame half `5e01529` is in `待合`** (new frame `64-films-series-rows` with
+no `viewAll`, `50-live-rows` cap, `ROW-TITLES.md`; `export.mjs` 68/68 identical — **the frame count is
+now 68**); hub’s half of R6 #3 is awaited, no device change yet.
