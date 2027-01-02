@@ -83,3 +83,23 @@ Append a function to `checks.py` decorated with `@check(id, criterion, title, ow
 `ctx.expect(condition, "what I saw")` for every assertion — a `CheckFailed` is reported as a
 failure with that sentence. Order matters only where a check changes hub state (the K group
 sets the PIN, `G4` takes the fake device down before `G5` brings it back).
+
+## First real run (QA round 28, `dev` `197cea3`)
+
+`python3 qa/v02/api/run.py --hub-bin ~/.local/bin/hes-hub` on `vm-qa` gave **18 / 25**; all seven
+failures were in this folder, not in `apps/**` (triage:
+`artifacts/qa/v0.2/round-197cea3/headless-triage.md`). Fixed here:
+
+- `_all_items()` now dedupes by item id — a card can sit in 继续看 and 全部 (`G1`).
+- the fake device's asset handler used `self.JPEG` (it lives on `FakeDevice`) (`O-15`).
+- the fake device sends `Connection: close` and answers 503 once taken down, so a connection the
+  hub already held cannot keep serving (`G4`/`G5`).
+- both folder sources (`movies` movie, `series` series) now scan **one** directory: a series
+  container is keyed on `series:` + the absolute directory, so two directories are two shows by
+  design (`O-14`).
+- `progress` resolves the movie through `/v1/search` — the 全部 row is capped (12 of N) (`progress`).
+- `emby-dead` is declared **with** credentials, so it is an outage ("is not answering" +
+  `Try again`) and not a missing-setting error (`R3`).
+
+The 18 that passed on that build: L1, L2, L6, O-13, I1, I2, I3, G2, G3, photo, K1, K5, K3, K6, K8,
+O-16, steam, steam-config.
