@@ -19,6 +19,10 @@ Emby `Music` library already dropped on this VM (R4 #55 VM half): `music:albums`
 | `13-13-home-scrolled-topbar.png` | home scrolled (**top-bar frame**) | Top bar clean on a settled screen: `STATION · Search · Settings · ● Online · 18:41`; row heads overlap cards (**#57**); three stale `查` tiles (**#56** not in this build) |
 | `14-14-continue-watching.png` | `Continue watching 1` | `Sintel` focused; **not seeded in this window** — leftover progress `42000/120000 ms` (the F-42 stop point), no `Sintel` line in today's hub journal |
 | `15-15-games-row.png` | `Recently played 2` | `Balatro`, `Split Fiction` with real covers; `查` tile stale; `Live TV · Animation` card has the real two-line subtitle `Anime x HIDIVE` / `Farming Life in Another World`; `Sintel` card is a **blank white rectangle** (poster URL → 200 image/jpeg 720×1080) |
+| `16-16-search.png` | search page (empty) | `RESULTS`, query line, on-screen keyboard; **the keyboard overflows the right edge** — the rightmost column of every row (`P`, `L`, backspace, `Done`) is cut off |
+| `17-17-search-query-dune.png` | search with `dune` typed | query typed via `ydotool type` (not the on-screen cells); **no results shown**; the `Done` submit cell is the one that is clipped |
+| `18-18-settings.png` | settings | `Content sources`, `Appearance`, `Plugins`, `Apps`, `Lock screen (Off)`, focus on `Content sources`, clean top bar |
+| `19-19-movie-detail.png` | movie detail re-shot (hold on the `Sintel` card) | Poster, `Sintel`, `2010 · Movie`, tagline `Sintel open movie project`, `Play` focused, veil drawn, top bar clean |
 
 ## Photo view: unreachable on `afd8513` (defect, two halves)
 
@@ -47,6 +51,13 @@ side) + shell (Play's silent no-op on a detail with no action).
   playback menu.` — same series copy on a photo album.
 - children pages (`07`, `10`): no group heading and no count at all today; ruled target is
   `Photos · N photos`, `Albums · N albums`, `Episodes · N episodes` (#60, not yet coded).
+
+## Display geometry — the walk is at 1817×1251, not 1920×1080
+
+`xrandr` (DISPLAY=:1) on `vm-qa`: `Screen 0: current 1817 x 1251` (aspect **1.453**, not 16:9).
+The frames are 1568×1079 = that screen scaled by 0.863. Anything that appears to overflow to the
+right (the on-screen keyboard's last column, `Done`; long titles) sits on a screen 18 % wider
+than 16:9 — worth confirming on a 1920×1080 display before it becomes a row.
 
 ## Games row: 2 played, 6 Steam items
 
