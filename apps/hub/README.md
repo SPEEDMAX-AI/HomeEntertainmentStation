@@ -637,6 +637,11 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   `[[devices]].inputs` means no row** - an empty row is never sent. It sits after the live rows and
   before `retro:games`; `inputSource` cards no longer appear in the `all` row, which is films and
   games.
+- **The row-end tile** (`HomeRow.viewAll`) is hub data, not a shell guess: every content row
+  carries `{ label: "All <total>", route: <row id> }`, with the row's whole count (twelve cards of
+  sixty - `All 60`), the same spelling every design frame draws (R4 #56: the label was a hardcoded
+  Chinese constant and `home.rs` keeps no Chinese string now). The shell draws that tile as the
+  design frames' `va` card and opens `route` with `GET /v1/items/<rowId>/children`.
 
 ## Tests
 

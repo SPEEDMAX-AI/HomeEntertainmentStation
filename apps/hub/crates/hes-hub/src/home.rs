@@ -45,8 +45,13 @@ pub const ROW_PODCAST: &str = "podcast:shows";
 pub const ROW_FILES: &str = "files:root";
 /// “去接入内容”卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
-/// `HomeRow.viewAll.label`（V0.2-WIRE §7.1）：每行都有，`route` 是行自己的 id。
-pub const VIEW_ALL_LABEL: &str = "查看全部";
+/// `HomeRow.viewAll.label`（V0.2-WIRE §7.1、R4 #56）：每行都有，`route` 是行自己的
+/// id，标签是英文的 **`All <总数>`**——设计帧的行尾 `va` 卡就这么写
+/// （`50-live-rows.js`：`meta: 42` → `All 42`；`54-podcast-shows.js`：`All 12`），
+/// 整个 UI 是英文，所以这里不留中文常量。
+pub fn view_all_label(total: u64) -> String {
+    format!("All {total}")
+}
 
 /// 行标题里区域与组名之间的分隔符（R4 #9a）：**空格 + `U+00B7` MIDDLE DOT + 空格**，
 /// 不是 `-` / `/` / `|` / `—`，也不允许不带空格的 `·`。
@@ -144,7 +149,8 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     }
 
     // 直播：一组一行（V0.2-WIRE §1）。收藏/最近两个伪分组由 hub 自己算，频道按 `live.group`
-    // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，壳点「查看全部」拿整组。
+    // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，行尾的 `viewAll` 卡
+    // （`All <n>`）拿整组。
     // 标题是 `Live TV · <组名>`（R4 #9a）：今天「Live」这个词根本不到用户眼前。
     for group in crate::live_rows::groups(input.items) {
         if let Some(row) = make_row(
@@ -542,10 +548,10 @@ fn make_row(
         items,
         total,
         // V0.2-WIRE §7.1：每一行都能整页打开——壳拿行自己的 id 打
-        // `GET /v1/items/<rowId>/children`。「查看全部」是 hub 给的数据，不是壳按 `total`
-        // 推算出来的（CONTRACT 1.4）。
+        // `GET /v1/items/<rowId>/children`。行尾卡片是 hub 给的数据（含标签上的计数），
+        // 不是壳按 `total` 推算出来的（CONTRACT 1.4）。
         view_all: Some(hes_proto::ViewTarget {
-            label: VIEW_ALL_LABEL.to_owned(),
+            label: view_all_label(total),
             route: Some(id.to_owned()),
         }),
     })
@@ -709,7 +715,7 @@ mod tests {
         let snapshot = build(&[entry(item("m1", "Alpha", ItemKind::Movie), empty_state())], true);
         assert!(snapshot.rows.iter().all(|row| row.kind != RowKind::Input));
 
-        // 「查看全部」拿整行：`GET /v1/items/inputs/children` 走的是同一份成员。
+        // 行尾的 `viewAll` 卡拿整行：`GET /v1/items/inputs/children` 走的是同一份成员。
         let items = vec![
             entry(input_item("i1", "tv-living", "Blu-ray", "hdmi1"), empty_state()),
             entry(input_item("i2", "tv-living", "TV", "hdmi2"), empty_state()),
@@ -779,9 +785,32 @@ mod tests {
         assert!(!snapshot.rows.is_empty());
         for row in &snapshot.rows {
             let view_all = row.view_all.as_ref().expect("every content row is openable");
-            assert_eq!(view_all.label, VIEW_ALL_LABEL);
+            assert_eq!(view_all.label, view_all_label(row.total));
             assert_eq!(view_all.route.as_deref(), Some(row.id.as_str()));
         }
+    }
+
+    /// R4 #56: the row-end tile is an English `va` card — `All 42` for a 42-item row, the same
+    /// spelling every design frame draws (`50-live-rows.js` `All 5` / `All 4` / `All 42`,
+    /// `54-podcast-shows.js` `All 12`). No Chinese constant reaches the wire.
+    #[test]
+    fn the_view_all_label_is_english_and_carries_the_row_total() {
+        assert_eq!(view_all_label(42), "All 42");
+        assert_eq!(view_all_label(1), "All 1");
+
+        let movie = entry(
+            item("m1", "Alpha", ItemKind::Movie),
+            UserState::empty(ProfileId::default_profile()),
+        );
+        let snapshot = build(&[movie], true);
+        let row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_ALL)
+            .expect("the discovery row");
+        let view_all = row.view_all.as_ref().expect("every content row is openable");
+        assert_eq!(view_all.label, "All 1");
+        assert!(view_all.label.is_ascii(), "English copy only: {:?}", view_all.label);
     }
 
     /// R4 #9a/#9c: a row title is `<Area>` or `<Area> · <Group>`, spelled verbatim from
