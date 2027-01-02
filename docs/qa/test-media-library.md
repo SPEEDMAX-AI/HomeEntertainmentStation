@@ -152,10 +152,14 @@ source is Deezer's public chart API (no key). The `library_kind` values the hub 
 
 ### Podcast: what the connector reads today
 
-**Nothing yet on this install.** `qa-library-podcasts` scans to **0 items**: the folder
-connector's podcast convention (`library_kind = "podcast"`, `show.nfo`, `Podcast` /
-`PodcastEpisode` kinds) lands with **R6 #1** (merged to `dev` as `5c64261`, installed only with
-the next hub build). The library files are in place and ready for that build.
+**Read, since the `a4c8e2c` install.** The folder connector's podcast convention
+(`library_kind = "podcast"`, `show.nfo`, `Podcast` / `PodcastEpisode` kinds) is in `dev` as
+R6 #1 `5c64261`; the previous install (`387ccb3`) predated it and scanned this source to 0 items.
+On `a4c8e2c`: `qa-library-podcasts` = **3 podcast + 10 podcastEpisode**, 3/3 and 10/10 poster and
+overview (`completeness.py`). The `Podcasts` row label and the `Episodes` group title are the hub
+line's provisional strings with design; the shell's episode-list drawing is a phase-2 commit.
+Neither is in the library — the shelf carries only show/episode title, plot, genre, runtime and
+cover art.
 
 ### Sources registered in `hub.toml`
 
@@ -164,19 +168,24 @@ the next hub build). The library files are in place and ready for that build.
 `file:///mnt/hes-qa-media/library/Live/iptv.m3u`). All at `/mnt/hes-qa-media/library/…`;
 `media_roots` also carries `/mnt/hes-qa-media/library`.
 
-### Completeness after the rescan (all six sources)
+### Completeness after the `a4c8e2c` rescan (all six sources)
 
 | source | kind | total | poster | overview | year |
 |---|---|---|---|---|---|
 | `qa-library-movies` | movie | 40 | 40 | 40 | 40 |
-| `qa-library-shows` | episode / series | 46 / 6 | 46 / 6 | 46 / **0** | 46 / 0 |
+| `qa-library-shows` | episode / series | 46 / **3** | 46 / 3 | 46 / **3** | 46 / 3 |
 | `qa-library-music` | album / artist / song | 6 / 6 / 71 | 6 / 6 / 71 | n/a | n/a |
 | `qa-library-photos` | album / photo | 4 / 40 | 4 / 40 | n/a | 40 |
+| `qa-library-podcasts` | podcast / podcastEpisode | **3 / 10** | 3 / 10 | **3 / 10** | n/a |
 | `qa-library-live` | live | 40 | n/a (logos are URLs) | n/a | n/a |
-| `qa-library-podcasts` | — | **0** | — | — | — |
 
-The one remaining overview gap is the folder-route **series** row (0/6): the connector reads
-per-episode `.nfo` but not `tvshow.nfo` (reported to the architect alongside R4 #40).
+Both folder-route gaps from the earlier pass are closed on this build: **series is 3/3** (one per
+show — R4 #40) with **3/3 overview, poster and year** (the `tvshow.nfo` read, R4 #42), and the
+podcast source scans for the first time. This read is **post-`a4c8e2c`, before the one-source-per-type
+cleanup** (Jellyfin's `QA Movies`/`QA Shows` libraries and the `qa-library-movies` / `-shows`
+sources were removed right after it), so the next rescan will differ in emby/jellyfin totals, not
+in the library's own completion. Per-card ledger for the placeholder and duplicate cards the user
+saw: `artifacts/qa/v0.2/media-library/R4-45-46-ledger.md`.
 
 ## What each route reads today
 
