@@ -715,6 +715,14 @@ pub struct SearchResponse {
     pub items: Vec<ItemRef>,
 }
 
+/// `GET /v1/items/<id>`
+///
+/// Still the placeholder the hub serves today: the hub serialises the full internal
+/// `hes_core::Item` (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`).
+/// V0.2-WIRE §7.2 freezes the detail shape as `ItemDetail { item, seasons?, versions?, primary? }`;
+/// the frozen struct replaces this alias when the hub builds it.
+pub type ItemDetail = serde_json::Value;
+
 /// `GET /v1/items/<id>/children` (V0.2-WIRE §2) -> `{ items }`: folders, the photos in an album
 /// and the channels of a live row all come back as `ItemRef`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -900,13 +908,6 @@ pub enum Topic {
     /// The configured source list changed (added, scanned, removed): WIRE-V0.1 §7.
     Sources,
 }
-
-/// `GET /v1/items/<id>`
-///
-/// Not frozen in `hes-proto` yet: the hub serialises the full internal `hes_core::Item`
-/// (HUB-RUNTIME 1: items are domain types, the wire only pins `ItemRef`). The shell reads
-/// `/v1/home` cards; this endpoint is for detail screens.
-pub type ItemDetail = serde_json::Value;
 
 /// `GET /v1/sessions` -> `{ revision, sessions }`: the sessions running right now. A session that
 /// left the list has ended - there is no history and no "playback ended" push (WIRE §5). Its
