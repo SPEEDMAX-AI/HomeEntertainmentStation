@@ -229,3 +229,12 @@ focusable), the `Back` chip is the page’s only focus stop with OK = Back, and 
 runnable item whose plan fails — **#61 stays closed**; #78 stays **partially fixed** until design
 shapes the inline reason and shell implements it. The **`21` pill**: correct it for v0.2 (read-only
 detail list), with focusable episode rows + OK-to-play recorded as a v0.3 candidate — design owns it.
+
+**Delta build `a63e269`** (`round-a63e269/`, §0g): **#77 closed** — the photo detail reads
+`2025 · Photo` from the file’s EXIF `DateTimeOriginal` (`mangrove-beach`, no EXIF → no year); **#78’s
+album case closed** — the music album detail rings on the `Tracks` chip. **The 15-screen walk stands
+on `c580cc5` with these two delta frames on `a63e269`** (only #77 and #78 changed code). `#76`’s
+caption scrim is not in `a63e269`; shell’s tail `6706181` is code-gated and held on design’s glance.
+`origin/dev` `0359cf38`: **R6 #3’s hub half `a4a8583` merged** (Films/Series rows, live cap, migration
+v6 `items.added_at`) — device checks: the rows on `/v1/home`, schema version 6 and non-null
+`added_at` on the older rows (shared backfill stamp → title tie-break for “newest”, expected).
