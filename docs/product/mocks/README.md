@@ -198,3 +198,7 @@ No live TV, smart home, or NAS screens in v0.1. Home is not an app grid. Films a
 - [design-system/VISUAL-REVIEW-RESPONSE-20270101.md](design-system/VISUAL-REVIEW-RESPONSE-20270101.md) - the design line's answer to the external visual design review: item-by-item verdicts, what is design-side vs shell-side, the Doto rule decided on P0-5, and the proposed rework batch.
 
 The top bar's round logo is `apps/web-launcher-mock/design-system/assets/logo_avatar.png` — one copy, shared by the mocks and the shell. The Android TV app keeps its own `res/drawable/logo_avatar.png`.
+
+## Component app (R5 #1, stage 0)
+
+`app/` is the React + Vite app the frames are being ported into: shared components (`TopBar`, `RowHead`, `Card`, `Poster`, `ListItem`, `FocusRing`, `Dialog`, `Keypad`, `ProgressBar`), one data fixture per frame and the scripted Chrome-headless export with its pixel diff (`npm run export`). Slice 0 ports `01-home` and reproduces `01-home.png` byte for byte; the other 58 frames stay as the hand-written HTML until they are ported. Run and contract: `app/README.md`. See also **open for v0.3** above: B progress off the accent colour, C open list rows, D type floors and `.screen.dense`, E the `--ink-3` / `--panel` / `.switch.on` tokens and the missing red `!` on lock `102` - the port keeps those as tokens/props so they stay one-file changes.
