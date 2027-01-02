@@ -1,0 +1,48 @@
+# AGENTS.md — 项目协作约定
+
+本文件对 HomeEntertainmentStation 里所有线程（含子线程）生效。动手前读一遍，冲突时以本文件为准。
+
+## 目录所有权
+
+**一个目录只有一个 owner。** 改别人的目录前，先发消息给 owner（说明要改什么、为什么），由 owner 改或在 owner 同意后改；不要直接下手。
+
+| 目录 | owner | 内容 |
+| --- | --- | --- |
+| `apps/hub/**` | hub 线 | Hub 服务、存储、连接器、动作 |
+| `apps/shell/**` | shell 线 | GPUI 外壳、hes-client |
+| `crates/hes-proto/**` | hub 线 + shell 线共同 | 共享契约；改 API 两边必须同时过 |
+| `apps/android-tv/**` | Android TV 线 | launcher、Watching API server |
+| `apps/hub/deploy/**`、`apps/desktop/vm/**` | 环境线 | 部署单元、testbed、容器 / VM 脚本 |
+| `qa/**` | QA 线 | 验收脚本、夹具、证据 |
+| `docs/product/**` | 产品线 | PRD、CONTRACT、domain 研究 |
+| `docs/architecture/**` | 架构线 | 架构决策 |
+| `apps/desktop/**`、`apps/web-launcher-mock/**` | 桌面 / 原型线 | 旧 PoC 与界面原型 |
+
+## 派活粒度
+
+- **一个子线程只做一件事**：一个目标、一份产物、一条验收标准。两件事互不依赖就开两个子线程，不要塞进同一条。
+- 子线程收尾时回报三件事：改了什么、验证了什么、还有什么没验证。
+- 不要顺手改别人目录里的代码——在自己这边发现别处的问题，回报给 owner 或发起方。
+
+## QA 只验证，不改产品代码
+
+- `qa/**` 里只放验收脚本、夹具与证据。发现缺陷写成失败项：复现命令、期望行为、实际行为、所属 owner 线。
+- 修复由对应 owner 线提交，QA 只做复验。QA 线程不在自己的提交里改 `apps/**`、`crates/**` 的产品代码。
+
+## 开发环境
+
+| 场景 | 用什么 | 谁独占 |
+| --- | --- | --- |
+| hub / shell 的 feature 开发与自测 | 每线程一个容器：`apps/hub/deploy/dev/run-dev.sh up`（Xvfb + noVNC） | 该线程自己 |
+| Android TV 开发 | 宿主机 Windows 上的 AVD + `adb` | 同一时间只跑一台，启停归 Android TV 线 |
+| 整机验收 | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、手柄、Steam、mpv、AVD-in-VM） | QA 线，验收窗口内独占 |
+
+- **feature 开发不上 VM**。容器里可以随便重启、删掉重建；VM 只在要验整机会话行为时用。
+- 别的线需要 VM 时，先找环境线 / QA 线排时间，不要直接 ssh 上去改环境。
+- 镜像、guest 脚本、testbed 脚本归环境线；需要新依赖或新脚本就提需求，不要各自改 Dockerfile 或 VM 里的文件。
+
+## 分支与提交
+
+- 不直接推 `main`。从 `dev` 切分支（`feat/…`、`fix/…`、`docs/…`、`qa/…`），完成后合回 `dev`；`main` 只在版本节点由集成方更新。
+- 一个提交一件事，提交信息写清“为什么”。
+- 构建产物、凭据、个人数据不进仓库（见 `.gitignore`）。
