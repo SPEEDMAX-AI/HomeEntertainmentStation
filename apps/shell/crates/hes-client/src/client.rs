@@ -196,8 +196,18 @@ impl HubClient {
     }
 
     /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
-    pub fn request_plan(&self, item_id: &str, action: &str) -> Result<ActionPlan, ClientError> {
-        let body = serde_json::json!({ "itemId": item_id, "action": action }).to_string();
+    pub fn request_plan(
+        &self,
+        item_id: &str,
+        action: &str,
+        offer_id: Option<&str>,
+    ) -> Result<ActionPlan, ClientError> {
+        let mut body = serde_json::json!({ "itemId": item_id, "action": action });
+        // V0.2-WIRE §7.2: an optional `offerId` picks the version; absent means the hub's default.
+        if let Some(offer_id) = offer_id {
+            body["offerId"] = serde_json::Value::String(offer_id.to_string());
+        }
+        let body = body.to_string();
         let response = self
             .agent
             .post(&self.url(endpoints::ACTION_PLANS))
@@ -604,7 +614,7 @@ mod tests {
             r#"{"planId":"p2","action":"play","itemId":"item-1","itemKind":"movie","issuedAt":"2027-01-01T12:00:00Z","expiresAt":"2027-01-01T12:00:30Z","steps":[]}"#,
         )]);
         let client = HubClient::new(&base, temp_cache());
-        let plan = client.request_plan("item-1", "play").expect("plan");
+        let plan = client.request_plan("item-1", "play", None).expect("plan");
         assert_eq!(plan.plan_id, "p2");
         assert_eq!(plan.item_id, "item-1");
     }

@@ -1594,7 +1594,7 @@ impl Shell {
         timeline::emit(&self.timeline.action_sent(&item_id));
         let client = self.client.clone();
         let inbox = self.inbox.clone();
-        std::thread::spawn(move || match client.request_plan(&item_id, &action) {
+        std::thread::spawn(move || match client.request_plan(&item_id, &action, None) {
             Ok(plan) => push(&inbox, Msg::Plan(plan)),
             Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
         });
@@ -1738,7 +1738,7 @@ impl Shell {
                 timeline::emit(&self.timeline.action_sent(&item));
                 let client = self.client.clone();
                 let inbox = self.inbox.clone();
-                std::thread::spawn(move || match client.request_plan(&item, &action) {
+                std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                     Ok(plan) => push(&inbox, Msg::Plan(plan)),
                     // 12.0·6: one generic sentence, no format names, only Back out.
                     Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
@@ -1878,28 +1878,49 @@ impl Shell {
                 self.page = Page::Detail { focus: focus.saturating_sub(1) };
             }
             Control::Confirm => {
-                if focus == 0 && self.online {
-                    let primary = self.detail.as_ref().and_then(|detail| detail.primary.clone());
-                    if let Some(primary) = primary {
-                        let item = if primary.item_id.is_empty() {
-                            detail_item_id(self.detail.as_ref())
-                        } else {
-                            primary.item_id.clone()
-                        };
-                        if !item.is_empty() {
-                            timeline::emit(&self.timeline.action_sent(&item));
-                            let client = self.client.clone();
-                            let inbox = self.inbox.clone();
-                            let action = primary.action.clone();
-                            std::thread::spawn(move || {
-                                match client.request_plan(&item, &action) {
-                                    Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
-                                }
-                            });
-                        }
-                    }
+                if !self.online {
+                    return;
                 }
+                let Some(detail) = self.detail.as_ref() else {
+                    return;
+                };
+                // PRD §13.2 + V0.2-WIRE §7.2: the versions can be chosen and OK plays the chosen
+                // one. `focus` 0 is the main button, which always asks for the hub's default (no
+                // `offerId`); `focus` 1.. are the versions, each sending its own `offerId`.
+                let action = detail
+                    .primary
+                    .as_ref()
+                    .map(|primary| primary.action.clone())
+                    .filter(|action| !action.is_empty())
+                    .unwrap_or_else(|| {
+                        detail.item.actions.first().cloned().unwrap_or_default()
+                    });
+                let item = detail
+                    .primary
+                    .as_ref()
+                    .map(|primary| primary.item_id.clone())
+                    .filter(|item| !item.is_empty())
+                    .unwrap_or_else(|| detail.item.id.clone());
+                let offer = if focus == 0 {
+                    None
+                } else {
+                    detail
+                        .versions
+                        .get(focus - 1)
+                        .map(|version| version.offer_id.clone())
+                };
+                if action.is_empty() || item.is_empty() {
+                    return;
+                }
+                timeline::emit(&self.timeline.action_sent(&item));
+                let client = self.client.clone();
+                let inbox = self.inbox.clone();
+                std::thread::spawn(move || {
+                    match client.request_plan(&item, &action, offer.as_deref()) {
+                        Ok(plan) => push(&inbox, Msg::Plan(plan)),
+                        Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                    }
+                });
             }
             Control::Back | Control::Home | Control::Menu => {
                 self.page = self
@@ -1979,7 +2000,8 @@ impl Shell {
                     .child(line),
             )
             .child(button);
-        // `Versions` is read-only in this pass; the label matches designer 21.
+        // `Versions` is a real choice now: the focus walks onto a row and OK plays that version
+        // with its own `offerId` (PRD §13.2).
         if !detail.versions.is_empty() {
             let mut list = div().flex().flex_col().gap(u.px(8.0)).child(
                 div()
@@ -2069,7 +2091,7 @@ impl Shell {
                             timeline::emit(&self.timeline.action_sent(&item));
                             let client = self.client.clone();
                             let inbox = self.inbox.clone();
-                            std::thread::spawn(move || match client.request_plan(&item, &action) {
+                            std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
                                 Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
                             });
@@ -2176,7 +2198,7 @@ impl Shell {
                             timeline::emit(&self.timeline.action_sent(&item));
                             let client = self.client.clone();
                             let inbox = self.inbox.clone();
-                            std::thread::spawn(move || match client.request_plan(&item, &action) {
+                            std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
                                 Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
                             });
@@ -4203,6 +4225,7 @@ fn artwork_image_for(
 }
 
 /// The item id the detail page's main button applies to when the hub did not name one.
+#[allow(dead_code)]
 fn detail_item_id(detail: Option<&hes_client::ItemDetail>) -> String {
     detail.map(|detail| detail.item.id.clone()).unwrap_or_default()
 }
