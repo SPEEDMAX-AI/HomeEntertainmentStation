@@ -1,0 +1,23 @@
+{
+  "id": "c29e442f-90f6-4ddf-9f32-de669918268a",
+  "kind": "movie",
+  "title": "Sintel",
+  "sourceId": "jellyfin",
+  "subtitle": null,
+  "canonicalId": "c:h:f139dc7b508b4199",
+  "artwork": {
+    "poster": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:primary:8e27d0bbe3afce9dedf4b2be76cb5719",
+    "backdrop": "http://127.0.0.1:8787/v1/remote/jellyfin/image/remote:backdrop:8e27d0bbe3afce9dedf4b2be76cb5719",
+    "thumb": null
+  },
+  "badges": [],
+  "progress": null,
+  "runnable": null,
+  "actions": [
+    "play"
+  ],
+  "meta": {
+    "year": 2010,
+    "durationMs": 120000
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "revision": 1,
+  "sources": [
+    {
+      "id": "movies",
+      "kind": "folder",
+      "displayName": "movies",
+      "config": {
+        "root": "/home/arch/media/movies"
+      },
+      "state": "active",
+      "lastScanAt": "2027-01-02T00:36:57Z",
+      "itemCount": 13
+    },
+    {
+      "id": "emby",
+      "kind": "emby",
+      "displayName": "Emby",
+      "config": {
+        "root": "http://127.0.0.1:8096"
+      },
+      "state": "active",
+      "lastScanAt": "2027-01-02T00:37:04Z",
+      "itemCount": 43
+    },
+    {
+      "id": "jellyfin",
+      "kind": "jellyfin",
+      "displayName": "Jellyfin",
+      "config": {
+        "root": "http://127.0.0.1:8097"
+      },
+      "state": "active",
+      "lastScanAt": "2027-01-02T00:37:22Z",
+      "itemCount": 43
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "sintel_before": {
+    "Id": "8e27d0bbe3afce9dedf4b2be76cb5719",
+    "Name": "Sintel",
+    "Type": "Movie",
+    "PlaybackPositionTicks": 0,
+    "Played": false
+  },
+  "sintel_after": {
+    "Id": "8e27d0bbe3afce9dedf4b2be76cb5719",
+    "Name": "Sintel",
+    "Type": "Movie",
+    "PlaybackPositionTicks": 0,
+    "Played": false
+  },
+  "changed": false,
+  "nonzero_after": [],
+  "total_before": 43,
+  "total_after": 43
+}

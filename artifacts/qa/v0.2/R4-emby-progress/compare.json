@@ -1,0 +1,25 @@
+{
+  "sintel_before": {
+    "Id": "60",
+    "Name": "Sintel",
+    "Type": "Movie",
+    "PlaybackPositionTicks": 420000000,
+    "Played": false
+  },
+  "sintel_after": {
+    "Id": "60",
+    "Name": "Sintel",
+    "Type": "Movie",
+    "PlaybackPositionTicks": 420000000,
+    "Played": false
+  },
+  "changed": false,
+  "nonzero_after": [
+    [
+      "Sintel",
+      420000000
+    ]
+  ],
+  "total_before": 43,
+  "total_after": 43
+}
