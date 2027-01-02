@@ -168,7 +168,7 @@ What the sign-off walk has to cover (each on `afd8513`):
 | music: artists children page (not the album detail) | `06-06-music-album.png` | **not the detail page** — this reads as `Page::Children` for the `music:artists` card `Ariana Grande`: the title sits at the left margin (no poster column), no meta line, no `Play`, no *"Track choice…"* line, no veil; one text row `petal – the complete live album` (the artist has exactly one album in the library). That is the **tap** path (`Confirm::OpenChildren`), not the 0.9 s hold — a hold would have produced `Page::Detail` with the `artist` meta line and the `Episodes` tab like the photo album. **Music album detail still uncaptured.** Not a defect on its own; if a 0.9 s hold really landed on this page, that is a separate question (hold on an artist card → children page) that needs the tap/hold journal lines |
 | home card two-line with a real subtitle · photo view · music album detail · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
 
-### Third shell/hub finding — a photo album's detail wears the series copy
+### Third shell/hub finding — a photo album's detail wears the series copy (**R4 #60**)
 
 The `2025 Summer Trip` detail reads **`album · 1 seasons`** and its list chip is **`Episodes`**. Both
 come from the series layout being applied to every kind:
@@ -183,14 +183,24 @@ come from the series layout being applied to every kind:
 
 Harmless for a series, wrong copy for an album: a photo album should read the count (`10 photos`)
 and a photos heading, and the singular/plural needs fixing wherever `seasons` is formatted. Hub +
-shell; design rules the words. Also two fixture notes from the same frame, same family as `Chopin` /
+shell; design rules the words. Recorded as **R4 #60**; its closing condition includes a screenshot +
+design `pass` — the photo-album frame is **awaiting that build**, not a fresh defect to re-file.
+
+**The music row moves — say which state a frame records.** #55's VM half (`Music` library
+deleted) is done on `afd8513`: `music:albums` **8 → 6**, `music:artists` 6, `emby` items **132 →
+115**, `all` still 63. Every frame that shows the music row records whether the two Emby fixture
+albums were still present (`03-10` on `95e1daf` and `03-03` here: **present**, two `C` placeholders;
+any frame after the drop: 6 albums, none).
+
+Also two fixture notes from the same frame, same family as `Chopin` /
 `Backyard`: row 10 falls back to **`10 - Photo 10`** (the source photo has no title) and photo 01
 says **`Aug 1990`** inside a `2025 Summer Trip` album — the Openverse titles are the photos' own, the
-album name is ours.
+album name is ours. QA-side fixture notes, not product rows.
 
 ### Two shell findings from the `afd8513` third frame
 
 **A. Row placement after scroll — row heads and adjacent rows overlap (settled frame, not mid-scroll).**
+Recorded as **R4 #57** (it also settles `04-10` on `95e1daf` as a real defect).
 The release line took this ~3 s after the hold with nothing animating. `Music · Albums 8` sits on the
 artist cards, `Podcasts 3` on the album cards, `All 63` on the podcast cards, and the card rows run
 under the next row. Same shape as `04-10` on `95e1daf`, now settled on the sign-off build. It is
@@ -198,7 +208,7 @@ under the next row. Same shape as `04-10` on `95e1daf`, now settled on the sign-
 scrolls (`hes-shell/src/home.rs::scroll_to` and the heights the render passes). Shell.
 
 **B. A podcast card is not actionable — neither Enter nor hold-OK does anything, so the podcast
-detail is unreachable.** In `apps/shell/crates/hes-shell/src/home.rs` (`entry_for_item`):
+detail is unreachable. Recorded as R4 #58.** In `apps/shell/crates/hes-shell/src/home.rs` (`entry_for_item`):
 
 ```rust
 actionable: online
@@ -244,7 +254,7 @@ these tiles are on it** — the sign-off line has to say so.
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` gated, not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce, and the #53 half stays open |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
-| **new, unnamed** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open** — hub `season_title(None)`/`ItemDetail.seasons` + shell `{} seasons` for any kind with children; row number to be assigned |
+| **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind (`album`, `artist`, `track`, `photo`, `podcast`); ruling on shape recorded (series → seasons + episode count · photo album → photo count + photos heading · podcast show → episodes · artist → albums), words are design's. Closing condition includes a screenshot + design `pass`, so the photo-album frame stays **awaiting that build** rather than a fresh defect |
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
