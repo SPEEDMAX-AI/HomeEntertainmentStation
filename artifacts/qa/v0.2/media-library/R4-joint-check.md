@@ -164,7 +164,28 @@ What the sign-off walk has to cover (each on `afd8513`):
 | home scrolled (settled) | `03-03-podcast-show.png` | **NOT clean — row placement overlaps after scroll, two shell findings** (see below). Frame: top bar `STATION · Search · Settings · ● Online · 18:26`; artist row (Ariana Grande, Hans Zimmer, KPop Demon Hunters Cast, Margarita …), album row with the two `Chopin` `C` placeholders + Dune Part Three + I AM BODY HORROR, podcast row (Hard Fork, Huberman Lab, The Daily — real covers) + `查`, `All 63` row (`Blender Shorts S01E01–03`) + `查`. **Row heads are drawn across the previous row's cards** (`Music · Albums 8` over the artist cards, `Podcasts 3` over the album cards, `All 63` over the podcast cards) and adjacent rows overlap each other; two `查` tiles in frame |
 | podcast detail | (none — home stayed up) | **not captured: the hold on a podcast card did not open a detail page**, with `shell:focus` proving a podcast card (`kind=item row=podcast:shows item=6d051866…`) before the hold |
 | artless detail (live channel) | `04-04-artless-detail.png` | **the veil is drawn** — wallpaper behind the panel sits under the R4 #38 gradient; title `Acapulco Shore US`, kind `live`, `Play` focused, *"Track choice happens in the playback menu."*, top bar `STATION · Search · Settings · ● Online · 18:28`. **The poster column is an empty dark box** — the `#53` half, not in this build. So the *"no veil"* half of design's `01-04` fail **does not reproduce**: `01-04` on `95e1daf` was the plugin tab page |
-| home card two-line with a real subtitle · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+| photo album detail | `05-05-photo-album.png` | **not clean — series vocabulary on a photo album** (see below). The frame: real cover photo (children at the beach) on the left, title `2025 Summer Trip`, `Play` focused, veil drawn, top bar `STATION · Search · Settings · ● Online · 18:30`, ten photo rows (`01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun` … `10 - Photo 10`), *"Track choice happens in the playback menu."* Hold worked because albums are in the actionable list (`kind=music row=photo:albums item=201c7c75…`) |
+| home card two-line with a real subtitle · photo view · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+
+### Third shell/hub finding — a photo album's detail wears the series copy
+
+The `2025 Summer Trip` detail reads **`album · 1 seasons`** and its list chip is **`Episodes`**. Both
+come from the series layout being applied to every kind:
+
+- **shell** `main.rs` (`render_detail`, the P0-2 meta line): `if !detail.seasons.is_empty() {
+  parts.push(format!("{} seasons", detail.seasons.len())); }` — unconditional plural (one season
+  reads `1 seasons`) and drawn for any kind that has children;
+- **hub** `hes-hub/src/detail.rs:130` `fn season_title(number)`: `Some(n) => "Season {n}"`,
+  `None => "Episodes"` — the album's ten photos carry no season number, so the one group is
+  titled `Episodes`, and `ItemDetail.seasons` is filled for **any** item with children (photos,
+  songs) not just `Series`.
+
+Harmless for a series, wrong copy for an album: a photo album should read the count (`10 photos`)
+and a photos heading, and the singular/plural needs fixing wherever `seasons` is formatted. Hub +
+shell; design rules the words. Also two fixture notes from the same frame, same family as `Chopin` /
+`Backyard`: row 10 falls back to **`10 - Photo 10`** (the source photo has no title) and photo 01
+says **`Aug 1990`** inside a `2025 Summer Trip` album — the Openverse titles are the photos' own, the
+album name is ours.
 
 ### Two shell findings from the `afd8513` third frame
 
