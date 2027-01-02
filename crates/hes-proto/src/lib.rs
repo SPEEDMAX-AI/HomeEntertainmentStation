@@ -728,8 +728,11 @@ pub struct SearchResponse {
 /// `GET /v1/items/<id>` (V0.2-WIRE §7.2): what the details page draws.
 ///
 /// The card itself is the ordinary [`ItemRef`]; `seasons` / `versions` / `primary` are the three
-/// parts the detail page adds. Every optional part is left off the wire when empty, so a film
-/// without versions serialises as `{ item, primary }`.
+/// parts the detail page adds, and `overview` / `genres` are the library's own synopsis and
+/// genre list - both **only here, never on `ItemRef`**: a `ItemRef` also rides in every home row,
+/// and a synopsis per card would bloat each list payload for something only the detail page
+/// draws. Every optional part is left off the wire when empty, so a film without versions
+/// serialises as `{ item, primary }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetail {
@@ -745,6 +748,13 @@ pub struct ItemDetail {
     /// The main button: continue the episode being watched (series) or play (film/video).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub primary: Option<PrimaryAction>,
+    /// The synopsis the library carries (`.nfo` `plot`, the media server's `Overview`). Absent
+    /// when the source had none - the detail page then draws no synopsis block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
+    /// The genres the library carries, in the source's order. Absent when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub genres: Vec<String>,
 }
 
 /// One season of a series: the hub's own title and its episodes as ordinary `ItemRef`s.

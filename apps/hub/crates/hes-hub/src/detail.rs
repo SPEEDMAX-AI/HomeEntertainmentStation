@@ -1,8 +1,9 @@
 //! `GET /v1/items/<id>` → `ItemDetail`（V0.2-WIRE §7.2）。
 //!
-//! 详情页就是那张卡（`ItemRef`）加上 hub 算的三样东西：剧的季/集、多版本的 `versions[]`、
-//! 主按钮。这里全部是纯函数：hub 把条目、它的集和平台状态交进来，远端封面改写走 `proxy`
-//! 回调——那份规则只有一份（`proxy_one_artwork`）。
+//! 详情页就是那张卡（`ItemRef`）加上 hub 算的几样东西：剧的季/集、多版本的 `versions[]`、
+//! 主按钮，以及库自己带的**剧情简介与类型**（R4 #37：`overview` / `genres` 只在详情页下发，
+//! 不进 `ItemRef`）。这里全部是纯函数：hub 把条目、它的集和平台状态交进来，远端封面改写走
+//! `proxy` 回调——那份规则只有一份（`proxy_one_artwork`）。
 
 use std::collections::BTreeMap;
 
@@ -31,6 +32,23 @@ pub fn item_detail(
         seasons: seasons(episodes, now, proxy),
         versions: versions(item),
         primary: primary(item, episodes),
+        // R4 #37: the synopsis and genres the library already carries (`.nfo` `plot`/`genre`, the
+        // media server's `Overview`/`Genres`). Trimmed and empty-dropped so a blank string is
+        // "no synopsis" rather than a blank block on the detail page; an absent field is exactly
+        // the pre-#37 behaviour.
+        overview: item
+            .overview
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_owned),
+        genres: item
+            .genres
+            .iter()
+            .map(|genre| genre.trim())
+            .filter(|genre| !genre.is_empty())
+            .map(str::to_owned)
+            .collect(),
     }
 }
 
@@ -296,6 +314,46 @@ mod tests {
     }
 
     #[test]
+    fn a_synopsis_is_trimmed_and_a_blank_one_is_absent() {
+        // R4 #37: `.nfo` plots and media-server overviews come with stray whitespace; a blank
+        // one means "no synopsis", not a blank block on the detail page.
+        let mut film = base("m-1", ItemKind::Movie, "Big Buck Bunny");
+        film.overview = Some("  A giant rabbit.  ".to_owned());
+        film.genres = vec![
+            " Animation ".to_owned(),
+            "   ".to_owned(),
+            "Short".to_owned(),
+        ];
+        let detail = item_detail(
+            &film,
+            &UserState::empty(ProfileId::default_profile()),
+            &[],
+            Utc::now(),
+            &no_proxy(),
+        );
+        assert_eq!(detail.overview.as_deref(), Some("A giant rabbit."));
+        assert_eq!(
+            detail.genres,
+            vec!["Animation".to_owned(), "Short".to_owned()]
+        );
+
+        let mut silent = base("m-2", ItemKind::Movie, "No synopsis");
+        silent.overview = Some("   ".to_owned());
+        let detail = item_detail(
+            &silent,
+            &UserState::empty(ProfileId::default_profile()),
+            &[],
+            Utc::now(),
+            &no_proxy(),
+        );
+        assert!(detail.overview.is_none(), "a blank synopsis is not a synopsis");
+        assert!(detail.genres.is_empty());
+        let json = serde_json::to_string(&detail).expect("serialises");
+        assert!(!json.contains("overview"), "{json}");
+        assert!(!json.contains("genres"), "{json}");
+    }
+
+    #[test]
     fn an_unwatched_series_continues_its_first_episode() {
         let series = base("s-1", ItemKind::Series, "Show");
         let episodes = vec![entry(episode("e-2", 1, 2), 0, 0), entry(episode("e-1", 1, 1), 0, 0)];
@@ -416,6 +474,9 @@ mod tests {
             play_offer("item:movie-1#mediasource_hd", 1080, 6_000),
         ];
         film.artwork.poster = Some("remote:primary:movie-1".to_owned());
+        // R4 #37: the synopsis and genres the library carries ride the detail page only.
+        film.overview = Some("A giant rabbit settles a score with three rodents.".to_owned());
+        film.genres = vec!["Animation".to_owned(), "Short".to_owned()];
         candidates.push(film);
 
         hub.writer()
@@ -471,6 +532,23 @@ mod tests {
             "{poster}"
         );
 
+        // R4 #37: the library's own synopsis and genres reach the detail page.
+        assert_eq!(
+            film.overview.as_deref(),
+            Some("A giant rabbit settles a score with three rodents.")
+        );
+        assert_eq!(film.genres, vec!["Animation".to_owned(), "Short".to_owned()]);
+        let film_json = serde_json::to_string(&film).expect("serialises");
+        assert!(film_json.contains("\"overview\":"), "{film_json}");
+        assert!(film_json.contains("\"genres\":"), "{film_json}");
+
+        // ...and a title with no synopsis leaves both fields off the wire, which is exactly
+        // the pre-#37 payload (absent means "nothing to draw").
+        assert!(series.overview.is_none() && series.genres.is_empty());
+        let series_json = serde_json::to_string(&series).expect("serialises");
+        assert!(!series_json.contains("overview"), "{series_json}");
+        assert!(!series_json.contains("genres"), "{series_json}");
+
         // 不存在的 id 就是 404。
         let missing = HubApi::item_detail(hub.as_ref(), "nope").unwrap_err();
         assert_eq!(missing.code, hes_proto::ErrorCode::NotFound);
@@ -490,6 +568,12 @@ mod tests {
         // 多版本角标在 children 的卡上也一样有（同一条投影规则）。
         let film = all.items.iter().find(|item| item.id == film_id).expect("the film");
         assert_eq!(film.badges.len(), 1);
+
+        // R4 #37: the synopsis is detail-only. A home card (`ItemRef`) must not carry it -
+        // a synopsis per card would bloat every list payload.
+        let all_json = serde_json::to_string(&all).expect("serialises");
+        assert!(!all_json.contains("\"overview\""), "{all_json}");
+        assert!(!all_json.contains("\"genres\""), "{all_json}");
 
         // 空行也是 200 + 空列表，不是 404。
         let continue_row = HubApi::children(hub.as_ref(), crate::home::ROW_CONTINUE).expect("children");
