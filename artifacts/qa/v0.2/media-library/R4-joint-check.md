@@ -479,12 +479,12 @@ frames); **each frame below was opened and read back by QA** on the 1568×882 do
 | **#58** podcast cards dead | **closed** (both halves) | `04-03` hold → detail (focus line names the card); `05-04` short Enter → its 4-row children page |
 | **#60** series vocabulary on non-series screens | **closed** (copy as ruled) | photo album `Album · 10 photos` / `Photos` (`02-01`), music album `Album · 12 tracks` / `Tracks` (`03-02`), podcast `Podcast · 4 episodes · Technology` / `Episodes` (`04-03`), live `Channel` (`07-06`). The **series** screens keep `Seasons` / `N seasons` — not re-shot here (last clean read `afd8513/21-21-series-detail.png`) |
 | **#55** the Emby `Music` library | **closed** | `06-05` reads `Music · Albums 6` with no `Chopin` `C` placeholder; the six are the `qa-library-music` albums |
-| **#61** photo album `open` | **hub half live, shell half gated on code** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5`, held on a VM screenshot plus design's pass |
+| **#61** photo album `open` | **hub half live, shell half held** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5`; **the one row that stays held** — it needs the on-device dialog shot on the next install, not a ruling |
 | **#73** album children page unreachable from the home card | **open — manager ruled option (b)** | a card with an action opens the plan, not the children (`08-07`). Ruling at `6061fd1e`: the **hub withdraws the photo album's `open` offer until a slideshow view exists** (the lost album children page is a regression against `afd8513`); the slideshow view is new phase-2 work in `V0.3-SCOPE.md` with `57-photo-view` as its mock; #61's shell half stays the right fix either way |
 | **#57** scrolled-home row overlap | **closed — ruled (a): not a defect** | `06-05` at 1920×1080 — row heads clear of the cards above; shell withdrew the repro (it does not reproduce at 1920×1080 either, `088a06d` is not merged). Architect, 2027-01-03 |
-| **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9` gated on code, in `待合`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed |
+| **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9` gated, in `待合`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed |
 | **#63** plan failures in English · **#70** remaining Chinese on the wire | installed, **not exercised** this round | no failing plan and no Chinese string in these frames |
-| **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is gated on code at `30c0c63f` (text row, held on design's pass) |
+| **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is gated and in `待合` (architect recorded the pass under the fallback ruling); #69 `ee05321` is merged, not installed |
 | **#66** display pinned to 1920×1080 | **holds** | `xrandr → current 1920 x 1080` after the install; this round's frames are 1920×1080 |
 
 **Observation → now row #74 (manager ruling, 2027-01-03; opened by the architect).** With #43's
@@ -499,15 +499,16 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### After the `5552456` read-back — `origin/dev` `935bc302` (architect, 2027-01-03)
+### After the `5552456` read-back — `origin/dev` `1c98f25e` (architect, 2027-01-03)
 
 | row | state |
 |---|---|
 | **#57** | **closed** — ruled (a): not a defect. Shell withdrew the repro (`088a06d` not merged); my reading at 1920×1080 agrees (does not reproduce, `06-05`) |
-| **#74** | **opened** — the home-card clamp end mark observed in `06-05`. Sits with shell; gate = full-size shot of the ellipsis on the second line + design `pass`; **must not delay** #61's shell half / #68 / #69 / #72 |
+| **#74** | **opened, gated, in `待合` awaiting merge** — `4bb714b` ends the clamped two-line card title with an ellipsis measured by `shape_text` (its code comment says #75; shell to push a comment fix). Gate = full-size shot of the ellipsis on the second line + design `pass`, and the pass is recorded by the architect under the manager-authorised fallback; **must not delay** #61's shell half / #68 / #69 / #72 |
 | **#73** `4fc63f3` → merge `2d67994` | **merged, not installed** — the photo album carries no `open` offer again until a slideshow view exists |
 | **#69** `ee05321` → merge `8516bbe` | **merged, not installed** — a refused poster keeps its placeholder tile |
-| **#68**, **#72**, **#61** shell half | **gated on code, held on design's `pass`** — not installed |
+| **#62** `dedd6c9` · **#72** `9eca3f1` · **#68** `069c8fe` · **#74** `4bb714b` | **gated, in `待合` awaiting merge** (build after `8516bbe`) — design silent for ~5 h, so the manager authorised a fallback: the architect viewed each shot and recorded the pass for these four shell-only rows. Batch trial-merged off `935bc30`: zero conflicts, `apps/shell` 22 + 127 and `apps/hub` 41 green |
+| **#61** shell half `41120b7` | **the one that stays held** — not a ruling: it needs the **on-device dialog shot** taken on the next install (search `01 - Red Roof` → hold OK → photo detail → Enter) |
 | **#63**, **#70** | installed on `5552456`, **not exercised**. The cheap closure path on the next build: one failing plan (an item whose file is missing, so `plan` refuses) plus one screen carrying a known plan failure |
 
 **Owed shots on the next install** (architect, 2027-01-03):

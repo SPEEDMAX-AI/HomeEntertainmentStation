@@ -182,4 +182,7 @@ reads and the row-by-row verdicts are in `R4-joint-check.md` §0c.
 That round also raised one observation — home card titles clip mid-word with no ellipsis after #43's
 two-line clamp — which the manager ruled a row: **#74** (gate: full-size shot of the ellipsis on the
 second line + design `pass`). `R4-joint-check.md` §0c also records **#57 closed** (ruled (a), not a
-defect), **#73** and **#69** merged but not installed, and the owed shots for the next install.
+defect), **#73** and **#69** merged but not installed, the owed shots for the next install, and the
+`origin/dev` `1c98f25e` state: **#62 / #72 / #68 / #74 gated and in `待合`** (the architect recorded
+the pass for those four shell-only rows while design is silent), **#61's shell half the one still
+held** on an on-device dialog shot.
