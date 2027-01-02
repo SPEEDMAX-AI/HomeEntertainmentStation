@@ -103,3 +103,15 @@ failures were in this folder, not in `apps/**` (triage:
 
 The 18 that passed on that build: L1, L2, L6, O-13, I1, I2, I3, G2, G3, photo, K1, K5, K3, K6, K8,
 O-16, steam, steam-config.
+
+## Second run (QA round 29, `dev` `3ffd4bc`)
+
+Same set with those fixes: **25 / 25 pass** (`artifacts/qa/v0.2/round-3ffd4bc/headless-3ffd4bc.json`).
+The two points that could not be checked offline were settled by that run: `/v1/search?q=Sample`
+resolves and `progress` passes through it, and `emby-dead` with credentials really does produce
+the outage copy.
+
+Note: `dev` carried the **older** check set (round 28's) for as long as the R1 merge was the last
+one that touched `qa/v02/api`; the fixes are two commits later on `qa/v0.2-acceptance` and need
+their own approved merge. Running from `qa/v02/api` on that branch (the release line copied it to
+`~/qa-api/`) is what produced the 25/25.
