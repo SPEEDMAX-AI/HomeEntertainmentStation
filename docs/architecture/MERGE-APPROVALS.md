@@ -45,6 +45,7 @@
 | --- | --- | --- | --- |
 | `origin/fix/hub-actions-temp-movie-race`（hub 线） | **`d5d4876`** | 单笔、**只改测试辅助** `hes-actions/src/plan.rs::temp_movie()`（`#[cfg(test)]`，不进 release 二进制）——不再共用 `/tmp/hes-actions-plan-test/The.Matrix.1999.mkv`，改每次唯一目录 + 一次性 `fs::write`（根因：同二进制内用例并行，`exists()` 与 `fs::write` 赛跑 → 新建容器首次 `run-dev.sh check` 的一个红灯）；试合到 `fb070c7` 无冲突；**hub 41 套件 + shell 5 套件全绿** | 窗口结束后由架构线改列为正式 R2 第 6 笔（**不用重装**） |
 | `origin/design/screens-2`（设计线） | **`62369cb`** | 单笔、只改 `docs/product/mocks/{viewer.html,index.html,README.md}`（+106/-58）：新增 `viewer.html?f=<frame>.html` 按窗口缩放固定 1920×1080 的帧（`f` 只接受 `[A-Za-z0-9._-]+\.html`），`index.html` 的 58 个「实时 HTML」链接改指它，README 补一句；**帧文件一字节未动**（PNG 渲染不变）；试合无冲突、无产品代码 | 窗口结束后由架构线改列为正式 R2 第 7 笔（**不用重装**） |
+| `origin/qa/v0.2-acceptance`（QA 线，D16 收口口径 + 1 号窗口证据） | **`2fd6e7d`** | `docs/qa/v0.2-acceptance.md`：D16 口径（W1 `fail` 点名 F-35/F-36、W3/W4 数据 half 仍 pass、W 组转 v0.3、R3 候选）+ §0 重刷（headless 使 K3/K5/K6/K8 数据半 pass、L3/G1/O-15/F-42 入记录）；`artifacts/qa/v0.2/SUMMARY.md` 39 行 write-off（计数有「不含 W 组（34 行）」一列）；`artifacts/qa/v0.2/window-3ffd4bc/` 证据（含 L3 截图） | 只 `docs/qa/**` + `artifacts/**`，**无产品代码**；**我刻意不先合**——QA 会在发版线交回后追加计数器/§0 行，窗口一关直接合当时 tip（**不用重装**） |
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
