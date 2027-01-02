@@ -67,10 +67,12 @@
 
 ## R3 — bug-fix mode 第一批（owner 口径 2027-01-02；冻结 A 照旧，无新功能/新端点/新行）
 
-**基线**：`origin/dev` = `7cbbc73`。**范围就是这张表**（不动别处）；每条一个缺陷一个 commit，允许多人各开子线程并行（规则 C），但同一文件别撞；**由发版线按本表顺序合**。
+**基线**：`origin/dev` = `7cbbc73`。**范围就是这张表**（不动别处）；每条一个缺陷一个 commit，允许多人各开子线程并行（规则 C），但同一文件别撞；**由发版线按本表顺序合**（表内顺序：**1a → 1b → 1 → shell 两笔 → hub 两笔**）。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
+| 1a | `origin/docs/agents-english-bugfix`（**统筹**） | **`66e3dd6`** | `AGENTS.md` +5 行：新节「沟通语言」（跨线程消息/状态/提交信息一律英文；已有中文文档保持原样，除非正在改它）+ 「派活粒度」加「先修 bug」（冻结期只做缺陷与必需最小改动；例外名单由管理者按轮点名——现为 R3）（即 `LINE-OWNERS` 规则 11/12） | 单笔、只 `AGENTS.md`；试合无冲突；**无产品代码；不用重装** |
+| 1b | `origin/qa/v0.2-acceptance`（**QA 线**） | **`a585b3e`** | `docs/qa/v0.2-acceptance.md`：**L5 判据修正**（有效性，不是缺陷）——原 §L5 说行程滚动间隔从 journald `shell:focus` 差值取，但壳只在首页与顶栏写 `shell:focus`，直播屏里**根本看不到** → 改为：**结论靠人工判断（打开耗时 + 可见卡顿）+ hub 侧辅助数字**（`/v1/home`、`/v1/sources`、`/v1/live/groups`、`/v1/search` 耗时、扫描墙钟、频道数、RSS），缺失的测量记入 `criteria_gaps`；`qa/v02/l5/measure.sh`（Linux VM 线交、发版线合入 `qa/v02/l5/`）数字**只算辅助证据** | 单笔、只 `docs/qa/v0.2-acceptance.md`（+11/-1）；试合无冲突；**无产品代码；不用重装** |
 | 1 | `origin/fix/dev-run-image-tag`（**环境线**） | **`7eafcdf`** | dev 容器工具：镜像 tag 带 Dockerfile 内容哈希（`hes-dev:local-<sha12>`，`HES_DEV_IMAGE` 仍可覆盖）、`up` 打印 `(up to date)` / `(building from <dir>)`、基础镜像变了就重建容器、构建失败不再被吞；README 说明「镜像跟着当前检出的 Dockerfile」。**非产品代码** | 单笔、只 `apps/hub/deploy/dev/{run-dev.sh,README.md}`（+47/-11）；试合无冲突；hub 41 + shell 5 套件全绿；**不用重装** |
 | 2..n | shell 线 R3 缺陷（**待推 sha**） | awaited | **F-35** 海报墙卡片比例（本版 ≈315×590 px ≈1:1.87，应 2:3）；**F-36** 墙内无 `shell:focus` + 首页不滚（**+ 3b：从顶栏 `全部影片` tab 进墙后焦点留在 tab、四向全 `edge`；`viewAll` 卡 ENTER 不开墙**）；**F-37** 行横向滚动；**顶栏时钟**对比度/右缘被裁；**无封面占位改壳侧**（owner 拍：**壳留无封面占位**；壳的 commit 带着就进 R3，没带就由发版线记 still-open、不记 fail） | 等 sha；一条一事、只 `apps/shell/**`（动 `hes-proto` 先告架构线）；到了逐一试合 + 两个 workspace 绿 |
 | 2..n | hub 线 **O-8** 日志修复 / **O-10** artwork 继承（**待推 sha**） | awaited | 两笔各一个 commit（owner 已批准）；**入 R3 或另开 R4 由架构线排**（若进了 R3，发版线重跑 headless 25/25；若 R3 只壳，`3ffd4bc` 上的 25/25 照旧有效） | 等 sha；逐一试合 + 两个 workspace 绿 |
