@@ -46,6 +46,48 @@ pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
 /// `HomeRow.viewAll.label`（V0.2-WIRE §7.1）：每行都有，`route` 是行自己的 id。
 pub const VIEW_ALL_LABEL: &str = "查看全部";
 
+/// 行标题里区域与组名之间的分隔符（R4 #9a）：**空格 + `U+00B7` MIDDLE DOT + 空格**，
+/// 不是 `-` / `/` / `|` / `—`，也不允许不带空格的 `·`。
+const AREA_SEPARATOR: &str = " · ";
+
+/// 音乐两行的组名（R4 #9a：`Music · Albums` / `Music · Artists`——两行都和
+/// `Live TV · <group>` 一个 `<Area> · <Group>` 形状，免得被当成两个不同功能）。
+const MUSIC_GROUP_ALBUMS: &str = "Albums";
+const MUSIC_GROUP_ARTISTS: &str = "Artists";
+
+/// 行的区域名（R4 #9a/#9c）：每个 `HomeRow.kind` 一个固定的区域标签，不随内容变。
+/// 字符串逐字按设计线的表（`docs/product/mocks/design-system/ROW-TITLES.md`），sentence case；
+/// 屏上的全大写是排版做的，不进数据。
+///
+/// **穷尽 `match`**：新增 `RowKind` 会在这里编不过，而不是惄悄地留下一行没标签的标题。
+fn area_label(kind: RowKind) -> &'static str {
+    match kind {
+        RowKind::Continue => "Continue watching",
+        RowKind::Recent => "Recently played",
+        RowKind::Live => "Live TV",
+        RowKind::Input => "Inputs",
+        RowKind::Retro => "Retro games",
+        RowKind::Photo => "Photo albums",
+        RowKind::Music => "Music",
+        RowKind::MusicArtist => "Music",
+        RowKind::Files => "Files",
+        RowKind::Discovery => "All",
+        // hub 今天不建这种行（`make_row` 没人传它）；设计线的表里也没有它，
+        // 先按 proto 的名字给一个，真发出去之前得让设计线定字。
+        RowKind::State => "Status",
+    }
+}
+
+/// 行标题：`<Area>` 或 `<Area> · <Group>`（R4 #9a）。组名是 hub 本来就按它分组的那一份
+/// （直播分组名、音乐的两个列表）；空组名当没有，不会发出 `Live TV · ` 这种尾巴。
+fn row_title(kind: RowKind, group: Option<&str>) -> String {
+    let area = area_label(kind);
+    match group.map(str::trim).filter(|group| !group.is_empty()) {
+        Some(group) => format!("{area}{AREA_SEPARATOR}{group}"),
+        None => area.to_owned(),
+    }
+}
+
 /// 一行最多放 12 张卡；剩下的用 `total` 表示（数据是数据，UI 不推算）。
 const MAX_ROW_ITEMS: usize = 12;
 
@@ -78,7 +120,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_CONTINUE,
         RowKind::Continue,
-        "继续看",
+        None,
         CardShape::Landscape,
         &continue_entries(input.items),
         now,
@@ -90,7 +132,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_RECENT_GAMES,
         RowKind::Recent,
-        "最近玩过",
+        None,
         CardShape::Landscape,
         &recent_game_entries(input.items),
         now,
@@ -100,11 +142,12 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
 
     // 直播：一组一行（V0.2-WIRE §1）。收藏/最近两个伪分组由 hub 自己算，频道按 `live.group`
     // 分组；行 id 就是 `/v1/items/<rowId>/children` 的 id，壳点「查看全部」拿整组。
+    // 标题是 `Live TV · <组名>`（R4 #9a）：今天「Live」这个词根本不到用户眼前。
     for group in crate::live_rows::groups(input.items) {
         if let Some(row) = make_row(
             &group.id,
             RowKind::Live,
-            &group.name,
+            Some(&group.name),
             CardShape::Landscape,
             &group.entries,
             now,
@@ -118,7 +161,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_INPUT,
         RowKind::Input,
-        "输入源",
+        None,
         CardShape::Landscape,
         &input_entries(input.items),
         now,
@@ -131,7 +174,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_RETRO,
         RowKind::Retro,
-        "复古游戏",
+        None,
         CardShape::Landscape,
         &retro_entries(input.items),
         now,
@@ -141,7 +184,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_PHOTO,
         RowKind::Photo,
-        "相册",
+        None,
         CardShape::Poster,
         &photo_entries(input.items, &children),
         now,
@@ -151,7 +194,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_MUSIC_ARTISTS,
         RowKind::MusicArtist,
-        "歌手",
+        Some(MUSIC_GROUP_ARTISTS),
         CardShape::Poster,
         &music_artist_entries(input.items),
         now,
@@ -161,7 +204,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_MUSIC,
         RowKind::Music,
-        "专辑",
+        Some(MUSIC_GROUP_ALBUMS),
         CardShape::Poster,
         &music_album_entries(input.items, &children),
         now,
@@ -171,7 +214,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_FILES,
         RowKind::Files,
-        "文件",
+        None,
         CardShape::Landscape,
         &files_entries(input.items),
         now,
@@ -183,7 +226,7 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
     if let Some(row) = make_row(
         ROW_ALL,
         RowKind::Discovery,
-        "全部",
+        None,
         CardShape::Poster,
         &all_entries(input.items),
         now,
@@ -426,7 +469,7 @@ fn in_progress(progress: &hes_core::Progress) -> bool {
 fn make_row(
     id: &str,
     kind: RowKind,
-    title: &str,
+    group: Option<&str>,
     card_shape: CardShape,
     entries: &[&ItemWithUserState],
     now: DateTime<Utc>,
@@ -443,7 +486,8 @@ fn make_row(
     Some(HomeRow {
         id: id.to_owned(),
         kind,
-        title: title.to_owned(),
+        // R4 #9a/#9c：标题由 `kind`（+ 组名）拼，不再由调用方给一句硬编码的中文。
+        title: row_title(kind, group),
         meta_count: Some(total),
         stale: false,
         card_shape,
@@ -689,6 +733,132 @@ mod tests {
             let view_all = row.view_all.as_ref().expect("every content row is openable");
             assert_eq!(view_all.label, VIEW_ALL_LABEL);
             assert_eq!(view_all.route.as_deref(), Some(row.id.as_str()));
+        }
+    }
+
+    /// R4 #9a/#9c: a row title is `<Area>` or `<Area> · <Group>`, spelled verbatim from
+    /// `docs/product/mocks/design-system/ROW-TITLES.md` (design's table is the source of truth —
+    /// change the table before changing a string here). Sentence case on the wire; the uppercase
+    /// look of a row head is typography, not data.
+    #[test]
+    fn row_titles_carry_the_agreed_area_label() {
+        assert_eq!(row_title(RowKind::Continue, None), "Continue watching");
+        assert_eq!(row_title(RowKind::Recent, None), "Recently played");
+        assert_eq!(row_title(RowKind::Input, None), "Inputs");
+        assert_eq!(row_title(RowKind::Retro, None), "Retro games");
+        assert_eq!(row_title(RowKind::Photo, None), "Photo albums");
+        assert_eq!(row_title(RowKind::Files, None), "Files");
+        assert_eq!(row_title(RowKind::Discovery, None), "All");
+        // The separator is exactly space + U+00B7 MIDDLE DOT + space - never `-`, `/`, `|`, `—`,
+        // and never a dot without the spaces.
+        assert_eq!(
+            AREA_SEPARATOR.chars().collect::<Vec<_>>(),
+            vec![' ', '\u{00b7}', ' '],
+            "the separator is one space, U+00B7, one space"
+        );
+        assert_eq!(row_title(RowKind::Live, Some("News")), "Live TV · News");
+        assert_eq!(
+            row_title(RowKind::Live, Some("Favourites")),
+            "Live TV · Favourites"
+        );
+        assert_eq!(
+            row_title(RowKind::Live, Some("Recent")),
+            "Live TV · Recent"
+        );
+        assert_eq!(
+            row_title(RowKind::Live, Some("Ungrouped")),
+            "Live TV · Ungrouped"
+        );
+        // Both music rows put the area first so they do not read as two different features.
+        assert_eq!(
+            row_title(RowKind::MusicArtist, Some(MUSIC_GROUP_ARTISTS)),
+            "Music · Artists"
+        );
+        assert_eq!(
+            row_title(RowKind::Music, Some(MUSIC_GROUP_ALBUMS)),
+            "Music · Albums"
+        );
+        // A blank group never leaves a dangling separator.
+        assert_eq!(row_title(RowKind::Live, Some("  ")), "Live TV");
+    }
+
+    /// The labels have to reach the snapshot, not just the helper: a live row is
+    /// `Live TV · <group>` (the word "Live" never reached the screen before this) and no row title
+    /// is left in Chinese.
+    #[test]
+    fn home_row_titles_ship_the_area_labels() {
+        let live = |id: &str, title: &str, group: Option<&str>| {
+            let mut channel = item(id, title, ItemKind::Channel);
+            channel.live = Some(hes_core::LiveInfo {
+                channel_id: format!("ch-{id}"),
+                number: None,
+                group: group.map(str::to_owned),
+                stream: hes_core::LiveStreamKind::External,
+                programmes: Vec::new(),
+                runnable: RunnableState::Ready,
+            });
+            plain(channel)
+        };
+        let movie = entry(
+            item("m1", "Alpha", ItemKind::Movie),
+            watched(300_000, 1_000_000, 30),
+        );
+        let played = entry(
+            game("304430", "INSIDE", RunnableState::Ready, Some(10)),
+            UserState::empty(ProfileId::default_profile()),
+        );
+        let snapshot = build(
+            &[
+                live("c1", "CCTV-1", Some("News")),
+                live("c2", "Plain Channel", None),
+                // A channel the m3u connector stored without a `group=` carries its legacy
+                // Chinese default; it must land in the same `Ungrouped` bucket.
+                live("c3", "Legacy Channel", Some("未分组")),
+                movie,
+                played,
+            ],
+            true,
+        );
+        let title_of = |id: &str| {
+            snapshot
+                .rows
+                .iter()
+                .find(|row| row.id == id)
+                .unwrap_or_else(|| panic!("no row {id}"))
+                .title
+                .clone()
+        };
+        assert_eq!(title_of(ROW_CONTINUE), "Continue watching");
+        assert_eq!(title_of(ROW_RECENT_GAMES), "Recently played");
+        assert_eq!(title_of("live:news"), "Live TV · News");
+        let ungrouped = format!(
+            "live:{}",
+            crate::live_rows::slug(crate::live_rows::UNGROUPED_NAME)
+        );
+        assert_eq!(
+            title_of(&ungrouped),
+            "Live TV · Ungrouped",
+            "the ungrouped live bucket must not reach the screen as 未分组"
+        );
+        let plain_channel_row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ungrouped)
+            .expect("the ungrouped row");
+        assert_eq!(
+            plain_channel_row.items.len(),
+            2,
+            "no group and the legacy 未分组 default share one row"
+        );
+        assert_eq!(title_of(ROW_ALL), "All");
+        for row in &snapshot.rows {
+            // `·` is part of the label; what must be gone is the Chinese title.
+            assert!(
+                !row.title.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)),
+                "row {:?} still ships a Chinese title: {:?}",
+                row.id,
+                row.title
+            );
         }
     }
 

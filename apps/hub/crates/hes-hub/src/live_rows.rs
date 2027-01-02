@@ -14,7 +14,24 @@ pub const FAVORITES_ID: &str = "live:favorites";
 pub const RECENT_ID: &str = "live:recent";
 pub const FAVORITES_NAME: &str = "Favourites";
 pub const RECENT_NAME: &str = "Recent";
-pub const UNGROUPED_NAME: &str = "未分组";
+/// 没有 `live.group` 的频道归到这一组。名字会直上屏（`Live TV · Ungrouped`）
+/// （R4 #9a：界面全英文，`未分组` 不能再进画面）。
+pub const UNGROUPED_NAME: &str = "Ungrouped";
+
+/// m3u 连接器把没有 `group=` 的频道存成这个名字（`hes-connectors/src/live/m3u.rs`
+/// 的 `DEFAULT_GROUP`）。库里现存的数据就是这个字，所以显示侧把它当「未分组」那一桶，
+/// 不去改已存的值（改名得重扫才生效，旧库还会带着它）。R4 #9a。
+const LEGACY_UNGROUPED_NAME: &str = "未分组";
+
+/// 频道的分组名 → 上屏名字。空、缺失、以及旧的中文默认名都落进 `Ungrouped` 同一组，
+/// 不会发出 `Live TV · 未分组`，也不会因为两种「未分组」并存而多出一行同名的行。
+fn display_group_name(raw: Option<&str>) -> String {
+    let trimmed = raw.map(str::trim).filter(|name| !name.is_empty());
+    match trimmed {
+        Some(name) if name != LEGACY_UNGROUPED_NAME => name.to_owned(),
+        _ => UNGROUPED_NAME.to_owned(),
+    }
+}
 
 /// `/v1/live/groups` 的 `kind` 取值。
 pub const KIND_CHANNEL: &str = "channel";
@@ -75,13 +92,13 @@ pub fn groups(items: &[ItemWithUserState]) -> Vec<LiveGroup<'_>> {
 
     let mut by_group: BTreeMap<String, Vec<&ItemWithUserState>> = BTreeMap::new();
     for entry in channels {
-        let name = entry
-            .item
-            .live
-            .as_ref()
-            .and_then(|live| live.group.clone())
-            .filter(|group| !group.trim().is_empty())
-            .unwrap_or_else(|| UNGROUPED_NAME.to_owned());
+        let name = display_group_name(
+            entry
+                .item
+                .live
+                .as_ref()
+                .and_then(|live| live.group.as_deref()),
+        );
         by_group.entry(name).or_default().push(entry);
     }
     for (name, entries) in by_group {
@@ -227,5 +244,27 @@ mod tests {
         assert!(found[0].id.len() > GROUP_PREFIX.len());
         // Stable across calls: the same group name always maps to the same id.
         assert_eq!(found[0].id, groups(&items)[0].id);
+    }
+
+    /// R4 #9a: the m3u connector stores channels without `group=` under the legacy Chinese name
+    /// `未分组`, and that name reached the screen as a row title. It now folds into the same
+    /// `Ungrouped` bucket as a channel with no group at all, so the two do not produce two rows
+    /// with the same title either.
+    #[test]
+    fn the_legacy_ungrouped_name_folds_into_ungrouped() {
+        let items = vec![
+            channel("1", Some(LEGACY_UNGROUPED_NAME), false),
+            channel("2", None, false),
+            channel("3", Some("News"), false),
+        ];
+        let found = groups(&items);
+        let names: Vec<&str> = found.iter().map(|group| group.name.as_str()).collect();
+        assert_eq!(names, vec!["News", UNGROUPED_NAME]);
+        let ungrouped = found
+            .iter()
+            .find(|group| group.name == UNGROUPED_NAME)
+            .expect("the ungrouped bucket");
+        assert_eq!(ungrouped.entries.len(), 2, "both channels land in it");
+        assert_eq!(ungrouped.id, "live:ungrouped");
     }
 }
