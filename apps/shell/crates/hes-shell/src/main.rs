@@ -923,6 +923,11 @@ impl Shell {
                 if plan.session.is_some() {
                     self.notice = None;
                     self.playing = Some(plan);
+                } else if hes_shell::playback::is_slideshow(&plan) {
+                    // R4 #61: the photo album's `open` is a slideshow the shell has no view for
+                    // yet - a plan with no session. Dropping it silently made `Open` a dead key
+                    // without a sound; `edge` says the key did nothing.
+                    self.chime(hes_shell::sound::Sound::Edge);
                 }
             }
             Msg::Sessions(sessions) => {
@@ -2341,6 +2346,21 @@ impl Shell {
                     None
                 };
                 if action.is_empty() || item.is_empty() {
+                    // R4 #61 (photo view unreachable through a detail page): this returned in
+                    // silence - no sound, no `shell:` line, no request - while every other dead
+                    // key in the shell sounds `edge`.
+                    //
+                    // A single photo is the case: the hub offers it no action and marks it
+                    // `runnable: {ok: false, reasonCode: "unsupported-format"}`. For that one the
+                    // screen owes the user the F-39 dialog the 409 path draws; if the hub said
+                    // nothing about why, the dead key sounds `edge` like a dead card.
+                    let dialog = hes_shell::failure::unsupported_format_copy(&detail.item);
+                    if let Some((title, body)) = dialog {
+                        let from = Box::new(self.page.clone());
+                        self.page = Page::Error { title, body, from };
+                        return;
+                    }
+                    self.chime(hes_shell::sound::Sound::Edge);
                     return;
                 }
                 timeline::emit(&self.timeline.action_sent(&item));
@@ -2415,6 +2435,17 @@ impl Shell {
             .gap(u.px(metrics::DETAIL_COLUMN_GAP))
             .px(u.px(metrics::SCREEN_PAD_X));
         // The main button first, wearing the focus when `focus == 0`.
+        //
+        // R4 #61: a detail page whose item offers nothing to run (a single photo: no `primary` and
+        // no actions) drew a red button labelled `Play` that did nothing. The button is only
+        // drawn when there is an action behind it, and its label is the hub's own
+        // (`Play`, `Open`, ...) - `Play` is the fallback for an action the hub sent without one.
+        let primary_action = detail
+            .primary
+            .as_ref()
+            .map(|primary| primary.action.clone())
+            .filter(|action| !action.is_empty())
+            .or_else(|| detail.item.actions.first().cloned());
         let primary = detail
             .primary
             .as_ref()
@@ -2526,13 +2557,17 @@ impl Shell {
         // plain row of its own and keeps its content width. R4 #38: the row carries the rest of
         // the mock's `.actions { margin-top: 24px }`, which is also what lifts the button's 12 px
         // focus bracket clear of the line above.
-        column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
+        // R4 #61: only when there is an action behind it.
+        if primary_action.is_some() {
+            column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
+        }
         // R4 #68 (design line, `afd8513` walk): a live channel's detail drew nothing about what is
         // on, though `/v1/items/<id>` already carries `live.now` / `live.next` and the card and the
         // playing overlay both show them. The same two lines here: the programme on now (with the
         // progress bar the card draws from the hub's `progressMs`) and what is next; a channel
         // with no guide keeps the card's own `No programme info`. The hub computes the guide - the
-        // shell parses no EPG and compares no clock.
+        // shell parses no EPG and compares no clock. Outside the button's guard: a channel has its
+        // guide whether or not this item carries an action.
         if let Some(card) = hes_shell::home::live_card(item) {
             column = column.child(live_guide(item, &card, u, tokens));
         }
