@@ -8,6 +8,7 @@
 
 use hes_client::Artwork;
 
+use crate::focus::FocusId;
 use crate::home::Entry;
 
 /// What one card's artwork tile draws.
@@ -22,15 +23,19 @@ pub enum TileArt {
     /// label has no letter or digit to monogram (the tile then draws its neutral dot). The
     /// initial is never an empty string.
     Placeholder { initial: Option<String> },
+    /// R4 #56: the row-end **view-all** card. It is a variant of its own (the mock's `va` tile,
+    /// `live.css .va-art` + `.va-ico`), not a card that happens to have no art - so it never falls
+    /// into the letter placeholder and never shows the first character of its label.
+    ViewAll,
 }
 
 impl TileArt {
     /// The character the placeholder shows as text, or `None` when there is none to show - the
-    /// tile draws its neutral glyph instead. Also `None` for a `Poster` or `Live` tile.
+    /// tile draws its neutral glyph instead. Also `None` for a `Poster`, `Live` or `ViewAll` tile.
     pub fn initial(&self) -> Option<&str> {
         match self {
             TileArt::Placeholder { initial } => initial.as_deref(),
-            TileArt::Poster | TileArt::Live => None,
+            TileArt::Poster | TileArt::Live | TileArt::ViewAll => None,
         }
     }
 }
@@ -59,6 +64,12 @@ pub fn tile_art(entry: &Entry, image: bool) -> TileArt {
     // V0.2-WIRE §1: a live channel card has no poster - it draws its own TV glyph.
     if entry.live.is_some() {
         return TileArt::Live;
+    }
+    // R4 #56: the view-all card is its own variant, decided before the art question is asked at
+    // all - a label's first character in the art box was the `查` the manager saw on the sign-off
+    // home shot, and no view-all card should ever reach the letter placeholder.
+    if matches!(entry.focus, FocusId::ViewAll { .. }) {
+        return TileArt::ViewAll;
     }
     // A picture is only drawn when the entry names one *and* the file was found; a stale cache
     // entry or a missing `poster.jpg` is the placeholder, not a broken image.
@@ -164,6 +175,25 @@ mod tests {
             } else {
                 panic!("label {label:?} without artwork was not a placeholder");
             }
+        }
+    }
+
+    #[test]
+    fn a_view_all_card_is_the_va_tile_and_never_a_letter_placeholder() {
+        // R4 #56: the manager saw the row-end card drawn as a `查` monogram on the sign-off home
+        // shot - the hub's label's first character, in the art box. A view-all card is its own
+        // variant (`va-art` + chevron) whatever its label reads and whether or not it has artwork.
+        let mut view_all = entry("查看全部", None, false);
+        view_all.focus = FocusId::ViewAll { row: "all".into() };
+        view_all.kind = "viewall".into();
+        assert_eq!(tile_art(&view_all, false), TileArt::ViewAll);
+        assert_eq!(tile_art(&view_all, true), TileArt::ViewAll, "the art question does not move it");
+        assert_eq!(tile_art(&view_all, false).initial(), None, "the tile never shows a letter");
+        // Whatever the hub's copy becomes (`All`, `All 63`, ...), the tile does not change.
+        for label in ["All", "All 63", "查", ""] {
+            let mut card = entry(label, None, false);
+            card.focus = FocusId::ViewAll { row: "live".into() };
+            assert_eq!(tile_art(&card, false), TileArt::ViewAll, "label {label:?}");
         }
     }
 

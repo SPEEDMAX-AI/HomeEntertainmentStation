@@ -5313,6 +5313,7 @@ impl Shell {
         // the library's decision (`hes_shell::poster::tile_art`).
         let artwork = artwork_image(entry, &self.art, u);
         let tile_art = poster::tile_art(entry, artwork.is_some());
+        let view_all = matches!(tile_art, poster::TileArt::ViewAll);
         // P1-9 (visual design review): the focus brackets wrap the **art tile** only - `mock.css`
         // `.tile { position: relative }` says it in as many words, "the focus brackets wrap the
         // tile, so the title stays outside them". One ring for every focus target, with the bracket
@@ -5349,7 +5350,9 @@ impl Shell {
                         .relative()
                         .size_full()
                         .rounded(u.px(tokens.card_radius))
-                        .bg(rgb(tokens.surface))
+                        // R4 #56: the `va` tile is `background: transparent` (`live.css .va-art`),
+                        // so the view-all card does not get the surface fill every other art box has.
+                        .when(!view_all, |el| el.bg(rgb(tokens.surface)))
                         .overflow_hidden()
                         // V0.2-WIRE §1 + P1-13: a live channel card has no poster - the design's
                         // stroked TV glyph and the channel number the hub sent in the top-left
@@ -5358,6 +5361,7 @@ impl Shell {
                 .when(matches!(tile_art, poster::TileArt::Placeholder { .. }), |el| {
                     el.child(placeholder_tile(tile_art.initial(), u, tokens))
                 })
+                .when(view_all, |el| el.child(view_all_tile(u, tokens)))
                 .when_some(entry.live.as_ref(), |el, live| el.child(live_art(live, u, tokens)))
                 .when_some(entry.progress, |el, progress| {
                     el.child(
@@ -5416,7 +5420,13 @@ impl Shell {
                 .line_height(u.px(metrics::CARD_TITLE_H))
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(if entry.dimmed { tokens.text_idle } else { tokens.text_primary }))
+                .text_color(rgb(match (entry.dimmed, view_all) {
+                    (true, _) => tokens.text_idle,
+                    // `live.css .card.va .title { color: var(--ink-2) }` - the one step down the
+                    // mock gives the view-all card's title.
+                    (false, true) => tokens.text_secondary,
+                    (false, false) => tokens.text_primary,
+                }))
                 .child(entry.label.clone()),
         );
         if let Some(subtitle) = entry.subtitle.as_ref().filter(|_| size.sub) {
@@ -5672,6 +5682,67 @@ fn placeholder_tile(initial: Option<&str>, u: U, tokens: appearance::Tokens) -> 
                 .bg(rgb(tokens.text_secondary)),
         ),
     }
+}
+
+/// R4 #56 (manager, `shots-signoff-afd8513/01-01-home-top.png`): the row-end **view-all** card is
+/// the mock's `va` variant (`live.css .va-art` / `.va-ico`, `Card.jsx` `variant: 'va'`), not a card
+/// the blank-poster rule got hold of. A transparent box inside the art tile, a 1 px **dashed**
+/// `--border-strong` edge and the stroked chevron in `--ink-2` - the label's first character is
+/// never drawn (`poster::tile_art` returns `ViewAll` before the placeholder is considered).
+fn view_all_tile(u: U, tokens: appearance::Tokens) -> Div {
+    div()
+        .flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .rounded(u.px(tokens.card_radius))
+        .border_1()
+        .border_dashed()
+        .border_color(rgba(
+            (tokens.border_strong << 8) | (tokens.border_strong_alpha * 255.0).round() as u32,
+        ))
+        .child(chevron_right_icon(u, tokens))
+}
+
+/// The stroked chevron of the view-all tile: the mock's `va-ico`
+/// (`docs/product/mocks/app/src/components/icons.jsx`), `M9.5 5 l7 7 -7 7` in a 24-unit box,
+/// stroked at 1.8 units with round ends and round join, drawn at 54 px in secondary ink.
+///
+/// The mould's TV glyph (`live_tv_icon`) is axis-aligned rectangles, so it can be built from divs;
+/// a chevron is two diagonals, so it is stroked through `canvas` + `PathBuilder` with the mock's
+/// own coordinates and stroke, at the same viewBox unit the live glyph uses.
+fn chevron_right_icon(u: U, tokens: appearance::Tokens) -> impl IntoElement {
+    let ink = rgb(tokens.text_secondary);
+    gpui::canvas(
+        move |_bounds, _window, _cx| {},
+        move |bounds, _state, window, _cx| {
+            let render: f32 = bounds.size.width.into();
+            let unit = render / metrics::VIEW_ALL_ICON_VIEWBOX;
+            let stroke = metrics::VIEW_ALL_ICON_STROKE * unit;
+            let at = |x: f32, y: f32| {
+                gpui::point(
+                    bounds.origin.x + gpui::px(x * unit),
+                    bounds.origin.y + gpui::px(y * unit),
+                )
+            };
+            // `stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8` (`va-ico`).
+            let style = gpui::PathStyle::Stroke(gpui::StrokeOptions {
+                line_width: stroke,
+                line_cap: gpui::LineCap::Round,
+                line_join: gpui::LineJoin::Round,
+                miter_limit: 4.0,
+            });
+            let mut path = gpui::PathBuilder::stroke(gpui::px(stroke)).with_style(style);
+            path.move_to(at(9.5, 5.0));
+            path.line_to(at(16.5, 12.0));
+            path.line_to(at(9.5, 19.0));
+            if let Ok(path) = path.build() {
+                window.paint_path(path, ink);
+            }
+        },
+    )
+    .flex_none()
+    .size(u.px(metrics::VIEW_ALL_ICON))
 }
 
 /// The overlay that just closed, kept for `OVERLAY_OUT` so it can still be drawn on its way out
