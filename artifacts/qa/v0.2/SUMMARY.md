@@ -82,21 +82,25 @@
   没为它编场景）。
 - **L5 / S4 / S5** 本窗未跑；**W1 复核**未做（本版结论按早前记录 `fail`）。
 
-## 窗口记录 —— 未归因的并行操作
+## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
-窗口期间（`3ffd4bc`，2027-01-02）出现**未归因的并行操作**，不是 QA 线也不是发版线做的：
+窗口期间（`3ffd4bc`，2027-01-02）**老板本人在 `vm-qa` 界面上点了几下**，进入了测量：
 
 - **04:58:44Z / 04:58:46Z**：两次 `DELETE /v1/sources/…`，删掉了 `movies` 与 `src_05a184e1`
-  （25 频道直播源）。发版线的脚本只发 GET / `POST /v1/action-plans` / `POST …/control`，从不删源。
+  （25 频道直播源）。
 - **05:01:0x–05:01:2xZ**：近 30 s 内 `shell` journal 有 **90 行** `shell:focus|sound|action_sent|control`
-  （焦点在首页→顶栏→搜索里跑）、hub 有 **6 行** `playback started` / `session control`，
-  播了它没点过的 `Backyard Friends`（`ses_5b54e4999efc`）等，并把发版线自己的会话 `replaced player stopped`。
+  （焦点在首页→顶栏→搜索里跑，且 `05:01:15–17` 的焦点移动**没有对应的 `shell:action_sent`**）；
+  hub 有 **6 行** `playback started` / `session control`（`Backyard Friends` 等），
+  发版线自己的会话被 `replaced player stopped`。
 
-处置：已向各线核对（架构线向 Linux VM / 环境 / Android TV / shell / hub 五条线发问，
-截至本表写入时未归因；疑点包括命令行手动键与“连错 VM”）；**受影响的 R5 play/progress 测量作废并记 `unrun`**，
-**L4 在噪音前跑完、保留 `pass`**。`movies` 与 25 频道直播源被删后，安静下来要用
-`bash qa/v02/seed-media.sh` 补回再跑 W1 复核 / S4·S5 / R5 那半。
-**在确认静默前不再计时、不再跑。**
+处理：
+- **R5 的 play/progress 半作废，记 `unrun`**（与人工干预撞了）；R5 行本身仍为「上版全量 `pass` / 本版 `partial`」。
+- **L4 赶在人工干预前跑完，保留 `pass`**（05:00:3x）。
+- 被删的两个源（`movies`、`src_05a184e1`）用 `bash qa/v02/seed-media.sh` 补回后再跑剩下的
+  （见 `writeoff-run-3.md`）。
+
+以后：**老板或任何人要在窗口里手点，先说一声**，QA 把那段从测量里摘出去（口径已落在
+`LINE-OWNERS.md` 规则 10 与 `ARCHITECT-DECISIONS.md` D16）。
 
 另有 **F-42**（mpv 冻死）已在本版 `3ffd4bc` 上验 `pass`：位置跑过 42 s 到 67.9 s、
 `bad rendering 24` 0 行、`op=stop` 204/13 ms；显式 `--vo=gpu-next` 对照在 ~35.7 s 冻结（23 行）。
