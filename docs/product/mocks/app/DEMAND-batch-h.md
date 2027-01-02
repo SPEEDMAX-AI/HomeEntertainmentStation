@@ -1,14 +1,18 @@
-# Batch h — pinPage family owner, and the three other fixtures
+# Batch h — pinPage family owner (112, 113)
 
-Base: `origin/design/screens-2` @ `3c865fa` (API.md §9, the parallel-build ruling).
+Base: `origin/design/screens-2` @ `26cfc72` (API.md §9, the parallel-build ruling).
 Branch: `design/mocks-react/h`, pushed to `origin`.
 
-| Frame | Fixture (mine) | View owner |
+| Frame | Fixture | View |
 | --- | --- | --- |
-| `112-pin-set` | `src/fixtures/112-pin-set.js` | **`pinPage` — mine** |
-| `113-pin-confirm` | `src/fixtures/113-pin-confirm.js` | **`pinPage` — mine** |
-| `11-search`, `11-search-keyboard` | `src/fixtures/11-search*.js` | `search` — batch m |
-| `110-lock-settings` | `src/fixtures/110-lock-settings.js` | `settings` — batch c |
+| `112-pin-set` | `src/fixtures/112-pin-set.js` — mine | **`pinPage` — mine** |
+| `113-pin-confirm` | `src/fixtures/113-pin-confirm.js` — mine | **`pinPage` — mine** |
+| `11-search`, `11-search-keyboard` | from the integration tip — batch m | `search` — batch m |
+| `110-lock-settings` | from the integration tip — batch c | `settings` — batch c |
+
+My branch adds only the `pinPage` family and its two fixtures; the 11 and 110
+fixtures I wrote in Phase A were replaced at the rebase by the merged ones from
+batches m and c.
 
 ## 1. The `pinPage` family — what I added
 
@@ -58,41 +62,23 @@ glyphs), `sheets.js` already has `v02` and `lock`.
 No colour, font size, radius or geometry number in the fixtures or the components:
 every value is `mock.css` / `lock.css` / `speed.css`.
 
-## 2. Verification — 112 and 113, 0 differing pixels each
+## 2. Verification — 0 differing pixels, four frames
 
-Rebased onto `origin/design/screens-2` @ `3c865fa` (already an ancestor of
-`origin/dev` `387ccb3`) and re-run there, with the file-drop registration in place:
+Rebased onto `origin/design/screens-2` @ `26cfc72`; numbers in §5. No
+registration edit is needed for the run — the view file registers itself, and
+`app/out/` / `app/dist/` are gitignored.
 
-```
-$ node scripts/export.mjs 112-pin-set 113-pin-confirm
-112-pin-set      differing pixels 0 of 2073600, max channel delta 0
-113-pin-confirm  differing pixels 0 of 2073600, max channel delta 0
-2 of 2 frames identical to their reference PNG
-```
+## 3. The other three frames — fixtures now from the tip
 
-No registration edit was needed for this run — the view file registers itself.
-(`app/out/` and `app/dist/` are gitignored and not committed.)
+- `11-search`, `11-search-keyboard` — batch m's `search` view and its fixture
+  files are in the integration tip; my Phase-A copies conflicted at the rebase
+  and were dropped in favour of them. Verified 0 differing pixels on `26cfc72`.
+- `110-lock-settings` — batch c's `settings` view and its fixture file are in
+  the integration tip, same resolution. Verified 0 differing pixels on `26cfc72`.
 
-## 3. The other three fixtures
-
-- `11-search`, `11-search-keyboard` — data follows the shape `search` will read:
-  `variant: 'search'`, `topBar` (wordmark, `search.active`, `settings: {}`,
-  `net`, `clock: '21:15'`), `query { value, caret }`, `row { title, meta: 2, cards }`
-  with `kind: 'Movie' / 'Game'`, and `keyGrid { rows }` (`offset: 'mid' | 'low'`,
-  `width: 'w2'..'w5'`, focus on the key). Batch m owns the view and can tell me
-  if the field names differ.
-- `110-lock-settings` — data follows API.md §8 A3: `page { kicker, title }`,
-  `items` with `{ kind: 'row' }` entries, `control { kind: 'switch', on: true,
-  focus: true, flag: 'Focus' }` on the first row, `go: '›'` on the second,
-  `hint { text }`, `sheets: ['v02', 'lock']`. Batch c owns the `settings` view.
-  It still needs the `lock` and `lock-keyhole` glyphs (exact paths below) and
-  the `Switch` component — both in batch c's and my original lists.
-
-Glyphs 110 asks for (`icons.jsx`, 30×30 `.set-row .row-ico`, `stroke-width 1.8`,
-round caps/joins, `viewBox="0 0 24 24"`):
-
-- `lock`: `<rect x="4.5" y="10.5" width="15" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`
-- `lock-keyhole`: `<path d="M12 4.5a3.5 3.5 0 0 0-3.5 3.5v1H7.5v11h9v-11h-1V8A3.5 3.5 0 0 0 12 4.5Z"/><circle cx="12" cy="14" r="1.4"/>`
+The glyphs my Phase-A list asked for (`lock`, `lock-keyhole` for 110) landed
+through the settings batch / `icons.jsx` in the shared backlog; nothing on that
+list is open from this family.
 
 ## 4. Notes for the sibling PIN work (batch g, `lock` 100–103)
 
@@ -106,12 +92,20 @@ for the 103 cooldown. Neither is needed here, so neither is added.
 ## 5. Status
 
 Changed: `src/views/PinPageView.jsx`, `src/components/pinPage/{PageHead,PinDots,LockMessage,PinKeypad,Hint}.jsx`,
-`src/fixtures/{112-pin-set,113-pin-confirm,110-lock-settings}.js` (fixtures only;
-`11-search*.js` unchanged this round). No shared file.
-Verified: `node scripts/export.mjs 112-pin-set 113-pin-confirm` on `3c865fa` →
-**0 differing pixels of 2073600, max channel delta 0** for both, with the
-file-drop registration in place (no shared edit). Fixture strings checked against
-the frame HTML (every caption/label/message/hint/kicker string present; `⌫` is
-U+232B in both frames).
-Not verified: 11-search / 11-search-keyboard / 110-lock-settings pixel diffs —
-their views belong to batch m and batch c and are not on this branch.
+`src/fixtures/{112-pin-set,113-pin-confirm}.js` and this doc. Nothing else — the
+11 and 110 fixtures come from the integration tip, and no shared file is touched.
+
+Verified on `26cfc72`:
+
+```
+$ node scripts/export.mjs 112-pin-set 113-pin-confirm 11-search 110-lock-settings
+112-pin-set        differing pixels 0 of 2073600, max channel delta 0
+113-pin-confirm    differing pixels 0 of 2073600, max channel delta 0
+11-search          differing pixels 0 of 2073600, max channel delta 0
+110-lock-settings  differing pixels 0 of 2073600, max channel delta 0
+4 of 4 frames identical to their reference PNG
+```
+
+Fixture strings checked against the frame HTML (every caption/label/message/
+hint/kicker string present; `⌫` is U+232B in both frames).
+Not verified: the rest of the 59 frames — not mine.
