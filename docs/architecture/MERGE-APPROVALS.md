@@ -12,14 +12,14 @@
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
 | 1 | `origin/qa/v0.2-acceptance` | `a95970c` | `qa/v02/api/`：25 条 headless 判据 + `run.py` 一条命令 + `VM-ONLY.md` + `RELEASE-LINE-HANDOVER.md`；`docs/qa/v0.2-acceptance.md` 同步 | 无产品代码（只 `qa/**` + `docs/**`）；无冲突 |
-| 2 | `origin/feat/dev-container-check` | `bbb32b9` | `apps/hub/deploy/dev/{run-dev.sh,check.sh,README.md}`：容器里 `run-dev.sh check` 一条命令跑 headless 判据 | 无 cargo 代码；无冲突 |
-| 3 | `origin/feat/vm-pool` | `5afe3f0` | `apps/desktop/vm/host/run-vm.ps1` + `README.md`：overlay 池（`vm-qa` / `vm-dev`） | 无 cargo 代码；无冲突 |
-| 4 | `origin/gpui-shell-v01` | `2d271eb` | `2d271eb` **F-41**（12.0·6 的 `Back` 回原来那页）+ `9acd1e0` **O-17**（源恢复后 07 不再写 `Error`，轮询短超时） | `apps/shell` 只改 |
+| 2 | `origin/feat/dev-container-check` | `bbb32b9` | `apps/hub/deploy/dev/{run-dev.sh,check.sh,README.md}`：容器里 `run-dev.sh check` 一条命令跑 headless 判据（先 `cargo test` 两个 workspace，再对自带临时 hub 跑判据；发现约定写在 README） | 无 cargo 代码；无冲突；环境线已在真容器验过 `run-dev.sh check` |
+| 3 | `origin/docs/vm-release-handover` | `6611d83` | `apps/hub/deploy/vm-release-recipe.md`（宿主打包/装机/备份/回滚/验证清单 + testbed 形状）、`apps/hub/deploy/vm-install.sh`（`~/vm-install.sh <archive> <sha>`，环境线在 `vm-dev` 上端到端验过）、**补上仓里一直缺的 `apps/hub/deploy/systemd/hes-hub.service`** | 无 cargo 代码；无冲突 |
+| 4 | `origin/feat/vm-pool` | `5afe3f0` | `apps/desktop/vm/host/run-vm.ps1` + `README.md`：overlay 池（`-Name vm-qa|vm-dev`、`-Reset`、`-MemoryMB/-Cpus/-SshPort`）；golden 不动，overlay 实占 ~660 MB | 无 cargo 代码；无冲突 |
+| 5 | `origin/gpui-shell-v01` | `2d271eb` | `2d271eb` **F-41**（12.0·6 的 `Back` 回原来那页）+ `9acd1e0` **O-17**（源恢复后 07 不再写 `Error`，轮询短超时） | `apps/shell` 只改 |
 
-**绿门结果（架构线在本机对四笔的整合结果测的，不是各分支各自的结果）**：
-四笔以表里的顺序 `--no-ff` 合到 `b11309e` 之上，**四次合并均无冲突**；
-`apps/hub` `cargo test --workspace`：**41 套件全绿**（`hes-core` 44 / `hes-hub-detail` 9 / `hes-actions` 12 / …）；
-`apps/shell` `cargo test --workspace`：**21 + 78 全绿**。
+**绿门结果（架构线在本机对五笔的整合结果测的，不是各分支各自的结果）**：
+五笔以表里的顺序 `--no-ff` 合到 `b11309e` 之上，**五次合并均无冲突**；
+`apps/hub` `cargo test --workspace`：**41 套件全绿**；`apps/shell` `cargo test --workspace`：**21 + 78 全绿**。
 （测在临时分支上做，测完就删；`dev` 未被这次验证推动。）
 
 **本轮批准的范围之外的东西一律不做**：没有产品新功能/新切片（F-41 与 O-17 是缺陷）；`F-42`（mpv `--vo=gpu` / VM 侧 `LIBGL_ALWAYS_SOFTWARE=1`）**仍未获批准**。
