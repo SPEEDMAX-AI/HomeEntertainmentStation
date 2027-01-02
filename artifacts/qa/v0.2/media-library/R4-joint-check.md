@@ -106,7 +106,6 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
   Awaiting the env line / manager on that one; nothing for QA's fixture side to change.
 
 ### Per-screen status for `95e1daf` (walk in progress)
-
 | screen | shot on `95e1daf` | read |
 |---|---|---|
 | wall hold → detail | `shots-joint-95e1daf/01-08-after-wall-hold.png` | #52 verified (above) |
@@ -115,6 +114,36 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
 | home rows, scrolled | `shots-joint-95e1daf/04-10-podcast-detail.png` | **also a home frame, not a podcast detail** (the hold landed on the row's view-all card again): top bar `STATION · Search · Settings · Online · 18:19`, music artists/albums rows, Podcasts row (3 real covers + `查 · 查看全部`), `All 63` row. **Row heads and card titles are drawn over the previous row's cards** — in this frame the `Music · Albums 8` label sits across the artist cards and `Podcasts 3` / `All 63` cut into the album cards. Not called a defect from this frame: it looks like a mid-scroll capture; needs a settled re-take (and #43's clamp is not in this build). |
 | the ten remaining screens (podcast show, photos album + photo view, music, live + EPG, games, search, settings, lock, continue-watching, top bar) | pending | not looked at on this build |
 | the `9d8b2df` screens (`06-05`, `07-06`, `02-03`) | — | clean where walked on `9d8b2df`; re-shoot on `95e1daf` not done — the numbers have moved (63, 0 poster-less), so they cannot be carried over |
+
+## 0b. Sign-off build — cut from `dev` after `#43`, sha pending
+
+`#43` (`fix/card-title-clamp-v2` `d1bdf97`) merged as **`afd8513`**; `dev` tip `a185018e`; `待合` empty. The
+sign-off build is being cut from that `dev` now — **record its sha when the release line posts it**
+and write the walk on that sha, not on `95e1daf`. The `95e1daf` slate above is superseded the moment
+the new build is installed; the release line remains the operator, QA verifies and writes up, and
+the report says per screen who drove it and on which build.
+
+What the sign-off walk has to cover (each on the new sha, with the shot in
+`shots-joint-<sha>/`):
+
+- the **15 screens** — home top · home scrolled · poster wall · movie detail (QA library) · series
+  detail + episode list · podcast show · photos album + photo view · music album · live + EPG ·
+  games row · search · settings · lock · continue-watching · top bar. Ten of them have not been
+  looked at at all yet (podcast show, photos ×2, music, live + EPG, games, search, settings, lock,
+  continue-watching);
+- **re-takes on the sign-off build**: the **wall read** (63 = 54 movie + 6 game + 3 series,
+  0 poster-less, 0 duplicate titles) and the **home cards** — `#43`'s clamp is in this build, so
+  the two-line-title-over-subtitle case and the `Aakasamlo Oka` one-line truncation have to be
+  looked at fresh;
+- a **settled home-scroll re-take** — the `04-10` frame's row heads drawn across the previous row's
+  cards is a mid-scroll capture until a settled one says otherwise;
+- the **Emby `Music` library drop** (env line: remove the `Music` tuple in
+  `jellyfin-emby.sh`; release line: delete the library by `Id`, rescan) — the manager ruled the drop;
+  the release line records whether the two fixture albums were still present where the music row
+  is written. Expected after it: the music rows carry `qa-library-music`'s 6 albums only, 0
+  placeholders;
+- the podcast detail is only reachable from a **podcast card**, not the row's view-all card (the
+  hold on the view-all card opens the wall) — two attempts landed on the view-all card.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
