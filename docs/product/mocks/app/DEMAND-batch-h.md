@@ -1,7 +1,7 @@
 # Batch h — pinPage family owner, and the three other fixtures
 
-Base: `origin/design/screens-2` @ `d8f40cf` (API.md §9, the parallel-build ruling).
-Branch: `design/mocks-react/h`.
+Base: `origin/design/screens-2` @ `3c865fa` (API.md §9, the parallel-build ruling).
+Branch: `design/mocks-react/h`, pushed to `origin`.
 
 | Frame | Fixture (mine) | View owner |
 | --- | --- | --- |
@@ -37,18 +37,13 @@ created empty.
 U+232B (⌫) in the key's label, per API.md §4. (The `lock` / `lock-keyhole`
 glyphs in my earlier list belong to 110 — the `settings` view, batch c.)
 
-### Registration lines for the stage-0 writer
+### Registration — none needed any more
 
-Until `views/index.js` globs `./*.jsx` (API.md §9 step 1), it needs:
-
-```js
-import { PinPageView } from './PinPageView.jsx';
-// inside VIEWS:
-  pinPage: PinPageView,
-```
-
-That is the only shared-file line my family needs. `main.jsx` needs none (no family
-css); `icons.jsx` needs none (no glyphs); `sheets.js` already has `v02` and `lock`.
+`views/index.js` globs `./*.jsx` and registers `PinPageView.jsx` under both
+`PinPage` and `pinPage` (API.md §9, landed in `9466a8d`), so the fixture's
+`view: 'pinPage'` resolves with no shared-file edit. Nothing else to register:
+`main.jsx` needs no entry (no family stylesheet), `icons.jsx` needs none (no
+glyphs), `sheets.js` already has `v02` and `lock`.
 
 ### Frozen field names, as the fixtures now speak them
 
@@ -65,6 +60,9 @@ every value is `mock.css` / `lock.css` / `speed.css`.
 
 ## 2. Verification — 112 and 113, 0 differing pixels each
 
+Rebased onto `origin/design/screens-2` @ `3c865fa` (already an ancestor of
+`origin/dev` `387ccb3`) and re-run there, with the file-drop registration in place:
+
 ```
 $ node scripts/export.mjs 112-pin-set 113-pin-confirm
 112-pin-set      differing pixels 0 of 2073600, max channel delta 0
@@ -72,11 +70,8 @@ $ node scripts/export.mjs 112-pin-set 113-pin-confirm
 2 of 2 frames identical to their reference PNG
 ```
 
-The run needed `pinPage: PinPageView` in `src/views/index.js`; I applied that
-line in the working tree to run the export and then **reverted it**, because
-`views/index.js` is a shared file. The committed tree therefore carries the
-family files only — the export above is what the writer's registration commit
-will produce. (`app/out/` and `app/dist/` are gitignored and not committed.)
+No registration edit was needed for this run — the view file registers itself.
+(`app/out/` and `app/dist/` are gitignored and not committed.)
 
 ## 3. The other three fixtures
 
@@ -113,10 +108,10 @@ for the 103 cooldown. Neither is needed here, so neither is added.
 Changed: `src/views/PinPageView.jsx`, `src/components/pinPage/{PageHead,PinDots,LockMessage,PinKeypad,Hint}.jsx`,
 `src/fixtures/{112-pin-set,113-pin-confirm,110-lock-settings}.js` (fixtures only;
 `11-search*.js` unchanged this round). No shared file.
-Verified: `node scripts/export.mjs 112-pin-set 113-pin-confirm` → **0 differing
-pixels of 2073600, max channel delta 0** for both (registration line applied in
-the working tree for the run, then reverted). Fixture strings checked against
-the frame HTML (112 + 113: every caption/label/message/hint/kicker string
-present; `⌫` is U+232B in the 113 frame).
+Verified: `node scripts/export.mjs 112-pin-set 113-pin-confirm` on `3c865fa` →
+**0 differing pixels of 2073600, max channel delta 0** for both, with the
+file-drop registration in place (no shared edit). Fixture strings checked against
+the frame HTML (every caption/label/message/hint/kicker string present; `⌫` is
+U+232B in both frames).
 Not verified: 11-search / 11-search-keyboard / 110-lock-settings pixel diffs —
 their views belong to batch m and batch c and are not on this branch.
