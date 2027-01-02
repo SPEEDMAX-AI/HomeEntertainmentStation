@@ -1091,8 +1091,8 @@ mod tests {
             screen.confirm(Focus::Row { row: 0, col: 1 }),
             Confirm::Run { item: "pod-ep-1".into(), action: "play".into() }
         );
-        // `hold-OK` reads `actionable` too (`crate::hold`), so the same holds for a podcast: the
-        // hold target is the card under the ring, and the show's detail opens from it.
+        // `hold-OK` opens the detail of whatever card is under the ring (`crate::hold`) - the show's
+        // detail opens from it, runnable or not (R4 #61: a not-runnable card still has a detail).
         assert_eq!(
             crate::hold::list_target(&screen.rows[0].entries, 0),
             crate::hold::HoldTarget::Item("pod-1".into())

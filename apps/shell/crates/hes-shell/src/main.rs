@@ -141,6 +141,10 @@ enum Msg {
         meta: String,
         entries: Vec<hes_shell::home::Entry>,
         wall: bool,
+        /// R4 #61: this answer is for an *item* confirmed on a card page (an album, an artist),
+        /// not for a row's `viewAll`. An item with no children is a leaf - its Enter opens its
+        /// detail page instead of an empty list.
+        from_item: bool,
     },
     /// The hub has no children endpoint (404): the `viewAll` card becomes one that cannot open.
     ChildrenMissing { row: String },
@@ -1048,13 +1052,22 @@ impl Shell {
                 self.plugin_view = Some(view);
             }
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
-            Msg::Children { row, title, meta, entries, wall } => {
-                self.children = entries;
-                self.page = if wall {
-                    Page::PosterWall { title, meta, focus: 0 }
+            Msg::Children { row, title, meta, entries, wall, from_item } => {
+                // R4 #61 (device run on `505f140`): a card on a child list whose item has no
+                // children of its own - a single photo, a track, a file - is a **leaf**. Enter on it
+                // used to ask for its children, get an empty answer and leave the screen as it was
+                // (no page, no sound). A leaf opens its **detail** page: that is where the item's
+                // state is shown and where its confirm raises the F-39 dialog.
+                if from_item && entries.is_empty() {
+                    self.open_detail(&row);
                 } else {
-                    Page::Children { title, row, focus: 0 }
-                };
+                    self.children = entries;
+                    self.page = if wall {
+                        Page::PosterWall { title, meta, focus: 0 }
+                    } else {
+                        Page::Children { title, row, focus: 0 }
+                    };
+                }
             }
             Msg::ChildrenMissing { row } => {
                 // V0.2-WIRE §2: no children endpoint -> the card is not openable. It stays on
@@ -1780,7 +1793,13 @@ impl Shell {
     }
 
     /// Confirm on a result runs it: the same `POST /v1/action-plans` path the home cards use and
-    /// the same `shell:action_sent` line. Offline, or with no result, it sends nothing.
+    /// the same `shell:action_sent` line.
+    ///
+    /// R4 #61 (device run on `505f140`): a result with **no action** (a photo, `unsupported-format`)
+    /// returned in silence - no sound, no line, no state change - which is the dead key the
+    /// "nothing is silent" rule forbids. A card without an action opens its **detail**, the same
+    /// page a hold opens and the one place that can say why; offline there is no detail to fetch,
+    /// so the key sounds `edge`.
     fn confirm_search_result(&mut self) {
         let Some(item) = self
             .search_results
@@ -1790,12 +1809,14 @@ impl Shell {
             return;
         };
         if !self.online {
+            self.chime(hes_shell::sound::Sound::Edge);
             return;
         }
         let item_id = item.id.clone();
         // WIRE §2: the hub names the action (`play`, `open`, `actuate`). There is no default -
-        // a card with no action at all has nothing to ask a plan for.
+        // a card with no action at all has nothing to ask a plan for, and opens its detail.
         let Some(action) = item.actions.first().cloned() else {
+            self.open_detail(&item_id);
             return;
         };
         timeline::emit(&self.timeline.action_sent(&item_id));
@@ -2012,7 +2033,7 @@ impl Shell {
             .find(|entry| matches!(&entry.focus, FocusId::Item { item, .. } if item == item_id))
             .map(|entry| entry.label.clone())
             .unwrap_or_default();
-        self.load_children(item_id, title, String::new(), false);
+        self.load_children(item_id, title, String::new(), false, true);
     }
 
     /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
@@ -2031,7 +2052,7 @@ impl Shell {
         if matches!(visible.map(|visible| visible.kind), Some(hes_client::RowKind::Live)) {
             self.raise_source_error();
         }
-        self.load_children(row, title, meta, wall);
+        self.load_children(row, title, meta, wall, false);
     }
 
     /// Designer `52` / V0.2-WIRE §3/§4: a source in `state == "error"` raises the dialog when the
@@ -2169,7 +2190,14 @@ impl Shell {
 
     /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the one endpoint behind `viewAll` and behind an
     /// `album` / `artist` card. A hub without it answers 404 and the card that led here is dimmed.
-    fn load_children(&mut self, id: &str, title: String, meta: String, wall: bool) {
+    fn load_children(
+        &mut self,
+        id: &str,
+        title: String,
+        meta: String,
+        wall: bool,
+        from_item: bool,
+    ) {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         let online = self.online;
@@ -2183,6 +2211,7 @@ impl Shell {
                     title,
                     meta,
                     wall,
+                    from_item,
                 },
             ),
             Err(_) => push(&inbox, Msg::ChildrenMissing { row: row_owned }),

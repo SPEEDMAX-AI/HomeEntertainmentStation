@@ -12,8 +12,13 @@
 use crate::focus::FocusId;
 use crate::home::Entry;
 
-/// Where a held OK goes: an item's detail page, a card that cannot be opened (sound `edge`, the
-/// way a home card that `confirm` refuses does), or nothing to do.
+/// Where a held OK goes: an item's detail page, a card that cannot be opened (sound `edge`), or
+/// nothing to do.
+///
+/// R4 #61 (device run on `505f140`): a card the hub marked **not runnable still has a detail** -
+/// that page is where the reason is shown, and its confirm is what raises the F-39 dialog. So the
+/// rule is "open the card's detail" for every card, runnable or not; `Edge` is left for a press
+/// that has nothing at all behind it (the hub is unreachable, so there is no detail to fetch).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HoldTarget {
     Item(String),
@@ -22,8 +27,7 @@ pub enum HoldTarget {
 }
 
 /// A page that keeps its own focus over its own cards - the poster wall and a child list alike.
-/// It is the same entry that page's Enter key acts on, and the same rule a home card uses for a
-/// card that cannot be opened.
+/// It is the same entry that page's Enter key acts on.
 pub fn list_target(entries: &[Entry], focus: usize) -> HoldTarget {
     let Some(entry) = entries.get(focus) else {
         return HoldTarget::Nothing;
@@ -34,16 +38,13 @@ pub fn list_target(entries: &[Entry], focus: usize) -> HoldTarget {
     if item.is_empty() {
         return HoldTarget::Nothing;
     }
-    if !entry.actionable {
-        return HoldTarget::Edge;
-    }
     HoldTarget::Item(item.clone())
 }
 
 /// The search results. A hold only means anything while the focus is **in the result list**: on the
 /// keyboard (`in_results` false) Enter presses the focused cell or `Done` and must keep doing so
-/// (F-29). Offline or a card the hub marked not runnable cannot be opened - `edge`, not a silent
-/// swallow.
+/// (F-29). A hit the hub marked not runnable (a photo: `unsupported-format`) opens its detail like
+/// any other card; only being offline - no hub to ask for the detail - sounds `edge`.
 pub fn search_target(
     results: Option<&[hes_client::ItemRef]>,
     in_results: bool,
@@ -59,7 +60,7 @@ pub fn search_target(
     if item.id.is_empty() {
         return HoldTarget::Nothing;
     }
-    if !online || !item.is_runnable() {
+    if !online {
         return HoldTarget::Edge;
     }
     HoldTarget::Item(item.id.clone())
@@ -120,13 +121,20 @@ mod tests {
     }
 
     #[test]
-    fn a_hold_past_the_end_or_on_a_dead_card_is_not_silent() {
+    fn a_hold_past_the_end_is_nothing_and_a_dead_card_still_has_a_detail() {
         assert_eq!(list_target(&[], 0), HoldTarget::Nothing);
         let cards = vec![poster("a", "A")];
         assert_eq!(list_target(&cards, 7), HoldTarget::Nothing);
+        // R4 #61 (device run on `505f140`): a card that cannot be *run* still has a detail page -
+        // that is where its reason is shown and where its confirm raises the F-39 dialog. The
+        // album children list holds single photos, which have no action at all.
         let mut dead = poster("c", "C");
         dead.actionable = false;
-        assert_eq!(list_target(&[dead], 0), HoldTarget::Edge, "a card that cannot be opened sounds edge");
+        assert_eq!(list_target(&[dead], 0), HoldTarget::Item("c".into()));
+        // A row's `viewAll` card is not an item and has no detail: a hold on it does nothing.
+        let mut view_all = poster("v", "All");
+        view_all.focus = FocusId::ViewAll { row: "music:albums".into() };
+        assert_eq!(list_target(&[view_all], 0), HoldTarget::Nothing);
     }
 
     #[test]
@@ -140,14 +148,20 @@ mod tests {
         // An empty result list, or a focus past its end, is nothing at all.
         assert_eq!(search_target(None, true, 0, true), HoldTarget::Nothing);
         assert_eq!(search_target(Some(&results), true, 4, true), HoldTarget::Nothing);
-        // Offline, or a hit the hub marked not runnable: `edge`, not a silent swallow.
+        // Offline: no hub to ask for the detail, so `edge`, not a silent swallow.
         assert_eq!(search_target(Some(&results), true, 0, false), HoldTarget::Edge);
-        let mut offline = hit("m-2", "Alien");
-        offline.runnable = Some(hes_client::Runnable {
+        // R4 #61: a hit the hub marked not runnable is still a card with a detail - a photo search
+        // result (`runnable: {ok: false, reasonCode: "unsupported-format"}`, no action) opens its
+        // detail on a hold, and that page's confirm raises the F-39 dialog. It used to sound
+        // `edge` and open nothing.
+        let mut photo = hit("p-1", "01 - Menorcan Beach");
+        photo.kind = "photo".into();
+        photo.actions = Vec::new();
+        photo.runnable = Some(hes_client::Runnable {
             ok: false,
             reason_code: Some("unsupported-format".into()),
             reason: None,
         });
-        assert_eq!(search_target(Some(&[offline]), true, 0, true), HoldTarget::Edge);
+        assert_eq!(search_target(Some(&[photo]), true, 0, true), HoldTarget::Item("p-1".into()));
     }
 }
