@@ -219,7 +219,7 @@ class FakeDevice:
                     self._send(200, json.dumps(device.watching()).encode(), "application/json")
                     return
                 if self.path.startswith("/v1/assets/"):
-                    self._send(200, self.JPEG, "image/jpeg")
+                    self._send(200, device.JPEG, "image/jpeg")
                     return
                 self._send(404, b"{}", "application/json")
 
