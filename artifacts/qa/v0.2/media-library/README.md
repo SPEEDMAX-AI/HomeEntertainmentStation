@@ -196,7 +196,8 @@ route fix, gate = full-size shot + design `pass`, and it does not hold the walk.
 fix shape (2027-01-03): a local caption scrim** (`--bg` gradient band behind title and kind, in the
 `--detail-veil` / #38 family: ≈72 % at the title, ≈88 % under the kind line, transparent at the art's
 bottom edge, `--r-card` corners) — not a plate, not a stronger global veil; the caption zone behind
-`05 - Beach` measures 133 against frame 11's 15. Order: design lands the mock rule + 67/67 export →
-architect gates → shell implements. `origin/dev` `8db1ad30`: **#61's route fix `83cf098` → `c580cc5`
-merged**, `待合` empty, and the **sign-off build** is the dev tip carrying **#75 `e98f87d` + #65
-`9f00cbd` + the route fix**.
+`05 - Beach` measures 133 against frame 11's 15. The **spec half `3dbf9fe`** is gated and in `待合`
+(`mock.css` +27 and a re-baselined `baseline/11-search.png`, `export.mjs` 67/67 identical) — mocks /
+CSS only, **no shell code**, so the sign-off build's caption contrast is unchanged and #76 is recorded
+open there. `origin/dev` `ba126943`: **#61's route fix `83cf098` → `c580cc5` merged**; the **sign-off
+build** is the dev tip carrying **#75 `e98f87d` + #65 `9f00cbd` + the route fix**.

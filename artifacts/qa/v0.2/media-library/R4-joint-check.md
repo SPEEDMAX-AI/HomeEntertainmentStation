@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `8db1ad30` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `ba126943` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -613,6 +613,18 @@ dark on average (49.9) with a bright patch at 128, the shell's adaptive scrim on
 1:1; even `--ink-2` ≈ 1.8:1). **Order:** design adds the scrim to `11-search` /
 `11-search-keyboard` and re-exports 67/67 → architect gates → shell implements.
 
+**Spec half landed (2027-01-03): `3dbf9fe` is gated and in `待合`** (`origin/design/search-caption-scrim`) —
+trial merge clean and the architect ran `node scripts/export.mjs` on the trial tree → **67/67
+identical**; **two files only** (`mock.css` +27: `.screen.search .card::before`, a `--bg` caption scrim
+in the `--detail-veil` family, 72 % / 88 % band feathered; and a re-baselined `baseline/11-search.png`).
+It is **mocks / CSS only — no shell code**, so the caption contrast on the sign-off build is
+unchanged and **#76 stays recorded as open there**. Shell is cutting the implementation branch
+against that selector, gate = a full-size shot on the bright Mosaic. Two notes from design: only
+`11-search` needed re-baselining (`11-search-keyboard` draws no result row in the mock), and the
+`04-03` **results-plus-keyboard** state has **no mock frame** — the rule applies to the captions
+wherever they are drawn and shell has been told to cover that state. Release merges `3dbf9fe`
+whenever; it needs no install of its own.
+
 **Observation, unchanged:** a 1.3 s hold on the music album landed on `Page::Children` once; a 1.6 s
 retake gave the detail — the same intermittency noted on `afd8513`. Not filed.
 
@@ -622,12 +634,13 @@ open on that build, at minimum:
 
 - **#76** (the search-caption contrast row above);
 - **photo view blocked on the phase-2 slideshow**;
-- anything else still unmerged at walk time — **none at `8db1ad30`**: `待合` is empty and #75, #65
-  and the #61 route fix are all merged, going in with the sign-off build.
+- anything else still unmerged at walk time — **#76's spec half `3dbf9fe`** is in `待合` (mocks / CSS
+  only, no install of its own); nothing else is unmerged.
 
-**Merged, not installed** at `8db1ad30`: **#75** `27f1930` → `e98f87d` (hub) · **#65** `59b5b3c` → `9f00cbd`
-(docs / mocks) · **#61's route fix** `83cf098` → `c580cc5` (shell). **`待合` empty**; the next build is
-the dev tip — the **sign-off build**, carrying all three.
+**Merged, not installed** at `ba126943`: **#75** `27f1930` → `e98f87d` (hub) · **#65** `59b5b3c` → `9f00cbd`
+(docs / mocks) · **#61's route fix** `83cf098` → `c580cc5` (shell); **`待合` holds #76's design spec half
+`3dbf9fe`** (mocks / CSS only, no shell code). The next build is the dev tip — the **sign-off build**,
+carrying the three merged ones.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
