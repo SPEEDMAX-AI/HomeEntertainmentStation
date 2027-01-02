@@ -3589,77 +3589,156 @@ impl Shell {
 
     fn render_top_bar(&self, u: U) -> Div {
         let tokens = self.theme.tokens;
-        let scale = self.ui_scale;
+        // R3: the bar is laid out against the live design width (`viewport_w`, 1920 at 16:9) rather
+        // than a fixed inset, so the clock can never be pushed past the right edge however many
+        // tabs the hub sends. The arithmetic is `hes_shell::top_bar`'s, not this function's.
+        let clock = self.screen.status.clock.clone().unwrap_or_default();
+        let search = self
+            .screen
+            .top_bar
+            .iter()
+            .find(|entry| entry.focus == FocusId::Search)
+            .map(|entry| entry.label.clone())
+            .unwrap_or_default();
+        let (dot, network) = match self.screen.status.network {
+            NetworkMark::Online => (tokens.success, "Online"),
+            NetworkMark::Offline => (tokens.danger_ink, "Offline"),
+        };
+        let layout = hes_shell::top_bar::top_bar_layout(self.viewport_w, &search, network, &clock);
         let mut bar = div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(px(24.0 * scale))
+            .gap(u.px(layout.gap))
             .h(u.px(metrics::TOP_BAR_H))
-            .px(u.px(metrics::SCREEN_PAD_X))
-            .child(
-                // The one logo sample the design system ships, embedded so the shell keeps no
-                // second copy of it (apps/web-launcher-mock/design-system/assets/logo_avatar.png).
-                gpui::img(self.logo.clone())
-                    .flex_none()
-                    .size(u.px(metrics::BRAND_SIZE + 14.0))
-                    .object_fit(gpui::ObjectFit::Contain),
-            )
+            .px(u.px(layout.inset_x))
+            // speed.css `.tv-top` has no panel of its own, so over a bright wallpaper the bar needs
+            // the theme's scrim colour under it (`TOP_BAR_VEIL_ALPHA`, the mocks' `--mock-veil`
+            // alpha) or nothing written on the bar is readable.
+            .bg(rgba(
+                (tokens.background << 8) | ((appearance::TOP_BAR_VEIL_ALPHA * 255.0) as u32),
+            ))
+            // The brand fold takes whatever the tabs and the right-hand cluster leave, so logo and
+            // wordmark stay at the left inset and the clock stays at the right one.
             .child(
                 div()
-                    .text_size(u.px(metrics::BRAND_SIZE))
-                    .font_weight(FontWeight::EXTRA_BOLD)
-                    .child("STATION"),
-            )
-            .child(div().flex_1());
+                    .flex()
+                    .flex_1()
+                    .items_center()
+                    .gap(u.px(layout.gap))
+                    .child(
+                        // The one logo sample the design system ships, embedded so the shell keeps
+                        // no second copy of it
+                        // (apps/web-launcher-mock/design-system/assets/logo_avatar.png).
+                        gpui::img(self.logo.clone())
+                            .flex_none()
+                            .size(u.px(metrics::TOP_BAR_LOGO))
+                            .object_fit(gpui::ObjectFit::Contain),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_size(u.px(metrics::BRAND_SIZE))
+                            .font_weight(FontWeight::EXTRA_BOLD)
+                            .child("STATION"),
+                    ),
+            );
 
-        for (index, entry) in self.screen.top_bar.iter().enumerate() {
-            let focused = self.focus_pos.and_then(|focus| self.screen.focus_id(focus)) == Some(&entry.focus);
-            bar = bar.child(self.render_chip(entry, focused, u));
-            let _ = index;
+        // Tabs are the one part of the bar that gives way: the strip is exactly the width
+        // `top_bar_layout` budgeted for it and clips inside its own box, so a long tab list can
+        // never push Search, the status or the clock past the right inset.
+        let focused_id = self.focus_pos.and_then(|focus| self.screen.focus_id(focus));
+        let tab_entries: Vec<&Entry> = self
+            .screen
+            .top_bar
+            .iter()
+            .filter(|entry| entry.focus != FocusId::Search)
+            .collect();
+        let focused_tab = tab_entries.iter().position(|entry| focused_id == Some(&entry.focus));
+        let labels: Vec<&str> = tab_entries.iter().map(|entry| entry.label.as_str()).collect();
+        // A clipped strip still has to show the tab the focus is on (F-37's rule for home rows).
+        // The strip keeps `BRACKET_INSET` at each end for the focused tab's brackets, so that is
+        // what the tabs may scroll in.
+        let tab_view = (layout.tabs_w - 2.0 * metrics::BRACKET_INSET).max(0.0);
+        let tab_offset =
+            hes_shell::top_bar::tab_scroll(&labels, layout.gap, tab_view, focused_tab);
+        let mut tabs = div()
+            .absolute()
+            .top(px(0.0))
+            .bottom(px(0.0))
+            // Left-anchored: `tab_offset` is how much of the strip's left the row has moved past,
+            // so the focused tab is in view however wide the chips measure.
+            .left(u.px(metrics::BRACKET_INSET - tab_offset))
+            .flex()
+            .items_center()
+            .gap(u.px(layout.gap));
+        for (index, entry) in tab_entries.iter().enumerate() {
+            tabs = tabs.child(self.render_chip(entry, focused_tab == Some(index), u));
         }
-        // The one non-focusable status in the top bar, left of the clock (D2, mocks
-        // 01-home.html / 01-home-offline.html): a green dot with `Online`, or a red dot
-        // (`--status-err-ink`) with `Offline`. Natural case, no pill.
-        let (dot, label) = match self.screen.status.network {
-            NetworkMark::Online => (tokens.success, "Online"),
-            NetworkMark::Offline => (tokens.danger_ink, "Offline"),
-        };
+        // The bar's full height, so hiding overflow clips the strip sideways only: the focused
+        // tab's brackets sit `BRACKET_INSET` outside the chip, above and below it too.
         bar = bar.child(
             div()
-                .flex()
-                .items_center()
-                .gap(u.px(10.0))
+                .relative()
+                .flex_none()
+                .w(u.px(layout.tabs_w))
+                .h(u.px(metrics::TOP_BAR_H))
+                .overflow_hidden()
+                .child(tabs),
+        );
+
+        // The right-hand cluster never gives way: Search, then the one non-focusable status (D2,
+        // mocks 01-home.html / 01-home-offline.html: a green dot with `Online`, or a red dot
+        // (`--status-err-ink`) with `Offline`, natural case, no pill), then the clock.
+        let mut right = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(u.px(layout.gap));
+        if let Some(entry) = self.screen.top_bar.iter().find(|entry| entry.focus == FocusId::Search) {
+            right = right.child(self.render_chip(entry, focused_id == Some(&entry.focus), u));
+        }
+        bar.child(
+            right
                 .child(
                     div()
-                        .flex_none()
-                        .size(u.px(metrics::STATUS_DOT))
-                        .rounded_full()
-                        .bg(rgb(dot)),
+                        .flex()
+                        .items_center()
+                        .gap(u.px(metrics::TOP_BAR_STATUS_GAP))
+                        .child(
+                            div()
+                                .flex_none()
+                                .size(u.px(metrics::STATUS_DOT))
+                                .rounded_full()
+                                .bg(rgb(dot)),
+                        )
+                        .child(
+                            div()
+                                .text_size(u.px(metrics::SEARCH_LABEL_SIZE))
+                                .text_color(rgb(tokens.text_secondary))
+                                .child(network),
+                        ),
                 )
+                // speed.css `.tv-clock` is the ink colour, not the muted one: the clock is status
+                // read from across the room, and muted grey never reaches `TEXT_CONTRAST` over a
+                // bright wallpaper even with the veil behind it.
                 .child(
                     div()
-                        .text_size(u.px(metrics::SEARCH_LABEL_SIZE))
-                        .text_color(rgb(tokens.text_secondary))
-                        .child(label),
+                        .text_size(u.px(metrics::CLOCK_SIZE))
+                        .text_color(rgb(tokens.text_primary))
+                        .child(clock),
                 ),
-        );
-        bar = bar.child(
-            div()
-                .text_size(u.px(metrics::CLOCK_SIZE))
-                .text_color(rgb(tokens.text_muted))
-                .child(self.screen.status.clock.clone().unwrap_or_default()),
-        );
-        bar
+        )
     }
 
     fn render_chip(&self, entry: &Entry, focused: bool, u: U) -> Div {
         let tokens = self.theme.tokens;
         let chip = div()
             .flex()
+            .flex_none()
             .items_center()
             .h(u.px(metrics::TAB_SIZE + 18.0))
-            .px(u.px(10.0))
+            .px(u.px(metrics::TOP_BAR_CHIP_PAD))
             .text_size(u.px(metrics::TAB_SIZE))
             // Tabs are plain text; the active one carries the accent dot underneath (speed.css).
             .when(entry.focus == FocusId::Tab(self.screen.open_tab.clone().unwrap_or_default()), |el| {
