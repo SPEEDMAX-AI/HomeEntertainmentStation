@@ -7,9 +7,9 @@
 // in its viewAll card, which opens that group's channels (51).
 //
 // Card props asked for by this frame beyond 01-home's template (see
-// ../DEMAND-l.md): `icon` for the art box, `number` for the channel number, and
-// `noEpg` for a channel the hub has no programme for - its card keeps its place,
-// loses the bar and dims its second line.
+// ../DEMAND-batch-l.md): the live channel card (icon art + `number`, second line
+// as `sub`, its progress), the `viewAll` card that ends each row, and a channel
+// the hub has no programme for - its card keeps its place and loses the bar.
 export default {
   id: '50-live-rows',
   documentTitle: 'v0.2 · 50 Live rows',
@@ -37,13 +37,13 @@ export default {
       {
         title: 'Favourites',
         meta: 5,
-        pill: 'Live · one row per group · viewAll card ends each row',
+        specTag: 'Live · one row per group · viewAll card ends each row',
         cards: [
           { variant: 'lv', icon: 'tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55, focus: true, flag: 'Focus' },
           { variant: 'lv', icon: 'tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
           { variant: 'lv', icon: 'tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
           { variant: 'lv', icon: 'tv', number: 31, title: 'Nature HD', sub: 'Rivers of the north', progress: 72 },
-          { variant: 'va', icon: 'chevron-right', title: 'All 5' },
+          { variant: 'va', title: 'All 5' },
         ],
       },
       {
@@ -53,7 +53,7 @@ export default {
           { variant: 'lv', icon: 'tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
           { variant: 'lv', icon: 'tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55 },
           { variant: 'lv', icon: 'tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
-          { variant: 'va', icon: 'chevron-right', title: 'All 4' },
+          { variant: 'va', title: 'All 4' },
         ],
       },
       {
@@ -65,7 +65,7 @@ export default {
           // The hub sent no programme for this one: no bar, and the second line says so.
           { variant: 'lv', icon: 'tv', number: 4, title: 'Weather Now', sub: 'No programme info', noEpg: true },
           { variant: 'lv', icon: 'tv', number: 5, title: 'Money Hour', sub: 'Markets close', progress: 20 },
-          { variant: 'va', icon: 'chevron-right', title: 'All 42' },
+          { variant: 'va', title: 'All 42' },
         ],
       },
     ],

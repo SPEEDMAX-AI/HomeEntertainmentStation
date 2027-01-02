@@ -6,8 +6,8 @@
 // an entry that cannot act keeps its place, its name and the word the hub sent.
 //
 // Card props asked for by this frame beyond 01-home's template (see
-// ../DEMAND-l.md): `icon` on an art box that holds a stroked glyph instead of a
-// still, and `dim` for the offline / unavailable readback.
+// ../DEMAND-batch-l.md): `icon` for the art box instead of `art`, and the
+// offline / unavailable readback on a device card.
 export default {
   id: '40-smart-home',
   documentTitle: '12.0 · 16 Smart home row',
@@ -51,7 +51,7 @@ export default {
       {
         title: 'Smart home',
         meta: 8,
-        pill: 'One action in place · no panel',
+        specTag: 'One action in place · no panel',
         cards: [
           // Scenes. `Home` (house glyph, no status line) is drawn exactly like the
           // two scenes; whether it is a scene, a room or a shortcut is a product

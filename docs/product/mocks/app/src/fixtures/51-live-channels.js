@@ -10,12 +10,12 @@
 // programme nobody sent. Times are the hub's strings - the shell does not read a
 // local clock to work them out.
 //
-// Asked for in ../DEMAND-l.md: a `live-group` view and a ChannelRow component -
-// this frame is not the rows shape.
+// Asked for in ../DEMAND-batch-l.md: the `liveGroup` view and the `ChannelRow`
+// component - this frame is not the rows shape.
 export default {
   id: '51-live-channels',
   documentTitle: 'v0.2 · 51 Live group',
-  view: 'live-group',
+  view: 'liveGroup',
   sheets: ['live'],
   caption: {
     tag: 'SPEC',
@@ -61,6 +61,9 @@ export default {
         next: { label: 'Next', title: 'Asia open', at: '23:00' },
       },
     ],
-    hint: 'Programme names, times and the progress bar all come from the hub (now / next, progressMs); the shell does not read the local clock to work them out.',
+    hint: {
+      text: 'Programme names, times and the progress bar all come from the hub (now / next, progressMs); the shell does not read the local clock to work them out.',
+      variant: 'lv-hint',
+    },
   },
 };

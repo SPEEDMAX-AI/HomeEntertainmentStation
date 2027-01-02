@@ -5,12 +5,12 @@
 // page is the source's own name, one review tag beside it and one summary line
 // under it; each row's source path is a review tag, never a row title.
 //
-// `view: 'page'` is asked for in ../DEMAND-l.md: it is the rows shape plus the
-// page head (`screen.page`) and the footer line (`screen.hint`).
+// `view: 'rows'` with `screen.page` (the h1, its spec tag and the summary line) and
+// `screen.hint`, per API.md A3.
 export default {
   id: '42-nas-library',
   documentTitle: '12.0 · 18 NAS library',
-  view: 'page',
+  view: 'rows',
   sheets: ['smart-home'],
   caption: {
     tag: 'SPEC',
@@ -28,14 +28,14 @@ export default {
     },
     page: {
       title: 'nas-01',
-      pill: 'Source, not a file browser',
+      specTag: 'Source, not a file browser',
       sub: 'SMB share · 2 folders connected · the files stay on the share',
     },
     rows: [
       {
         title: 'Movies',
         meta: 128,
-        pill: 'nas-01 › media › movies',
+        specTag: 'nas-01 › media › movies',
         cards: [
           { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', focus: true, flag: 'Focus' },
           { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us' },
@@ -47,7 +47,7 @@ export default {
       {
         title: 'Family',
         meta: 42,
-        pill: 'nas-01 › media › family',
+        specTag: 'nas-01 › media › family',
         cards: [
           { art: 'wallpapers/lake.jpg', title: 'Still Water' },
           { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run' },
@@ -55,6 +55,9 @@ export default {
         ],
       },
     ],
-    hint: 'Another folder on this share is added in Settings › Content sources — the same folder picker as for a local folder.',
+    hint: {
+      text: 'Another folder on this share is added in Settings › Content sources — the same folder picker as for a local folder.',
+      variant: 'sh-hint',
+    },
   },
 };
