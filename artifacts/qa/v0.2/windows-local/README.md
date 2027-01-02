@@ -40,7 +40,7 @@ at 45 %" bug is gone, and the 340 ms fade itself is not visible on this host.
 | `w1-poster-wall.png` | `enter` on the row's `viewAll` card: the 6-column wall, heading `全部 8`, 8 posters (6 + 2), focus dots on the first |
 | `w1-wall-back-home.png` | after `escape`: back on home with the focus on the `viewAll` card (the row does not scroll, so at index 8 the focus ring is off-screen — same as QA's own `W1-poster-wall/01-01-row-end.png` on the VM) |
 | `w2-detail-longpress.png` | after `enter:750` (600 ms long press): the notice `No details for this item yet.` at the bottom left — the shell's `GET /v1/items/<id>` parse fails, see bug C |
-| `home-shell.log` | the `shell:*` lines of that session: `shell:sound name=ok` for the long press and **no** `shell:action_sent`, the `kind=viewall` focus line, the focus walk |
+| `shell-lines-home.txt` | the `shell:*` lines of that session: `shell:sound name=ok` for the long press and **no** `shell:action_sent`, the `kind=viewall` focus line, the focus walk |
 
 Detail page: blocked by the wire-shape mismatch (bug C), not by Windows.
 
@@ -53,7 +53,7 @@ Detail page: blocked by the wire-shape mismatch (bug C), not by Windows.
 | `k2-lock-wrong.png` | after `0,0,0,0,right,enter` (`401`): red `That PIN was not right. Try again.`, dots cleared, focus back on `1` |
 | `k3-lock-cooldown.png` | after four more wrong PINs (`429`): red `Too many tries. Try again in 0:30.`, pad dimmed, weak focus |
 | `k4-unlocked-home.png` | after the 30 s cooldown and `1,2,3,4,down,down,down,enter` (`204`): `shell:lock state=unlocked`, back on home |
-| `lock-shell.log` | the whole session: `shell:lock state=locked` → no `shell:focus` / `shell:action_sent` for 40 lines → `shell:lock state=unlocked` → the first home focus line |
+| `shell-lines-lock.txt` | the whole session: `shell:lock state=locked` → no `shell:focus` / `shell:action_sent` for 40 lines → `shell:lock state=unlocked` → the first home focus line |
 
 Finding: `enter` on the lock screen presses the **focused key**, it does not
 submit by itself. After typing four digits the focus is on the last digit, so a
@@ -66,5 +66,5 @@ first.
 | --- | --- |
 | `gap-play-shows-nothing.png` | OK on a movie card 1.5 s earlier: `shell:action_sent` went out, the hub's non-Unix stub ended the session, the shell is in its playing state and paints nothing (black over the stale frame, no picture, no control bar) |
 | `gap-play-later.png` | a few seconds later: back on home, same focus, no message at all |
-| `hub-playback-stub.log` | the hub's only remark: `WARN playback needs a unix host; ending the session session=ses_0823f92e6d8a` |
+| `hub-playback-stub.txt` | the hub's only remark: `WARN playback needs a unix host; ending the session session=ses_0823f92e6d8a` |
 | `gap-sleep-no-systemctl.png` | quick menu → Sleep: `COULD NOT SUSPEND: program not found` — the three platform verbs shell out to `systemctl` |

@@ -145,7 +145,7 @@ On the box QA reads them from `journalctl --user -u hes-shell`. On Windows the
 same lines are the shell's stdout: `drive.ps1` redirects stdout/stderr to
 `logs/shell.log` / `logs/shell.err.log` and prints the new lines after each run.
 Nothing else is needed; the lines themselves are platform-neutral (see
-`artifacts/qa/v0.2/windows-local/lock-shell.log` for a complete locked→unlocked
+`artifacts/qa/v0.2/windows-local/shell-lines-lock.txt` for a complete locked→unlocked
 sequence).
 
 ## 8. Gamepad: XInput through gilrs, unverified here
@@ -225,7 +225,7 @@ neither side gets a compile error. Whichever slice owns the fix, the shape in
 `V0.2-WIRE §7.2` is the contract.
 
 Long-press OK itself behaves: `enter:750` logs `shell:sound name=ok` and **no**
-`shell:action_sent` (`home-shell.log`), i.e. W2's long-press half still passes.
+`shell:action_sent` (`shell-lines-home.txt`), i.e. W2's long-press half still passes.
 
 ## What was verified with the tool
 
