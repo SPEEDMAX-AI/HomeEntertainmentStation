@@ -67,7 +67,13 @@
 
 ## R3 — bug-fix mode 第一批（owner 口径 2027-01-02；冻结 A 照旧，无新功能/新端点/新行）
 
-**基线**：`origin/dev` = `8fbf0d9`（**R3 表全部合完**：1a `eb7043c`、1b `0dc72e5`、1 `15f275c`、1c `ce151af`、1d `79c21ab`、1e `ba47f9f`、2 `042df9c`、3 `dafda4f`、4 `257ac1d`、5 `eebde5d`、6 `48d29d9`、7 `dbf3e92`、8 `8fbf0d9`、9 `15dbea8`）。**收官合并（发版线，2027-01-02）**：1e `86b070c` → `ba47f9f`；#8 `c8b403b` → `8fbf0d9`；#9 `9f15961` 早已在 `dev`（`15dbea8`，行 no-op）。**发版线自报一次接错手：第一次合时 `dev` 被旧 worktree 占着，两条 merge 跑到了它的 QA worktree 里（把 #8 的 shell 代码落到了 `qa/v0.2-acceptance` 本地）——没推、已 reset 回 `86b070c`、删了旧 worktree、加了「不在 `dev` 就 abort」的守卫；`origin/qa/v0.2-acceptance` = `86b070c` 干净。** **产品代码 → R3 build 需重跑 headless 25/25（上一条读数在 `48d29d9`，不含 #7/#8）**；**装上 R3 build 后才能算收口**。
+**基线**：`origin/dev` = `6096f39`（**R3 表全部合完**：1a `eb7043c`、1b `0dc72e5`、1 `15f275c`、1c `ce151af`、1d `79c21ab`、1e `ba47f9f`、2 `042df9c`、3 `dafda4f`、4 `257ac1d`、5 `eebde5d`、6 `48d29d9`、7 `dbf3e92`、8 `8fbf0d9`、9 `15dbea8`）。**收官合并（发版线，2027-01-02）**：1e `86b070c` → `ba47f9f`；#8 `c8b403b` → `8fbf0d9`；#9 `9f15961` 早已在 `dev`（`15dbea8`，行 no-op）。**发版线自报一次接错手：第一次合时 `dev` 被旧 worktree 占着，两条 merge 跑到了它的 QA worktree 里（把 #8 的 shell 代码落到了 `qa/v0.2-acceptance` 本地）——没推、已 reset 回 `86b070c`、删了旧 worktree、加了「不在 `dev` 就 abort」的守卫；`origin/qa/v0.2-acceptance` = `86b070c` 干净。**
+
+**容器验证（两份读数，均未合到收口 tip 的那两个 shell-only 提交）**：
+- **发版线（W1/F-35/F-36）**：build `916a4c9`，dev 容器；W1/F-35/F-36 全 `pass`（详见 1e `86b070c`）。
+- **IPTV fork（F-37 + W3/W4，验证-only，证据交发版线）**：build **`5d83a77`**，容器 `hes-dev-522456299`（Xvfb 1920×1080、dzn）：**F-37 `pass`**（Right×8 后行已滚动、Film09 完全在屏内 + 四角环；到行尾 `kind=viewall` 然后 `edge`）、**W3 `pass`**（2 版本卡有 `2160p` 彽标、单版本没有）、**W4 `pass`**（详情页 Version 1/2 → 选 Version 2 → plan 带 `MediaSourceId=101-hd`）、**墙确实是经 `viewAll` 卡进的**（标题「全部 14」、六列 2:3、`shell:focus kind=item row=all`）。
+- **两份读数的 sha 都不含 #8/#9**（`916a4c9` 不含 `c8b403b`/`15dbea8`，`5d83a77` 更早）：#8 仅抽几何、#9 仅测试，所以行为上对得上；**但引用时必须写明是哪一份 sha，不得引 `916a4c9`/`5d83a77` 作为覆盖 #8/#9**（或重跑一次待测 tip）。
+- **fork 报的三条 fixture/环境 caveat**（不记缺陷）：墙与首页行发的是同一行 `kind=item row=all`，所以此处**页面身份靠截图不靠日志 token**；folder 连接器只产单版本项，W3/W4 靠假 Emby stub（两个 `MediaSources`）才测；1 秒 testsrc 片子以 `PLAYBACK_FAILED` 收尾（容器 mpv 仅功能验证，不当缺陷）；按住的 Enter 若 X11 未关 auto-repeat 会被当成短按。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
