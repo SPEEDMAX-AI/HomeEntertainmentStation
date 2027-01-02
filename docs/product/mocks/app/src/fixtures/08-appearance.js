@@ -4,13 +4,18 @@
 // the swatch picker, the two-column `.layout` shell and the preview panel, so
 // it is its own view (see DEMAND-batch-e.md).
 //
-// A choice tile's preview is named by `swatch`:
-//   dark | light   the two themes (`.themeswatch`)
-//   image          a built-in wallpaper, art in `image` (`.swatch`)
-//   glyphs         one icon set, named in `glyphs` (`.glyphs`)
-//   own            the add-your-own-image tile (`.swatch.own`)
+// A choice tile's preview is named by `preview`, ChoiceTile's discriminant
+// (API.md §4):
+//   dark | light   the two themes
+//   image          a built-in wallpaper, art in `image`
+//   glyphs         one icon set, named in `glyphs`
+//   own            the add-your-own-image tile
 // `selected` is the datum behind the accent dot; `detail` is the small line
-// under the tile's name.
+// under the tile's name. `focus` is focus data on the element that draws it
+// (API.md §2): { id, flag }.
+//
+// Note the two `preview` keys at different depths: a choice's `preview` is the
+// swatch kind, `screen.preview` is the right-hand preview panel.
 export default {
   id: '08-appearance',
   documentTitle: '12.0 · 8 Appearance',
@@ -35,16 +40,15 @@ export default {
         choices: [
           {
             id: 'dark',
-            swatch: 'dark',
+            preview: 'dark',
             label: 'Dark',
             selected: true,
             detail: 'Default',
-            focus: true,
-            flag: 'Focus',
+            focus: { id: 'dark', flag: 'Focus' },
           },
           {
             id: 'light',
-            swatch: 'light',
+            preview: 'light',
             label: 'Light',
           },
         ],
@@ -55,7 +59,7 @@ export default {
         choices: [
           {
             id: 'mosaic',
-            swatch: 'image',
+            preview: 'image',
             image: 'assets/wallpapers/wallpaper-mosaic.png',
             label: 'Mosaic',
             selected: true,
@@ -63,25 +67,25 @@ export default {
           },
           {
             id: 'red',
-            swatch: 'image',
+            preview: 'image',
             image: 'assets/wallpapers/wallpaper-crop.jpg',
             label: 'Red',
           },
           {
             id: 'cobalt',
-            swatch: 'image',
+            preview: 'image',
             image: 'assets/wallpapers/wallpaper-cobalt.jpg',
             label: 'Cobalt',
           },
           {
             id: 'pale',
-            swatch: 'image',
+            preview: 'image',
             image: 'assets/wallpapers/wallpaper-light.jpg',
             label: 'Pale',
           },
           {
             id: 'own-wallpaper',
-            swatch: 'own',
+            preview: 'own',
             label: 'Your own image',
           },
         ],
@@ -93,7 +97,7 @@ export default {
         choices: [
           {
             id: 'set-a',
-            swatch: 'glyphs',
+            preview: 'glyphs',
             glyphs: 'set-a',
             label: 'Set A',
             selected: true,
@@ -101,13 +105,13 @@ export default {
           },
           {
             id: 'set-b',
-            swatch: 'glyphs',
+            preview: 'glyphs',
             glyphs: 'set-b',
             label: 'Set B',
           },
           {
             id: 'own-icons',
-            swatch: 'own',
+            preview: 'own',
             label: 'Your own image',
           },
         ],

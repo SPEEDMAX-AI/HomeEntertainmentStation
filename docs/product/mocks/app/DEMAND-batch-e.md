@@ -4,10 +4,23 @@ Frames ported by this batch: **`08-appearance`**, **`12-settings`**,
 **`12a-settings-lock`**, **`70a-settings-devices`**. Four 1920×1080 frames,
 acceptance = 0 differing pixels against each shipped `.png`.
 
-Phase A was fixtures + this list. The branch is now rebased onto
-`origin/design/screens-2` @ `40d6fd9` (the stage-0 app) and this list is
-re-read against what stage 0 actually published: **R2 is mostly already
-there** as `ListItem.jsx`, R6 is untouched, R1 / R3 / R4 / R5 / R7 are open.
+## Status after the freeze — `API.md` on `origin/design/screens-2` @ `1e6c146`
+
+Fixtures are on `1e6c146` at `app/src/fixtures/<frame>.js` and follow §1 and
+§2: `focus: { id, flag }` on the element that draws it, `preview` as
+ChoiceTile's discriminant.
+
+Settled by §4:
+
+| ask | how the freeze settles it |
+| --- | --- |
+| R1 `PageHead` | granted — `PageHead` (caps + page title) |
+| R2 `SetRow` | granted — `ListItem`'s `SetRow` shape, `sub` nested inside the label div, chevron, `tag`, `standalone`; `SpecTag` is the pill primitive |
+| R3 `ChoiceGroup` / `ChoiceTile` | granted, with `preview` as the discriminant |
+| R6 the twelve glyphs | settled as a *rule* — `icons.jsx` is the one additive shared file, "a worker needing a glyph asks; they do not add it". So the ask stands and is listed below. |
+
+Still open, raised to the design line — see **Open against `API.md`** at the
+end of this file.
 
 ## What batch e mounts from the nine
 
@@ -83,9 +96,9 @@ count). Theme has no hint, Wallpaper and Icons do.
 
 `ChoiceTile`: `.choice`, plus `.selected` and `.focus`; `FocusRing size="sm"`
 when focused; `.flag` when flagged. The tile's preview comes from a
-`swatch` discriminant:
+`preview` discriminant (the name §4 froze for it):
 
-| `swatch` | markup the frame draws | extra data |
+| `preview` | markup the frame draws | extra data |
 | --- | --- | --- |
 | `dark` | `.themeswatch.dark` with `<i>` then `<b>` | — |
 | `light` | `.themeswatch.light` with `<i>` then `<b>` | — |
@@ -205,11 +218,11 @@ field names exactly as `01-home.js` and the comments of the components:
 
 What each view then reads out of `screen`, beyond `rows` (Row props):
 
-- `heading`: `{ kicker, title }` — R1
-- `rows`: `ListItem`'s props by name (`label`, `sub`, `icon`, `go`, `focus`,
-  `flag`), plus `tag` — R2
-- `groups`: `[{ title, choices: [{ id, swatch, image, glyphs, label, selected,
-  detail, focus, flag }], hint }]` — R3
+- `heading`: `{ kicker, title }` — R1 / `PageHead`
+- `rows`: `SetRow` data — `label`, `sub`, `icon` (a glyph name), `go`, `tag`,
+  and `focus: { id, flag }` on the one focused row (API.md §2) — R2
+- `groups`: `[{ title, choices: [{ id, preview, image, glyphs, label, selected,
+  detail, focus }], hint }]` — R3
 - `action`: `{ label, variant }` — R4
 - `preview`: `{ kicker, card: { art, title } }` — R5
 
@@ -229,9 +242,47 @@ expects: `assets/wallpapers/wallpaper-mosaic.png`,
   by script, `›` / `·` / `—` included.
 - No colour, font size or radius literal anywhere in the fixture data, per the
   v0.3-deferral rule: nothing like `#hex`, `rgba(`, `var(--`, `px` or a numeric
-  size key. `Screen`'s `variant`, the two `sheets` names and the `swatch`
-  discriminant are the only class-family words, and those are what
-  `Screen.jsx` / `sheets.js` already name in their own comments.
+  size key. `Screen`'s `variant`, the two `sheets` names, `action.variant` and
+  the `preview` discriminant are the only class-family words, and those are what
+  `Screen.jsx` / `sheets.js` / `API.md` already name in their own comments.
 - None of my four frames draws a row head, so the P0-5 stale-baseline check
   has nothing to say about them; their `.html` and `.png` are byte-identical
   between the old base and `40d6fd9`.
+
+## Open against `API.md` (raised to the design line)
+
+**O1 — `08-appearance` has no view in §3.** The table gives `settings` to 07,
+07-add-folder, 12, 12a, 13, 14, 70a, 110, 112, 113; 08 is in no row at all.
+It cannot be `settings` as described ("`bare` screen, `PageHead`, `group`, row
+list, `Hint`"): 08 is a two-column `.layout` — a `.settings-panel` of three
+`ChoiceGroup`s beside a `.preview` column — with no row list. Needs either an
+`appearance` view or an explicit `settings` + layout extension.
+
+**O2 — no `PreviewPanel` and no `Button` in §4.** 08's right column is
+`.preview` > `.preview-veil.t-panel` > caps `Preview` + `Card` carrying the
+`mini` class, and its only action is `Restore defaults`, a bare
+`.btn.btn-secondary.restore` under the last group. §4 grants "a Remove /
+Restore button" as a `ListItem` *child* — that is 07's. 08's button is not
+inside a list row. Both need a component name, or a line saying the view
+writes that markup itself.
+
+**O3 — a fixture cannot name an icon.** §1 says a fixture carries no markup,
+but §4's `ListItem` takes `icon` as "a row icon element". My three settings
+frames need six named row glyphs (`folder`, `sliders`, `plug`, `grid`, `tv`,
+`padlock`). The freeze needs to name the map — `icon: 'folder'` resolved in
+`icons.jsx`, or in the view — or the row art has to come from somewhere else.
+
+**O4 — `01-home.js` contradicts §2.** The template still writes
+`focus: true, flag: 'Focus'` (line 42) while §2 froze `focus: { id, flag }`.
+Every worker copies the template; the single writer should bring it in line.
+My four fixtures follow §2.
+
+**O5 — §1's design-system asset example does not resolve.** §1 says the logo
+is `design-system/assets/logo_avatar.png`, but `assets.js` keys on the tail
+*after* `/design-system/` — `assets/logo_avatar.png`; my wallpapers are
+`assets/wallpapers/wallpaper-mosaic.png`. A fixture copied from the §1 example
+throws `Unknown asset`. One line in §1 would save the next worker.
+
+**O6 — the twelve glyphs.** §4 settles the rule (`icons.jsx` is the one
+additive shared file, a worker asks), so the ask stands in full: R6 above, six
+row icons and six icon-set glyphs with their per-glyph linecap/linejoin.
