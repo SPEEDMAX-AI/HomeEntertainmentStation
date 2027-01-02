@@ -22,6 +22,7 @@
 | 远端库 / 设备连不上 | `Can’t reach <设备名>` · `The TV did not answer on this network. Check that it is switched on and on the same network as this box.` | `Try again` | A | `72-android-tv-failed` |
 | 不可运行且无对话框（v0.1 那类卡、离线态被拒的确认） | 不弹窗；无声地“按了没用”（`shell:sound name=edge`） | — | — | `04` / `01-home-offline` |
 | **`INTENT_UNRESOLVED`**（GTV deeplink 拉起失败，`04 §2.4.3` / `V0.2-WIRE §5.2`） | `Can’t open this on the TV` · `<条目名> needs an app that is no longer on <设备名>.`（中文口径：**目标应用不在了**） | `Back` | A（不新开屏，沿用 12.0·6 的对话框） | 无新帧（壳照 06 画） |
+| **`BACKGROUND_BLOCKED`**（Android TV 在后台、且未授 `SYSTEM_ALERT_WINDOW`，系统默默拦下 `startActivity`；`V0.2-WIRE §5`） | `Can’t open this on the TV` · `<条目名> can only be opened while <设备名> is on its home screen. Go to the TV’s home screen, then press OK again.`（中文口径：**电视得在桌面才能被叫起来**） | `Back` | A（同上，沿用 12.0·6 的对话框） | 无新帧（壳照 06 画） |
 | 锁屏 PIN 错（`POST /v1/lock/unlock` 401） | 锁屏上的那一行红字：`That PIN was not right. Try again.`（四个点清空，键盘仍可用） | — | 行内提示 | `102-lock-wrong` |
 | 锁屏冷却（429 + `retryAfterMs`） | `Too many tries. Try again in 0:25.`（`m:ss` 倒计时，从 `retryAfterMs` 算，每秒减一；数到 0 后回到上一条。**`0:25` 只是示例，壳按 hub 实际给的 `retryAfterMs` 倒数，不要写死 25**） | — | 行内提示 + 键盘变暗 | `103-lock-cooldown` |
 | 设 PIN：两次不一致 | `The two PINs did not match. Start again.`（两次输入都清掉，回到 `Set a PIN`） | — | 行内提示 | `112` / `113` |
@@ -44,3 +45,6 @@
 5. 新 code 进来时先往这张表加一行，再加代码：没有表的 code 壳不自己编文案。
 6. **锁屏没有“忘了 PIN”入口**（架构 2027-01-01 裁定）：不加找回/重置/跳过，屏上也不写那句；表里没有、屏上就不应该有。
 7. 表里的**数字都是示例**（倒计时 `0:25`、频道数 `1,026`、项目数 `42 items`）：壳一律用 hub 返回的值。
+8. **两个 `Can’t open this on the TV` 共用同一个标题**（`INTENT_UNRESOLVED` / `BACKGROUND_BLOCKED`）：失败的是同一件事，正文说原因与怎么办。两条都是 `Back`、不新开屏、**关掉后焦点留在原来那张卡**（`V0.2-WIRE §5.2/§5.3`）；**hub 不自动重试**（`BACKGROUND_BLOCKED` 尤其不能重试：电视没回到桌面时重试依旧会被拦）。
+9. **`INVALID_REQUEST` / `UNSUPPORTED_OP` 不上屏**：它们是 hub ↔ 设备之间的协议层防御（`POST /d1/execute` 收到空 `uri`+空 `package`、或不是 `open_intent` 的 op 时的 `400`，`V0.2-WIRE §5`）。用户永远看不到这两词；真遇到就是 bug，只进 hub 日志（同 `TIMEOUT` / `PERMISSION_DENIED` / `UNKNOWN` 这类协议层错误码的处理：对用户就当「连不上」，走上面 `Can’t reach <设备名>` 那一行）。
+10. **`BACKGROUND_BLOCKED` 的运维/QA 备注（不进 UI）**：设备上需要 `adb shell appops set com.speedtv.launcher SYSTEM_ALERT_WINDOW allow` 才能后台拉起；这句只写在这里，**不上屏**。
