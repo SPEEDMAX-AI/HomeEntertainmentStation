@@ -165,8 +165,46 @@ What the sign-off walk has to cover (each on `afd8513`):
 | podcast detail | (none — home stayed up) | **not captured: the hold on a podcast card did not open a detail page**, with `shell:focus` proving a podcast card (`kind=item row=podcast:shows item=6d051866…`) before the hold |
 | artless detail (live channel) | `04-04-artless-detail.png` | **the veil is drawn** — wallpaper behind the panel sits under the R4 #38 gradient; title `Acapulco Shore US`, kind `live`, `Play` focused, *"Track choice happens in the playback menu."*, top bar `STATION · Search · Settings · ● Online · 18:28`. **The poster column is an empty dark box** — the `#53` half, not in this build. So the *"no veil"* half of design's `01-04` fail **does not reproduce**: `01-04` on `95e1daf` was the plugin tab page |
 | photo album detail | `05-05-photo-album.png` | **not clean — series vocabulary on a photo album** (see below). The frame: real cover photo (children at the beach) on the left, title `2025 Summer Trip`, `Play` focused, veil drawn, top bar `STATION · Search · Settings · ● Online · 18:30`, ten photo rows (`01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun` … `10 - Photo 10`), *"Track choice happens in the playback menu."* Hold worked because albums are in the actionable list (`kind=music row=photo:albums item=201c7c75…`) |
-| music: artists children page (not the album detail) | `06-06-music-album.png` | **not the detail page** — this reads as `Page::Children` for the `music:artists` card `Ariana Grande`: the title sits at the left margin (no poster column), no meta line, no `Play`, no *"Track choice…"* line, no veil; one text row `petal – the complete live album` (the artist has exactly one album in the library). That is the **tap** path (`Confirm::OpenChildren`), not the 0.9 s hold — a hold would have produced `Page::Detail` with the `artist` meta line and the `Episodes` tab like the photo album. **Music album detail still uncaptured.** Not a defect on its own; if a 0.9 s hold really landed on this page, that is a separate question (hold on an artist card → children page) that needs the tap/hold journal lines |
-| home card two-line with a real subtitle · photo view · music album detail · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+| music: artists children page (not the album detail) | `06-06-music-album.png` | **not a defect** — `Page::Children` for the `music:artists` card `Ariana Grande`, reached by a **tap** (the release line confirmed it was `bash ~/ydo.sh 28`, not a hold): title at the left margin (no poster column), no meta line, no `Play`, no *"Track choice…"* line, no veil; one text row `petal – the complete live album` (the artist has exactly one album in the library) |
+| music album children page | `07-07-music-album-children.png` | `Page::Children` from a tap (a first 900 ms hold landed here once, the retry opened the detail): no group heading and **no count** — the ruled `Albums · N albums` is #60 territory |
+| music album detail | `08-08-music-album-detail.png` | **not clean — two shell layout/copy findings** (hold 1.2 s on a `music:albums` card `06c4221d…`): cover at the left (2:3), `Play` focused, twelve-track list, veil drawn, top bar `STATION · Search · Settings · ● Online · 18:36`. **The title `Dune Part Three (Original Motion Picture Soundtrack)` clips off the right edge** with no wrap and no ellipsis — and drags the whole column with it (the track rows also run past the right edge); series copy again: `album · 1 seasons`, tab `Episodes`, *"Track choice happens in the playback menu."* (#60) |
+| photo album children page | `10-10-photo-album-children.png` | **not clean — row titles overflow their plates** (see below) and no heading/count (`Photos · N photos` is the ruled target, #60). List drawn over the bright mosaic (no veil — correct for `Page::Children`), title `2025 Summer Trip` at the left margin, rows `01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun` … `07 - Les Pyrénées 10`; row 01 and row 03 (`Bathing Boxes. Brighton Vic.Aust`) run past their plate onto the wallpaper |
+| tapping a photo row | `11-11-photo-open-notice.png` | **the photo view is unreachable** (see below) and the notice is **in Chinese**: `这个条目没有可以打开的幻灯` + `Back`, top bar `STATION · Search · Settings · ● Online · 18:38` |
+| photo album detail (hold) | `12-12-photo-album-detail.png` | the same screen as `05`: poster, `Play` focused, ten rows, `album · 1 seasons` / `Episodes` / `Track choice…` (#60) |
+| home card two-line with a real subtitle · photo view · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+
+### Photo view is unreachable on `afd8513` — hub + shell, both halves measured
+
+1. **No action is advertised for a photo album, so the slideshow can never be requested.**
+   `GET /v1/home` → the `photo:albums` row: every item `kind: album`, **`actions: []`**;
+   `GET /v1/items/<albumId>` → `primary: null`, `item.actions: []`. The shell's confirm on the
+   Detail page takes `detail.primary` / `detail.item.actions.first()` — both none →
+   `action.is_empty()` → **silent return**: pressing Enter on the focused `Play` makes no sound, logs
+   no `shell:action_sent`, sends no request (journal silent; `/v1/sessions` `[]`, `mpv=0`).
+   Yet the hub **would** answer: `POST /v1/action-plans {itemId: <albumId>, action: "open"}` →
+   `steps: [{op: "play", params: {openWith: {how: "slide"}, orderedIds: […10 ids…]}}]`.
+2. **A single photo advertises `open` and the plan fails.** `GET /v1/items/<albumId>/children`
+   item 0: `kind: "photo"`, `actions: ["open"]`, `runnable: {ok: false, reasonCode:
+   "unsupported-format"}`; `POST /v1/action-plans {itemId: <photoId>, action: "open"}` →
+   `{"error":{"code":"NOT_PLAYABLE","message":"这个条目没有可以打开的幻灯"}}` — the `11` notice.
+
+So the slideshow plan exists but nothing offers it, and the offered photo action fails. The photo
+*view* screen is recorded as **blocked by this defect, not a missing shot**. Hub (advertise/plan) +
+shell (Play's silent no-op on a detail with no action).
+
+**Copy note in the same frame**: the `NOT_PLAYABLE` message is **Chinese** in an otherwise English
+UI — the shell shows the hub's message verbatim; hub copy (same family as #54's plugin strings).
+
+### Two layout findings on `afd8513` (shell)
+
+- **`Page::Detail` long title clips off the right edge** (`08`): the title div has no wrap, no
+  ellipsis and no max width (`column = column.child(div().text_size(PAGE_TITLE_SIZE)
+  .font_weight(BOLD).child(item.title))`), so a title longer than the screen widens the column past
+  the viewport — and the season/version rows below stretch with it, ending off-screen. The wall
+  solved the same class with #43's clamp; the detail header has none.
+- **`Page::Children` rows: titles overflow their plate** (`10`): the row is a rounded `surface`
+  plate with `px(18) py(12)` and a plain text child (`render_children`), no max width and no clip —
+  row 01 and row 03 run past the plate onto the wallpaper. Both are shell layout, not copy.
 
 ### Third shell/hub finding — a photo album's detail wears the series copy (**R4 #60**)
 
