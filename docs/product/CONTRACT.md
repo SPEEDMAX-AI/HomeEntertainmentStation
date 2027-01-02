@@ -96,6 +96,8 @@ HomeTab { pluginId, title }
 
 启动器自己只决定几何与焦点。焦点身份必须带行维度：`FocusId.Item(rowId, itemId)`。焦点落在 widget 上时用 `FocusId.Widget(pluginId)`，不得复用某一行的 `rowId`。
 
+顶栏从左到右：品牌字、已启用的插件 tab、Search、Settings。Search 与 Settings 是两个带名字的可聚焦项，Settings 在 Search 右侧。Online 和时钟不可聚焦。开机默认焦点仍是内容行第一张，按上才进入顶栏。来源不是 tab。没有启用插件时不出现 tab。Menu 仍打开快捷菜单。
+
 壳在本地保留最后一份 `HomeSnapshot`（含写入时间）。hub 不在线时用这份快照只读画出首页，确认键不可用，并标明离线。超过 10 分钟没连上 hub，清空快照，只留「后端没起来」。这是为了满足「后端不在线也能画出首页」，不是让壳自己变数据源。
 
 ### 1.5 协议面（来自 04）
@@ -197,7 +199,7 @@ Component { id, version, runtime: oci|vm|systemd, ports, devices, dataDir,
 | A20 | `hosting` 装不下多种运行时 | 07 提醒 | 采纳：`hosting` 可为空/多值（仅索引的库源不属于任何一个运行时） | 同一库源可能既能本机跑又要切源 |
 | A21 | 条目状态与 `userState` 会不会混 | 02 的提请注意 | 写死：`state`（家居设备）、`runnable` / `installed`（游戏）是连接器产出的**条目状态**，与 hub 组装的 `userState` 分开放 | 否则容易实现成「连接器上报进度」，正好违反 PRD 3.6 |
 | A22 | 主屏要不要 widget、要不要 tab | 01 曾把来源 tab 删掉，并把 widget 板列为未拍板 | 来源 tab 仍然不做。插件 tab 和插件 widget 要做，字段见 1.4、1.7。旧的 Android widget 板不进主屏 | 产品已定（`PRD.md` §5.8）。widget 若塞进 `rows[].kind`，会和「空行不显示、行由 hub 排序」缠在一起 |
-| A23 | 外观放哪 | 01 把壁纸放在顶栏焦点上 | 外观是 hub 上的一份配置（1.6），入口只在设置里，不占首页默认焦点 | 产品已定（`PRD.md` §5.3）。顶栏上的壁纸按钮会违反「设置不在默认焦点路径上」 |
+| A23 | 外观放哪 | 01 把壁纸放在顶栏焦点上 | 外观仍是 hub 上的一份配置（1.6）。顶栏有 Search，其右侧是 Settings；开机默认焦点仍是内容第一张。壁纸按钮不在顶栏 | 产品已定（`PRD.md` §5.3、§12.2 第 9 条）。Settings 可聚焦，但不占默认焦点 |
 | A24 | 改名后进度还在不在 | 验收 8 要求改名不丢；05 用路径当 id | 持久 id 是 hub 分配的 UUID，指纹认回改名，路径只在 offer 上（1.1） | 按路径做 id，改名就是新条目，验收 8 必然失败 |
 | A25 | 插件界面用什么跑 | 1.7 曾把格式留给架构师 | 声明式 JSON，无插件进程，另加 `data` 权限（1.7） | 两端要渲染同一份；没有插件进程，崩溃才不会打断播放 |
 | A26 | 家里已有的库算哪一类 | 既不是自有文件，字节也不在 hub | 新增 `remote-library`（1.3） | 否则会把 Jellyfin 做成「hub 再存一份文件」 |
