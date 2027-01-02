@@ -1,6 +1,6 @@
 {
   "id": "library-tab",
-  "title": "全部影片",
+  "title": "Library",
   "provides": ["tab"],
   "permissions": ["read-library", "display"]
 }
