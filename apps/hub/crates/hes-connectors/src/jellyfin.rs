@@ -698,6 +698,40 @@ impl Connector for RemoteConnector {
             .iter()
             .filter_map(|item| candidate_for(item, self.flavour.id()))
             .collect();
+        // A multi-version title only shows its other versions on the item itself. Measured on
+        // Emby 4.10.3: the same movie (`Caminandes - Llama Drama`, id 78) answers **two**
+        // `MediaSources` from `GET /Users/{id}/Items/78`, while every list endpoint (`/Items`,
+        // even with `Ids=78&Fields=MediaSources`) trims `MediaSources` to the primary one. So a
+        // playable item is read once more, and only when that call fails does the single offer
+        // from the list stand.
+        let base_url = config.base_url.trim_end_matches('/').to_owned();
+        for item in &items {
+            let Some(id) = item.get("Id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(candidate) = candidates.iter_mut().find(|candidate| {
+                candidate.external_ids.get(self.flavour.id()) == Some(&id.to_owned())
+            }) else {
+                continue;
+            };
+            if !matches!(
+                candidate.kind,
+                ItemKind::Movie | ItemKind::Episode | ItemKind::Video
+            ) {
+                continue;
+            }
+            if ctx.is_cancelled() {
+                break;
+            }
+            let detail_url = format!("{base_url}/Users/{user_id}/Items/{id}?Fields=MediaSources");
+            let Ok(detail) = self.json(&detail_url, &self.auth_headers(&token)) else {
+                continue;
+            };
+            let offers = play_offers(&detail, id, self.flavour.id());
+            if !offers.is_empty() {
+                candidate.offers = offers;
+            }
+        }
         candidates.sort_by(|a, b| a.native_key.cmp(&b.native_key));
         Ok(candidates)
     }
