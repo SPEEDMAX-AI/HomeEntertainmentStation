@@ -128,7 +128,7 @@ impl HubClient {
 
     /// `GET /v1/items/<id>` (V0.2-WIRE §7.2): what the detail page draws. A hub without the
     /// endpoint answers 404, which is an error here - the caller treats it as "no detail".
-    pub fn item_detail(&self, id: &str) -> Result<ItemDetail, ClientError> {
+    pub fn item_detail(&self, id: &str) -> Result<crate::detail::ItemDetail, ClientError> {
         self.get_json(&endpoints::item(id))
     }
 
