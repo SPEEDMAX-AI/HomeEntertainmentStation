@@ -181,10 +181,12 @@ reads and the row-by-row verdicts are in `R4-joint-check.md` §0c.
 
 That round also raised one observation — home card titles clip mid-word with no ellipsis after #43's
 two-line clamp — which the manager ruled a row: **#74** (merged into `70e75c9`, design confirmed).
-`R4-joint-check.md` §0c–§0d carries the rest: **#57 closed** (ruled (a), not a defect); **#62 / #72 /
-#68 / #74 merged into `70e75c9`**; **#73 verified on device at `8516bbe`**; **#69 re-triaged as a
-fixture asset** (the blank `Sintel` card is Emby's own near-white 19 551-byte poster, not a refused
-one) so the `S`-tile shot is no longer owed; **#61's shell half `2f46b17` in `待合` under a
-conditional gate** (its closure evidence is the on-device dialog shot); **#71 `ab3f983`** docs-only
-gated; **#75** opened for the hub (`missing-core` / `missing-bios` 409s need the English
-`title`/`body` from `FAILURE-COPY.md` note 14). Owed shots for the next install are listed there.
+`R4-joint-check.md` §0c–§0e carries the rest: **#57 closed** (ruled (a), not a defect); **#62 / #72 /
+#68 / #74 verified on device at `70e75c9`**; **#73 verified on device at `8516bbe`**; **#69 re-triaged
+as a fixture asset** (the blank `Sintel` card is Emby's own near-white 19 551-byte poster, not a
+refused one) so the `S`-tile shot is no longer owed; **#71 `ab3f983`** docs-only, merged; **#75
+`27f1930`** merged into `e98f87d` (not installed — its 409 `curl` is owed); and **#61 reopens**: its
+shell half `2f46b17` is installed on `505f140`, but the closure shot cannot be taken because no route
+on this build opens a single photo's detail (`search_target` / `list_target` return `Edge` for a
+non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, and #61's dialog shot once a
+shell fix opens a photo's detail from search.

@@ -499,32 +499,26 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state after the `5552456` round — `origin/dev` `78a1652b` (architect, 2027-01-03)
+### Row state at `origin/dev` `e98f87d` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
 | **#57** | **closed** — ruled (a): not a defect. Shell withdrew the repro (`088a06d` not merged); my reading at 1920×1080 agrees (does not reproduce, `06-05`) |
-| **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **merged into `70e75c9`, being installed** — the four shell-only rows went through on the manager-authorised fallback (the architect viewed each shot and recorded the pass; design has since confirmed all four) |
-| **#74** | opened from the clamp observation in `06-05`: clamped two-line card titles cut mid-word with no ellipsis (fixed with a `shape_text`-measured ellipsis). **Design confirmed the pass.** Owed shot on `70e75c9`: the ellipsis on the second line at full size. Must not have delayed #61 / #68 / #69 / #72 |
-| **#73** `4fc63f3` → `2d67994` | **verified on device `8516bbe`** — see `## 0d`. The photo album carries no `open` offer again until a slideshow view exists |
-| **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** — see `## 0d`. The shell guard stays merged on its unit tests; **the `S`-tile shot is no longer owed** |
-| **#61** shell half `2f46b17` | **gated, in `待合` under a conditional gate** (rebased onto `70e75c9`; `41120b7` superseded) — rides the build after `70e75c9`; **its closure evidence is QA's dialog shot** on that build (search `01 - Red Roof` → hold OK → photo detail → Enter); **if the dialog is missing or wrong, the row reopens** |
-| **#71** `ab3f983` | design, **docs-only**, gated (in `待合`) |
-| **#75** (new, **hub**) | `missing-core` / `missing-bios` 409s carry no English `title` / `body` yet. Design delivered the copy in `FAILURE-COPY.md` note 14 — `<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.` The hub line has the row. **No design gate, no screenshot**: the check is a `curl` of the 409 body (`title` / `body` / `message`) |
-| **#63**, **#70** | installed on `5552456`, **not exercised**. The cheap closure path: one failing plan (an item whose file is missing, so `plan` refuses) plus one screen carrying a known plan failure |
+| **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **closed — verified on device `70e75c9`** (`## 0e`). The four shell-only rows went through on the manager-authorised fallback; design has confirmed all four |
+| **#73** `4fc63f3` → `2d67994` | **verified on device `8516bbe`** — see `## 0d` |
+| **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** — see `## 0d`; the `S`-tile shot is no longer owed |
+| **#61** shell half `2f46b17` → merged `505f140` | **REOPENED** — installed on `505f140`, but its closure shot **cannot be taken**: no route on this build opens a single photo's detail, so the dialog is unreachable (`## 0e`). The shell half does what it says (`Play` withheld when there is no action, a slideshow plan chimes `edge`); the fix is for `hold::search_target` / `hold::list_target` to open a non-runnable item's detail (shell) |
+| **#71** `ab3f983` → merged `c26b838` | design, **docs-only** — in the `505f140` build |
+| **#75** `27f1930` → merged `e98f87d` | **hub, merged, not installed** — `missing-core` / `missing-bios` 409s now carry the English `title` / `body` from `FAILURE-COPY.md` note 14 (`<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.`). **Still owed: a `curl` of the 409 body (`title` / `body` / `message`)** |
+| **#63**, **#70** | installed, **still not exercised** — the cheap close (one failing plan plus one screen carrying a known plan failure) was not done in this round |
 
-**Owed shots for the `70e75c9` install** (architect, 2027-01-03):
+**Still owed on the next install:**
 
-1. a **live channel's detail** — the guide line + progress bar + `Next …` (**#68**);
-2. the **long-clamped card title**, full size, second line ending in `…` (**#74**);
-3. on the build **after `70e75c9`** (carries #61's shell half): the **dialog shot** — search
-   `01 - Red Roof` → hold OK → photo detail → Enter (**#61**; the row reopens if the dialog is
-   missing or wrong);
-4. a cheap **#63 / #70** close: one failing plan plus one screen carrying a known plan failure;
-5. the **`curl` of a `missing-core` / `missing-bios` 409 body** once the hub line lands (**#75**).
-
-**Dropped from the list:** the `Sintel` `S` tile (that card is Emby's own near-white poster, `## 0d`)
-and the photo-album `no-action` / no-`Open` pair (verified on device at `8516bbe`, `## 0d`).
+1. **#75's `curl`** of a `missing-core` / `missing-bios` 409 body (`title` / `body` / `message`);
+2. a cheap **#63 / #70** close: one failing plan (an item whose file is missing, so `plan` refuses)
+   plus one screen carrying a known plan failure;
+3. **#61** once a shell fix opens a photo's detail from search: the dialog shot — search `beach` →
+   hold OK → photo detail → Enter (note: `red roof` returns `No results.` on this VM's fixtures).
 
 ## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
 
@@ -552,6 +546,56 @@ Emby holds, so #69's shell guard (`asset` errors on non-2xx, `poster::image_sign
 reached** — the shell draws the valid, near-white JPEG it is given. **Fixture asset, not a shell
 defect**; the guard stays merged on its unit tests, and the `S`-tile shot is no longer owed.
 
+
+## 0e. `70e75c9` and `505f140` on device — #62 / #72 / #68 / #74 verified; #61 reopens
+
+```
+hub:start         t=0   commit=70e75c9
+shell:first_frame t=212 commit=70e75c9   (rollback ~/hes-backup/70e75c9-20270102-114636)
+
+hub:start         t=0   commit=505f140
+shell:first_frame t=239 commit=505f140   (rollback ~/hes-backup/505f140-20270102-115251)
+```
+
+Both at 1920×1080, lock `{false,false,false}`, sessions `[]`, mpv 0. Frames in `signoff-70e75c9/` and
+`round-505f140/` (release line); **QA opened the #74, #62/#72, #68 and #61 frames**.
+
+| row | verdict | frame / basis |
+|---|---|---|
+| **#74** | **closed** | `03-01b-home-music-rows.png` — `KPop Demon Hunters (Soundtrack from the Netfl…` and `Margarita, que tu cuento valga la pena (Soundtrack…` end with `…` on line two; `Dune Part Three (Original Motion Picture Soundtrack)` and `petal – the complete live album` still fit |
+| **#62** | **closed** | `05-02b-music-album-detail.png` — the long title wraps to two lines inside the frame and the track plates stay bounded to the column; `07-04-photo-children-rows.png` — rows 01 and 03 single-line inside their plates |
+| **#72** | **closed** | the `Track choice happens in the playback menu.` line is gone from the album detail (`05-02b`) and the live detail (`08-05`) |
+| **#68** | **closed** | `08-05-live-detail.png` — `AccuWeather NOW (1080p)`, `Channel`, `Play` focused, **`AccuWeather All Night` + progress bar + `Next AccuWeather Weekend`**, `A` poster tile, veil drawn |
+| **#61** | **REOPENED** | the closure shot cannot be taken — see below |
+| **#71** | in the build (docs-only) | `c26b838`; nothing to shoot |
+| **#75** | **merged `e98f87d`, not installed** | its 409 `curl` stays owed |
+| **#63**, **#70** | **still not exercised** | the cheap close was not done this round |
+
+**#61 reopens — no route opens a single photo's detail.** The named route was search → hold OK →
+photo detail → Enter. `red roof` returns `No results.` on this VM's fixtures (no photo by that
+title), so the probe used the real photo results for `beach`: `01 - Menorcan Beach - Aug 1990 - The
+Kids Idea of Fun`, `05 - Beach`, `mangrove-beach` (`04-03-search-beach.png`, QA opened). Then:
+
+- **hold OK on a photo result** → the focus ring lands on the card and **no detail opens**
+  (`05-04-photo-detail.png` is the same screen), `shell:sound name=edge` ×3;
+- **short Enter** on the same result → nothing at all: no sound, no `shell:` line for 60 s, no state
+  change.
+
+Code path: `held_detail_target` → `hold::search_target` returns `Edge` when `!item.is_runnable()`, and
+an album's children list applies the same rule (`hold::list_target` → `entry.actionable`). Since a
+photo is `runnable: {ok: false, reasonCode: "unsupported-format"}`, #61's dialog
+(`failure::unsupported_format_copy` in the detail confirm → `Page::Error`) is reachable only from a
+**detail page**, and no route on this build opens one for a photo. The shell half `2f46b17` does what
+it says — no `Play` when there is no action, a slideshow plan chimes `edge` — but the **row reopens**;
+the fix is for `search_target` / `list_target` to open the detail for a non-runnable item (shell),
+since the detail is exactly where the F-39 notice belongs.
+
+**Observation, not a row:** search result captions are drawn straight over the bright mosaic with no
+plate (`04-03`) — `05 - Beach` / `Photo` over the striped tile is barely legible, `mangrove-beach` on
+the light grey tile thin. Readability note for the shell line; not filed.
+
+**Observation, unchanged:** a 1.3 s hold on the music album landed on `Page::Children` once; a 1.6 s
+retake gave the detail — the same intermittency noted on `afd8513`. Not filed.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
