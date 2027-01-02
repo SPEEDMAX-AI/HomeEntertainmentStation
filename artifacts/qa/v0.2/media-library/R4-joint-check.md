@@ -158,6 +158,7 @@ What the sign-off walk has to cover (each on `afd8513`):
 
 | screen | shot in `shots-signoff-afd8513/` | read |
 |---|---|---|
+| **display mode** | `xrandr` on `vm-qa`: **1817×1251 (aspect 1.453)**; every frame is 1568×1079 (×0.863) | **the whole walk is on this mode, not 1920×1080** — record the mode in the frame notes; the right-edge items (#62 title, the keyboard's last column, #57 overlap) are re-measured once **#66** lands |
 | cheap facts (no shot) | — | `/v1/plugins` = `[]` and `~/.local/share/hes/plugins` has 0 entries (both example plugins gone); `/v1/items/all/children` = **63 cards — movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** |
 | home top | `01-01-home-top.png` | **not clean — 4 `查` view-all tiles in frame** (one per visible row: Continue watching, Recently played, Live TV · Animation, Live TV · Classic). Otherwise: top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction`), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`). All titles one line and clear of the row heads in this settled frame. |
 | wall | `02-02-wall.png` | **clean** — `All 63`; **12 tiles, two rows of six** (before #43 the wall fitted fewer) with **one-line ellipsized titles** (`Aakasamlo Ok…`, `Avengers: Doo…`, `Backyard Frien…`, `Between 2 Fam…`, `Blender Shorts…`, `Bad Monkey`, `Balatro` …) and **no subtitle under the tiles**; focus ring on tile 1; **no `B` placeholder** — `Backyard Frien…` now carries a real 2:3 poster, the Steam tiles show CDN posters. One frame covers #43's clamp on the wall side, 0 poster-less at 63 cards, 12-tile density |
@@ -171,7 +172,17 @@ What the sign-off walk has to cover (each on `afd8513`):
 | photo album children page | `10-10-photo-album-children.png` | **not clean — row titles overflow their plates** (see below) and no heading/count (`Photos · N photos` is the ruled target, #60). List drawn over the bright mosaic (no veil — correct for `Page::Children`), title `2025 Summer Trip` at the left margin, rows `01 - Menorcan Beach - Aug 1990 - The Kids Idea of Fun` … `07 - Les Pyrénées 10`; row 01 and row 03 (`Bathing Boxes. Brighton Vic.Aust`) run past their plate onto the wallpaper |
 | tapping a photo row | `11-11-photo-open-notice.png` | **the photo view is unreachable** (see below) and the notice is **in Chinese**: `这个条目没有可以打开的幻灯` + `Back`, top bar `STATION · Search · Settings · ● Online · 18:38` |
 | photo album detail (hold) | `12-12-photo-album-detail.png` | the same screen as `05`: poster, `Play` focused, ten rows, `album · 1 seasons` / `Episodes` / `Track choice…` (#60) |
-| home card two-line with a real subtitle · photo view · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
+| top-bar frame | `13-13-home-scrolled-topbar.png` | `STATION · Search · Settings · ● Online · 18:41` on a settled scrolled home — clean bar; #57 overlap and three stale `查` tiles (#56) are in the rest of the frame |
+| continue watching | `14-14-continue-watching.png` | `Continue watching 1` with `Sintel` focused. **Not seeded in this window**: progress `42000/120000 ms` is the leftover F-42 stop point and today's hub journal has no `Sintel` line |
+| games row | `15-15-games-row.png` | `Recently played 2` (`Balatro`, `Split Fiction`, real covers) — **there is no all-games row** (see below); `Live TV · Animation` carries the real two-line subtitle `Anime x HIDIVE` / `Farming Life in Another World`; **the `Sintel` card is a blank white rectangle** (see C); four `查` tiles in frame |
+| search page | `16-16-search.png` | **not clean — the on-screen keyboard overflows the right edge**, the rightmost column of every row (`O`/`P`, `K`/`L`, `M`, backspace, `Done`) is clipped (see D) |
+| search with `dune` typed | `17-17-search-query-dune.png` | query typed via `ydotool type` (not the cells) → **no results shown**; the `Done` submit cell is the clipped one |
+| settings | `18-18-settings.png` | **clean** — `Content sources · Appearance · Plugins · Apps · Lock screen (Off)`, focus on `Content sources`, clean top bar |
+| movie detail re-shot | `19-19-movie-detail.png` | **clean** — poster, `Sintel`, `2010 · Movie`, `Sintel open movie project`, `Play` focused, veil drawn, clean top bar |
+| live + EPG detail | `20-20-live-detail.png` | live channel 19 `Anger Management Channel (1080p)`, empty dark poster box (#53, not in this build), `Play` focused; **no EPG drawn on the detail** although the item carries `live.now`/`live.next` (see E); wallpaper bright here vs `04` dimmed and the title larger (see G) |
+| series detail re-shot | `21-21-series-detail.png` | **clean** — `Bad Monkey`, `2024 · Series · 2 seasons · Comedy, Crime`, synopsis, `Continue S01E01` focused, `Season 1`/`Season 2` tabs, 8 episode rows, veil drawn (re-confirms `07-06` on this build) |
+| home card two-line subtitle | `22-22-home-card-two-line-subtitle.png` | **the two-line subtitle renders** — `Anime x HIDIVE` / `Farming Life in Another World`, `Beverly Hillbillies` / `The Beverly Hillbillies`, EPG progress bars present; #57 overlap severe (every row head over the cards below) and four `查` tiles (#56) |
+| lock | not shot | **not taken on this build** — needs the K-group procedure (PIN set + lock on, then `lock.json` delete + hub restart); not left on the VM after the walk |
 
 ### Photo view is unreachable on `afd8513` — hub + shell, both halves measured
 
@@ -205,6 +216,47 @@ UI — the shell shows the hub's message verbatim; hub copy (same family as #54'
 - **`Page::Children` rows: titles overflow their plate** (`10`): the row is a rounded `surface`
   plate with `px(18) py(12)` and a plain text child (`render_children`), no max width and no clip —
   row 01 and row 03 run past the plate onto the wallpaper. Both are shell layout, not copy.
+
+### Second half of the `afd8513` walk — new findings and notes
+
+**A. No all-games row on home** (`15`). `GET /v1/sources` → `steam active 6`; `/v1/home` has
+**only** `Recently played` (2 items — `Balatro`, `Split Fiction`, the two games with a `LastPlayed`).
+The hub has no games row other than `ROW_RECENT_GAMES` (`hes-hub/src/home.rs::recent_game_entries`
+— played games only), so the four unplayed Steam items (`ANIMAL WELL`, `ELDEN RING`, Hollow Knight:
+Silksong, Clair Obscur: Expedition 33) appear only through the `all` row / wall. **Whether a
+games row should exist is a design/manager ruling** — the walk expected "6 real games" on home.
+
+**B. A `Sintel` home card renders as a blank white rectangle** (`15`) — **R4 #69** — although the
+poster URL
+answers `200 image/jpeg 720×1080` and the detail page (`19`) draws Sintel's poster fine — a poster
+paint/cache issue on the home card, shell. (The same card showed its poster in `01`.)
+
+**C. The search keyboard overflows the right edge** (`16`): the rightmost column of every row
+(`O`/`P`, `K`/`L`, `M`, backspace, `Done`) is clipped, so the `Done` submit cell cannot even be
+focused; a typed query `dune` shows **no results** (`17`). Shell layout — **but read the geometry
+caveat (F) first**: this is one of the things that may be an artefact of the 1817×1251 screen.
+
+**D. `lock` not shot** on this build: the K-group procedure (PIN set + lock on, then `lock.json`
+deleted and the hub restarted) was not left on the VM after the walk — recorded as **not captured**,
+not as a defect.
+
+**E. The live detail draws no EPG** (`20`) — **R4 #68** — although `GET /v1/items/<id>` carries
+`live: {now: {title: "Anger Management", startsAt 10:36:13Z, endsAt 11:01:17Z, progressMs: 688943},
+next: {…}}`; the **card** draws it (`22`, `15`). L6 describes the card only — a design question.
+
+**F. The walk's display is 1817×1251 (aspect 1.453), not 1920×1080** — **R4 #66** — `xrandr` on `vm-qa`; every
+frame is 1568×1079 = that screen × 0.863. Anything that overflows to the right (the keyboard's last
+column, long titles) sits on a canvas **18 % wider than 16:9**, so **confirm the keyboard and the
+detail-title clip on a 1920×1080 display before those become rows**.
+
+**G. The artless detail renders two ways** — **R4 #67** — `04` (`Acapulco Shore US`): wallpaper dimmed, title
+≈44 px · `20` (`Anger Management Channel (1080p)`): mosaic at full brightness, title ≈1.7× larger.
+Both stable on retake. Either a fade that does not settle or a layout difference by title length —
+look at it with the detail-width row (`#62`).
+
+**H. Continue-watching is leftover, not seeded**: `Sintel` progress `42000/120000 ms` is the F-42
+stop point; today's hub journal has no `Sintel` line (recorded so the row is not read as a fresh
+play).
 
 ### Third shell/hub finding — a photo album's detail wears the series copy (**R4 #60**)
 
@@ -296,6 +348,14 @@ these tiles are on it** — the sign-off line has to say so.
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
 | **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
+| **#66** | the VM display is **1817×1251 (aspect 1.453)**, not 1920×1080 | **environment line, awaited** — put `vm-qa` on 1920×1080 or document the kept mode; then QA **re-measures on that mode**: #62's right edge, the keyboard's last column, the #57 overlap — and records the mode in the frame notes. #62 stays open regardless (the code has no clamp in `render_detail`) |
+| **#67** | the artless detail renders **two ways** on one build (`04` dimmed wallpaper + ≈44 px title vs `20` full-brightness mosaic + ≈1.7× title; retake byte-identical) | **open, shell** — contradicts #53's "veil was already drawn", so shell investigates first, then screenshot + design `pass` |
+| **#68** | the live detail draws **no EPG** although `/v1/items/<id>` returns `live.now`/`live.next` | **open, shell** (the card draws it — `15`, `22`) |
+| **#69** | the `Continue watching` `Sintel` card is a **blank white rectangle** although its poster URL returns 200 / 720×1080 JPEG | **open, shell** — triage: shell artwork cache/decode vs the hub-proxied bytes (the same card drew its poster in `01`, and the detail `19` draws it) |
+
+**Recorded without a row:** `steam` `active` with 6 items but home only `Recently played 2` / **no all-games row** — noted against **R6 #3** (the live caps + Films/Series rows row); and the **lock screen is the one screen not shot** on `afd8513` (needs PIN + lock enabled, then `lock.json` delete + hub restart) — it stays on the shoot list.
+
+**Design line is back** (`design/screens-2` `e6e41d3` gated, 67/67 frames identical on re-run), so **design `pass` is the normal gate again** for new shell layout/art rows (#62, #67, #69 …); the manager's copy ruling above still stands for the strings it named.
 
 **Copy now ruled by the manager, not pending on design** (2027-01-03: the design line is blocked), so
 design's `pass` is no longer a closing condition for #53 and #56's shell half — closing is *installed
