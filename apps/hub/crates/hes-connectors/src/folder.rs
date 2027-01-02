@@ -187,6 +187,21 @@ impl Connector for FolderConnector {
                         series_name.clone(),
                     );
                     series.offers.clear();
+                    // R4 #42: the show's own metadata lives in `tvshow.nfo` in the show directory
+                    // (the Jellyfin/Emby/Kodi standard name; read with the same reader an
+                    // episode's `.nfo` uses). Without one the card keeps what it had - the name
+                    // from the directory and nothing else.
+                    let show_nfo = show_dir.join("tvshow.nfo");
+                    if show_nfo.is_file() {
+                        let (nfo_title, nfo_year, nfo_plot, _runtime, nfo_genres, _ids) =
+                            read_nfo_file(&show_nfo);
+                        if let Some(title) = nfo_title {
+                            series.title = title;
+                        }
+                        series.release_year = nfo_year;
+                        series.overview = nfo_plot;
+                        series.genres = nfo_genres;
+                    }
                     // The series card takes the cover sitting in the show directory (the same
                     // cover file rules albums and photo albums use), so the card is not the one
                     // blank entry in a row of posters. That directory is the show, not the season

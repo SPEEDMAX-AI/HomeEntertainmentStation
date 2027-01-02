@@ -175,6 +175,82 @@ fn two_season_directories_under_one_show_are_one_series() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// R4 #42: the series card reads the show's own metadata from `tvshow.nfo` in the show directory
+/// (the Jellyfin/Emby/Kodi standard name). Episodes keep their own per-file metadata; a show
+/// without `tvshow.nfo` stays exactly as it was (name from the directory, nothing else).
+#[test]
+fn a_show_directory_with_tvshow_nfo_gives_the_series_its_metadata() {
+    let root = temp_dir("tvshow-nfo");
+    let show = root.join("Bonanza");
+    let season = show.join("Season 01");
+    fs::create_dir_all(&season).unwrap();
+    fs::write(season.join("Bonanza.S01E01.mkv"), vec![1u8; 2048]).unwrap();
+    fs::write(
+        season.join("Bonanza.S01E01.nfo"),
+        b"<title>The Pilot</title><plot>An episode plot.</plot>",
+    )
+    .unwrap();
+    fs::write(
+        show.join("tvshow.nfo"),
+        b"<title>Bonanza (show)</title><year>1959</year><plot>A show about a family.</plot><genre>Western</genre><genre>Drama</genre>",
+    )
+    .unwrap();
+
+    // A second show with no tvshow.nfo: the card keeps today's behaviour.
+    let plain = root.join("Plain Show");
+    fs::create_dir_all(&plain).unwrap();
+    fs::write(plain.join("Plain.Show.S01E01.mkv"), vec![3u8; 2048]).unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let mut source = SourceConfig::new(
+        "src",
+        folder::CONNECTOR_ID,
+        "folder",
+        root.to_string_lossy(),
+    );
+    source.library_kind = Some("series".to_owned());
+    let candidates = connector_ref.refresh(&ScanContext::new(source)).unwrap();
+
+    let series_with_nfo = candidates
+        .iter()
+        .find(|c| c.kind == ItemKind::Series && c.native_key.contains("bonanza"))
+        .expect("the show with tvshow.nfo");
+    assert_eq!(series_with_nfo.title, "Bonanza (show)", "tvshow.nfo <title> wins");
+    assert_eq!(series_with_nfo.release_year, Some(1959));
+    assert_eq!(
+        series_with_nfo.overview.as_deref(),
+        Some("A show about a family.")
+    );
+    assert_eq!(
+        series_with_nfo.genres,
+        vec!["Western".to_owned(), "Drama".to_owned()]
+    );
+
+    // Its episode keeps its own per-file metadata.
+    let episode = candidates
+        .iter()
+        .find(|c| c.kind == ItemKind::Episode && c.title == "The Pilot")
+        .expect("the episode");
+    assert_eq!(episode.overview.as_deref(), Some("An episode plot."));
+    assert_eq!(
+        episode.parent_native_key.as_deref(),
+        Some(series_with_nfo.native_key.as_str())
+    );
+
+    // No tvshow.nfo: the directory name is the title and the fields stay empty.
+    let plain_series = candidates
+        .iter()
+        .find(|c| c.kind == ItemKind::Series && c.native_key.contains("plain show"))
+        .expect("the plain show");
+    assert_eq!(plain_series.title, "Plain Show");
+    assert!(plain_series.overview.is_none());
+    assert!(plain_series.release_year.is_none());
+    assert!(plain_series.genres.is_empty());
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 #[test]
 fn a_series_card_takes_the_poster_from_its_own_directory() {
     // QA's material: episodes sit directly in the show directory next to `poster.jpg`.
