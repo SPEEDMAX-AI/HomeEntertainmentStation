@@ -134,16 +134,18 @@ pub const SOURCES_NOTE: &str = "Removing stops scanning. Files are not deleted, 
 /// What the candidate list says when the hub can see no folder to add (WIRE §11).
 pub const NO_CANDIDATES: &str = "No folders to add yet.";
 
-/// V0.2-WIRE §4/§7 and designer `52`: the live source the error dialog is about. The shell draws
+/// V0.2-WIRE §3/§4/§7 and designer `52`: the failed source the dialog is about. The shell draws
 /// `title`, `body` and the button label straight from the hub - it never assembles that copy
 /// itself - together with the id `Try again` sends back to `POST /v1/sources/<id>/refresh`.
-/// Only a `live` source qualifies: a folder or store that failed has its own row on screen 07.
-pub fn live_source_error(sources: &[SourceEntry]) -> Option<(String, SourceError)> {
+///
+/// Every kind counts: a live playlist, an Emby / Jellyfin library and a folder or store alike.
+/// The hub is the one that decides whether a source is in `state == "error"` and words the
+/// notice; the shell only shows what it was given (F-34: a remote source in error must raise
+/// `52`, not just a row reading `Error`).
+pub fn source_error(sources: &[SourceEntry]) -> Option<(String, SourceError)> {
     sources
         .iter()
-        .find(|source| {
-            source.kind == "live" && source.state == SourceState::Error && source.error.is_some()
-        })
+        .find(|source| source.state == SourceState::Error && source.error.is_some())
         .and_then(|source| source.error.clone().map(|error| (source.id.clone(), error)))
 }
 
@@ -344,35 +346,43 @@ mod tests {
     }
 
     #[test]
-    fn only_a_failed_live_source_raises_screen_52() {
-        let live_error = SourceError {
-            title: "Live source is not answering".to_string(),
-            body: "The channels from the last scan still play.".to_string(),
+    fn a_source_in_error_raises_screen_52() {
+        let copy = SourceError {
+            title: "Emby is not answering".to_string(),
+            body: "Emby did not answer. The 43 items from the last scan are still listed, but they cannot play until it is back.".to_string(),
             action: Some("Try again".to_string()),
         };
-        let mut live = source(SourceState::Error, None);
+        let mut remote = source(SourceState::Error, None);
+        remote.id = "emby".to_string();
+        remote.kind = "emby".to_string();
+        remote.error = Some(copy.clone());
+
+        // Any kind of source in error raises it - a remote library (F-34) as much as a playlist.
+        let (id, error) = source_error(&[remote.clone()]).expect("the dialog is due");
+        assert_eq!(id, "emby");
+        assert_eq!(error.title, "Emby is not answering");
+        assert_eq!(error.action.as_deref(), Some("Try again"));
+        let mut live = remote.clone();
         live.id = "live1".to_string();
         live.kind = "live".to_string();
-        live.error = Some(live_error.clone());
+        assert_eq!(source_error(&[live]).map(|(id, _)| id), Some("live1".to_string()));
 
-        // The live source in error: the hub's own copy and the id `Try again` sends back.
-        let (id, error) = live_source_error(&[live.clone()]).expect("the dialog is due");
-        assert_eq!(id, "live1");
-        assert_eq!(error.title, "Live source is not answering");
-        assert_eq!(error.action.as_deref(), Some("Try again"));
+        // The first one in list order wins, and a healthy source in front of it is skipped.
+        let healthy = source(SourceState::Active, Some(13));
+        let mut second = remote.clone();
+        second.id = "jellyfin".to_string();
+        let (id, _) = source_error(&[healthy.clone(), remote.clone(), second]).expect("one is due");
+        assert_eq!(id, "emby");
 
-        // A folder in error has its own row on screen 07; it never raises 52.
-        let mut folder = source(SourceState::Error, None);
-        folder.error = Some(live_error.clone());
-        assert!(live_source_error(&[folder]).is_none());
-
-        // A healthy live source, or one with no `error` object, raises nothing.
-        let mut healthy = live.clone();
-        healthy.state = SourceState::Active;
-        assert!(live_source_error(&[healthy]).is_none());
-        let mut bare = live.clone();
+        // `error` with no notice, or a notice with no error state, raises nothing.
+        let mut bare = remote.clone();
         bare.error = None;
-        assert!(live_source_error(&[bare]).is_none());
+        assert!(source_error(&[bare]).is_none());
+        let mut active = remote.clone();
+        active.state = SourceState::Active;
+        assert!(source_error(&[active]).is_none());
+        assert!(source_error(&[healthy]).is_none());
+        assert!(source_error(&[]).is_none());
     }
 
     #[test]

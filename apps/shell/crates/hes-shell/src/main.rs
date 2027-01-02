@@ -396,10 +396,10 @@ struct Shell {
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
     /// is open, so closing it returns the user where they were.
     menu: Option<hes_shell::menu::QuickMenu>,
-    /// Designer `52` / V0.2-WIRE §4: the live source that stopped answering, as the hub worded it
+    /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
-    /// live surface being opened, so the page underneath and the focus stay where they were.
-    live_error: Option<(String, hes_client::SourceError)>,
+    /// page being opened, so the page underneath and the focus stay where they were.
+    source_error: Option<(String, hes_client::SourceError)>,
     /// V0.2: the control bar over playback. `None` = hidden; `Some(until)` also expires 5 s after
     /// the last key (V0.2-WIRE §2).
     control_bar: Option<Instant>,
@@ -522,7 +522,7 @@ impl Shell {
             search_results: None,
             search_pending: false,
             menu: None,
-        live_error: None,
+        source_error: None,
             control_bar: None,
             edge_muted: false,
             lock: None,
@@ -907,10 +907,10 @@ impl Shell {
                 // v0.1 has no "off" state: a removed source is not in the list (WIRE §7).
                 self.sources = hes_shell::settings::listed_sources(&sources.sources);
                 self.sources_loaded = true;
-                // The answer may be the first word that the live source is down, so re-check
-                // whenever a live surface is what the user is looking at.
-                if self.on_live_surface() {
-                    self.raise_live_error();
+                // The answer may be the first word that a source is down, so re-check whenever
+                // the page the user is looking at is fed by sources (07, or a live surface).
+                if self.on_error_surface() {
+                    self.raise_source_error();
                 }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
@@ -1082,8 +1082,8 @@ impl Shell {
         }
         // Designer `52` / V0.2-WIRE §4: the dialog takes the keys while it is up. `OK` tries the
         // source again, `Back` closes it; the page underneath never moves.
-        if self.live_error.is_some() {
-            self.apply_live_error_control(control);
+        if self.source_error.is_some() {
+            self.apply_source_error_control(control);
             return;
         }
         // 12.0·15: the quick menu is an overlay - it takes everything while it is open and leaves
@@ -1811,7 +1811,7 @@ impl Shell {
                 }
                 self.playing_live = self.live_channel(&item);
                 if self.playing_live.is_some() {
-                    self.raise_live_error();
+                    self.raise_source_error();
                 }
                 timeline::emit(&self.timeline.action_sent(&item));
                 let client = self.client.clone();
@@ -1883,28 +1883,32 @@ impl Shell {
             visible.map(|visible| visible.kind),
             Some(hes_client::RowKind::Discovery)
         );
-        // Designer `52`: opening a live row's channels is one of the three moments the dialog is
-        // due (the other two are opening the group page from playback). Channels from the last
-        // scan stay playable, so the page still loads underneath.
+        // Designer `52`: opening a live row's channels is one of the moments the dialog is
+        // due. Channels from the last scan stay playable, so the page still loads underneath.
         if matches!(visible.map(|visible| visible.kind), Some(hes_client::RowKind::Live)) {
-            self.raise_live_error();
+            self.raise_source_error();
         }
         self.load_children(row, title, meta, wall);
     }
 
-    /// Designer `52` / V0.2-WIRE §4: a live source in `state == "error"` raises the dialog when the
-    /// user opens a live surface. Only once per error - a dialog the user closed stays closed
-    /// until the next live surface is opened.
-    fn raise_live_error(&mut self) {
-        if self.live_error.is_none() {
-            self.live_error = hes_shell::settings::live_source_error(&self.sources);
+    /// Designer `52` / V0.2-WIRE §3/§4: a source in `state == "error"` raises the dialog when the
+    /// user opens a page fed by sources. Only once per error - a dialog the user closed stays
+    /// closed until the next such page is opened or a fresh `GET /v1/sources` arrives.
+    fn raise_source_error(&mut self) {
+        if self.source_error.is_none() {
+            self.source_error = hes_shell::settings::source_error(&self.sources);
         }
     }
 
-    /// Whether what the user is looking at is fed by a live source: playing a live channel, or a
-    /// `LIVE` row's channel page. Only those raise `52`; home, Settings and a folder's channel page
-    /// never do.
-    fn on_live_surface(&self) -> bool {
+    /// The two kinds of page that raise `52`:
+    /// - a **live surface**: playing a live channel, or a `LIVE` row's channel page;
+    /// - **07 Content sources**, whose rows are the sources themselves (F-34: an Emby or Jellyfin
+    ///   library in error has to say why, not just read `Error`).
+    /// Home, Search and the other Settings pages never do.
+    fn on_error_surface(&self) -> bool {
+        if matches!(self.page, Page::Sources { .. }) {
+            return true;
+        }
         if self.playing_live.is_some() {
             return true;
         }
@@ -1921,18 +1925,18 @@ impl Shell {
     /// Designer `52`: `OK` sends `POST /v1/sources/<id>/refresh` (V0.2-WIRE §7) and closes the
     /// dialog; `Back` just closes it. A source whose error carries no `action` has no button, so
     /// there `OK` does nothing either - it must not look like a retry that never happens.
-    fn apply_live_error_control(&mut self, control: Control) {
+    fn apply_source_error_control(&mut self, control: Control) {
         match control {
             Control::Confirm => {
-                let Some((id, error)) = self.live_error.clone() else {
+                let Some((id, error)) = self.source_error.clone() else {
                     return;
                 };
                 if error.action.is_some() {
-                    self.live_error = None;
+                    self.source_error = None;
                     self.refresh_source(id);
                 }
             }
-            Control::Back | Control::Home | Control::Menu => self.live_error = None,
+            Control::Back | Control::Home | Control::Menu => self.source_error = None,
             _ => {}
         }
     }
@@ -3161,9 +3165,9 @@ impl Render for Shell {
             .children(notice)
             .children(self.menu.map(|menu| self.render_quick_menu(menu, u, tokens)))
             .children(
-                self.live_error
+                self.source_error
                     .clone()
-                    .map(|(_, error)| self.render_live_error(error, u, tokens)),
+                    .map(|(_, error)| self.render_source_error(error, u, tokens)),
             )
     }
 }
@@ -3829,7 +3833,7 @@ impl Shell {
     /// the hub's (`error.title`, `error.body`, the button label `error.action`); the shell adds
     /// only the red `!`. `Try again` is the one focus stop, so an accidental OK is the retry the
     /// screen is asking for; `Back` closes the dialog.
-    fn render_live_error(
+    fn render_source_error(
         &self,
         error: hes_client::SourceError,
         u: U,
