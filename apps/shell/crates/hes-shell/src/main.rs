@@ -2506,7 +2506,12 @@ impl Shell {
             }
             pad = pad.child(strip);
         }
-        column.child(pad)
+        div()
+            .relative()
+            .w_full()
+            .flex_1()
+            .flex()
+            .child(column.w_full().child(pad))
     }
 
     /// Designer `110`: rows are the switch and `Change PIN`. The switch asks `PUT /v1/lock`; a
@@ -2870,6 +2875,23 @@ impl Render for Shell {
                 ),
                 None => root.bg(rgb(tokens.background)),
             }
+        };
+        // Designer `100`–`103`: the lock screen lays a dark veil over the wallpaper, above the
+        // picture and below every piece of text. It hangs off the root (which is `size_full`), so
+        // it covers the window no matter how wide the page inside is.
+        let root = if self.lock.is_some() {
+            root.child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .size_full()
+                    .bg(rgba(
+                        0x000000u32 | ((appearance::LOCK_VEIL_ALPHA * 255.0) as u32),
+                    )),
+            )
+        } else {
+            root
         };
         let root = root
             .track_focus(&self.focus)

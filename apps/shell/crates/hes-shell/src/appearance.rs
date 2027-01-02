@@ -15,6 +15,11 @@
 /// How much contrast (WCAG ratio) text must reach over the wallpaper.
 pub const TEXT_CONTRAST: f32 = 4.5;
 
+/// Designer `100`–`103`: the lock screen lays a dark veil over the wallpaper before anything is
+/// written on it - the frame puts it at 90–96 %, which is what makes the muted prompt readable.
+/// Same black as the adaptive scrim, only much heavier.
+pub const LOCK_VEIL_ALPHA: f32 = 0.92;
+
 /// Theme-dependent tokens: colours as `0xRRGGBB` with an alpha field where the design system
 /// makes a colour translucent, radii and box geometry in 1080p design units.
 #[derive(Debug, Clone, Copy, PartialEq)]
