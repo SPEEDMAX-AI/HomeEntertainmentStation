@@ -1,0 +1,47 @@
+{
+  "status": 200,
+  "plan": {
+    "planId": "pl_51fd4ace53b2",
+    "action": "play",
+    "itemId": "1edc3ae3-42a2-4b7a-8c46-a4173564c637",
+    "itemKind": "live",
+    "issuedAt": "2027-01-02T01:02:04Z",
+    "expiresAt": "2027-01-02T01:03:04Z",
+    "session": {
+      "sessionId": "ses_cf28a575fb00",
+      "mode": "new",
+      "replaces": null,
+      "controller": "hub",
+      "focusDevice": "hub",
+      "returnTo": "home"
+    },
+    "steps": [
+      {
+        "id": "s1",
+        "target": "hub",
+        "op": "play",
+        "when": "immediate",
+        "timeoutMs": 8000,
+        "params": {
+          "durationMs": null,
+          "itemId": "1edc3ae3-42a2-4b7a-8c46-a4173564c637",
+          "media": {
+            "expiresAt": "2027-01-02T01:03:04Z",
+            "source": "hub-http",
+            "url": "http://127.0.0.1:8787/v1/media/ses_cf28a575fb00/stream"
+          },
+          "offerId": "of_0b5768f8",
+          "sessionId": "ses_cf28a575fb00",
+          "startPositionMs": 0,
+          "title": "QA Hub Relay"
+        },
+        "onFailure": null
+      }
+    ],
+    "onStepFailure": "abort",
+    "ui": {
+      "hint": null,
+      "focus": null
+    }
+  }
+}

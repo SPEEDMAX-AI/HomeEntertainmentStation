@@ -1,0 +1,92 @@
+00:54:54+00:00 archlinux hes-shell[4463]: shell:sound name=move t=66470
+00:54:54+00:00 archlinux hes-shell[4463]: shell:focus kind=photo row=photo:albums item=0f4e26d4-a7d2-4139-bccb-d3bb0db7b22b t=66470
+00:54:54+00:00 archlinux hes-shell[4463]: shell:sound name=move t=67101
+00:54:54+00:00 archlinux hes-shell[4463]: shell:focus kind=music row=music:albums item=e1943c8e-ce35-4eac-86f7-68fd90c8efa8 t=67101
+00:54:55+00:00 archlinux hes-shell[4463]: shell:sound name=move t=67743
+00:54:55+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=327508e7-2f3b-4a6c-a195-57593e90e28a t=67743
+00:55:04+00:00 archlinux hes-shell[4463]: shell:sound name=move t=77306
+00:55:04+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=7a3dea91-3907-4263-b682-78528b2e8503 t=77306
+00:55:05+00:00 archlinux hes-shell[4463]: shell:sound name=move t=77739
+00:55:05+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=5de65009-9a69-400d-960f-1c84fb9edc65 t=77739
+00:55:05+00:00 archlinux hes-shell[4463]: shell:sound name=move t=78157
+00:55:05+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=f4fb97ef-5b94-42bf-85d6-72dea7ddd3ce t=78157
+00:55:06+00:00 archlinux hes-shell[4463]: shell:sound name=move t=78572
+00:55:06+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=fd49eabc-4761-4a22-95b8-aa1d613ec2f9 t=78572
+00:55:06+00:00 archlinux hes-shell[4463]: shell:sound name=move t=78994
+00:55:06+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=d4670963-6ac3-4a57-b86a-7293c1a98183 t=79006
+00:55:07+00:00 archlinux hes-shell[4463]: shell:sound name=move t=80008
+00:55:07+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=04e8d21a-cb4e-4b97-bb48-9238aa212da6 t=80008
+00:55:08+00:00 archlinux hes-shell[4463]: shell:sound name=move t=80446
+00:55:08+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=4c5235d9-5469-4754-aeed-5f487f506614 t=80456
+00:55:08+00:00 archlinux hes-shell[4463]: shell:sound name=move t=80862
+00:55:08+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=ccae2520-9373-46f8-b881-23ba849845fd t=80864
+00:55:08+00:00 archlinux hes-shell[4463]: shell:sound name=move t=81279
+00:55:08+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=5a6eccc3-b2ba-48c9-85a8-b689b83e445c t=81286
+00:55:09+00:00 archlinux hes-shell[4463]: shell:sound name=move t=81704
+00:55:09+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=bb557752-cfd8-4de3-ba04-8e0f11af7c94 t=81707
+00:55:09+00:00 archlinux hes-shell[4463]: shell:sound name=move t=82139
+00:55:09+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=all item=f6b1240d-54ca-41dc-8cfa-d09a636d003c t=82139
+00:55:10+00:00 archlinux hes-shell[4463]: shell:sound name=move t=82561
+00:55:10+00:00 archlinux hes-shell[4463]: shell:focus kind=viewall row=all item=- t=82569
+00:55:10+00:00 archlinux hes-shell[4463]: shell:sound name=edge t=82976
+00:55:18+00:00 archlinux hes-shell[4463]: shell:sound name=ok t=90854
+00:56:45+00:00 archlinux hes-shell[4463]: shell:sound name=move t=177686
+00:56:45+00:00 archlinux hes-shell[4463]: shell:sound name=move t=178246
+00:56:46+00:00 archlinux hes-shell[4463]: shell:sound name=move t=178812
+00:56:48+00:00 archlinux hes-shell[4463]: shell:sound name=back t=180772
+00:57:35+00:00 archlinux hes-shell[4463]: shell:sound name=move t=228360
+00:57:35+00:00 archlinux hes-shell[4463]: shell:focus kind=viewall row=music:albums item=- t=228360
+00:57:36+00:00 archlinux hes-shell[4463]: shell:sound name=move t=228909
+00:57:36+00:00 archlinux hes-shell[4463]: shell:focus kind=photo row=photo:albums item=2a482869-dbef-4024-ad3e-016d28262dd3 t=228921
+00:57:37+00:00 archlinux hes-shell[4463]: shell:sound name=move t=229452
+00:57:37+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=continue item=f8300631-238a-40a1-a49d-2e9304fcaf57 t=229454
+00:57:37+00:00 archlinux hes-shell[4463]: shell:sound name=move t=229992
+00:57:37+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=continue item=f4fb97ef-5b94-42bf-85d6-72dea7ddd3ce t=230001
+00:57:38+00:00 archlinux hes-shell[4463]: shell:sound name=move t=230448
+00:57:38+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=continue item=4c5235d9-5469-4754-aeed-5f487f506614 t=230453
+00:57:38+00:00 archlinux hes-shell[4463]: shell:sound name=move t=230897
+00:57:38+00:00 archlinux hes-shell[4463]: shell:focus kind=item row=continue item=327508e7-2f3b-4a6c-a195-57593e90e28a t=230897
+00:57:46+00:00 archlinux hes-shell[4463]: shell:sound name=ok t=239210
+00:58:15+00:00 archlinux hes-shell[4463]: shell:sound name=back t=268202
+00:58:18+00:00 archlinux hes-shell[4463]: shell:sound name=move t=270624
+00:58:18+00:00 archlinux hes-shell[4463]: shell:focus kind=live row=live:sport item=9abeed2c-0c1e-4e19-a542-4dc1cd9638cf t=270625
+00:58:32+00:00 archlinux hes-shell[4463]: shell:action_sent item=9abeed2c-0c1e-4e19-a542-4dc1cd9638cf t=285190
+00:58:32+00:00 archlinux hes-shell[4463]: shell:sound name=ok t=285191
+00:58:42+00:00 archlinux hes-shell[6278]: shell:first_frame t=667 commit=a4eeb36
+00:58:42+00:00 archlinux hes-shell[6278]: shell:focus kind=item row=continue item=f392bb89-5e0c-47eb-a7fb-52d06569d8a5 t=733
+00:59:52+00:00 archlinux hes-shell[6278]: shell:sound name=move t=71093
+00:59:52+00:00 archlinux hes-shell[6278]: shell:focus kind=live row=live:qa item=68c26965-7e8b-4fb5-9e6f-f4a103c207bf t=71093
+00:59:54+00:00 archlinux hes-shell[6278]: shell:action_sent item=68c26965-7e8b-4fb5-9e6f-f4a103c207bf t=73464
+00:59:54+00:00 archlinux hes-shell[6278]: shell:sound name=ok t=73464
+01:00:14+00:00 archlinux hes-shell[6278]: shell:sound name=edge t=92571
+01:00:14+00:00 archlinux hes-shell[6278]: shell:sound name=back t=93209
+01:00:47+00:00 archlinux hes-shell[6278]: shell:sound name=move t=125987
+01:00:47+00:00 archlinux hes-shell[6278]: shell:focus kind=live row=live:qa item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 t=125987
+01:00:50+00:00 archlinux hes-shell[6278]: shell:action_sent item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 t=128717
+01:00:50+00:00 archlinux hes-shell[6278]: shell:sound name=ok t=128718
+01:00:50+00:00 archlinux hes-shell[6278]: shell:focus kind=viewall row=live:recent item=- t=128970
+=== hub:
+00:58:05+00:00 archlinux hes-hub[4425]: 2027-01-02T00:58:05.092696Z  INFO source added source=src_05a184e1 kind=live root=file:///home/arch/hes-fixtures/media/live/iptv.m3u
+00:58:05+00:00 archlinux hes-hub[4425]: 2027-01-02T00:58:05.134977Z  INFO source refreshed source=movies inserted=0 updated=13 rebound=0 removed=0 kept_existing=0
+00:58:05+00:00 archlinux hes-hub[4425]: 2027-01-02T00:58:05.148408Z  INFO source refreshed source=src_05a184e1 inserted=25 updated=0 rebound=0 removed=0 kept_existing=0
+00:58:06+00:00 archlinux hes-hub[4425]: 2027-01-02T00:58:06.058309Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:58:07+00:00 archlinux hes-hub[4425]: 2027-01-02T00:58:07.143405Z  INFO source refreshed source=jellyfin inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:58:40+00:00 archlinux hes-hub[6247]: 2027-01-02T00:58:40.450612Z  INFO source refreshed source=movies inserted=0 updated=13 rebound=0 removed=0 kept_existing=0
+00:58:40+00:00 archlinux hes-hub[6247]: 2027-01-02T00:58:40.457912Z  INFO source refreshed source=src_05a184e1 inserted=0 updated=25 rebound=0 removed=0 kept_existing=0
+00:58:40+00:00 archlinux hes-hub[6247]: 2027-01-02T00:58:40.497579Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:58:40+00:00 archlinux hes-hub[6247]: 2027-01-02T00:58:40.749412Z  INFO source refreshed source=jellyfin inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:59:38+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:38.666533Z  INFO source added source=src_c1e6a460 kind=live root=/home/arch/hes-fixtures/media/live-qa/relay.m3u
+00:59:38+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:38.670621Z  INFO source refreshed source=movies inserted=0 updated=13 rebound=0 removed=0 kept_existing=0
+00:59:38+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:38.673379Z  INFO source refreshed source=src_05a184e1 inserted=0 updated=25 rebound=0 removed=0 kept_existing=0
+00:59:38+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:38.720724Z  INFO source refreshed source=emby inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:59:39+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:39.063468Z  INFO source refreshed source=jellyfin inserted=0 updated=43 rebound=0 removed=0 kept_existing=0
+00:59:39+00:00 archlinux hes-hub[6247]: 2027-01-02T00:59:39.064479Z  INFO source refreshed source=src_c1e6a460 inserted=2 updated=0 rebound=0 removed=0 kept_existing=0
+01:00:38+00:00 archlinux hes-hub[6247]: 2027-01-02T01:00:38.335790Z  INFO playback started session=ses_0d9417d41aa7 item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 pid=6833 socket=/run/user/1000/hes/mpv-ses_0d9417d41aa7.sock
+01:00:50+00:00 archlinux hes-hub[6247]: 2027-01-02T01:00:50.215668Z  INFO playback started session=ses_ee5876dcb51c item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 pid=7010 socket=/run/user/1000/hes/mpv-ses_ee5876dcb51c.sock
+01:00:50+00:00 archlinux hes-hub[6247]: 2027-01-02T01:00:50.217714Z  INFO playback ended session=ses_0d9417d41aa7 reason=Quit
+01:01:02+00:00 archlinux hes-hub[6247]: 2027-01-02T01:01:02.280848Z  INFO playback ended session=ses_ee5876dcb51c reason=Quit
+01:01:23+00:00 archlinux hes-hub[6247]: 2027-01-02T01:01:23.635251Z  INFO playback started session=ses_a43f21abdc40 item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 pid=7531 socket=/run/user/1000/hes/mpv-ses_a43f21abdc40.sock
+01:01:24+00:00 archlinux hes-hub[6247]: 2027-01-02T01:01:24.333023Z  WARN playback failed session=ses_a43f21abdc40 code="PLAYBACK_FAILED"
+01:01:49+00:00 archlinux hes-hub[6247]: 2027-01-02T01:01:49.833222Z  INFO playback started session=ses_39a9e7415b81 item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 pid=7824 socket=/run/user/1000/hes/mpv-ses_39a9e7415b81.sock
+01:02:04+00:00 archlinux hes-hub[6247]: 2027-01-02T01:02:04.313158Z  INFO playback started session=ses_cf28a575fb00 item=1edc3ae3-42a2-4b7a-8c46-a4173564c637 pid=7922 socket=/run/user/1000/hes/mpv-ses_cf28a575fb00.sock
+01:02:05+00:00 archlinux hes-hub[6247]: 2027-01-02T01:02:05.944830Z  INFO playback ended session=ses_cf28a575fb00 reason=Quit
