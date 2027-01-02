@@ -58,8 +58,10 @@ enum Control {
 enum Page {
     Home,
     Search,
-    /// 12.0·6: one generic sentence, no format names, only Back out.
-    Error { title: String, body: String },
+    /// 12.0·6: one sentence (or the hub's own two), only Back out. `from` is the page the confirm
+    /// key came from - `Back` returns there with the focus still on the card that was pressed
+    /// (F-41: a failure raised from the poster wall used to land on the home instead).
+    Error { title: String, body: String, from: Box<Page> },
     /// 12.0·12: the Settings home, four rows.
     Settings { focus: usize },
     /// 12.0·13: one row per plugin with its switch.
@@ -923,9 +925,11 @@ impl Shell {
             Msg::Notice(text) => {
                 if text == ERROR_TITLE {
                     // 12.0·6: a failed start is a screen of its own, not a toast over the home.
+                    let from = Box::new(self.page.clone());
                     self.page = Page::Error {
                         title: ERROR_TITLE.to_string(),
                         body: ERROR_BODY.to_string(),
+                        from,
                     };
                 } else {
                     self.notice = Some(text);
@@ -936,7 +940,9 @@ impl Shell {
                 // is only for a failure that carried none (unreachable, 5xx, unreadable).
                 let (title, body) = hes_shell::failure::plan_failure_copy(&error)
                     .unwrap_or_else(|| (ERROR_TITLE.to_string(), ERROR_BODY.to_string()));
-                self.page = Page::Error { title, body };
+                // F-41: remember where the confirm came from so Back returns there, focus and all.
+                let from = Box::new(self.page.clone());
+                self.page = Page::Error { title, body, from };
                 // The focus never moved, so closing the page puts the user back on their card.
             }
             Msg::Art { url, path } => {
@@ -1170,10 +1176,12 @@ impl Shell {
             self.apply_search_control(control);
             return;
         }
-        // The error page has exactly one way out (12.0·6): Back, on the remote or on screen.
-        if matches!(self.page, Page::Error { .. }) {
+        // The error page has exactly one way out (12.0·6): Back, on the remote or on screen - and
+        // it goes back to the page the failure was raised from, with the focus untouched (F-41).
+        if let Page::Error { from, .. } = &self.page {
             if matches!(control, Control::Back | Control::Confirm | Control::Home) {
-                self.page = Page::Home;
+                let back = (**from).clone();
+                self.page = back;
             }
             return;
         }
@@ -3306,7 +3314,7 @@ impl Render for Shell {
             self.render_lock(u, tokens)
         } else {
             match &self.page {
-            Page::Error { title, body } => self.render_error(title.clone(), body.clone(), u, tokens),
+            Page::Error { title, body, .. } => self.render_error(title.clone(), body.clone(), u, tokens),
             Page::Search => self.render_search(u, tokens),
             Page::Settings { focus } => self.render_settings(*focus, u, tokens),
             Page::Plugins { focus } => self.render_plugins(*focus, u, tokens),
