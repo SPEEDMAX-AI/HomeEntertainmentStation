@@ -5,14 +5,15 @@ bbb	movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4	clip:65:120
 sintel	movies/Sintel (2010)/Sintel (2010).mp4	clip:340:120
 tos	movies/Tears of Steel (2012)/Tears of Steel (2012).mp4	clip:120:120
 cosmos	movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4	clip:60:120
-cama1	movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4	clip:0:90
+cama1	movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013) - 1080p.mp4	clip:0:90:1080
+cama1	movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013) - 720p.mp4	clip:0:90:720
 cama3	movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4	clip:0:150
 # ---- posters (2:3 crops from the clips) -------------------------------------
 -	movies/Big Buck Bunny (2008)/poster.jpg	posterfrom:24:movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4
 -	movies/Sintel (2010)/poster.jpg	posterfrom:30:movies/Sintel (2010)/Sintel (2010).mp4
 -	movies/Tears of Steel (2012)/poster.jpg	posterfrom:40:movies/Tears of Steel (2012)/Tears of Steel (2012).mp4
 -	movies/Cosmos Laundromat (2015)/poster.jpg	posterfrom:20:movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4
--	movies/Caminandes - Llama Drama (2013)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4
+-	movies/Caminandes - Llama Drama (2013)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013) - 1080p.mp4
 -	movies/Caminandes 3 - Llamigos (2016)/poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4
 # ---- personal videos (4 short clips, 30-40 s) --------------------------------
 bbb	videos/Backyard Friends.mp4	clip:20:30
@@ -77,6 +78,3 @@ p04	files/Holiday 2027/beach.jpg	copy
 -	files/Manual.pdf	pdf
 
 # ---- multi-version fixture: one film, two real resolutions (Emby -> one item, 2 MediaSources) ----
-cama1	movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 720p.mp4	clip:0:90:720
-cama1	movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 1080p.mp4	clip:0:90:1080
--	movies/Caminandes - Llama Drama (Versions)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (Versions)/Caminandes - Llama Drama - 1080p.mp4
