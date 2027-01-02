@@ -7,9 +7,11 @@
 //   kind   'card' (default) - how far into a film or episode you are (.prog)
 //          'download'       - a game download; mock.css gives it its own 42 % fill,
 //                             so it takes no value (.dl)
-//          'live' / 'player' land with their frames (pass 3): the live bar and the
-//          player bar are not the card bar and their markup is not here yet.
+//          'live'           - the now/next bar in a live channel row (live.css
+//                             .lv-bar), same value as a card bar
+//          'player' lands with 33: the player bar is a different control.
 export function ProgressBar({ value, kind = 'card' }) {
   if (kind === 'download') return <span className="dl"><i /></span>;
-  return <span className="prog"><i style={{ width: `${value}%` }} /></span>;
+  const className = kind === 'live' ? 'lv-bar' : 'prog';
+  return <span className={className}><i style={{ width: `${value}%` }} /></span>;
 }
