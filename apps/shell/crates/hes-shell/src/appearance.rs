@@ -309,6 +309,13 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const LIVE_ICON: f32 = 62.0;
     pub const LIVE_ICON_VIEWBOX: f32 = 24.0;
     pub const LIVE_ICON_STROKE: f32 = 1.6;
+    /// R4 #56 (manager, `shots-signoff-afd8513/01-01-home-top.png`): the row-end view-all card is
+    /// the mock's `va` variant (`live.css .va-art` / `.va-ico`, `Card.jsx` `variant: 'va'`), not a
+    /// card without art - a dashed `--border-strong` box with the stroked chevron
+    /// (`M9.5 5 l7 7 -7 7` in a 24-unit box) at 54 px in `--ink-2`. It never draws a letter.
+    pub const VIEW_ALL_ICON: f32 = 54.0;
+    pub const VIEW_ALL_ICON_VIEWBOX: f32 = 24.0;
+    pub const VIEW_ALL_ICON_STROKE: f32 = 1.8;
     /// `live.css .lv-num`: top-left inside the art box at 16 / 12, 22 px.
     pub const LIVE_NUMBER_SIZE: f32 = 22.0;
     pub const LIVE_NUMBER_INSET_X: f32 = 16.0;
