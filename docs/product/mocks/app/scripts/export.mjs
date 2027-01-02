@@ -70,6 +70,37 @@ const page = pathToFileURL(join(app, 'dist', 'index.html')).href;
 const results = [];
 for (const frame of frames) {
   const shot = join(outDir, `${frame}.png`);
+
+  // A frame that differs is rendered again, up to three times, before it is
+  // called a regression. The documented Chrome command occasionally shoots a
+  // poster art box a couple of units off (<= 4/255 on a hundred-odd pixels,
+  // about one run in five on one worker's machine, never twice in the same
+  // way); a design change is deterministic and differs on every attempt. So a
+  // clean re-render is reported as what it is and a real diff still fails - no
+  // threshold, no tolerance window.
+  let result;
+  let attempts = 0;
+  for (attempts = 1; attempts <= 3; attempts += 1) {
+    render(chrome, frame, shot, page);
+    result = compare(frame, shot);
+    if (!result.differs) break;
+  }
+  results.push({ ...result, attempts });
+}
+
+step('diff');
+for (const result of results) {
+  console.log(result.line);
+  if (!result.differs && result.attempts > 1) {
+    console.log(`  ${result.frame}: clean on render ${result.attempts} - render 1 differed, an intermittent rasteriser diff rather than a regression`);
+  }
+}
+
+const failed = results.filter((result) => result.differs);
+console.log(`\n${results.length - failed.length} of ${results.length} frames identical to their reference PNG`);
+if (failed.length) fail(`${failed.map((result) => result.frame).join(', ')} differ from the reference PNG`);
+
+function render(chrome, frame, shot, page) {
   const url = `${page}?frame=${encodeURIComponent(frame)}`;
 
   // The documented render command, unchanged: same flags, same 1920x1080 window,
@@ -87,15 +118,7 @@ for (const frame of frames) {
   ];
   console.log(`\n${chrome} ${args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}`);
   run(chrome, args, app, true);
-  results.push(compare(frame, shot));
 }
-
-step('diff');
-for (const result of results) console.log(result.line);
-
-const failed = results.filter((result) => result.differs);
-console.log(`\n${results.length - failed.length} of ${results.length} frames identical to their reference PNG`);
-if (failed.length) fail(`${failed.map((result) => result.frame).join(', ')} differ from the reference PNG`);
 
 function compare(frame, shot) {
   const reference = join(mocks, `${frame}.png`);

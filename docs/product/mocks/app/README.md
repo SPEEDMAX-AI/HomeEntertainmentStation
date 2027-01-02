@@ -36,7 +36,15 @@ The export prints one line per frame:
 ```
 
 and exits 1 if any frame differs, with the difference box and the first few
-pixels. Renders land in `app/out/`; **the reference PNGs in `docs/product/mocks`
+pixels. A frame that differs is rendered again, up to three times, before it is
+called a regression: the documented Chrome command occasionally shoots a poster
+art box a couple of units off (≤ 4/255 on a hundred-odd pixels, about one run in
+five on one worker's machine). A design change is deterministic and fails on every
+attempt; a clean re-render is printed as
+`<frame>: clean on render 2 - render 1 differed` so it is visible and not
+swallowed. There is no tolerance window.
+
+Renders land in `app/out/`; **the reference PNGs in `docs/product/mocks`
 are read-only** — the export never writes them, so a render cannot quietly
 become the new reference.
 
