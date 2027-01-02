@@ -182,7 +182,7 @@ What the sign-off walk has to cover (each on `afd8513`):
 | live + EPG detail | `20-20-live-detail.png` | live channel 19 `Anger Management Channel (1080p)`, empty dark poster box (#53, not in this build), `Play` focused; **no EPG drawn on the detail** although the item carries `live.now`/`live.next` (see E); wallpaper bright here vs `04` dimmed and the title larger (see G) |
 | series detail re-shot | `21-21-series-detail.png` | **clean** — `Bad Monkey`, `2024 · Series · 2 seasons · Comedy, Crime`, synopsis, `Continue S01E01` focused, `Season 1`/`Season 2` tabs, 8 episode rows, veil drawn (re-confirms `07-06` on this build) |
 | home card two-line subtitle | `22-22-home-card-two-line-subtitle.png` | **the two-line subtitle renders** — `Anime x HIDIVE` / `Farming Life in Another World`, `Beverly Hillbillies` / `The Beverly Hillbillies`, EPG progress bars present; #57 overlap severe (every row head over the cards below) and four `查` tiles (#56) |
-| lock | not shot | **not taken on this build** — needs the K-group procedure (PIN set + lock on, then `lock.json` delete + hub restart); not left on the VM after the walk |
+| lock | `recheck-1920/09-09-lock-screen.png` (1920×1080) | **clean** — `STATION`, `19:11`, four empty PIN dots, *“Enter your 4-digit PIN”*, keypad 1–9 / backspace / 0 / `OK` (red), focus on `1`, **no top bar**, veil over the wallpaper. Taken with the K-group procedure and **restored**: `PUT /v1/lock/pin` 204, `PUT /v1/lock {enabled:true}` 204, `systemctl --user restart hes-shell` (`shell:lock state=locked t=1249`), then stop both, `rm ~/.local/share/hes/lock.json`, start hub + shell → `/v1/lock` `false/false/false`. Home back: `10-10-home-after-lock-restore.png` |
 
 ### Photo view is unreachable on `afd8513` — hub + shell, both halves measured
 
@@ -205,6 +205,54 @@ shell (Play's silent no-op on a detail with no action).
 
 **Copy note in the same frame**: the `NOT_PLAYABLE` message is **Chinese** in an otherwise English
 UI — the shell shows the hub's message verbatim; hub copy (same family as #54's plugin strings).
+
+### Re-measured at 1920×1080 (`recheck-1920/`, after #66) — three things shrink, one stays, lock is shot
+
+Every frame in `artifacts/qa/v0.2/media-library/recheck-1920/` is **1920×1080** (`xrandr → 1920 x 1080`,
+build still `afd8513`); the `shots-signoff-afd8513/` set above is the **1817×1251** provisional set.
+I opened `01-00-home.png`, `02-01-home-scrolled.png`, `05-04-search-dune.png` and
+`09-09-lock-screen.png` myself.
+
+- **#57 (row overlap) does NOT reproduce at 1920×1080.** `02-01-home-scrolled.png` settled: `Music ·
+  Albums 6`, `Podcasts 3`, `All 63` heads all sit clear of the cards above and below. The severe
+  overlap in `13`/`22` is tied to the 1.453 aspect. Evidence for the row; the gate is still
+  design's `pass` on `088a06d`.
+- **#62 (detail width)**: the long title **fits** — `Dune Part Three (Original Motion Picture
+  Soundtrack)` ends ≈x1837 of 1920 (`03-02-music-album-detail.png`) — **but the mechanism is
+  visible**: the track plates stretch to exactly the title's right edge, so the column takes the
+  title's width (`render_detail` has no clamp; a longer string still pushes past the edge). **The
+  children rows also fit at 16:9** (`06-05-photo-children.png`: plates ≈x68–1497, text inside) and
+  the list **scrolls** to `08–10` (`07-06`) — so the children-title overflow seen at 1.453 is
+  aspect-tied too. #62 stays a code row for the missing clamp.
+- **Search keyboard + `Done`**: whole keyboard on screen at 16:9 (`04-03-search.png`, incl. `P`,
+  `L`, backspace, `Done`); with `Done` focused the `dune` query **returns results**
+  (`05-04-search-dune.png` — `Dune Part Three` album, `Dune: Part Three`, `Dune: Part Two`) — the
+  earlier “no results” was only the clipped `Done` cell. One observation left in that frame: a
+  **4th result card is clipped by the right edge** of the results row (title not visible) — worth a
+  design look whether the row peeks or scrolls.
+- **Live detail** (`08-07-live-detail.png`, `ACC Digital Network (1080p)`): title fits one line, `Play`
+  focused, hint present, veil drawn; **#68** (no EPG on the detail) still stands — the frame adds
+  nothing on the guide.
+- **Still reproducing at 16:9**: **#56** — four `查` view-all tiles in `01-00-home.png`; **#69** —
+  the `Continue watching` `Sintel` card is still a **blank white rectangle** with its red progress
+  bar.
+- **#67 is withdrawn — it was the release line's misreading.** Measured with PIL: background means
+  `04` 14.3 / 24.1 / 13.3 and `20` 14.3 / 24.1 / 13.3 (same dimming — the veil is drawn in both),
+  title cap-height **39–44 px in both** (same size); only the string length differs, which made the
+  second look larger. At 1920×1080 the live detail also draws the veil and fits. No artefact exists
+  — row takes no action.
+- **Lock screen shot — the last unshot screen** (`09-09-lock-screen.png`, first on `afd8513`):
+  `STATION`, `19:11`, four empty PIN dots, *“Enter your 4-digit PIN”*, keypad 1–9 / backspace / 0 /
+  `OK` (red), focus bracket on `1`, **no top bar**, veil over the wallpaper, centred on 1920×1080.
+  Procedure: `PUT /v1/lock/pin {"pin":"1234"}` → 204, `PUT /v1/lock {"enabled":true}` → 204, then
+  **`systemctl --user restart hes-shell`** — the shell reads `GET /v1/lock` only on its own start, so
+  an externally enabled lock does not raise the screen until then (`shell:lock state=locked
+  t=1249`). Restore: stop `hes-hub` + `hes-shell`, `rm ~/.local/share/hes/lock.json`, start hub, start
+  shell → `/v1/lock` `{"enabled":false,"pinSet":false,"locked":false}`, sessions `[]`, mpv 0;
+  `10-10-home-after-lock-restore.png` shows the home back.
+
+**So on `afd8513` no screen is unshot.** What stays blocked is the photo view (#61 shell half); the
+re-takes belong to the next install.
 
 ### Two layout findings on `afd8513` (shell)
 
@@ -249,10 +297,11 @@ frame is 1568×1079 = that screen × 0.863. Anything that overflows to the right
 column, long titles) sits on a canvas **18 % wider than 16:9**, so **confirm the keyboard and the
 detail-title clip on a 1920×1080 display before those become rows**.
 
-**G. The artless detail renders two ways** — **R4 #67** — `04` (`Acapulco Shore US`): wallpaper dimmed, title
-≈44 px · `20` (`Anger Management Channel (1080p)`): mosaic at full brightness, title ≈1.7× larger.
-Both stable on retake. Either a fade that does not settle or a layout difference by title length —
-look at it with the detail-width row (`#62`).
+**G. The artless detail renders two ways** — **R4 #67 — WITHDRAWN**: the release line's misreading.
+PIL measured the two frames: background means identical (`14.3 / 24.1 / 13.3` in both — the veil is
+drawn in both) and the title cap-height **39–44 px in both**; only the string length differs
+(`Acapulco Shore US` vs `Anger Management Channel (1080p)`). No artefact exists. (Kept here so the
+withdrawal is visible next to the original claim.)
 
 **H. Continue-watching is leftover, not seeded**: `Sintel` progress `42000/120000 ms` is the F-42
 stop point; today's hub journal has no `Sintel` line (recorded so the row is not read as a fresh
@@ -342,14 +391,14 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
-| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **code-gated `088a06d`, held on design's `pass`** — root cause: the title's wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles came out 30 units short); the fix uses gpui's `shape_text`. Once design passes it joins the install list, and the **podcast detail + scrolled-home re-takes happen on a build that has it** |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **code-gated `088a06d`, held on design's `pass`** — root cause: the title's wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles came out 30 units short); the fix uses gpui's `shape_text`. **Re-measured at 1920×1080: does NOT reproduce** — the settled scrolled home (`recheck-1920/02-01-home-scrolled.png`) has every head clear of the cards; the overlap in `13`/`22` is tied to the 1.453 aspect. The gate stays design's `pass` on the code fix |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
 | **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
 | **#66** | the VM display is **1817×1251 (aspect 1.453)**, not 1920×1080 | **DONE — pinned to 1920×1080** (`0db9456` on `fix/vm-qa-display-1920x1080`, gated, in `待合`; the **guest session on `vm-qa` already carries the pin**, no install needed — verified across an `sddm` restart and a VM reboot, still 1920×1080 with `commit=afd8513`). Cause: the **host QEMU window** — a 2420×1668 panel at 200 % scaling against 150 % system DPI gave virtio-gpu's preferred mode 2420×1668 × 150/200 = 1817×1251; not GRUB, not the kiosk script. Re-assert without a rebuild: `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 kscreen-doctor output.Virtual-1.mode.1920x1080@60` (or `sudo systemctl restart sddm`); capture `capture-vdd.ps1 -ResizeWidth 1920 -ResizeHeight 1080`. **Caveat**: the golden image still has the older `~/tvui-session.sh`, so a `run-vm.ps1 -Reset` overlay loses the pin until `install-guest.sh` is re-run. **Now owed**: the re-measure on 1920×1080 — #62's right edge (the `Dune Part Three …` title and the live detail title in `20`), the keyboard's last column (`P`/`L`/backspace/`Done`), #57's row overlap settled frame (`#57`'s gate is still design's `pass`, so this is evidence, not the close) |
-| **#67** | the artless detail renders **two ways** on one build (`04` dimmed wallpaper + ≈44 px title vs `20` full-brightness mosaic + ≈1.7× title; retake byte-identical) | **open, shell** — contradicts #53's "veil was already drawn", so shell investigates first, then screenshot + design `pass` |
+| **#67** | the artless detail renders **two ways** on one build (`04` vs `20`) | **WITHDRAWN** — the release line's misreading: PIL shows identical background dimming (`14.3 / 24.1 / 13.3`) and the same title cap-height (39–44 px) in both; only the string length differs |
 | **#68** | the live detail draws **no EPG** although `/v1/items/<id>` returns `live.now`/`live.next` | **open, shell** (the card draws it — `15`, `22`) |
 | **#69** | the `Continue watching` `Sintel` card is a **blank white rectangle** although its poster URL returns 200 / 720×1080 JPEG | **open, shell** — triage: shell artwork cache/decode vs the hub-proxied bytes (the same card drew its poster in `01`, and the detail `19` draws it) |
 
