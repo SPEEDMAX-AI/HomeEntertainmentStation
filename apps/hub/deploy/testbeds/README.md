@@ -6,7 +6,7 @@ packages.
 
 | server | port | unit | status on the VM |
 |---|---|---|---|
-| Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
+| Emby 4.10.3.0 | `http://127.0.0.1:8096` | `emby-server.service` | admin + 3 script libraries (no `Music`), `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 0 / Photo 12 |
 | Jellyfin 12.4.0 | `http://127.0.0.1:8097` | `jellyfin.service` | admin + 4 libraries, `/Users/{uid}/Items?Recursive=true` returns Movie 14 / Audio 15 / Photo 12 |
 
 Ports are the other way round than the first plan: **both packages default to 8096**, and Emby
@@ -17,7 +17,8 @@ never in this repo. `set -a; . ~/.config/hes-testbeds.env; set +a` before using 
 
 Media: **`/home/arch/hes-fixtures/media`** (QA's public-domain fixtures) with one library per
 folder: `movies`, `music`, `photos`, `videos`. **`live/` and `steam-fixture/` are not
-libraries** - they belong to the live/Steam fixtures.
+libraries** - they belong to the live/Steam fixtures. `music/` is a **Jellyfin-only** library:
+the script no longer registers `Music` on Emby (see "Current state on the bench").
 
 ## Running it
 
@@ -28,7 +29,8 @@ set -a; . ~/.config/hes-testbeds.env; set +a
 ```
 
 The script is idempotent: it enables/starts both units, finishes each server's startup wizard,
-creates the admin from the env, then creates the four libraries.
+creates the admin from the env, then creates the libraries (Jellyfin four, Emby three - no
+`Music`).
 
 ## Wiring the bench into the hub (F-33)
 
@@ -106,11 +108,25 @@ options = { username = "${JELLYFIN_ADMIN_USER}", password = "${JELLYFIN_ADMIN_PA
 
 ## Current state on the bench (measured)
 
-- **Both servers hold the same four libraries** over `/home/arch/hes-fixtures/media`:
-  `Movies` (`movies`), `Music` (`music`), `Photos` (`homevideos`), `Videos` (`movies`).
-  `/Users/{uid}/Items?Recursive=true` returns **Movie 14 / Audio 15 / Photo 12** on each
-  (Emby 54 including folders, Jellyfin 48). Emby still also carries the two dead `TV Shows`
-  folders below.
+- **Jellyfin holds the four libraries** over `/home/arch/hes-fixtures/media`:
+  `Movies` (`movies`), `Music` (`music`), `Photos` (`homevideos`), `Videos` (`movies`);
+  `/Users/{uid}/Items?Recursive=true` returns **Movie 14 / Audio 15 / Photo 12** (48 including
+  folders). **Emby holds three** - `Movies`, `Photos`, `Videos` - and returns **Movie 14 /
+  Audio 0 / Photo 12** (54 including folders); it also carries the two dead `TV Shows` folders
+  below.
+- **Emby has no `Music` library (R4 #55).** Emby 4.10.3.0 reports no image for the two fixture
+  albums under `music/` - no `ImageTags.Primary` and `/Items/<albumId>/Images/Primary` answers
+  **404**, even with the 600x600 `cover.jpg` + `folder.jpg` in the folder - so their cards drew
+  `C` letter placeholders on the home music rows. QA's `qa-library-music` (6 Deezer albums)
+  covers music, so the fixture albums stay on disk but Emby no longer registers them. Jellyfin
+  12.4.0 does serve those covers (`AlbumPrimaryImageTag` on the Audio items, the image answers
+  200), so its `Music` library stays.
+- **Deleting an Emby library by Id**: `DELETE /Library/VirtualFolders?name=...` answers 500
+  (`Object reference not set to an instance of an object`) on this version. Take the library's
+  `ItemId` from `GET /Library/VirtualFolders`, then `POST /Library/VirtualFolders/Delete` with
+  `X-Emby-Token` and `{"Id":"<ItemId>"}` (a bogus Id also answers 500), then
+  `POST /Library/Refresh` (Emby) and `POST /v1/sources/emby/refresh` (hub). A bench created
+  before the change still holds the `Music` library and needs exactly this call once.
 - **Emby**: 10 of the 14 Movies carry `ImageTags.Primary`
   (the 4 Blender Shorts episodes do too), and `GET /Items/<id>/Images/Primary` with
   `X-Emby-Token` answers 200 `image/jpeg`. `GET /Videos/<id>/stream?static=true&api_key=<token>`

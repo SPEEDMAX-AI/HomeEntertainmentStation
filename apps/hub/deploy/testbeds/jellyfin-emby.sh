@@ -23,7 +23,8 @@
 #
 # Both servers point at the SAME media tree - QA's public-domain fixtures
 # (/home/arch/hes-fixtures/media: movies / music / photos / videos) - and each builds its own
-# library from it. Nothing personal is ever attached. Keep the passwords in a 0600 env file on
+# library from it (Emby has no Music library - see `Libraries` below). Nothing personal is ever
+# attached. Keep the passwords in a 0600 env file on
 # the bench machine (e.g. ~/.config/hes-testbeds.env) and source it before running this.
 # Neither port collides with the hub (8787) or the shell session helpers.
 #
@@ -128,10 +129,18 @@ print(f"{base}: authenticated as {user}")
 
 Libraries = [
     ("Movies", "movies", media_root + "/movies"),
-    ("Music", "music", media_root + "/music"),
     ("Photos", "homevideos", media_root + "/photos"),
     ("Videos", "movies", media_root + "/videos"),
 ]
+# Emby gets no Music library (R4 #55): Emby 4.10.3.0 reports no image for the two fixture albums
+# under music/ - no `ImageTags.Primary`, `/Items/<albumId>/Images/Primary` answers 404 - even
+# though their cover.jpg / folder.jpg are there, so they only draw `C` letter placeholders on
+# the home music rows. QA's `qa-library-music` already covers music. Jellyfin 12.4.0 serves
+# those covers (`AlbumPrimaryImageTag` on the Audio items, the image answers 200), so its
+# Music library stays. Delete an Emby Music library this script will not create again by Id:
+# `POST /Library/VirtualFolders/Delete {"Id":"<ItemId from GET /Library/VirtualFolders>"}`.
+if style == "jellyfin":
+    Libraries.append(("Music", "music", media_root + "/music"))
 status, existing = call("/Library/VirtualFolders", token=token)
 have = {folder.get("Name") for folder in (existing if isinstance(existing, list) else [])}
 for name, collection, path in Libraries:
