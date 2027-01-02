@@ -124,10 +124,12 @@ export default {
     ],
     // One secondary button under the last group. Nothing is focused there.
     action: { label: 'Restore defaults' },
-    // The right column shows one home-row card at the preview's own size. Its
-    // backdrop is the frame wallpaper, not the selected one.
+    // The right column is what this page changes: its backdrop is the wallpaper
+    // the page has selected (Mosaic, the v0.2 factory default), not the frame's
+    // own crop.
     preview: {
       kicker: 'Preview',
+      backdrop: 'assets/wallpapers/wallpaper-mosaic.png',
       card: { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us' },
     },
   },
