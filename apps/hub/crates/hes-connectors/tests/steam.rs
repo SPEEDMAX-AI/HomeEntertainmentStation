@@ -200,8 +200,14 @@ fn owned_games_that_were_never_installed_become_not_installed_cards_without_offe
     sorted.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
     assert_eq!(titles, sorted, "cards come back in a stable order");
 
-    assert_eq!(web.calls().len(), 1, "the API is asked exactly once");
-    assert_eq!(web.calls()[0], owned_url());
+    // The owned-games Web API is asked exactly once; the public store detail (R4 #39) is one
+    // extra call per card and needs no key.
+    let api_calls: Vec<String> = web
+        .calls()
+        .into_iter()
+        .filter(|url| url.starts_with("https://api.steampowered.com/"))
+        .collect();
+    assert_eq!(api_calls, vec![owned_url()], "the Web API is asked exactly once");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -218,7 +224,14 @@ fn without_credentials_the_installed_half_still_scans_and_nothing_is_requested()
 
     assert_eq!(candidates.len(), 1, "only the installed game is listed");
     assert_eq!(candidates[0].native_key, "steam:730");
-    assert!(web.calls().is_empty(), "no key, no request");
+    // No key means no Steam Web API call; the public store detail still runs for the installed
+    // card (R4 #39 has no key), and nothing else is requested.
+    for url in web.calls() {
+        assert!(
+            url.starts_with("https://store.steampowered.com/api/appdetails"),
+            "unexpected request without credentials: {url}"
+        );
+    }
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -426,4 +439,123 @@ fn the_api_key_is_declared_a_secret_and_only_the_configured_options_are_used() {
     let schema = &manifest.config_schema["properties"];
     assert!(schema.get("apiKey").is_some());
     assert!(schema.get("steamId").is_some());
+}
+
+
+fn store_url(app_id: &str) -> String {
+    format!("https://store.steampowered.com/api/appdetails?appids={app_id}&l=english")
+}
+
+/// The real shape of `store.steampowered.com/api/appdetails?appids=730&l=english`: the answer is
+/// an object keyed by the appid, with `success` and a `data` block.
+fn store_body() -> String {
+    serde_json::json!({
+        "730": {
+            "success": true,
+            "data": {
+                "type": "game",
+                "name": "Counter-Strike 2",
+                "short_description": "For over two decades, Counter-Strike has offered an elite competitive experience.",
+                "genres": [ { "id": "1", "description": "Action" }, { "id": "37", "description": "Free to Play" } ],
+                "release_date": { "coming_soon": false, "date": "Sep 27, 2023" },
+                "developers": ["Valve"],
+                "publishers": ["Valve"]
+            }
+        }
+    })
+    .to_string()
+}
+
+/// R4 #39: the store's public `appdetails` (no API key) fills the fields the local manifests
+/// cannot: `overview` from `short_description`, `genres`, `release_year` from the release date,
+/// and the credits as `data.people` (`developers` -> `developer`, `publishers` -> `publisher`),
+/// which the hub projects onto `ItemDetail.people`.
+#[test]
+fn the_store_detail_fills_the_synopsis_genres_year_and_credits() {
+    let root = steam_root("store-detail");
+    let web = FakeSteam::new(vec![
+        (owned_url().as_str(), Ok(owned_body().as_str())),
+        (store_url("730").as_str(), Ok(store_body().as_str())),
+    ]);
+    let connector = steam::SteamConnector::with_web(web.clone());
+    let options = serde_json::json!({ "apiKey": API_KEY, "steamId": STEAM_ID });
+    let candidates = scan(&connector, &root, options.clone());
+
+    let game = candidates
+        .iter()
+        .find(|candidate| candidate.native_key == "steam:730")
+        .expect("the installed game");
+    assert_eq!(
+        game.overview.as_deref(),
+        Some("For over two decades, Counter-Strike has offered an elite competitive experience.")
+    );
+    assert_eq!(
+        game.genres,
+        vec!["Action".to_owned(), "Free to Play".to_owned()]
+    );
+    assert_eq!(game.release_year, Some(2023));
+    let people: Vec<(String, String)> = game
+        .data
+        .get("people")
+        .and_then(|people| people.as_array())
+        .expect("people")
+        .iter()
+        .map(|entry| {
+            (
+                entry["role"].as_str().unwrap_or_default().to_owned(),
+                entry["name"].as_str().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        people,
+        vec![
+            ("developer".to_owned(), "Valve".to_owned()),
+            ("publisher".to_owned(), "Valve".to_owned()),
+        ]
+    );
+    // Everything the local manifest gave is still there: the store only adds.
+    assert_eq!(game.title, "Counter-Strike 2");
+    assert!(game.game.is_some());
+    assert_eq!(game.offers.len(), 1, "a fully installed game keeps its play offer");
+
+    // The store detail is cached per appid: a second scan of the same connector does not ask
+    // for 730 again.
+    let store_calls_for_730 = |web: &FakeSteam| {
+        web.calls()
+            .iter()
+            .filter(|url| *url == &store_url("730"))
+            .count()
+    };
+    assert_eq!(store_calls_for_730(&web), 1, "one store call for the appid");
+    let _ = scan(&connector, &root, options);
+    assert_eq!(
+        store_calls_for_730(&web),
+        1,
+        "the cached detail is reused on the next scan"
+    );
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// A store that does not answer (or answers nonsense) costs only the store-only fields: the
+/// card is still there with its title, artwork, state and offer.
+#[test]
+fn a_store_that_does_not_answer_costs_only_the_detail_fields() {
+    let root = steam_root("store-offline");
+    let web = FakeSteam::new(vec![(
+        store_url("730").as_str(),
+        Err(ConnectorError::Transient("offline".to_owned())),
+    )]);
+    let connector = steam::SteamConnector::with_web(web);
+    let candidates = scan(&connector, &root, serde_json::Value::Null);
+
+    assert_eq!(candidates.len(), 1);
+    let game = &candidates[0];
+    assert_eq!(game.native_key, "steam:730");
+    assert_eq!(game.title, "Counter-Strike 2");
+    assert!(game.overview.is_none(), "no store answer, no synopsis invented");
+    assert!(game.genres.is_empty());
+    assert!(game.data.get("people").is_none());
+    assert_eq!(game.offers.len(), 1);
+    let _ = fs::remove_dir_all(&root);
 }
