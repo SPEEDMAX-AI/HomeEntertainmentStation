@@ -781,13 +781,24 @@ mod tests {
         state
     }
 
+    /// 每个用例自己的一份临时片子。
+    ///
+    /// 不能共用固定路径（`/tmp/hes-actions-plan-test/The.Matrix.1999.mkv`）：同一进程里的用例
+    /// 并行跑，`exists()` 与 `fs::write` 之间另一个线程会看到 `write` 刚建出来还没写完的
+    /// **空**文件，`ExtensionProbe` 判「文件是空的」→ 计划变成不可播，用例随机挂（环境线第一
+    /// 次跑 `run-dev.sh check` 就撞在 `continue_watching_resumes_from_the_saved_position` 上）。
+    /// 唯一目录（pid + 进程内序号）+ 一次性写入，把这层赛跑彻底去掉。
     fn temp_movie() -> String {
-        let dir = std::env::temp_dir().join("hes-actions-plan-test");
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "hes-actions-plan-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed),
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("The.Matrix.1999.mkv");
-        if !file.exists() {
-            std::fs::write(&file, b"fake video bytes").unwrap();
-        }
+        std::fs::write(&file, b"fake video bytes").unwrap();
         file.to_string_lossy().into_owned()
     }
 
