@@ -647,6 +647,23 @@ pub fn scroll_to(offset: f32, heights: &[f32], viewport: f32, focus_row: usize) 
     offset.clamp(0.0, max)
 }
 
+/// F-37 ②: the same rule along a row. Home rows are wider than the screen too - the focus rings of
+/// the last cards sat outside it - so a row shifts by `scroll_to`'s answer on cards of the same
+/// width.
+pub fn row_scroll(
+    offset: f32,
+    count: usize,
+    card_w: f32,
+    gap: f32,
+    viewport: f32,
+    focus: usize,
+) -> f32 {
+    // One length per card carrying its own trailing gap, so `viewport + gap` is the visible width:
+    // the last card has no gap after it and the arithmetic comes out the same.
+    let lengths = vec![card_w + gap; count.max(1)];
+    scroll_to(offset, &lengths, viewport + gap, focus)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -675,6 +692,27 @@ mod tests {
         assert_eq!(scroll_to(0.0, &[], viewport, 0), 0.0);
         // A focus past the end leaves the list where it is rather than jumping to the bottom.
         assert_eq!(scroll_to(500.0, &heights, viewport, 99), 500.0);
+    }
+
+    #[test]
+    fn a_row_scrolls_sideways_so_the_focused_card_stays_on_screen() {
+        // Ten 300-wide cards 40 apart: 10*300 + 9*40 = 3360 long, 1600 of it visible.
+        let (w, gap, viewport) = (300.0, 40.0, 1600.0);
+        // The first three cards (0..1020) fit with room to spare.
+        assert_eq!(row_scroll(0.0, 10, w, gap, viewport, 0), 0.0);
+        assert_eq!(row_scroll(0.0, 10, w, gap, viewport, 2), 0.0);
+        // Card 3 ends at 3*340 + 300 = 1320: still visible, nothing moves.
+        assert_eq!(row_scroll(0.0, 10, w, gap, viewport, 3), 0.0);
+        // Card 4 ends at 4*340 + 300 = 1660: the row moves by exactly 60.
+        assert_eq!(row_scroll(0.0, 10, w, gap, viewport, 4), 60.0);
+        // The last card (9*340 + 300 = 3360) bottoms the row out instead of scrolling past it.
+        assert_eq!(row_scroll(0.0, 10, w, gap, viewport, 9), 3360.0 - 1600.0);
+        // Walking back left moves only when the card is hidden past the left edge.
+        assert_eq!(row_scroll(1000.0, 10, w, gap, viewport, 1), 340.0);
+        assert_eq!(row_scroll(340.0, 10, w, gap, viewport, 0), 0.0);
+        // A row that fits, or an empty one, never scrolls.
+        assert_eq!(row_scroll(0.0, 3, w, gap, viewport, 2), 0.0);
+        assert_eq!(row_scroll(0.0, 0, w, gap, viewport, 0), 0.0);
     }
     use hes_client::{HomeRow, HomeTab, HomeWidget, ItemRef, Role, RowKind, Runnable, SourceSlot, ViewTarget};
 

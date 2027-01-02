@@ -13,6 +13,61 @@ use crate::snapshot::{CachedSnapshot, SnapshotStore};
 use crate::sse::SseReader;
 use hes_proto::*;
 
+/// `{"error":{"code":…,"message":…,"title"?:…,"body"?:…}}` - the body `hes-http` writes for
+/// every failure. `message` is always there; `title` and `body` come with it only for the failures
+/// that are a dialog of their own (a device step that failed, an unsupported format).
+#[derive(serde::Deserialize)]
+struct ApiErrorEnvelope {
+    error: ApiErrorFields,
+}
+
+#[derive(serde::Deserialize)]
+struct ApiErrorFields {
+    #[serde(default)]
+    code: Option<String>,
+    #[serde(default)]
+    message: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    body: Option<String>,
+}
+
+/// A non-2xx answer -> the error the shell can read: the hub's own `code`, `message` and (when it
+/// sent them) `title` / `body`, or the status and body when it sent no error object. Never invents
+/// wording of its own.
+fn classify_status(status: u16, body: &str) -> ClientError {
+    if let Ok(envelope) = serde_json::from_str::<ApiErrorEnvelope>(body) {
+        let code = envelope.error.code.unwrap_or_default();
+        let message = envelope.error.message.unwrap_or_default();
+        if !code.is_empty() || !message.is_empty() {
+            return ClientError::Api(HubApiError {
+                status,
+                code,
+                message,
+                title: envelope.error.title,
+                body: envelope.error.body,
+            });
+        }
+    }
+    ClientError::Http(format!("status {status}: {}", body.trim()))
+}
+
+/// The hub's structured error (V0.2-WIRE §3/§4), as far as the shell is concerned.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HubApiError {
+    /// The HTTP status the hub answered with.
+    pub status: u16,
+    pub code: String,
+    /// Always present. For the failures that are a dialog of their own it is `title` and `body`
+    /// joined; the shell shows `title`/`body` split when they are there (F-39).
+    pub message: String,
+    /// The dialog's own title and body - only for a device step that failed or an unsupported
+    /// format; the rest leave them out and the shell shows `message`.
+    pub title: Option<String>,
+    pub body: Option<String>,
+}
+
 /// Where the hub listens by default (`HUB-RUNTIME` §4).
 #[derive(Debug, Clone)]
 pub enum ClientError {
@@ -20,6 +75,9 @@ pub enum ClientError {
     Http(String),
     /// The hub answered, but not with what the contract says.
     Decode(String),
+    /// The hub refused with its own structured error (`{"error":{"code","message"}}`, V0.2-WIRE
+    /// §3/§4). The shell shows the hub's words instead of inventing a sentence (F-39).
+    Api(HubApiError),
 }
 
 impl fmt::Display for ClientError {
@@ -27,6 +85,7 @@ impl fmt::Display for ClientError {
         match self {
             ClientError::Http(message) => write!(f, "hub unreachable: {message}"),
             ClientError::Decode(message) => write!(f, "unexpected answer from hub: {message}"),
+            ClientError::Api(api) => write!(f, "hub said {} {}: {}", api.status, api.code, api.message),
         }
     }
 }
@@ -196,6 +255,10 @@ impl HubClient {
     }
 
     /// `POST /v1/action-plans` body `{ itemId, action? }` (WIRE §1) - the confirm key's question.
+    ///
+    /// A 4xx/5xx is classified: when the hub sent `{"error":{code,message}}` the shell gets that
+    /// message back (`ClientError::Api`) so it can show the hub's own words - a missing app, a
+    /// session conflict and an unknown version are not "this file's format" (F-39).
     pub fn request_plan(
         &self,
         item_id: &str,
@@ -212,8 +275,15 @@ impl HubClient {
             .agent
             .post(&self.url(endpoints::ACTION_PLANS))
             .set("content-type", "application/json")
-            .send_string(&body)
-            .map_err(|error| ClientError::Http(error.to_string()))?;
+            .send_string(&body);
+        let response = match response {
+            Ok(response) => response,
+            Err(ureq::Error::Status(status, response)) => {
+                let text = response.into_string().unwrap_or_default();
+                return Err(classify_status(status, &text));
+            }
+            Err(error) => return Err(ClientError::Http(error.to_string())),
+        };
         let text = response
             .into_string()
             .map_err(|error| ClientError::Http(error.to_string()))?;
@@ -464,6 +534,12 @@ mod tests {
     /// says what went wrong instead of a silent `{}` that only shows up as a decode error.
     /// Each call binds its own port on `127.0.0.1:0`, so tests never share one.
     fn fake_hub(routes: Vec<(&'static str, &'static str)>) -> String {
+        fake_hub_status(routes.into_iter().map(|(path, body)| (path, 200, body)).collect())
+    }
+
+    /// `fake_hub` with a status per route: the refusals (`409 NOT_PLAYABLE`, an unknown version)
+    /// are answers too, and the shell reads the hub's own words out of them (F-39).
+    fn fake_hub_status(routes: Vec<(&'static str, u16, &'static str)>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
@@ -473,12 +549,12 @@ mod tests {
                 let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
                 let (status, body) = match read_request(&mut stream) {
                     Ok((path, _body)) => {
-                        let body = routes
+                        let (status, body) = routes
                             .iter()
-                            .find(|(prefix, _)| path.starts_with(prefix))
-                            .map(|(_, body)| *body)
-                            .unwrap_or("{}");
-                        (200, body.to_string())
+                            .find(|(prefix, _, _)| path.starts_with(prefix))
+                            .map(|(_, status, body)| (*status, *body))
+                            .unwrap_or((200, "{}"));
+                        (status, body.to_string())
                     }
                     Err(error) => (
                         500,
@@ -487,7 +563,7 @@ mod tests {
                 };
                 let header = format!(
                     "HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    if status == 200 { "OK" } else { "Internal Server Error" },
+                    if status == 200 { "OK" } else { "Error" },
                     body.len()
                 );
                 let _ = stream.write_all(header.as_bytes());
@@ -668,6 +744,62 @@ mod tests {
         assert_eq!(plan.action, ActionKind::Play);
         assert!(plan.steps.iter().all(|step| !step.is_self()));
         assert!(plan.session.is_some(), "a play plan carries a session, so the shell enters playback");
+    }
+
+    #[test]
+    fn a_refused_plan_carries_the_hubs_own_code_and_message() {
+        // What a device step that failed answers: the whole error object, `title`/`body` included.
+        let refused = r#"{"error":{"code":"NOT_PLAYABLE","message":"Can’t open this on the TV QA Bad Package needs an app that is no longer on tv-avd.","title":"Can’t open this on the TV","body":"QA Bad Package needs an app that is no longer on tv-avd."}}"#;
+        let base = fake_hub_status(vec![(endpoints::ACTION_PLANS, 409, refused)]);
+        let client = HubClient::new(&base, temp_cache());
+        match client.request_plan("item-1", "play", None) {
+            Err(ClientError::Api(api)) => {
+                assert_eq!(api.status, 409);
+                assert_eq!(api.code, "NOT_PLAYABLE");
+                assert_eq!(api.title.as_deref(), Some("Can’t open this on the TV"));
+                assert_eq!(
+                    api.body.as_deref(),
+                    Some("QA Bad Package needs an app that is no longer on tv-avd.")
+                );
+                assert!(api.message.starts_with("Can’t open this on the TV"));
+                assert!(api.message.ends_with("tv-avd."), "the joined sentence is kept too");
+            }
+            other => panic!("expected the hub's structured error, got {other:?}"),
+        }
+
+        // An unknown `offerId` carries only `code` and `message`: no title, no body.
+        let refused = r#"{"error":{"code":"INVALID_ARGUMENT","message":"This item has no such version: 2160p."}}"#;
+        let base = fake_hub_status(vec![(endpoints::ACTION_PLANS, 400, refused)]);
+        let client = HubClient::new(&base, temp_cache());
+        match client.request_plan("item-1", "play", Some("2160p")) {
+            Err(ClientError::Api(api)) => {
+                assert_eq!(api.code, "INVALID_ARGUMENT");
+                assert_eq!(api.title, None);
+                assert_eq!(api.body, None);
+                assert_eq!(api.message, "This item has no such version: 2160p.");
+            }
+            other => panic!("expected the hub's structured error, got {other:?}"),
+        }
+
+        // An error answer with no `{error:{code,message}}` in it stays a plain Http error, so the
+        // shell knows there is no hub wording to show.
+        let base = fake_hub_status(vec![(endpoints::ACTION_PLANS, 409, "not json")]);
+        let client = HubClient::new(&base, temp_cache());
+        assert!(matches!(
+            client.request_plan("item-1", "play", None),
+            Err(ClientError::Http(_))
+        ));
+
+        // Nobody listening is the same case: no wording from the hub at all.
+        let dead_port = {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            listener.local_addr().unwrap().port()
+        };
+        let dead = HubClient::new(format!("http://127.0.0.1:{dead_port}"), temp_cache());
+        assert!(matches!(
+            dead.request_plan("item-1", "play", None),
+            Err(ClientError::Http(_))
+        ));
     }
 
     #[test]

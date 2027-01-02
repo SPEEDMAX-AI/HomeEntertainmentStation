@@ -32,6 +32,11 @@ use hes_shell::timeline::{self, Timeline};
 
 const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
 
+/// O-12: how often the 52 dialog asks the hub whether the source it is about came back. Short
+/// enough that a hub backoff (tens of seconds) closes the dialog on its own, long enough to be
+/// nothing next to the polls the shell already does for home and sessions.
+const SOURCE_WATCH_EVERY: Duration = Duration::from_secs(3);
+
 /// One thing the user asked for, from the keyboard or the gamepad alike.
 enum Control {
     Nav(Step),
@@ -142,6 +147,13 @@ enum Msg {
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
     AppearanceOptions(hes_client::AppearanceOptions),
+    /// O-12: the source the 52 dialog is about answered `GET /v1/sources` without `state ==
+    /// "error"` again - the hub's own backoff brought it back without anyone pressing anything.
+    SourceRecovered(String),
+    /// F-39: `POST /v1/action-plans` refused. Carries the error so 12.0·6 can show the hub's own
+    /// message (`NOT_PLAYABLE`, `SESSION_CONFLICT`, an unknown `offerId`) instead of the generic
+    /// "this file's format" sentence.
+    PlanFailed(hes_client::ClientError),
     Notice(String),
 }
 
@@ -399,6 +411,14 @@ struct Shell {
     /// F-37: how far the home list is scrolled down, in design units. Worked out each frame by
     /// `home::scroll_to` and applied as the list's offset inside its clipped viewport.
     home_scroll: f32,
+    /// F-37 ②: the same per row, sideways - one entry per home row, so a row keeps its offset
+    /// while the focus is elsewhere.
+    home_scroll_x: Vec<f32>,
+    /// O-12: the flag the 52 watcher thread checks; `Some` while a dialog is up.
+    source_watch: Option<Arc<AtomicBool>>,
+    /// When the cooldown was last ticked, so the lock screen counts down by real time rather than
+    /// by how often the wake-up loop came round.
+    lock_tick: hes_shell::lock::TickClock,
     /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
     /// page being opened, so the page underneath and the focus stay where they were.
@@ -526,6 +546,9 @@ impl Shell {
             search_pending: false,
             menu: None,
         home_scroll: 0.0,
+        home_scroll_x: Vec::new(),
+        source_watch: None,
+        lock_tick: hes_shell::lock::TickClock::new(Instant::now()),
         source_error: None,
             control_bar: None,
             edge_muted: false,
@@ -736,12 +759,19 @@ impl Shell {
             // repaint even when no message arrived.
             let expired = this
                 .update(cx, |shell, cx| {
-                    // V0.2-WIRE §6: the lock screen's cooldown counts down on the same tick.
+                    // V0.2-WIRE §6: the lock screen's cooldown counts down on the same tick - but
+                    // by the time that really passed, not by loop turns. The wake-up loop sleeps
+                    // 33 ms and then does work, so a 30 s cooldown fed 33 ms per turn ran for
+                    // 40 s on the box and refused keys long after the hub had let them through.
                     let mut ticked = false;
                     if let Some(screen) = shell.lock.as_mut() {
                         if screen.in_cooldown() {
-                            screen.tick(33);
+                            screen.tick_at(Instant::now(), &mut shell.lock_tick);
                             ticked = true;
+                        } else {
+                            // Keep the clock's reference point fresh so the first tick of a new
+                            // cooldown counts from now instead of from the last one.
+                            let _ = shell.lock_tick.delta_ms(Instant::now());
                         }
                     }
                     let expired = shell
@@ -891,6 +921,14 @@ impl Shell {
                     self.notice = Some(text);
                 }
             }
+            Msg::PlanFailed(error) => {
+                // F-39: 12.0·6 carries the hub's own words when it sent any; the generic sentence
+                // is only for a failure that carried none (unreachable, 5xx, unreadable).
+                let (title, body) = hes_shell::failure::plan_failure_copy(&error)
+                    .unwrap_or_else(|| (ERROR_TITLE.to_string(), ERROR_BODY.to_string()));
+                self.page = Page::Error { title, body };
+                // The focus never moved, so closing the page puts the user back on their card.
+            }
             Msg::Art { url, path } => {
                 self.art.insert(url, path);
             }
@@ -915,6 +953,22 @@ impl Shell {
                 // the page the user is looking at is fed by sources (07, or a live surface).
                 if self.on_error_surface() {
                     self.raise_source_error();
+                }
+            }
+            Msg::SourceRecovered(id) => {
+                // O-12: only the dialog that is actually about this source closes - a newer one
+                // for another source is left alone, and the focus never moved in the first place.
+                let about_this_source = self
+                    .source_error
+                    .as_ref()
+                    .map(|(failing, _)| *failing == id)
+                    .unwrap_or(false);
+                if about_this_source {
+                    self.close_source_error();
+                }
+                // The row on 07 should stop reading `Error` as well.
+                if matches!(self.page, Page::Sources { .. }) {
+                    self.load_sources();
                 }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
@@ -1675,7 +1729,7 @@ impl Shell {
         let inbox = self.inbox.clone();
         std::thread::spawn(move || match client.request_plan(&item_id, &action, None) {
             Ok(plan) => push(&inbox, Msg::Plan(plan)),
-            Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+            Err(error) => push(&inbox, Msg::PlanFailed(error)),
         });
         self.page = Page::Home;
     }
@@ -1823,7 +1877,7 @@ impl Shell {
                 std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                     Ok(plan) => push(&inbox, Msg::Plan(plan)),
                     // 12.0·6: one generic sentence, no format names, only Back out.
-                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                    Err(error) => push(&inbox, Msg::PlanFailed(error)),
                 });
             }
             Confirm::OpenSearch => self.open_search(),
@@ -1901,6 +1955,47 @@ impl Shell {
     fn raise_source_error(&mut self) {
         if self.source_error.is_none() {
             self.source_error = hes_shell::settings::source_error(&self.sources);
+            if let Some((id, _)) = self.source_error.clone() {
+                self.watch_source_recovery(id);
+            }
+        }
+    }
+
+    /// O-12: the dialog must not outlive the fault. The hub retries a failed source on its own
+    /// backoff and can be back 35 s later with nobody pressing anything, so while the dialog is up
+    /// that one source is asked about every few seconds and the dialog closes itself as soon as it
+    /// is no longer in `error`. The flag stops the thread when the dialog is closed by hand.
+    fn watch_source_recovery(&mut self, id: String) {
+        if let Some(flag) = self.source_watch.take() {
+            flag.store(false, Ordering::Relaxed);
+        }
+        let flag = Arc::new(AtomicBool::new(true));
+        self.source_watch = Some(flag.clone());
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            while flag.load(Ordering::Relaxed) {
+                std::thread::sleep(SOURCE_WATCH_EVERY);
+                if !flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Ok(sources) = client.sources() else { continue };
+                let still_failing = sources.sources.iter().any(|source| {
+                    source.id == id && source.state == hes_client::SourceState::Error
+                });
+                if !still_failing {
+                    push(&inbox, Msg::SourceRecovered(id));
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Closes the 52 dialog and stops watching for the source to come back.
+    fn close_source_error(&mut self) {
+        self.source_error = None;
+        if let Some(flag) = self.source_watch.take() {
+            flag.store(false, Ordering::Relaxed);
         }
     }
 
@@ -1937,11 +2032,11 @@ impl Shell {
                     return;
                 };
                 if let Some(id) = hes_shell::settings::confirm_retries_source(&id, &error) {
-                    self.source_error = None;
+                    self.close_source_error();
                     self.refresh_source(id);
                 }
             }
-            Control::Back | Control::Home | Control::Menu => self.source_error = None,
+            Control::Back | Control::Home | Control::Menu => self.close_source_error(),
             _ => {}
         }
     }
@@ -1996,6 +2091,16 @@ impl Shell {
     /// sounds `edge` on a card that cannot be opened - and never twice for one press.
     fn long_ok_fired(&mut self) {
         self.ok_latched = true;
+        // Whoever owns the keys owns the long press too: the lock screen, the quick menu, the 52
+        // dialog and a running session all take every key, so a held OK there must not reach the
+        // card behind them (holding OK in the open menu opened a hidden card's detail page).
+        if self.lock.is_some()
+            || self.menu.is_some()
+            || self.source_error.is_some()
+            || self.playing.is_some()
+        {
+            return;
+        }
         self.fire_detail();
     }
 
@@ -2089,7 +2194,7 @@ impl Shell {
                 std::thread::spawn(move || {
                     match client.request_plan(&item, &action, offer.as_deref()) {
                         Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                        Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                        Err(error) => push(&inbox, Msg::PlanFailed(error)),
                     }
                 });
             }
@@ -2321,7 +2426,7 @@ impl Shell {
                             let inbox = self.inbox.clone();
                             std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                                Err(error) => push(&inbox, Msg::PlanFailed(error)),
                             });
                         }
                         None => self.open_item_children(&item),
@@ -2448,7 +2553,7 @@ impl Shell {
                             let inbox = self.inbox.clone();
                             std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                                Err(error) => push(&inbox, Msg::PlanFailed(error)),
                             });
                         }
                         // An album or an artist inside a group page opens its own children.
@@ -2858,7 +2963,7 @@ impl Shell {
 
     /// O-1: letting go stops the repeat. A key-up is not named in the event, so any release of a
     /// direction key clears what is held.
-    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, _cx: &mut Context<Self>) {
+    fn on_key_up(&mut self, event: &KeyUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         if nav_pad_key(key).is_some() {
             self.key_repeat.cancel();
@@ -2866,6 +2971,10 @@ impl Shell {
         // Designer `OK_LONG_PRESS`: the OK key resolves on release.
         if key == "enter" && self.ok_pressed.is_some() {
             self.ok_key_up();
+            // The short press changed state here and a key-up brings no frame of its own: without
+            // this the screen kept drawing what the last frame had - `m` then `enter` opened
+            // Settings in the model while the quick menu was still on screen.
+            cx.notify();
         }
     }
 }
@@ -2949,6 +3058,28 @@ impl Render for Shell {
                 viewport_h,
                 focus_row,
             );
+            // ②: and each row sideways, so a focus ring at the end of a long row is on screen.
+            // The cards run inside the screen padding with room left for the focus brackets.
+            let content_w =
+                self.viewport_w - 2.0 * metrics::SCREEN_PAD_X - metrics::BRACKET_INSET_LG;
+            let mut offsets = std::mem::take(&mut self.home_scroll_x);
+            offsets.resize(self.screen.rows.len(), 0.0);
+            for (index, row) in self.screen.rows.iter().enumerate() {
+                let focus_col = match self.focus_pos {
+                    Some(Focus::Row { row: focused_row, col }) if focused_row == index => col,
+                    // A row the focus is not on keeps whatever offset it had.
+                    _ => usize::MAX,
+                };
+                offsets[index] = hes_shell::home::row_scroll(
+                    offsets[index],
+                    row.entries.len(),
+                    metrics::CARD_W,
+                    metrics::CARD_GAP,
+                    content_w,
+                    focus_col,
+                );
+            }
+            self.home_scroll_x = offsets;
         }
 
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
@@ -4294,13 +4425,17 @@ impl Shell {
                             .child(title),
                     ),
             )
-            .child(
-                div()
-                    .mt(u.px(18.0))
-                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
-                    .text_color(rgb(tokens.text_secondary))
-                    .child(body),
-            )
+            // F-39: when the hub's message is already one sentence there is nothing to put
+            // underneath it, so no empty line is drawn.
+            .when(!body.is_empty(), |el| {
+                el.child(
+                    div()
+                        .mt(u.px(18.0))
+                        .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                        .text_color(rgb(tokens.text_secondary))
+                        .child(body),
+                )
+            })
             .child(
                 div()
                     .mt(u.px(34.0))
@@ -4442,8 +4577,8 @@ impl Shell {
         let mut column = div()
             .absolute()
             .top(u.px(metrics::LIST_INSET_TOP - self.home_scroll))
-            .left(u.px(metrics::SCREEN_PAD_X))
-            .right(u.px(metrics::SCREEN_PAD_X))
+            .left(px(0.0))
+            .right(px(0.0))
             .flex()
             .flex_col();
         let heights = self.home_row_heights();
@@ -4463,6 +4598,7 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .h(u.px(metrics::ROW_HEAD_H))
+                    .px(u.px(metrics::SCREEN_PAD_X))
                     .gap(u.px(14.0))
                     .text_size(u.px(metrics::ROW_TITLE_SIZE))
                     .font_weight(FontWeight::BOLD)
@@ -4478,17 +4614,33 @@ impl Shell {
                 }
                 block = block.child(head);
             }
+            // F-37 ②: the row's cards scroll sideways inside their own clip box, which spans the
+            // whole window so the focus brackets (12 outside a card) are not cut off at an edge.
+            let offset_x = self.home_scroll_x.get(row_index).copied().unwrap_or(0.0);
             let mut strip = div()
+                .absolute()
+                .top(u.px(metrics::SCROLLER_PAD_TOP * 0.6))
+                .left(u.px(metrics::SCREEN_PAD_X - offset_x))
                 .flex()
                 .flex_row()
-                .gap(u.px(metrics::CARD_GAP))
-                .pt(u.px(metrics::SCROLLER_PAD_TOP * 0.6))
-                .pb(u.px(metrics::SCROLLER_PAD_BOTTOM * 0.6));
+                .gap(u.px(metrics::CARD_GAP));
             for (col, entry) in row.entries.iter().enumerate() {
                 let focused = self.focus_pos == Some(Focus::Row { row: row_index, col });
                 strip = strip.child(self.render_card(entry, CardSize::HOME, focused, u));
             }
-            column = column.child(block.child(strip));
+            let strip_h = row_h
+                - if row.title.is_empty() {
+                    0.0
+                } else {
+                    metrics::ROW_HEAD_H
+                };
+            let clip = div()
+                .relative()
+                .flex_none()
+                .w_full()
+                .h(u.px(strip_h))
+                .overflow_hidden();
+            column = column.child(block.child(clip.child(strip)));
         }
         viewport.child(column)
     }
