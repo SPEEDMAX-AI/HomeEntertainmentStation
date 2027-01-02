@@ -17,6 +17,9 @@ docker exec -it hes-dev-<id> bash
 
 `run-dev.sh shell` opens the same shell, `run-dev.sh logs` tails `/tmp/hes-hub.log` and
 `/tmp/hes-shell.log`, `run-dev.sh down` removes the container (the checkout is untouched).
+`up`, `shell` and `check` pass `HES_COMMIT=<checkout sha>` into the container, so the hub and
+shell startup lines and the `check` log carry `commit=<sha>` (and `up`/`check` warn loudly
+when the tree has uncommitted changes - the sha would name code that is not the tree).
 The noVNC port is derived from the checkout path (`7900 + cksum % 90`) so several threads can
 run containers side by side; override with `HES_DEV_VNC_PORT`.
 
@@ -76,6 +79,7 @@ PAM lock screen, suspend, gamepad, Steam, AVD-in-VM.
 | Part | Where |
 | --- | --- |
 | Virtual screen | `Xvfb :99` at 1920x1080 (`HES_SCREEN` overrides) |
+| Input tooling | `xdotool` (key injection, `windowminimize`), as on the VM - the container re-measure drives the shell with it. +0.4 MiB on the image |
 | Viewer | `x11vnc` + noVNC/websockify on container port 6080 |
 | Rendering | Host GPU through Vulkan over D3D12 (`vulkan-dzn`, needs `--device /dev/dxg` + `-v /usr/lib/wsl:/usr/lib/wsl`); without it, software Vulkan (lavapipe) and llvmpipe. `HES_DEV_GPU=0` forces software |
 | Sound | null ALSA device in `/etc/asound.conf`, so `cpal` opens a stream and drops it |
