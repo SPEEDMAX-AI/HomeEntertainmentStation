@@ -1,0 +1,86 @@
+{
+  "items": [
+    {
+      "id": "4c5235d9-5469-4754-aeed-5f487f506614",
+      "kind": "episode",
+      "title": "Blender Shorts S01E01",
+      "sourceId": "folder",
+      "subtitle": null,
+      "canonicalId": "c:h:5036bddea71a1c8f",
+      "artwork": {
+        "poster": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E01-poster.jpg",
+        "backdrop": null,
+        "thumb": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E01-poster.jpg"
+      },
+      "badges": [],
+      "progress": {
+        "positionMs": 20500,
+        "durationMs": 70000
+      },
+      "runnable": null,
+      "actions": [
+        "play"
+      ]
+    },
+    {
+      "id": "bb557752-cfd8-4de3-ba04-8e0f11af7c94",
+      "kind": "episode",
+      "title": "Blender Shorts S01E02",
+      "sourceId": "folder",
+      "subtitle": null,
+      "canonicalId": "c:h:503a33dea71d1ae8",
+      "artwork": {
+        "poster": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E02-poster.jpg",
+        "backdrop": null,
+        "thumb": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E02-poster.jpg"
+      },
+      "badges": [],
+      "progress": {
+        "positionMs": 83,
+        "durationMs": 70000
+      },
+      "runnable": null,
+      "actions": [
+        "play"
+      ]
+    },
+    {
+      "id": "51d944f1-3fb6-49e2-8832-efda49fc37f1",
+      "kind": "episode",
+      "title": "Blender Shorts S01E03",
+      "sourceId": "folder",
+      "subtitle": null,
+      "canonicalId": "c:h:503d3ddea71f61bd",
+      "artwork": {
+        "poster": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E03-poster.jpg",
+        "backdrop": null,
+        "thumb": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E03-poster.jpg"
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": null,
+      "actions": [
+        "play"
+      ]
+    },
+    {
+      "id": "6237db2a-385c-4ab3-be1e-507fab168e36",
+      "kind": "episode",
+      "title": "Blender Shorts S01E04",
+      "sourceId": "folder",
+      "subtitle": null,
+      "canonicalId": "c:h:5025b3dea70b985e",
+      "artwork": {
+        "poster": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E04-poster.jpg",
+        "backdrop": null,
+        "thumb": "/home/arch/media/movies/Blender Shorts/Blender Shorts S01E04-poster.jpg"
+      },
+      "badges": [],
+      "progress": null,
+      "runnable": null,
+      "actions": [
+        "play"
+      ]
+    }
+  ]
+}
