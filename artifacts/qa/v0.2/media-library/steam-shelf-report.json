@@ -1,0 +1,206 @@
+{
+  "generated_at": "2027-01-02T09:48:42Z",
+  "root": "C:\\Users\\xjttt\\AppData\\Local\\Delta\\worktrees\\xdamagh0h33a\\HomeEntertainmentStation\\qa\\.media\\library\\Steam",
+  "vdf_path": "/mnt/hes-qa-media/library/Steam",
+  "source": {
+    "details": "https://store.steampowered.com/api/appdetails?appids={appid}&l=english",
+    "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/<appid>/library_600x900_2x.jpg",
+    "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/<appid>/header.jpg",
+    "key_required": false,
+    "steam_client_required": false
+  },
+  "games": [
+    {
+      "appid": "1245620",
+      "name": "ELDEN RING",
+      "release_date": "24 Feb, 2022",
+      "release_year": 2022,
+      "genres": [
+        "Action",
+        "RPG"
+      ],
+      "developers": [
+        "FromSoftware, Inc."
+      ],
+      "publishers": [
+        "FromSoftware, Inc.",
+        "Bandai Namco Entertainment"
+      ],
+      "overview": "THE CRITICALLY ACCLAIMED FANTASY ACTION RPG. Rise, Tarnished, and be guided by grace to brandish the power of the Elden Ring and become an Elden Lord in the Lands Between.",
+      "overview_chars": 171,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/1245620/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_1245620.acf",
+      "state_flags": 4,
+      "install_dir": "ELDEN RING",
+      "size_on_disk": 62000000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": null
+    },
+    {
+      "appid": "2379780",
+      "name": "Balatro",
+      "release_date": "20 Feb, 2024",
+      "release_year": 2024,
+      "genres": [
+        "Casual",
+        "Indie",
+        "Strategy"
+      ],
+      "developers": [
+        "LocalThunk"
+      ],
+      "publishers": [
+        "Playstack"
+      ],
+      "overview": "The poker roguelike. Balatro is a hypnotically satisfying deckbuilder where you play illegal poker hands, discover game-changing jokers, and trigger adrenaline-pumping, outrageous combos.",
+      "overview_chars": 187,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/2379780/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/2379780/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_2379780.acf",
+      "state_flags": 4,
+      "install_dir": "Balatro",
+      "size_on_disk": 120000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": 1767304800
+    },
+    {
+      "appid": "813230",
+      "name": "ANIMAL WELL",
+      "release_date": "May 9, 2024",
+      "release_year": 2024,
+      "genres": [
+        "Action",
+        "Adventure",
+        "Indie"
+      ],
+      "developers": [
+        "Billy Basso"
+      ],
+      "publishers": [
+        "Bigmode"
+      ],
+      "overview": "Explore a dense, interconnected labyrinth, and unravel its many secrets. Collect items to manipulate your environment in surprising and meaningful ways. Encounter beautiful and unsettling creatures, as you attempt to survive what lurks in the dark. There is more than what you see.",
+      "overview_chars": 281,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/813230/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/813230/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_813230.acf",
+      "state_flags": 4,
+      "install_dir": "ANIMAL WELL",
+      "size_on_disk": 90000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": null
+    },
+    {
+      "appid": "1030300",
+      "name": "Hollow Knight: Silksong",
+      "release_date": "Sep 4, 2025",
+      "release_year": 2025,
+      "genres": [
+        "Action",
+        "Adventure",
+        "Indie"
+      ],
+      "developers": [
+        "Team Cherry"
+      ],
+      "publishers": [
+        "Team Cherry"
+      ],
+      "overview": "Discover a vast, haunted kingdom in Hollow Knight: Silksong! Explore, fight and survive as you ascend to the peak of a land ruled by silk and song.",
+      "overview_chars": 147,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/1030300/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/1030300/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_1030300.acf",
+      "state_flags": 4,
+      "install_dir": "Hollow Knight Silksong",
+      "size_on_disk": 8000000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": null
+    },
+    {
+      "appid": "1903340",
+      "name": "Clair Obscur: Expedition 33",
+      "release_date": "24 Apr, 2025",
+      "release_year": 2025,
+      "genres": [
+        "Action",
+        "RPG"
+      ],
+      "developers": [
+        "Sandfall Interactive"
+      ],
+      "publishers": [
+        "Kepler Interactive"
+      ],
+      "overview": "Lead the members of Expedition 33 on their quest to destroy the Paintress so that she can never paint death again. Explore a world of wonders inspired by Belle Époque France and battle unique enemies in this turn-based RPG with real-time mechanics.",
+      "overview_chars": 248,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/1903340/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/1903340/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_1903340.acf",
+      "state_flags": 4,
+      "install_dir": "Clair Obscur Expedition 33",
+      "size_on_disk": 55000000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": null
+    },
+    {
+      "appid": "2001120",
+      "name": "Split Fiction",
+      "release_date": "Mar 6, 2025",
+      "release_year": 2025,
+      "genres": [
+        "Action",
+        "Adventure"
+      ],
+      "developers": [
+        "Hazelight Studios"
+      ],
+      "publishers": [
+        "Electronic Arts"
+      ],
+      "overview": "Embrace mind-blowing moments as you’re pulled deep into the many worlds of Split Fiction, a boundary-pushing co-op adventure.",
+      "overview_chars": 125,
+      "artwork": {
+        "poster": "https://cdn.cloudflare.steamstatic.com/steam/apps/2001120/library_600x900_2x.jpg",
+        "poster_http": 200,
+        "backdrop": "https://cdn.cloudflare.steamstatic.com/steam/apps/2001120/header.jpg",
+        "backdrop_http": 200
+      },
+      "manifest": "steamapps/appmanifest_2001120.acf",
+      "state_flags": 4,
+      "install_dir": "Split Fiction",
+      "size_on_disk": 70000000000,
+      "size_note": "hand-set; the store API carries no install size",
+      "last_played": 1767225600
+    }
+  ],
+  "not_written": [
+    "steamapps/common/<installdir> (the connector reads manifests, never game files)",
+    "any download or install - there is no Steam client on the VM"
+  ],
+  "vm_network_needed": [
+    "store.steampowered.com",
+    "cdn.cloudflare.steamstatic.com"
+  ]
+}

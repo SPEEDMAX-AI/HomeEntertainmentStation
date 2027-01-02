@@ -106,9 +106,9 @@ photos albums 4/4 + 40/40 posters, 40/40 year; live 40/40 with programmes; movie
 poster+overview+year; episodes 46/46 poster+overview; series 6/6 poster but **0/6 overview**
 (the `tvshow.nfo` gap).
 
-**Not built:** Steam games (`appdetails` artwork/description/release date/developer) — still
-outstanding, together with the movie/series detail-page screenshots (they need the un-installed
-`dev` build with the synopsis and the podcast contract).
+**Not built at this pass:** Steam games (`appdetails` artwork/description/release date/developer) —
+built in the next pass, see below — together with the movie/series detail-page screenshots (they
+need the un-installed `dev` build with the synopsis and the podcast contract).
 
 
 ## What worked (first pass, still true regardless of catalogue)
@@ -124,3 +124,34 @@ outstanding, together with the movie/series detail-page screenshots (they need t
   `poster.jpg` + per-episode `.nfo` + `<stem>-poster.jpg` stills for series.
 - Playing a movie from the remote library works over the mount: `Continue watching` shows
   `A Bucket of Blood` at 35 167 / 60 000 ms.
+
+## Steam shelf (R4 #49)
+
+`qa/v02/media/steam_library.py` builds `qa/.media/library/Steam/` — a fake `steamapps` tree with
+**real games**: six `appmanifest_<appid>.acf` (`StateFlags=4`) and a `libraryfolders.vdf` pointing
+at the VM mount, so the hub's steam connector picks them up with no Steam client and no API key.
+The appid then pulls the store metadata (`short_description`, `genres`, `release_date`,
+`developers`/`publishers`) and the CDN poster/backdrop itself (R4 #39).
+
+| appid | game | year | genres | credits |
+|---|---|---|---|---|
+| `1245620` | ELDEN RING | 2022 | Action, RPG | FromSoftware, Inc. / FromSoftware, Inc. + Bandai Namco Entertainment |
+| `2379780` | Balatro | 2024 | Casual, Indie, Strategy | LocalThunk / Playstack |
+| `813230` | ANIMAL WELL | 2024 | Action, Adventure, Indie | Billy Basso / Bigmode |
+| `1030300` | Hollow Knight: Silksong | 2025 | Action, Adventure, Indie | Team Cherry |
+| `1903340` | Clair Obscur: Expedition 33 | 2025 | Action, RPG | Sandfall Interactive / Kepler Interactive |
+| `2001120` | Split Fiction | 2025 | Action, Adventure | Hazelight Studios / Electronic Arts |
+
+All six: store overview present (125–281 chars), both CDN images HTTP 200. Balatro and Split
+Fiction carry a `LastPlayed` (2026-12-31 / 2026-12-30) so the recently-played row has cards. Report:
+`steam-shelf-report.json` next to this file. **Not an install** (no `steamapps/common/`, nothing
+launches) and no key; the one requirement is outbound HTTPS from the VM to
+`store.steampowered.com` and `cdn.cloudflare.steamstatic.com`.
+
+## After the one-source cleanup and the `hub.db` reset
+
+`GET /v1/items/all/children` on the reset DB: **107 cards, 0 duplicate titles** (`emby 103`,
+`steam 4`); sources: `emby` 132, `qa-library-music` 83, `-photos` 44, `-podcasts` 13, `-live` 40,
+`steam` 4, `inputs:self` 2, `android-tv:tv-avd` error. The 157 duplicates counted in the DB after
+the cleanup are `DELETE`'s contract-kept rows (`items_for_home` filters `enabled = 1`), not cards
+on the wall — the readings and the code path are in `R4-45-46-ledger.md`, the closing section.

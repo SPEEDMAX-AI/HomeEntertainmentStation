@@ -110,3 +110,30 @@ from items group by 1, 2 having n > 1 order by n desc, 2;
 
 `kind` carries its JSON quotes in the DB (`"live"`, `"episode"`), so filter with `like '%episode%'`,
 not `in ('episode')`. No VM state was changed for this ledger (sqlite opened `mode=ro`).
+
+## After the one-source cleanup and the `hub.db` reset
+
+The cleanup the manager ordered (one source per media type, then a fresh `hub.db` — option b)
+replaces the snapshot above. The two readings must not be mixed:
+
+| | post-cleanup, pre-reset | post-reset |
+|---|---|---|
+| `GET /v1/items/all/children` | 244 | **107** |
+| duplicate titles among those cards | — | **0** |
+| `group by title` over `items` | 157 | not re-read |
+| by source (cards) | — | emby 103, steam 4 |
+
+The drop 337 → 244 came from deleting Jellyfin's `QA Movies`/`QA Shows` libraries, **not** from
+the removed folder rows: `DELETE /v1/sources/<id>` marks the source `disabled`, and its rows stay
+in `items` by contract — `hes-store/src/repo.rs::items_for_home` filters
+`IFNULL(s.enabled, 1) = 1`, with the comment *"items of a disabled source stay in the database
+(and keep their progress) but leave the home screen: 'remove source' means stop scanning, not
+delete"* (WIRE-V0.1 §7). So a `group by title` over the DB keeps counting the disabled rows
+(157) while the **wall** the user sees is built from `/v1/home` and had already dropped them.
+
+That is why the earlier "157 duplicates remain" note is a **DB count, not a wall count**, and why
+"purge a disabled source's items" was the wrong ask — the contract keeps those rows on purpose.
+On the reset DB the wall carries no duplicate title at all. The remaining duplicate sources
+(`emby` vs `jellyfin`) were removed by deleting Jellyfin's libraries; the cross-source merge is
+R6 #2, and the one genuine within-source duplicate (`Caminandes Llama Drama` ×2 in
+`src_b96034e4`) is R4 #50.
