@@ -66,6 +66,10 @@ pub struct Tokens {
     pub focus_ring: u32,
     /// Alpha of the weaker bracket a reachable-but-not-playable card still shows.
     pub focus_weak_alpha: f32,
+    /// Fill and ink of a focused key or pill (`--pill-active` / `--pill-active-ink`): the
+    /// on-screen keyboard's focused key takes this fill under its brackets (mock `.key.focus`).
+    pub pill_active: u32,
+    pub pill_active_ink: u32,
 
     // -- status and accent
     /// Accent (`--accent`): "this is it" - the active tab dot, the active search entry, playback
@@ -127,6 +131,8 @@ const DARK: Theme = Theme {
         track_bg_alpha: 0.09,
         focus_ring: 0xf2f1ec,
         focus_weak_alpha: 0.45,
+        pill_active: 0xeaeae5,
+        pill_active_ink: 0x111312,
         accent: 0xc7102c,
         success: 0x7ad49b,
         warning: 0xe0a33a,
@@ -169,6 +175,8 @@ const LIGHT: Theme = Theme {
         track_bg_alpha: 0.11,
         focus_ring: 0x141615,
         focus_weak_alpha: 0.45,
+        pill_active: 0x141615,
+        pill_active_ink: 0xf5f4f0,
         accent: 0xc7102c,
         success: 0x1f9d55,
         warning: 0xa86410,
@@ -321,6 +329,27 @@ pub const SCREEN_PAD_TOP: f32 = 148.0;
     /// How far **outside** the element the corner box starts (`tl { left:-8px; top:-8px }`).
     pub const BRACKET_INSET_LG: f32 = 12.0;
     pub const BRACKET_INSET: f32 = 8.0;
+
+    // On-screen keyboard (11-search-keyboard): `mock.css` `.kb` / `.key`.
+    /// A key: 160 x 92 design px (`.key`), 12 apart in a row (`.kb-row`), rows 14 apart (`.kb`).
+    pub const KEY_W: f32 = 160.0;
+    pub const KEY_H: f32 = 92.0;
+    pub const KEY_GAP: f32 = 12.0;
+    pub const KEY_ROW_GAP: f32 = 14.0;
+    /// The mock's wide keys (`.key.w2`..`.key.w5`): `space` is `w2`, `123` and `⌫` are `w3`,
+    /// `Clear` and `Done` are `w4`, `.` and `-` are `w5`.
+    pub const KEY_W2: f32 = 828.0;
+    pub const KEY_W3: f32 = 180.0;
+    pub const KEY_W4: f32 = 200.0;
+    pub const KEY_W5: f32 = 120.0;
+    /// The width the mock lays the keyboard out to (`.kb { width: 1708px }`): the QWERTY row
+    /// and the bottom row fill it exactly.
+    pub const KEYBOARD_W: f32 = 1708.0;
+    /// `.kb-row.mid { padding-left: 86px }` / `.low { padding-left: 162px }`.
+    pub const KEY_ROW_INDENT_MID: f32 = 86.0;
+    pub const KEY_ROW_INDENT_LOW: f32 = 162.0;
+    /// The key label (`.key { font-size: 30px }`).
+    pub const KEY_LABEL_SIZE: f32 = 30.0;
 }
 
 /// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots on a
@@ -428,6 +457,29 @@ mod tests {
         // Light mode is read off the same sheet, so the two must stay distinct.
         assert_ne!(theme("light").tokens.background, dark.background);
         assert_eq!(theme("light").tokens.focus_ring, 0x141615);
+    }
+
+    #[test]
+    fn the_focused_pill_fill_is_the_speed_design_systems_pair_in_both_themes() {
+        // `speed.css`: dark `--pill-active: #EAEAE5` on `--pill-active-ink: #111312`,
+        // light `--pill-active: #141615` on `--pill-active-ink: #F5F4F0`. The on-screen
+        // keyboard's focused key (`mock.css` `.key.focus`) paints exactly this pair.
+        let dark = theme("dark").tokens;
+        let light = theme("light").tokens;
+        assert_eq!((dark.pill_active, dark.pill_active_ink), (0xeaeae5, 0x111312));
+        assert_eq!((light.pill_active, light.pill_active_ink), (0x141615, 0xf5f4f0));
+        // The label has to stay readable on its own fill in either theme.
+        for sheet in BUILTIN {
+            let ratio = contrast(
+                luminance(sheet.tokens.pill_active_ink),
+                luminance(sheet.tokens.pill_active),
+            );
+            assert!(
+                ratio >= TEXT_CONTRAST,
+                "{} pill ink over pill fill: {ratio}",
+                sheet.id
+            );
+        }
     }
 
     #[test]
