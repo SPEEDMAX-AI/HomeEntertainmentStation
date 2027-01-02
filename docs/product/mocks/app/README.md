@@ -127,12 +127,15 @@ app/
 
 ## State
 
-Ported and pixel-matched: `01-home`. The shared layer also renders
-`01-home-offline`, `02-same-title`, `03-no-sources` and `04-game-states` at zero
-diff — those four are batch a's to commit. The hand-written `` frames
-and `../play.html` are untouched and still the working artifact for the other
-frames; `../build-play.mjs` still reads them. Nothing here is wired into
-`play.html` yet.
+The port is closed: **59 of 59 frames** render from fixtures through this
+component layer, at `differing pixels 0 of 2073600, max channel delta 0`. The
+hand-written HTML frames and `play.html` are retired; the app is the source of
+truth for the mock set, and the 59 PNGs live in `../baseline/` as the golden
+regression reference the export compares against.
+
+Still to come (R5 #1b): the interactive keyboard walkthrough. It drives the same
+fixtures and the same components, and its acceptance is the focus order matching
+the frames, with no visual change.
 
 ## Spellings this layer froze
 
