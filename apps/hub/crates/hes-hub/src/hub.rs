@@ -46,6 +46,13 @@ pub struct Hub {
     sessions: Mutex<SessionManager>,
     lock: Mutex<crate::lock_pin::LockStore>,
     remote_tokens: crate::remote::TokenCache,
+    /// 每个会话的 mpv 进程号（`op=stop` 之后要能把它收拾掉；请求路径上的自愈也靠它判断
+    /// 「播放器还在不在」，不需要连 socket）。
+    session_pids: Mutex<std::collections::HashMap<String, u32>>,
+    /// 会话的轨道表缓存：`GET /v1/sessions` 每秒钟被壳问好几次，**绝不能**为了读
+    /// `track-list` 去连 mpv 的 socket（F-40：mpv 不 accept 时整个运行时被堵干）。
+    /// 内容由播放器观察线程（后台）在起播/选轨后刷新，这里只读缓存。
+    session_tracks: Mutex<std::collections::HashMap<String, hes_proto::SessionTracks>>,
     profile: ProfileId,
     player: PlayerConfig,
     probe: HubProbe,
@@ -104,6 +111,8 @@ impl Hub {
             sessions: Mutex::new(SessionManager::new()),
             lock: Mutex::new(lock),
             remote_tokens: crate::remote::TokenCache::default(),
+            session_pids: Mutex::new(std::collections::HashMap::new()),
+            session_tracks: Mutex::new(std::collections::HashMap::new()),
             profile,
             player,
             probe: HubProbe,
@@ -268,8 +277,40 @@ impl Hub {
             duration_ms: Some(session.duration_ms),
             paused: session.state == hes_actions::session::SessionState::Paused,
             queue: (!session.queue.is_empty()).then(|| session.queue.clone()),
-            tracks: executor::player_tracks(self, session.id.as_str()),
+            // 只读缓存：这里在请求路径上，不能连 mpv 的 socket（F-40）。
+            tracks: self.session_tracks(session.id.as_str()),
         }
+    }
+
+    /// 记下这个会话的播放器进程号（起播/接管时写；会话结束时清）。
+    pub fn note_player_pid(&self, session_id: &str, pid: u32) {
+        self.session_pids
+            .lock()
+            .unwrap()
+            .insert(session_id.to_owned(), pid);
+    }
+
+    pub fn player_pid(&self, session_id: &str) -> Option<u32> {
+        self.session_pids.lock().unwrap().get(session_id).copied()
+    }
+
+    /// 会话结束：进程号与轨道缓存都跟着走，别让它们一直占着内存/账本。
+    fn forget_session_player(&self, session_id: &str) {
+        self.session_pids.lock().unwrap().remove(session_id);
+        self.session_tracks.lock().unwrap().remove(session_id);
+    }
+
+    /// 观测线程（后台）读到的轨道表，放进来给 `GET /v1/sessions` 读。
+    pub fn set_session_tracks(&self, session_id: &str, tracks: hes_proto::SessionTracks) {
+        self.session_tracks
+            .lock()
+            .unwrap()
+            .insert(session_id.to_owned(), tracks);
+    }
+
+    /// 请求路径上只读这个缓存，**不做任何 IO**。
+    pub fn session_tracks(&self, session_id: &str) -> Option<hes_proto::SessionTracks> {
+        self.session_tracks.lock().unwrap().get(session_id).cloned()
     }
 
     /// 会话的一份拷贝（`executor` 写接管档案要用）。
@@ -324,6 +365,13 @@ impl Hub {
             let revision = self.bus.sessions_revision() + 1;
             self.refresh_session_view(revision);
             self.bus.publish_sessions();
+        }
+
+        if matches!(
+            signal,
+            PlaybackSignal::Completed | PlaybackSignal::Ended | PlaybackSignal::Failed
+        ) {
+            self.forget_session_player(session_id.as_str());
         }
 
         if let Some(update) = &update {
@@ -584,7 +632,24 @@ impl HubApi for Hub {
         // changes without the sessions revision moving (WIRE §5 keeps that revision for session
         // *state*). So the list is rebuilt on every request; only the revision is cached.
         let revision = self.sessions_view.read().unwrap().revision;
-        let sessions = { self.sessions.lock().unwrap().live_sessions() };
+        let listed = { self.sessions.lock().unwrap().live_sessions() };
+        // 自愈（F-40）：播放器已经不在了的会话不能一直挂在账本和轮询路径上。判断只问进程号
+        // （`kill(pid, 0)`，非阻塞），**不连 socket、不等 mpv 回话**。
+        let mut stale = false;
+        for session in &listed {
+            if let Some(pid) = self.player_pid(session.id.as_str()) {
+                if !process_alive(pid) {
+                    tracing::warn!(session = %session.id, pid, "player is gone; ending the session");
+                    self.on_playback_signal(&session.id, PlaybackSignal::Ended, Utc::now());
+                    stale = true;
+                }
+            }
+        }
+        let sessions = if stale {
+            self.sessions.lock().unwrap().live_sessions()
+        } else {
+            listed
+        };
         SessionsResponse {
             revision,
             sessions: sessions.iter().map(|s| self.session_summary(s)).collect(),
@@ -1476,6 +1541,23 @@ impl Hub {
             content_type: None,
         })
     }
+}
+
+/// 这个进程号还活着吗（`kill(pid, 0)`）。请求路径上用它判断播放器在不在：
+/// 一问即答，不连 socket，也不会被一个不 accept 的 mpv 拖住。
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    let alive = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    if alive == 0 {
+        return true;
+    }
+    // `EPERM` 表示进程在，只是不归我们管（容器里常见）；`ESRCH` 才是真的没了。
+    std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+#[cfg(not(unix))]
+fn process_alive(_pid: u32) -> bool {
+    true
 }
 
 /// `GET /v1/sources` 里一个源的 `config`：只有 `root`，没有 `options`。

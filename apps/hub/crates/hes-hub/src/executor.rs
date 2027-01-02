@@ -50,6 +50,9 @@ mod unix {
         /// 哪个版本在放（V0.2-WIRE §7.2）：重启后接管的会话也要接着放那一版。
         #[serde(default)]
         offer_id: Option<String>,
+        /// 播放器进程号：`op=stop` 之后 hub 要能把它收拾掉，接管回来的会话也需要它做自愈。
+        #[serde(default)]
+        pid: Option<u32>,
     }
 
     /// 起播放器时把接管档案写到 socket 旁边；播放器结束（观察线程收工）时删掉。
@@ -65,6 +68,7 @@ mod unix {
             return_to: session.return_to.clone(),
             queue: session.queue.clone(),
             offer_id: session.offer_id.clone(),
+            pid: hub.player_pid(session_id.as_str()),
         };
         match serde_json::to_string(&file) {
             Ok(text) => match std::fs::write(&path, text) {
@@ -117,6 +121,7 @@ mod unix {
         let Some(hub_arc) = crate::hub::arc_of(hub) else {
             return;
         };
+        hub.note_player_pid(session_id.as_str(), handle.pid);
         let session_file = write_session_file(hub, session_id);
         let session_for_thread = session_id.clone();
         let socket = handle.socket.clone();
@@ -201,6 +206,9 @@ mod unix {
                 queue: file.queue.clone(),
                 offer_id: file.offer_id.clone(),
             };
+            if let Some(pid) = file.pid {
+                hub.note_player_pid(&file.session_id, pid);
+            }
             hub.adopt_session(session);
             tracing::info!(
                 session = %file.session_id,
@@ -245,6 +253,10 @@ mod unix {
 
         let mut closed = false;
         while let Ok(event) = rx.recv() {
+            // 轨道表只在后台线程里问 mpv：请求路径（`GET /v1/sessions`）只读缓存（F-40）。
+            if matches!(event, MediaEvent::Loaded | MediaEvent::Started) {
+                refresh_tracks(&hub, session_id.as_str());
+            }
             let signal = match event {
                 MediaEvent::Loaded | MediaEvent::Started => PlaybackSignal::Started,
                 MediaEvent::Position(ms) => PlaybackSignal::Position(ms),
@@ -354,9 +366,34 @@ mod unix {
                     Ok(number) => serde_json::Value::Number(number.into()),
                     Err(_) => serde_json::Value::String(track.id.clone()),
                 };
-                conn.set_property(property, value)
+                let result = conn.set_property(property, value);
+                if result.is_ok() {
+                    // 选轨之后 sid/aid 变了：让后台线程刷新一次缓存，请求路径上不碰 socket。
+                    if let Some(hub_arc) = crate::hub::arc_of(hub) {
+                        let sid = session_id.clone();
+                        let _ = std::thread::Builder::new()
+                            .name("mpv-tracks".to_owned())
+                            .spawn(move || refresh_tracks(&hub_arc, sid.as_str()));
+                    }
+                }
+                result
             }
-            "stop" => conn.quit(),
+            "stop" => {
+                let stop_socket = hub.player_config().socket_path(session_id.as_str());
+                let pid = hub.player_pid(session_id.as_str());
+                // 先尽力问一句 quit（connect 现在有 300 ms 期限，不答就走）。
+                let _ = conn.quit();
+                drop(conn);
+                // **账本不等播放器**（F-40）：会话现在结束，`/v1/sessions` 立刻不再显示它，
+                // 请求返回 204。mpv 如果卡住了，由后台的收尸线程按期限收掉。
+                hub.on_playback_signal(session_id, PlaybackSignal::Ended, Utc::now());
+                tracing::info!(session = %session_id, ?pid, "playback ended via control stop");
+                let session_file = hub
+                    .player_config()
+                    .session_file(session_id.as_str());
+                reap_player(session_id.clone(), pid, stop_socket, session_file);
+                Ok(())
+            }
             other => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
@@ -370,11 +407,67 @@ mod unix {
         })
     }
 
+    /// 把播放器收掉（F-40）：`op=stop` 已经让会话结束，这里只管进程和它留下的文件。
+    ///
+    /// `quit` 早在请求里尽力发过了；这里给 2 s，还在就 `SIGTERM`，再 1 s 就 `SIGKILL`。
+    /// 最后删 IPC socket 与接管档案（被 kill 的 mpv 不会自己收走它们）。
+    fn reap_player(
+        session_id: SessionId,
+        pid: Option<u32>,
+        socket: std::path::PathBuf,
+        session_file: std::path::PathBuf,
+    ) {
+        std::thread::spawn(move || {
+            if let Some(pid) = pid {
+                let alive = || unsafe { libc::kill(pid as libc::pid_t, 0) } == 0;
+                let wait_gone = |ms: u64| {
+                    let deadline = std::time::Instant::now() + Duration::from_millis(ms);
+                    while std::time::Instant::now() < deadline {
+                        if !alive() {
+                            return true;
+                        }
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    !alive()
+                };
+                if !wait_gone(2_000) {
+                    tracing::warn!(session = %session_id, pid, "player did not quit; sending SIGTERM");
+                    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+                    if !wait_gone(1_000) {
+                        tracing::warn!(session = %session_id, pid, "player ignored SIGTERM; sending SIGKILL");
+                        unsafe { libc::kill(pid as libc::pid_t, libc::SIGKILL) };
+                        wait_gone(1_000);
+                    }
+                }
+                tracing::info!(session = %session_id, pid, "playback ended reason=Quit");
+            }
+            let _ = std::fs::remove_file(&socket);
+            let _ = std::fs::remove_file(&session_file);
+        });
+    }
+
+    /// 会话的轨道表（`GET /v1/sessions` 用）：**只读缓存，不做任何 IO**。
+    ///
+    /// F-40：这里以前是同步连 mpv 的 socket 读 `track-list`，mpv 不 accept 时每个请求都会
+    /// 卡住一个 tokio worker，壳每秒轮询 health+sessions 就把运行时堵干了。现在内容由
+    /// 观察线程（后台）在起播、选轨之后填进缓存，读端只取一份拷贝。
+    pub fn player_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
+        hub.session_tracks(session_id)
+    }
+
+    /// 问一次播放器要轨道表并放进缓存。**只能在后台线程里调**（会阻塞着连 socket，
+    /// 不过 `connect` 现在有 300 ms 的期限，不答就走）。
+    pub(super) fn refresh_tracks(hub: &Hub, session_id: &str) {
+        if let Some(tracks) = query_tracks(hub, session_id) {
+            hub.set_session_tracks(session_id, tracks);
+        }
+    }
+
     /// 这个文件有哪些字幕/音轨（mpv 的 `track-list`）以及当前选的是哪条（`sid`/`aid`）。
     ///
     /// 轨道列表在**会话**上而不是条目上（V0.2-WIRE §2）：能用什么轨是两个正在播的文件的事，
     /// 只能问播放器。读不到（播放器不在、没应答）就是 `None`，不往会话上编一个假列表。
-    pub fn player_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
+    fn query_tracks(hub: &Hub, session_id: &str) -> Option<hes_proto::SessionTracks> {
         let socket = hub.player_config().socket_path(session_id);
         let mut conn = MpvConnection::connect(&socket, Duration::from_millis(300)).ok()?;
         let read = |conn: &mut MpvConnection, name: &str| -> Option<String> {

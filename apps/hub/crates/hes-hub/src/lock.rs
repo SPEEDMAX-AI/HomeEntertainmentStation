@@ -17,6 +17,7 @@ pub enum LockError {
 }
 
 /// 拿到的锁。丢掉这个值（进程退出）就释放。
+#[derive(Debug)]
 pub struct InstanceLock {
     _file: File,
     path: PathBuf,

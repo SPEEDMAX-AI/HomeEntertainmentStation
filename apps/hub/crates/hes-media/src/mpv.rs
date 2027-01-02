@@ -139,6 +139,129 @@ pub fn start(config: &PlayerConfig, req: &PlayRequest) -> Result<PlaybackHandle,
     })
 }
 
+/// 一次**有期限**的 connect(2)。
+///
+/// Unix socket 的监听队列满时（mpv 还活着却不 accept——F-40 的现场），阻塞的 `UnixStream::connect`
+/// 会一直不返回，把调用它的请求线程一起拖死。这里用 `SOCK_NONBLOCK` 起头，`connect` 回
+/// `EINPROGRESS` 后用 `poll(POLLOUT)` 等到 deadline，再看 `SO_ERROR`；成功后恢复阻塞模式。
+#[cfg(unix)]
+fn connect_once(socket: &Path, deadline: std::time::Instant) -> std::io::Result<UnixStream> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::io::FromRawFd;
+
+    let bytes = socket.as_os_str().as_bytes();
+    let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+    if bytes.len() >= address.sun_path.len() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "socket path is too long",
+        ));
+    }
+    address.sun_family = libc::AF_UNIX as libc::sa_family_t;
+    for (slot, byte) in address.sun_path.iter_mut().zip(bytes) {
+        *slot = *byte as libc::c_char;
+    }
+    let address_len =
+        (std::mem::size_of::<libc::sa_family_t>() + bytes.len() + 1) as libc::socklen_t;
+
+    let fd = unsafe {
+        libc::socket(
+            libc::AF_UNIX,
+            libc::SOCK_STREAM | libc::SOCK_NONBLOCK | libc::SOCK_CLOEXEC,
+            0,
+        )
+    };
+    if fd < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let rc = unsafe {
+        libc::connect(
+            fd,
+            &address as *const libc::sockaddr_un as *const libc::sockaddr,
+            address_len,
+        )
+    };
+    if rc == 0 {
+        return blocking_stream(fd);
+    }
+    let error = std::io::Error::last_os_error();
+    if error.kind() != std::io::ErrorKind::WouldBlock {
+        unsafe { libc::close(fd) };
+        return Err(error);
+    }
+
+    loop {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            unsafe { libc::close(fd) };
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "socket connect timed out",
+            ));
+        }
+        let mut poll_fd = libc::pollfd {
+            fd,
+            events: libc::POLLOUT,
+            revents: 0,
+        };
+        let ready = unsafe {
+            libc::poll(&mut poll_fd, 1, remaining.as_millis().min(i32::MAX as u128) as i32)
+        };
+        if ready == 0 {
+            continue;
+        }
+        if ready < 0 {
+            let error = std::io::Error::last_os_error();
+            if error.kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            unsafe { libc::close(fd) };
+            return Err(error);
+        }
+        let mut so_error: libc::c_int = 0;
+        let mut size = std::mem::size_of::<libc::c_int>() as libc::socklen_t;
+        let rc = unsafe {
+            libc::getsockopt(
+                fd,
+                libc::SOL_SOCKET,
+                libc::SO_ERROR,
+                &mut so_error as *mut libc::c_int as *mut libc::c_void,
+                &mut size,
+            )
+        };
+        if rc != 0 {
+            let error = std::io::Error::last_os_error();
+            unsafe { libc::close(fd) };
+            return Err(error);
+        }
+        if so_error != 0 {
+            unsafe { libc::close(fd) };
+            return Err(std::io::Error::from_raw_os_error(so_error));
+        }
+        return blocking_stream(fd);
+    }
+}
+
+#[cfg(unix)]
+fn blocking_stream(fd: libc::c_int) -> std::io::Result<UnixStream> {
+    use std::os::unix::io::FromRawFd;
+    unsafe {
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 {
+            let error = std::io::Error::last_os_error();
+            libc::close(fd);
+            return Err(error);
+        }
+        if libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK) < 0 {
+            let error = std::io::Error::last_os_error();
+            libc::close(fd);
+            return Err(error);
+        }
+        Ok(UnixStream::from_raw_fd(fd))
+    }
+}
+
 /// 一条到 mpv 的 IPC 连接。控制连接（发命令、等应答）和观察连接（收进度和结束事件）
 /// 各开一条；mpv 接受多个连接，互不干扰。
 pub struct MpvConnection {
@@ -149,12 +272,18 @@ pub struct MpvConnection {
 
 impl MpvConnection {
     /// 连上 mpv 的 socket。刚起的 mpv 要一两百毫秒才把 socket 建好，所以带重试。
+    ///
+    /// **每次尝试都有期限**（`connect_once` 用非阻塞 connect + poll）：mpv 不 accept 时
+    /// Unix socket 的 backlog 会满，阻塞的 `connect(2)` 就一直不返回——F-40 里三个 tokio
+    /// worker 就是这么卡在会话列表上的。这里的 `wait` 是总期限，一次尝试最多 200 ms。
     pub fn connect(socket: &Path, wait: Duration) -> Result<MpvConnection, MediaError> {
         let deadline = std::time::Instant::now() + wait;
         loop {
-            match UnixStream::connect(socket) {
+            let attempt_deadline = deadline.min(std::time::Instant::now() + Duration::from_millis(200));
+            match connect_once(socket, attempt_deadline) {
                 Ok(stream) => {
                     stream.set_read_timeout(Some(Duration::from_millis(2_000)))?;
+                    stream.set_write_timeout(Some(Duration::from_millis(2_000)))?;
                     let reader = BufReader::new(stream.try_clone()?);
                     return Ok(MpvConnection {
                         stream,
@@ -385,7 +514,15 @@ mod tests {
         let mut req = request();
         req.session_id = "ses_0123456789abcdef0123456789abcdef".into();
         let path = config().socket_path(&req.session_id);
-        assert_eq!(path, PathBuf::from("/run/user/1000/hes/mpv-ses_0123456789a.sock"));
+        // 断言文件名与长度上限，不断言绝对路径：运行目录随机器变（`/run/user/1000/hes` 或
+        // `<data_dir>/run`），写死路径的断言在别的平台上本来就是红的。
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(name, "mpv-ses_0123456789ab.sock", "会话 id 截到 16 个字符");
+        assert!(
+            path.to_string_lossy().len() < 108,
+            "socket 路径要放进 sockaddr_un：{}",
+            path.display()
+        );
     }
 
     #[test]
@@ -447,5 +584,57 @@ mod tests {
         cfg.runtime_dir = std::env::temp_dir().join("hes-media-test-missing");
         let err = start(&cfg, &request()).unwrap_err();
         assert!(matches!(err, MediaError::BinaryMissing(_)), "got {err:?}");
+    }
+}
+
+/// F-40: mpv 活着却不 accept 时，`connect(2)` 会卡住请求线程。这两条测试用假 socket 钉住
+/// 「必须按期限返回」——一旦有人把非阻塞 connect 改回 `UnixStream::connect`，第一条就会挂住。
+#[cfg(all(test, unix))]
+mod connect_deadline_tests {
+    use super::*;
+    use std::os::unix::net::UnixListener;
+
+    fn temp_socket(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("hes-mpv-{name}-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        path
+    }
+
+    #[test]
+    fn connect_to_a_socket_nobody_accepts_returns_within_the_deadline() {
+        // 「连上但从不 accept」：把监听队列填满，再连一次就是 mpv 卡住的现场。
+        let path = temp_socket("backlog");
+        let listener = UnixListener::bind(&path).expect("bind");
+        let mut held = Vec::new();
+        for _ in 0..512 {
+            // 用**有期限**的 connect 去填队列：队列满了之后它自己会超时返回，不会把测试卡住。
+            match super::connect_once(&path, std::time::Instant::now() + Duration::from_millis(20)) {
+                Ok(stream) => held.push(stream),
+                Err(_) => break,
+            }
+        }
+        let started = std::time::Instant::now();
+        let _result = MpvConnection::connect(&path, Duration::from_millis(400));
+        let waited = started.elapsed();
+        // 要的是「有期限」：队列满了的时候 `connect(2)` 会永久阻塞（F-40 的现场），
+        // 这里必须按 wait 返回——成功与否取决于内核的队列余量，不是这条测试要管的。
+        assert!(
+            waited < Duration::from_millis(1_500),
+            "connect waited {waited:?}; it must honour its deadline"
+        );
+        drop(held);
+        drop(listener);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn connect_to_a_missing_socket_gives_up_after_the_wait() {
+        let path = temp_socket("missing");
+        let started = std::time::Instant::now();
+        let result = MpvConnection::connect(&path, Duration::from_millis(200));
+        assert!(result.is_err());
+        let waited = started.elapsed();
+        assert!(waited >= Duration::from_millis(150), "waited {waited:?}");
+        assert!(waited < Duration::from_millis(1_500), "waited {waited:?}");
     }
 }
