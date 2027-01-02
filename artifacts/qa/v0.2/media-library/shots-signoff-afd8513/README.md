@@ -16,6 +16,9 @@ Emby `Music` library already dropped on this VM (R4 #55 VM half): `music:albums`
 | `10-10-photo-album-children.png` | photo album children page | List drawn over the bright mosaic (no veil, as `Page::Children`); **row titles overflow their plates** (row 03 past the plate edge) |
 | `11-11-photo-open-notice.png` | tapping a photo row | **NOT_PLAYABLE** 「这个条目没有可以打开的幻灯」 |
 | `12-12-photo-album-detail.png` | photo album detail (hold) | Poster, `Play` focused, 10 rows, `album · 1 seasons` / `Episodes` / `Track choice…` |
+| `13-13-home-scrolled-topbar.png` | home scrolled (**top-bar frame**) | Top bar clean on a settled screen: `STATION · Search · Settings · ● Online · 18:41`; row heads overlap cards (**#57**); three stale `查` tiles (**#56** not in this build) |
+| `14-14-continue-watching.png` | `Continue watching 1` | `Sintel` focused; **not seeded in this window** — leftover progress `42000/120000 ms` (the F-42 stop point), no `Sintel` line in today's hub journal |
+| `15-15-games-row.png` | `Recently played 2` | `Balatro`, `Split Fiction` with real covers; `查` tile stale; `Live TV · Animation` card has the real two-line subtitle `Anime x HIDIVE` / `Farming Life in Another World`; `Sintel` card is a **blank white rectangle** (poster URL → 200 image/jpeg 720×1080) |
 
 ## Photo view: unreachable on `afd8513` (defect, two halves)
 
@@ -44,6 +47,13 @@ side) + shell (Play's silent no-op on a detail with no action).
   playback menu.` — same series copy on a photo album.
 - children pages (`07`, `10`): no group heading and no count at all today; ruled target is
   `Photos · N photos`, `Albums · N albums`, `Episodes · N episodes` (#60, not yet coded).
+
+## Games row: 2 played, 6 Steam items
+
+`GET /v1/sources` → `steam active 6`. `GET /v1/home` has **no** Steam/all-games row: row 1 is
+`Recently played` with **2** items (`Balatro`, `Split Fiction`); the hub's `recent-games` row is
+"played games, sorted by most recent play" (`home.rs:6`), so the 4 unplayed Steam items are not on
+the home screen. The expected "6 real Steam games" row does not exist on `afd8513`.
 
 ## Title clipping
 
