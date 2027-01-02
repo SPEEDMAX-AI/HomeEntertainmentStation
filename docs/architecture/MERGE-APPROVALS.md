@@ -95,7 +95,7 @@
 - **漏窗规则**：任何 shell 项或 `hes-media` classify 修复**没赶在开窗前拿到 sha** → 转下一轮（classify 修复为 R4 #1），**不得拖住窗口**。
 - **headless 25/25 在 dev 容器里跑**（dev + O-8 + O-10 + 文档；`run-dev.sh check`），**不上 VM**；容器结果只算 **API 层的结论**（带 d3d12/dzn + null ALSA 的 caveat）。它**不得成为开窗的理由**。
 - **K7（休眠唤醒不得重新上锁）本轮跳过——`deferred (hardware round)`（owner 口径，2027-01-02）：不挡 v0.2 收口，与 v0.1 验收 13 同处理。** 仍需后续：**S4 / S5 / G3 unrun**、**S2 criteria-tbd**、**真 GPU caveat**；**W1/W3/W4 的 `viewAll` 重测**改在 dev 容器做（见下）。
-- **W1 / W3 / W4 的 `viewAll` 重测不进 VM**（管理器口径，2027-01-02）：它们是 UI/API 层检查（卡片几何、`shell:focus`、`viewAll` 入口、行滚动），dev 容器有 Xvfb 1920×1080 + 宿主 GPU + 截图；**发版线在 dev 容器里构出六笔 R3 build 并在那里重测**（F-36/F-37 靠这次重测收口，不靠分支）。**下一束 VM 窗口只剩整机项**（L5 + 整机类；`vm-qa` 规则 10 照旧）。
+- **W1 / W3 / W4 的 `viewAll` 重测不进 VM**（管理器口径，2027-01-02）：它们是 UI/API 层检查（卡片几何、`shell:focus`、`viewAll` 入口、行滚动），dev 容器有 Xvfb 1920×1080 + 宿主 GPU + 截图；**发版线在 dev 容器里构出六笔 R3 build 并在那里重测**（F-36/F-37 靠这次重测收口，不靠分支）。**重测记录必须带两样东西：页面标识（截图或 `shell:focus kind=` 证明在墙页而不是 `plugin`）+ 容器所跑 build 的 sha**；缺任一项就记 `unproven`，不记 `pass`。**`3ffd4bc` 的 W1 `fail` 保留，容器读数是第二份读数、不覆盖它；两份读数互不引用为对方的覆盖**。**下一束 VM 窗口只剩整机项**（L5 + 整机类；`vm-qa` 规则 10 照旧）。
 - **分区（首窗 3b 已完成）**：**A = R3 修复项（下窗：装 R3 build + QA 在真海报墙上经 `viewAll` 重测 W1/W3/W4）** → **B = L5 / S4 / S5（must-run；L5 已在 3b pass）** → **C = G3–G5 壳侧半（G4 壳半已 pass）**；**S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份）**。
 
 ## 格式（以后每一轮照此）
