@@ -29,7 +29,7 @@
 
 ## R2 — F-42 的播放规避（已批准；管理器批准 2027-01-02，属冻结期允许的「open defect 及必需的最小改动」）
 
-**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）。**顺序位置**：第 1 笔已合（`3ffd4bc`），第 2–5 笔已合（`4b64ed7` / 补合 `fb070c7`）。**R2 到第 5 笔为止**（`R1`+`R2` #1–5 均已合）。
+**基线**：`origin/dev` = `d3efd57`（R1 五笔已合）。**顺序**：第 1 笔已合（`3ffd4bc`）；第 2–5 笔已合（`4b64ed7` / 补合 `fb070c7`）；**QA 窗口已关（2027-01-02） → 第 6–7 笔从「暂缓」转正式**（见下表）。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
@@ -38,14 +38,16 @@
 | 3 | `origin/fix/dev-container-gpu-env`（**环境线 出笔**） | **`2899928`** | `entry.sh` 把 `DISPLAY`/`VK_DRIVER_FILES`/`VK_ICD_FILENAMES`/`LD_LIBRARY_PATH`（及 `LIBGL_ALWAYS_SOFTWARE` 如果设了）写进 `/etc/profile.d/hes-gpu.sh` 并从 `/root/.bashrc` 「`docker exec` 进来的 shell 看不到这些变量 → `VK_ERROR_INITIALIZATION_FAILED`、mpv/vulkaninfo 默默回退 llvmpipe」；README 记一段 | 单笔、只改 `apps/hub/deploy/dev/{entry.sh,README.md}`（+20）；试合无冲突；不动 Rust |
 | 4 | `origin/fix/guest-tvui-session-align`（**环境线 出笔**） | **`8692530`** | 仓库里的 `apps/desktop/vm/guest/tvui-session.sh` 对齐 golden：`systemctl --user restart hes-shell.service`（unit 名存在：`apps/hub/deploy/systemd/hes-shell.service`）；**开机不起** focus 监视 / `steam -silent` / AVD（D15：AVD-in-VM 只在 E2E 验收窗口）；README 同步 | 单笔、只改 `apps/desktop/vm/{README.md,guest/tvui-session.sh}`（+20/-29）；试合无冲突；不动 Rust |
 | 5 | `origin/qa/v0.2-acceptance`（**QA 线 出笔**，R1 #1 的修正） | **`95478a6`** | R1 #1（`a95970c`）之后五笔：`c679818`（假设备 JPEG 走 `device.JPEG`）+ `1501ed2`（**round 28 的 7 条失败全是判据/夹具问题**：`_all_items` 按 item id 去重、O-14 改用**同一个目录**两个源、`progress` 改走 `/v1/search`（`全部` 行封顶 12）、`emby-dead` 配上 credentials（考 outage 文案）、`FakeDevice.stop()` 真把连接闭上 + `connection: close`、资产图 JPEG 取对对象）+ `0b170e7`（round 29 证据）+ `95478a6`（docs：§0 表下加「headless 集 25/25 on `3ffd4bc`」与覆盖行清单、交接页状态改指向 `round-3ffd4bc`、明写 `dev` 里是旧判据集） | 只 `qa/**` + `artifacts/**` + `docs/**`，**无产品代码**；试合无冲突；**改后的判据在已装的 `3ffd4bc` 上跑出 25/25**（发版线跑的，证据在 `round-3ffd4bc/`）。已合（`4b64ed7` 合 `0b170e7`，`fb070c7` 补合 `95478a6`） |
+| 6 | `origin/fix/hub-actions-temp-movie-race`（**hub 线 出笔**） | **`d5d4876`** | `hes-actions/src/plan.rs` 的**测试辅助** `temp_movie()`：共用 `/tmp/hes-actions-plan-test/The.Matrix.1999.mkv` + `exists()` 守卫 → 每次唯一目录 `hes-actions-plan-test-<pid>-<序号>` + 一次性 `fs::write`（根因：同二进制内用例并行，`exists()` 与 `fs::write` 赛跑 → 新建容器首次 `run-dev.sh check` 的一个红灯） | 单笔、**只改测试模块**（`#[cfg(test)]`，不进 release 二进制 → **不用重装**）；试合无冲突；hub **41 套件 + shell 5 套件全绿**。窗口期间暂缓，已转正式 |
+| 7 | `origin/design/screens-2`（**设计线 出笔**） | **`62369cb`** | mocks 评审器：固定 1920×1080 的帧文件在小窗口下只露左上角、底部 SPEC 条（屏名）被切 → 新增 `docs/product/mocks/viewer.html?f=<frame>.html`（iframe + `transform: scale()`；`f` 只接受 `[A-Za-z0-9._-]+\.html`）；`index.html` 的 58 个「实时 HTML」链接改指它；README 补一句；**帧文件一字节未动**（PNG 渲染不变） | 单笔、只改 `docs/product/mocks/{viewer.html,index.html,README.md}`（+106/-58）；试合无冲突；无产品代码；**不用重装**。窗口期间暂缓，已转正式 |
 
-**暂缓（已评审、等 QA 窗口结束再入单；管理器口径：窗口开着时只留 QA 线在动，窗口结束前不入新 R 单、不重装、不打新包）**：
+**窗口关闭记录（2027-01-02；QA 发版线跑完最后一轮，管理者下令关窗）**
 
-| 分支 | sha | 已做的守门 | 届时如何入单 |
-| --- | --- | --- | --- |
-| `origin/fix/hub-actions-temp-movie-race`（hub 线） | **`d5d4876`** | 单笔、**只改测试辅助** `hes-actions/src/plan.rs::temp_movie()`（`#[cfg(test)]`，不进 release 二进制）——不再共用 `/tmp/hes-actions-plan-test/The.Matrix.1999.mkv`，改每次唯一目录 + 一次性 `fs::write`（根因：同二进制内用例并行，`exists()` 与 `fs::write` 赛跑 → 新建容器首次 `run-dev.sh check` 的一个红灯）；试合到 `fb070c7` 无冲突；**hub 41 套件 + shell 5 套件全绿** | 窗口结束后由架构线改列为正式 R2 第 6 笔（**不用重装**） |
-| `origin/design/screens-2`（设计线） | **`62369cb`** | 单笔、只改 `docs/product/mocks/{viewer.html,index.html,README.md}`（+106/-58）：新增 `viewer.html?f=<frame>.html` 按窗口缩放固定 1920×1080 的帧（`f` 只接受 `[A-Za-z0-9._-]+\.html`），`index.html` 的 58 个「实时 HTML」链接改指它，README 补一句；**帧文件一字节未动**（PNG 渲染不变）；试合无冲突、无产品代码 | 窗口结束后由架构线改列为正式 R2 第 7 笔（**不用重装**） |
-| `origin/qa/v0.2-acceptance`（QA 线，D16 收口口径 + 窗口证据） | **`5bdb25c`**（还会再动） | `docs/qa/v0.2-acceptance.md`：D16 口径（W1 `fail` 点名 F-35/F-36、W3/W4 数据 half 仍 pass、W 组转 v0.3、R3 候选）+ §0 重刷（headless 使 K3/K5/K6/K8 数据半 pass、L3/G1/O-15/F-42 入记录；发版线第二轮拿回 11 行：K2/K4/K5/I4/G2 翻绿）；`artifacts/qa/v0.2/SUMMARY.md` write-off（不含 W 组 34 行：25 全条 pass + 3 行数据半；全 39 行：27 pass / 5 数据半 / 1 fail(W1) / 1 blocked(K7) / 1 tbd(S2) / 4 unrun(L4 L5 S4 S5) / 5 转 v0.3）；`artifacts/qa/v0.2/window-3ffd4bc/` 证据 | 只 `docs/qa/**` + `artifacts/**`，**无产品代码**；**我刻意不先合**——QA 还在填最后几行，窗口一关直接合当时 tip（**不用重装**） |
+- **本轮最终口径（QA `artifacts/qa/v0.2/SUMMARY.md`）——不含 W 组 34 行**：**26 整条 pass + 3 数据/API 半（I2 K3 K8）+ 3 unrun（L5 S4 S5）+ 1 blocked（K7，VM 无唤醒源）+ 1 criteria-tbd（S2，`/v1/apps` 空）**；**W1–W5 转 v0.3**（W1 = `fail`，欠账 F-35/F-36；W2/W5 观察到过但不算收口；W3/W4 数据半但 UI 被 F-37 挡）。全 39 行：28 pass / 5 数据半 / 1 fail / 1 blocked / 1 tbd / 3 unrun。
+- **L5 / S4 / S5 明确记为「v0.2 未跑，列入下一轮必须跑」**——不默认过。
+- **装机 `commit=` 未变**：`hub:start t=0 commit=3ffd4bc` / `shell:first_frame t=595 commit=3ffd4bc`；回滚点 `~/hes-backup/3ffd4bc-20270102-041907/`。
+- **窗口内人工干预（老板本人，04:58–05:01Z）**：时间线记入 QA `SUMMARY.md`；R5 play/progress 半作废记 `unrun`（行本身 `pass`/上版全量），L4 赶在噪音前跑完保留 `pass`；恢复源后 R5 重跑 pass。**以后老板或任何人要在窗口里手点先说一声**（`LINE-OWNERS` 规则 10）。
+- **窗口后放行的是 R3（shell 线那批，见 D16）**；QT tip 与环境线的 `run-dev.sh` 构建修复作为后续一笔补入本表（**都不用重装**）。
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
