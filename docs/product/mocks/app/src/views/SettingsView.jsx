@@ -32,6 +32,7 @@ export function SettingsView({ frame }) {
         {(screen.items ?? []).map((item, index) => (
           <Item key={itemKey(item, index)} item={item} />
         ))}
+        {screen.emptyLine ? <p className="empty-line">{screen.emptyLine}</p> : null}
         {screen.hint ? <Hint {...hintProps(screen.hint)} /> : null}
       </Screen>
     </Frame>
