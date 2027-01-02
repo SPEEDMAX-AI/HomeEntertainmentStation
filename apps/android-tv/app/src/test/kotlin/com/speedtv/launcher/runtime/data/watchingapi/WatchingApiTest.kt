@@ -212,6 +212,47 @@ class WatchingApiTest {
   }
 
   @Test
+  fun `an intent uri launch reports the app the intent names not the publisher`() {
+    // TvProvider stamps every row with its publishing package, so a row can only point at another
+    // app through its intent URI. The hub's open_intent (and its app-only fallback) has to name
+    // that app, otherwise it opens the publisher instead of reporting the missing app.
+    val item = recommendedItem(9).copy(
+      sourcePackageName = "com.speedtv.qa.mediafixture",
+      playbackIntentUri = "intent:#Intent;action=com.netflix.ninja.action.PLAY;package=com.netflix.ninja;end",
+    )
+    val snap = WatchingApiSnapshot(ready = true, continueWatching = emptyList(), recommendations = listOf(item))
+    val json = buildWatchingPayload(snap, 20, null, 5000L).json
+    val itemJson = extractFirstItem(json.substring(json.indexOf("\"id\":\"recommended\"")))!!
+    assertTrue(itemJson.contains("\"kind\":\"intent\""))
+    assertTrue(itemJson.contains("\"package\":\"com.netflix.ninja\""))
+    assertFalse(itemJson.contains("\"package\":\"com.speedtv.qa.mediafixture\""))
+  }
+
+  @Test
+  fun `launch package falls back to the publisher when the intent names none`() {
+    val componentOnly = recommendedItem(3).copy(
+      sourcePackageName = "com.speedtv.qa.mediafixture",
+      playbackIntentUri = "intent:#Intent;action=com.speedtv.qa.mediafixture.PLAY;component=" +
+        "com.speedtv.qa.mediafixture/.FixtureActivity;end",
+    )
+    val webDeeplink = recommendedItem(4).copy(
+      sourcePackageName = "com.haystack.android",
+      // A `package=` query parameter on a web link is not an intent package.
+      playbackIntentUri = "https://news.example/watch?package=evil.example&id=4",
+    )
+    val snap = WatchingApiSnapshot(
+      ready = true,
+      continueWatching = emptyList(),
+      recommendations = listOf(componentOnly, webDeeplink),
+    )
+    val json = buildWatchingPayload(snap, 20, null, 5000L).json
+    assertEquals(2, idsInSection(json, "recommended").size)
+    assertTrue(json.contains("\"package\":\"com.speedtv.qa.mediafixture\""))
+    assertTrue(json.contains("\"package\":\"com.haystack.android\""))
+    assertFalse(json.contains("\"package\":\"evil.example\""))
+  }
+
+  @Test
   fun `same media across sections shares the same stable content id`() {
     val shared = recommendedItem(9).copy(
       internalProviderId = "shared-9",

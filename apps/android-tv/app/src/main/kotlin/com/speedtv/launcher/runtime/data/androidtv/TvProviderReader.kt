@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import com.speedtv.launcher.runtime.data.RuntimeDispatchers
+import com.speedtv.launcher.runtime.data.watchingapi.packageFromIntentUri
 import com.speedtv.launcher.runtime.domain.AsyncValue
 import com.speedtv.launcher.runtime.domain.ProviderError
 import com.speedtv.launcher.runtime.domain.ProviderErrorReason
@@ -86,13 +87,6 @@ private class ProviderAccessException(
 
 /** Poster art can be content://, file:// or (with INTERNET) http(s)://. */
 internal fun posterArtworkUri(uri: Uri?): String? = uri?.toString()?.takeIf { it.isNotBlank() }
-
-/** Extracts `package=<pkg>` from an intent:// URI when the provider did not set packageName. */
-internal fun packageFromIntentUri(uri: String?): String? {
-  if (uri.isNullOrBlank()) return null
-  val match = Regex("[?&#;]package=([A-Za-z0-9_.]+)").find(uri) ?: return null
-  return match.groupValues[1].takeIf { it.contains('.') }
-}
 
 /** Maps a TvProvider program type (+ live flag) to the Watching API contentType enum. */
 internal fun programContentType(type: Int, isLive: Boolean, fallback: String): String {

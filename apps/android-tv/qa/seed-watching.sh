@@ -9,6 +9,8 @@
 #                the GPUI shell reads; use 8787 for a device reached over adb connect)
 #
 # Requires adb on PATH (or ADB=/path/to/adb). The fixture publishes only its own rows.
+# When the launcher binds a non-loopback address (watching_api_host=0.0.0.0) it needs the device
+# token for the read-back below: export HES_TV_AVD_TOKEN=<watching_api_token> first.
 set -euo pipefail
 
 SERIAL="${1:-emulator-5554}"
@@ -57,6 +59,12 @@ run shell am start -n "$LAUNCHER/.MainActivity" >/dev/null || true
 sleep 3
 run forward "tcp:$API_PORT" tcp:8787 >/dev/null
 if command -v curl >/dev/null 2>&1; then
-  curl -sS -m 10 "http://127.0.0.1:$API_PORT/v1/watching?limit=2" \
+  # A launcher bound to 0.0.0.0 answers 401 without the device token; take it from the
+  # environment (HES_TV_AVD_TOKEN) and never echo it.
+  auth=()
+  if [ -n "${HES_TV_AVD_TOKEN:-}" ]; then
+    auth=(-H "Authorization: Bearer ${HES_TV_AVD_TOKEN}")
+  fi
+  curl -sS -m 10 "${auth[@]}" "http://127.0.0.1:$API_PORT/v1/watching?limit=2" \
     | grep -o '"id":"[a-z-]*","title":"[^"]*","total":[0-9]*' || true
 fi
