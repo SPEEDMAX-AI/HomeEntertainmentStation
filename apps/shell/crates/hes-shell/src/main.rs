@@ -15,8 +15,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    Animation, AnimationExt, App, AppContext, Context, Div, ElementId, FontWeight, FocusHandle,
-    KeyDownEvent, KeyUpEvent, Render, SpringAnimation, SpringConfig, Window,
+    Animation, AnimationExt, AnyElement, App, AppContext, Context, Div, ElementId, FontWeight,
+    FocusHandle, KeyDownEvent, KeyUpEvent, Render, SpringAnimation, SpringConfig, Window,
     WindowBackgroundAppearance, WindowBounds,
     WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
@@ -458,6 +458,13 @@ struct Shell {
     /// tick spins at 16 ms only while this window is open, then drops back to 33 ms.
     fade_page: String,
     fade_started: Instant,
+    /// `OVERLAY_IN` / `OVERLAY_OUT` bookkeeping, the way `fade_page` / `fade_started` is for
+    /// `PAGE_FADE`: which overlay was on screen last frame and since when, and the overlay that
+    /// just closed. An overlay leaves the model the moment it closes, so the shell keeps the one it
+    /// closed for the 120 ms of `OVERLAY_OUT` and draws it on its way out.
+    overlay_on: String,
+    overlay_started: Instant,
+    overlay_out: Option<(OverlayOut, Instant)>,
     /// Whether the hub has a PIN (`12a`/`110`: the row reads `Set PIN` until one exists).
     lock_pin_set: bool,
     /// O-1: the remote arrives as a keyboard, so its held direction is repeated here at the same
@@ -569,6 +576,9 @@ impl Shell {
             lock_on: false,
             lock_checked: false,
             fade_page: String::new(),
+            overlay_on: String::new(),
+            overlay_started: Instant::now(),
+            overlay_out: None,
             fade_started: Instant::now() - Duration::from_secs(10),
             was_playing: false,
             lock_pin_set: false,
@@ -820,11 +830,18 @@ impl Shell {
                 })
                 .unwrap_or(false);
             // A running `PAGE_FADE` needs frames of its own: the repaint loop is event driven, so
-            // without this the fade freezes wherever the last frame left it.
+            // without this the fade freezes wherever the last frame left it. F-44: the same for an
+            // overlay on its way in (`OVERLAY_IN`) or out (`OVERLAY_OUT` - one more frame after the
+            // window closes is what drops the kept model).
             let fading = this
                 .update(cx, |shell, cx| {
+                    let overlay_moving = !shell.overlay_on.is_empty()
+                        && shell.overlay_started.elapsed()
+                            < Duration::from_millis(hes_shell::motion::OVERLAY_IN_MS)
+                        || shell.overlay_out.is_some();
                     if shell.fade_started.elapsed()
                         < Duration::from_millis(hes_shell::motion::PAGE_FADE_MS)
+                        || overlay_moving
                     {
                         cx.notify();
                         true
@@ -1300,30 +1317,30 @@ impl Shell {
                 match outcome {
                     QuickOutcome::Asking(_) => {}
                     QuickOutcome::OpenSettings => {
-                        self.menu = None;
+                        self.close_menu();
                         self.page = Page::Settings { focus: 0 };
                     }
                     QuickOutcome::Sleep => {
-                        self.menu = None;
+                        self.close_menu();
                         self.platform_action("suspend");
                     }
                     QuickOutcome::Restart => {
-                        self.menu = None;
+                        self.close_menu();
                         self.platform_action("reboot");
                     }
                     QuickOutcome::PowerOff => {
-                        self.menu = None;
+                        self.close_menu();
                         self.platform_action("poweroff");
                     }
                 }
             }
             Control::Back => {
                 if !menu.back() {
-                    self.menu = None;
+                    self.close_menu();
                 }
             }
-            Control::Home => self.menu = None,
-            Control::Menu => self.menu = None,
+            Control::Home => self.close_menu(),
+            Control::Menu => self.close_menu(),
             Control::Search => {}
             Control::Type(_) => {}
         }
@@ -1331,6 +1348,8 @@ impl Shell {
 
     fn open_quick_menu(&mut self) {
         if self.playing.is_none() && self.menu.is_none() {
+            // A menu opening cancels whatever was still on its way out.
+            self.overlay_out = None;
             self.menu = Some(hes_shell::menu::QuickMenu::open());
             self.notice = None;
         }
@@ -1991,6 +2010,8 @@ impl Shell {
     /// closed until the next such page is opened or a fresh `GET /v1/sources` arrives.
     fn raise_source_error(&mut self) {
         if self.source_error.is_none() {
+            // A dialog opening cancels whatever was still on its way out.
+            self.overlay_out = None;
             self.source_error = hes_shell::settings::source_error(&self.sources);
             if let Some((id, _)) = self.source_error.clone() {
                 self.watch_source_recovery(id);
@@ -2042,11 +2063,22 @@ impl Shell {
         });
     }
 
-    /// Closes the 52 dialog and stops watching for the source to come back.
+    /// Closes the 52 dialog and stops watching for the source to come back. The dialog itself is
+    /// kept for `OVERLAY_OUT` so it can leave on the out ease instead of vanishing (F-44).
     fn close_source_error(&mut self) {
-        self.source_error = None;
+        if let Some((_, error)) = self.source_error.take() {
+            self.overlay_out = Some((OverlayOut::Dialog(error), Instant::now()));
+        }
         if let Some(flag) = self.source_watch.take() {
             flag.store(false, Ordering::Relaxed);
+        }
+    }
+
+    /// Closes the 12.0·15 quick menu, keeping it for `OVERLAY_OUT` the same way - F-44: the menu
+    /// fades and slides out over 120 ms rather than disappearing between two frames.
+    fn close_menu(&mut self) {
+        if let Some(menu) = self.menu.take() {
+            self.overlay_out = Some((OverlayOut::Menu(menu), Instant::now()));
         }
     }
 
@@ -3458,15 +3490,61 @@ impl Render for Shell {
                 .child(text)
         });
 
+        // MOTION-SOUND.md §2 `OVERLAY_IN` / `OVERLAY_OUT`: the quick menu and the 52 dialog fade
+        // and rise into place over 180 ms and leave over 120 ms. Same bookkeeping as `PAGE_FADE`
+        // above - the fade element is attached only while the window is open, and the wake-up tick
+        // drives the frames - plus the overlay that just closed, drawn on its way out from the
+        // model kept in `overlay_out`.
+        let on = if self.menu.is_some() {
+            "menu"
+        } else if self.source_error.is_some() {
+            "dialog"
+        } else {
+            ""
+        };
+        if on != self.overlay_on {
+            self.overlay_on = on.to_string();
+            self.overlay_started = Instant::now();
+        }
+        let entering = hes_shell::motion::overlay_in_progress(
+            self.overlay_started.elapsed().as_millis() as u64,
+        )
+        .is_some()
+            && !on.is_empty();
+        let leaving = self.overlay_out.as_ref().map_or(false, |(_, since)| {
+            hes_shell::motion::overlay_out_progress(since.elapsed().as_millis() as u64).is_some()
+        });
+        if !leaving {
+            self.overlay_out = None;
+        }
+        let overlay_in = match (&self.menu, &self.source_error) {
+            (Some(menu), _) => {
+                Some(self.render_quick_menu(*menu, entering.then_some(false), u, tokens))
+            }
+            (_, Some((_, error))) => {
+                Some(self.render_source_error(error.clone(), entering.then_some(false), u, tokens))
+            }
+            _ => None,
+        };
+        // Only while no overlay is up: a reopen during the fade-out must not draw both.
+        let overlay_out = if overlay_in.is_none() && leaving {
+            match self.overlay_out.as_ref() {
+                Some((OverlayOut::Menu(menu), _)) => {
+                    Some(self.render_quick_menu(*menu, Some(true), u, tokens))
+                }
+                Some((OverlayOut::Dialog(error), _)) => {
+                    Some(self.render_source_error(error.clone(), Some(true), u, tokens))
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         root.child(top_bar)
             .child(body)
             .children(notice)
-            .children(self.menu.map(|menu| self.render_quick_menu(menu, u, tokens)))
-            .children(
-                self.source_error
-                    .clone()
-                    .map(|(_, error)| self.render_source_error(error, u, tokens)),
-            )
+            .children(overlay_in)
+            .children(overlay_out)
     }
 }
 
@@ -4278,9 +4356,10 @@ impl Shell {
     fn render_source_error(
         &self,
         error: hes_client::SourceError,
+        moving: Option<bool>,
         u: U,
         tokens: appearance::Tokens,
-    ) -> Div {
+    ) -> AnyElement {
         // Taken before the title and body are moved out; `None` means the notice has no action
         // and therefore no button (a configuration error, F-33).
         let button = hes_shell::settings::error_button(&error).map(str::to_owned);
@@ -4351,7 +4430,10 @@ impl Shell {
                     )),
             );
         }
-        div()
+        // `OVERLAY_IN` / `OVERLAY_OUT` (F-44): the scrim fades, the panel fades and rises the last
+        // 24 px into place.
+        let panel = overlay_animation("overlay-dialog-panel", moving, OverlayPart::FloatingPanel, u, panel);
+        let scrim = div()
             .absolute()
             .top(u.px(0.0))
             .left(u.px(0.0))
@@ -4361,7 +4443,8 @@ impl Shell {
             .flex()
             .items_center()
             .justify_center()
-            .child(panel)
+            .child(panel);
+        overlay_animation("overlay-dialog", moving, OverlayPart::Scrim, u, scrim)
     }
 
     /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,
@@ -4370,9 +4453,10 @@ impl Shell {
     fn render_quick_menu(
         &self,
         menu: hes_shell::menu::QuickMenu,
+        moving: Option<bool>,
         u: U,
         tokens: appearance::Tokens,
-    ) -> Div {
+    ) -> AnyElement {
         use hes_shell::menu::{QuickItem, QUICK_ITEMS};
         let mut panel = div()
             .absolute()
@@ -4412,15 +4496,18 @@ impl Shell {
                 }
             }
         }
-        // The dim over the home behind the panel.
-        div()
+        // The dim over the home behind the panel. `OVERLAY_IN` / `OVERLAY_OUT` (F-44): the scrim
+        // fades, the panel fades and rises the last 24 px into place.
+        let panel = overlay_animation("overlay-menu-panel", moving, OverlayPart::Drawer, u, panel);
+        let scrim = div()
             .absolute()
             .top(u.px(0.0))
             .left(u.px(0.0))
             .right(u.px(0.0))
             .bottom(u.px(0.0))
             .bg(rgba(0x000000a8))
-            .child(panel)
+            .child(panel);
+        overlay_animation("overlay-menu", moving, OverlayPart::Scrim, u, scrim)
     }
 
     /// One menu row: `Cancel` and the confirming choice are the small bracket, the rest the large
@@ -4908,11 +4995,13 @@ impl Shell {
             }
             // F-37 ②: the row's cards scroll sideways inside their own clip box, which spans the
             // whole window so the focus brackets (12 outside a card) are not cut off at an edge.
+            // F-44: `ROW_SCROLL` - the strip slides to that offset on the 260 / 30 / 1.0 spring
+            // instead of jumping to it. A spring mounted for the first time starts at its target,
+            // so a row that never scrolled sits still until the offset really changes.
             let offset_x = self.home_scroll_x.get(row_index).copied().unwrap_or(0.0);
             let mut strip = div()
                 .absolute()
                 .top(u.px(metrics::SCROLLER_PAD_TOP * 0.6))
-                .left(u.px(metrics::SCREEN_PAD_X - offset_x))
                 .flex()
                 .flex_row()
                 .gap(u.px(metrics::CARD_GAP));
@@ -4920,6 +5009,12 @@ impl Shell {
                 let focused = self.focus_pos == Some(Focus::Row { row: row_index, col });
                 strip = strip.child(self.render_card(entry, CardSize::HOME, focused, u));
             }
+            let (stiffness, damping, mass) = hes_shell::motion::row_scroll_spring();
+            let strip = strip.with_spring(
+                ElementId::from(format!("rowscroll-{row_index}")),
+                SpringAnimation::new(SpringConfig::new(stiffness, damping, mass)).to(offset_x),
+                move |el, x: f32| el.left(u.px(metrics::SCREEN_PAD_X - x)),
+            );
             let strip_h = row_h
                 - if row.title.is_empty() {
                     0.0
@@ -5194,6 +5289,64 @@ fn placeholder_tile(initial: Option<&str>, u: U, tokens: appearance::Tokens) -> 
         ),
     };
     div().size_full().flex().items_center().justify_center().child(plate)
+}
+
+/// The overlay that just closed, kept for `OVERLAY_OUT` so it can still be drawn on its way out
+/// after the model has already dropped it (F-44).
+enum OverlayOut {
+    Menu(hes_shell::menu::QuickMenu),
+    Dialog(hes_client::SourceError),
+}
+
+/// Which part of an overlay a motion element wraps, because the rise lands differently on each:
+/// the scrim only fades; the dialog panel sits in the centring flex box and rises with `relative`
+/// + `top`; the quick menu is a full-height drawer anchored at both `top` and `bottom`, so it
+/// rises by moving both - `top` down by the offset and `bottom` up by the same - which keeps its
+/// height instead of squashing it.
+#[derive(Clone, Copy, PartialEq)]
+enum OverlayPart {
+    Scrim,
+    FloatingPanel,
+    Drawer,
+}
+
+/// `OVERLAY_IN` / `OVERLAY_OUT` for one part of an overlay (F-44, MOTION-SOUND.md §2): it fades in
+/// from below over 180 ms ease out, and leaves over 120 ms ease in-out with the same frame run
+/// backwards. `moving` is `Some(false)` while it enters, `Some(true)` while it leaves and `None` at
+/// rest - where no animation element is attached at all, because a `with_animation` left on screen
+/// is the trap `PAGE_FADE` documents. The leaving element gets its own id: an overlay closed while
+/// still entering must not hand its half-finished animation state to a shorter duration.
+fn overlay_animation(id: &str, moving: Option<bool>, part: OverlayPart, u: U, el: Div) -> AnyElement {
+    let Some(out) = moving else {
+        return el.into_any_element();
+    };
+    let (id, animation) = if out {
+        (
+            format!("{id}-out"),
+            Animation::new(Duration::from_millis(hes_shell::motion::OVERLAY_OUT_MS))
+                .with_easing(gpui::ease_in_out),
+        )
+    } else {
+        (
+            id.to_string(),
+            Animation::new(Duration::from_millis(hes_shell::motion::OVERLAY_IN_MS))
+                .with_easing(gpui::ease_out_quint()),
+        )
+    };
+    el.with_animation(ElementId::from(id), animation, move |el, t: f32| {
+        // The out window is the in window backwards: at `t = 0` the overlay is fully up.
+        let progress = if out { 1.0 - t } else { t };
+        let (opacity, rise) = hes_shell::motion::overlay(Some(progress));
+        match part {
+            OverlayPart::Scrim => el.opacity(opacity),
+            OverlayPart::FloatingPanel => el.relative().opacity(opacity).top(u.px(rise)),
+            OverlayPart::Drawer => el
+                .opacity(opacity)
+                .top(u.px(rise))
+                .bottom(u.px(-rise)),
+        }
+    })
+    .into_any_element()
 }
 
 /// The focus ring: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
