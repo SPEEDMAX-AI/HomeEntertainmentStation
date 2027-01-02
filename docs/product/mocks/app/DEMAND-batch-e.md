@@ -293,3 +293,47 @@ level* — say if the screen-level one should be renamed.
 for grouped items but nothing for an ungrouped row, and 12 / 12a / 70a are
 flat lists. My rows therefore have no `kind`; if the writer wants every entry
 discriminated, one line from you and it is a two-minute edit.
+
+## Port — 08-appearance (pass 2), 0 differing pixels
+
+Owned files, all new, nothing shared edited:
+
+    src/views/AppearanceView.jsx               the `appearance` view
+    src/components/appearance/ChoiceGroup.jsx
+    src/components/appearance/ChoiceTile.jsx
+    src/components/appearance/PreviewPanel.jsx
+    src/components/appearance/Button.jsx
+    src/components/appearance/icons.jsx        the six icon-set glyphs + ICON_SETS
+
+No stylesheet. mock.css already carries every rule 08 draws with - `.layout`,
+`.settings-panel`, `.group`, `.choices`, `.choice`, `.themeswatch`, `.swatch`,
+`.glyphs`, `.ico`, `.hint`, `.preview`, `.preview-veil`, `.mini`, `.restore`,
+`.t-panel`, `.bk` - so this family ships no `src/css/` file and needs no glob
+from `main.jsx`.
+
+Number, from `node scripts/export.mjs 08-appearance`:
+
+    08-appearance  differing pixels 0 of 2073600, max channel delta 0
+
+The one temporary edit was `src/views/index.js`, to register the view for the
+run - it is reverted and the commit carries new files only. `01-home` was
+re-exported after the revert and is still 0 of 2073600.
+
+### For the writer
+
+- **Registration**: view name `appearance` -> `src/views/AppearanceView.jsx`
+  (named `AppearanceView` and default export). That is the only shared-layer
+  entry 08 needs.
+- **`Card` `mini`** needed no change: `variant` already lands on the card
+  element's class list, so `PreviewPanel` renders
+  `<Card variant="mini" {...card} />` and `.mini .art` / `.mini .title` apply.
+- **`PageHead`** has not landed, so `AppearanceView` draws the page head inline
+  (`.caps` + `h1.page-title`). Two lines to swap to
+  `<PageHead {...screen.heading} />` when it does - `screen.heading` is
+  `{ kicker, title }`.
+- **Glyphs (R6), split by family**: the six icon-set glyphs (`set-a` /
+  `set-b`) are now landed in `src/components/appearance/icons.jsx` under
+  `ICON_SETS`, per §9 ("icons live per family"). The **six settings row icons**
+  (`folder`, `sliders`, `plug`, `grid`, `tv`, `padlock`) are still outstanding
+  - they belong to the `settings` view (batch c), so they are the writer's
+  `icons.jsx` entry, with the path data in R6 above.
