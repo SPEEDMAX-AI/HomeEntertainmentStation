@@ -90,6 +90,20 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
 - **Design verdicts received so far**: `01-04-detail.png` — the **artless** fixture-game detail —
   **fail** (no veil, no poster column); a shell row was requested. `07-06-series-detail.png` —
   season tabs **accepted**.
+- **New fixture defect, same class as `Backyard`** — the two old Emby fixture albums
+  (`Chopin - Ballades and Impromptus`, `Chopin - Nocturnes`) draw `C` letter placeholders on the
+  home music rows (`03-10-podcast-show.png` is that home frame — the QA library's 6 Deezer albums
+  with 600×600 covers are in the same rows with real art). **The fixture art is already there**:
+  `media-outputs.tsv` writes `music/<album>/cover.jpg` **and** `music/<album>/folder.jpg`, both
+  600×600 (photos `p11` / `p06`). Emby 4.10 still reports no image for them — the connector's own
+  measurement in `hes-connectors/src/jellyfin.rs` says so: *“Emby 4.10 sends no such tag, and on
+  that bench the albums have no image at all (`/Items/<albumId>/Images/Primary` → 404)”*, and the
+  testbed's Audio items come back with `AlbumId: null`. So **another cover file in
+  `media-outputs.tsv` cannot fix it**; the fix is to **drop those albums from the Emby testbed** —
+  remove the `Music` library in `apps/hub/deploy/testbeds/jellyfin-emby.sh` (env line, one tuple)
+  and delete the library on the VM (Emby's `DELETE /Library/VirtualFolders?name=…` answers 500 —
+  delete by `Id`), then rescan. The music rows would then show the 6 QA-library albums only.
+  Awaiting the env line / manager on that one; nothing for QA's fixture side to change.
 
 ### Per-screen status for `95e1daf` (walk in progress)
 
@@ -97,6 +111,7 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
 |---|---|---|
 | wall hold → detail | `shots-joint-95e1daf/01-08-after-wall-hold.png` | #52 verified (above) |
 | top bar | `shots-joint-95e1daf/02-09-home-topbar.png` | `STATION · Search · Settings · Online · 18:18`, no plugin tabs (plugins removed) — **caveat**: the wall behind is the pre-restart snapshot (`All 61`, `Backyard` placeholder), needs a re-take after the shell refetches |
+| home rows after the steps | `shots-joint-95e1daf/03-10-podcast-show.png` | **a home frame, not the podcast detail** (the filename is misleading): top bar without `全部影片`, `All 63` (matches 54 + 6 + 3), Podcasts row with three real 1:1 covers (Hard Fork, Huberman Lab, The Daily) + 查看全部, **music rows show `C` placeholders for the two Emby fixture albums** — the fixture defect above; the `all` row still shows `Blender Shorts S01E01–E03` |
 | the ten remaining screens (podcast show, photos album + photo view, music, live + EPG, games, search, settings, lock, continue-watching, top bar) | pending | not looked at on this build |
 | the `9d8b2df` screens (`06-05`, `07-06`, `02-03`) | — | clean where walked on `9d8b2df`; re-shoot on `95e1daf` not done — the numbers have moved (63, 0 poster-less), so they cannot be carried over |
 
