@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `3fd23000` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `7946b0f4` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -507,22 +507,33 @@ needs the #61 shell half installed.
 | **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **closed — verified on device `70e75c9`** (`## 0e`) |
 | **#73** `4fc63f3` → `2d67994` | **closed — verified on device `8516bbe`** (`## 0d`) |
 | **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** (`## 0d`); the `S`-tile shot is no longer owed |
-| **#61** shell half `2f46b17` → `505f140`, route fix `83cf098` → `c580cc5` | **closed on the sign-off build `c580cc5`** — route (a) search `beach` → hold OK → photo detail → Enter → the F-39 dialog with `Back`, frames `02-01` / `03-02` opened by QA (`## 0f`). Route (b) (album children → a photo → Enter) was not driven separately — the gate named `beach` |
+| **#61** shell half `2f46b17` → `505f140`, route fix `83cf098` → `c580cc5` | **closed on the sign-off build `c580cc5`** — route (a) search `beach` → hold OK → photo detail → Enter → the F-39 dialog with `Back`, frames `02-01` / `03-02` opened by QA (`## 0f`). Route (b) (album children → a photo → Enter) was not driven separately — the gate named `beach`. **Caveat now recorded: its single-photo route is at risk if the ringed `Back` chip lands as first ruled** (see #78) — design’s chip ruling makes OK = Back on the page’s only stop, which would leave the F-39 notice with no route at all |
 | **#71** `ab3f983` → `c26b838` | design, docs-only — in the build |
 | **#75** `27f1930` → `e98f87d` | **unit-verified, not exercisable on device** — no retro source on `vm-qa` and every game is a runnable Steam title, so no `missing-core` / `missing-bios` 409 exists to curl; coverage is the hub test `a_game_without_its_core_or_bios_answers_with_title_and_body` through the real `action_plan` path. **Retro-fixture gap** on the QA library list |
 | **#63**, **#70** | **exercised on `c580cc5`** — `POST /v1/action-plans` on a `beach` photo: `open` → `NOT_PLAYABLE` …; `play` → `NOT_PLAYABLE` with `title` `Can’t play this file` and `body` …, `message == "{title} {body}"`; unknown id → `NOT_FOUND: no such item: 0000…` — English throughout, the same pair the F-39 dialog draws |
 | **#65** `59b5b3c` → `9f00cbd` | design leftovers, merged (mocks only), in `c580cc5` |
-| **#76** `3dbf9fe` → `662218a` | **spec half merged (mocks only, no install); row OPEN on the sign-off build** — `01-00-search-beach.png` shows the captions on the bright mosaic (`## 0f`). **Shell half `dce356f` is gated on code** (`5804f08c`: per-card caption scrim — three straight sections meeting the mock’s four stops, three-strip feather per side because gpui has no CSS mask; `apps/shell` 22 + 130 and `apps/hub` 41 green) and **held on design’s `pass`** since it is a layout change, with the band’s bottom edge noted for design to rule |
-| **#77** | **opened 2027-01-03 → hub** — a photo’s year is the scan / file-mtime year (`2027 · Photo` on an `Aug 1990` photo, seen in `02-01`). Rule: the photo’s own embedded capture date (`EXIF DateTimeOriginal`) or no year at all — never mtime, never the scan year, never a parsed name; `data.takenAt` the same. **Fix `c63221f` (`origin/fix/hub-photo-exif-year`) is code-gated with one narrowing sent back** — the module is the rule (`DateTimeOriginal` first, IFD0 `0x0132` ignored, offset applied else UTC, both byte orders, JPEG APP1 + TIFF, unwritten / broken → none; `scan_photos` sets `release_year` + `takenAt` or neither; PNG/WebP/HEIC → none; `apps/hub` 41, `apps/shell` 22 + 129 green) **but it added a `DateTimeDigitized` (`0x9004`) fallback beyond the ruling** (“other embedded date fields the connector already parses” — it parsed none) and a scanned 1990 print would then show the scan year; hub asked to drop the fallback and re-push. **The manager confirmed the narrowing — the fallback is dropped, no reversal** (`3fd23000`): the rule reads one sentence, **`DateTimeOriginal` or no year** (`takenAt` the same) — a real photo carrying only a digitised date shows **no** year. The hub line pushes the amended sha; **#77 enters `待合` when it lands and stays “gated pending a narrowing” until then**. **Fixture images need EXIF dates** to show a year for acceptance |
-| **#78** | **opened 2027-01-03 → shell** from the `09-08` music-album observation: **an action-less detail draws no focus ring** (the music album, the single photo, the photo album detail). Shell lands focus on the next real control and **the ring must always be visible**. **Hub’s question is answered:** a music album **should not** advertise `play` — album → tracks is the intended flow, **no hub code** (frames 31 / 34 / 32, `album_queue` already feeds the session queue; “play an album” would be a new planner branch → a v0.3 row if product wants it). **Shell half `bd99266` is code-gated** (`5fa24ae4`: `DetailFocus` list with `has_primary` as the one rule, chips start at 0 when there is no primary button; shot viewed) and **held on design’s `pass` only**; the **ringed `Back` chip** question is with design — shell flagged that OK on a single-photo detail is currently the F-39 notice |
+| **#76** `3dbf9fe` → `662218a` | **spec half merged (mocks only, no install); row OPEN on the sign-off build** — `01-00-search-beach.png` shows the captions on the bright mosaic (`## 0f`). **Shell half `dce356f` is code-gated** (`5804f08c`: per-card caption scrim — three straight sections meeting the mock’s four stops, three-strip feather per side because gpui has no CSS mask; `apps/shell` 22 + 130 and `apps/hub` 41 green) **and is NOT in `待合`**: the **tail rule `5bb9ae2`** (design — the band runs 24 px past the caption and fades 0.88 → 0; `export.mjs` 68/68) is in `待合`, and shell’s side of the tail is a **follow-up commit**, so **do not expect the caption scrim on the next build**. Also noted: **#76’s clamp on search cards** — shell wraps search card titles to two lines while `mock.css .title` is `nowrap`; **#74’s two-line clamp does cover search cards**, design will record it in `mock.css`, no frame affected |
+| **#77** | **opened 2027-01-03 → hub** — a photo’s year is the scan / file-mtime year (`2027 · Photo` on an `Aug 1990` photo, seen in `02-01`). Rule: the photo’s own embedded capture date (`EXIF DateTimeOriginal`) or no year at all — never mtime, never the scan year, never a parsed name; `data.takenAt` the same. **Fix `c63221f` (`origin/fix/hub-photo-exif-year`) is code-gated with one narrowing sent back** — the module is the rule (`DateTimeOriginal` first, IFD0 `0x0132` ignored, offset applied else UTC, both byte orders, JPEG APP1 + TIFF, unwritten / broken → none; `scan_photos` sets `release_year` + `takenAt` or neither; PNG/WebP/HEIC → none; `apps/hub` 41, `apps/shell` 22 + 129 green) **but it added a `DateTimeDigitized` (`0x9004`) fallback beyond the ruling** (“other embedded date fields the connector already parses” — it parsed none) and a scanned 1990 print would then show the scan year; hub asked to drop the fallback and re-push. **The manager confirmed the narrowing — the fallback is dropped, no reversal (`3fd23000`): the rule reads one sentence, **`DateTimeOriginal` or no year** (`takenAt` the same) — a real photo carrying only a digitised date shows **no** year. **The amended sha `6d8673d` is in `待合`**: the narrowing is in (`DateTimeOriginal` only; the `0x9004` fallback and constant removed; new test `only_date_time_original_counts` pins that a JPEG with only `0x9004` or only `0x0132` yields no capture date); gated zero conflicts, `apps/hub` 41, `apps/shell` 22 + 129. **Fixture images need EXIF dates** to show a year for acceptance — otherwise the correct output is **no year**, which is also a valid check |
+| **#78** | **opened 2027-01-03 → shell** from the `09-08` music-album observation: **an action-less detail draws no focus ring** (the music album, the single photo, the photo album detail). **Hub answered:** a music album **should not** advertise `play` — album → tracks is the intended flow, **no hub code** (“play an album” → a v0.3 row if product wants it). **Partially fixed:** **shell half `bd99266` is in `待合`** — design passed the **album shot** (`DetailFocus` list with `has_primary` as the one rule, chips start at 0 when there is no primary button). **The single-photo `Back` chip is NOT in it**: design’s chip ruling makes OK = Back on the page’s only stop, which would leave **#61’s F-39 notice with no route at all**; the architect flagged three options to design and the manager (**reason inline on the page — the recommendation**; dialog on entry; or leave as is) and **shell is holding the chip**. So: **album case in `待合`, single-photo case open on a ruling** |
+| **#79** `a8e69f0` | **new row — design, the #60 wording pass, in `待合`** — `21-item-detail`’s list head `Episodes` → `Season 1  9`; nothing else in the 68 fixtures disagrees; `export.mjs` on the trial tree **68 of 68 identical**. **Mocks-only — no device change** |
 | **R6 #3 design frame half `5e01529`** | **merged `e79d5de`** (mocks only, no install) — new frame `64-films-series-rows` (`Films` 16:9 row and `Series` 2:3 poster row, Top 12 newest first, **no `viewAll`**), `50-live-rows` now states the live cap, `ROW-TITLES.md`, READMEs to 68; `export.mjs` on the trial tree **68 of 68 identical**. **The frame count is now 68.** **Hub’s half is in progress** — it will add an `added_at` column (backfilled from `updated_at`) and `playlistIndex` in the live connector’s data; **no device change yet** |
 
-**Held on design right now:** **#76’s shell half `dce356f`** (band bottom edge) and **#78’s shell half
-`bd99266`** (single-photo focus indicator) — both code-gated, so **`待合` is empty** until design answers
-or the hub’s amended **#77** lands. The release line’s re-shoot is **accepted and recorded** (all 15
-screens now evidenced on `c580cc5`; root cause: blind navigation pressing Enter on episode rows raised
-the F-39 dialog while the capture loop kept writing under advancing names; two first attempts
-discarded); **R6 #3’s frame half merged as `e79d5de`**.
+**`待合` now holds four rows** (at `7946b0f4`): **#77 `6d8673d`** (hub, the narrowed EXIF fix) · **#79
+`a8e69f0`** (design, wording pass) · **#76 tail rule `5bb9ae2`** (design, mocks — the scrim band runs
+24 px past the caption and fades 0.88 → 0; `export.mjs` 68/68) · **#78 shell half `bd99266`** (album
+case; design passed the album shot). **Not in it:** #76's plain shell half `dce356f` (shell's side of
+the tail is a follow-up commit, so **no caption scrim on the next build**), and **#78's single-photo
+`Back` chip** (design's chip ruling would make OK = Back on the page's only stop and leave #61's
+F-39 notice unreachable — with design and the manager, three options, shell holding).
+
+**Device notes for the next install:** **#77** needs an **EXIF-dated fixture photo** to show a year —
+otherwise the correct output is **no year** (also a valid check); **#78** shows on a **music album
+detail** (ring on `Tracks`); **#79** and **#76's tail rule** are **mocks-only** (no device change).
+
+The release line’s re-shoot is **accepted and recorded** (all 15 screens now evidenced on `c580cc5`;
+root cause: blind navigation pressing Enter on episode rows raised the F-39 dialog while the capture
+loop kept writing under advancing names; two first attempts discarded); **R6 #3’s frame half merged
+as `e79d5de`**.
 
 **Rule recorded for every sign-off line (manager backs it):** a sign-off line may only claim **frames that
 exist and are what their name says** — **earlier-build frames do not carry over**. The eight screens
@@ -536,14 +547,20 @@ the eight mislabelled files were removed from `signoff-c580cc5/`**. The complete
 
 1. ~~re-shoot the 8 screens~~ — **done in `recheck2-c580cc5/`** (distinct hashes, each frame opened by
 the release line and by QA); the eight mislabelled files are removed from `signoff-c580cc5/`;
-2. **#76** — open on `c580cc5`; **shell half `dce356f` gated on code and held on design’s `pass`**
-   (band’s bottom edge to rule); gate = a full-size shot on the bright Mosaic + design `pass`;
-3. **#77** — hub: **the narrowing is confirmed by the manager** (drop the `DateTimeDigitized` fallback, no reversal; rule = `DateTimeOriginal` or no year, `takenAt` the same); amended sha awaited, `待合` when it lands; add EXIF `DateTimeOriginal` to the QA fixture images so a photo with a year exists to check;
-4. **#78** — hub answered (**no `play` offer for a music album**; album → tracks is the flow; “play an album” → a v0.3 row if product wants it); **shell half `bd99266` code-gated, held on design’s `pass` only** (ringed `Back` chip question with design; shell flagged that OK on a single-photo detail is currently the F-39 notice); gate = a full-size shot + design `pass`;
-5. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
-6. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
+2. **#76** — open on `c580cc5`; shell half `dce356f` code-gated but **not in `待合`** (the tail rule
+   `5bb9ae2` is in; shell’s side of the tail is a follow-up) — **do not expect the caption scrim on
+   the next build**; gate = a full-size shot on the bright Mosaic + design `pass`;
+3. **#77** — **`6d8673d` is in `待合`** (narrowed: `DateTimeOriginal` or no year; test
+   `only_date_time_original_counts` pins it). Device check needs an **EXIF-dated fixture photo** —
+   otherwise **no year** is the correct output;
+4. **#78** — **partially fixed**: album case `bd99266` in `待合` (ring on `Tracks` is the device
+   check); **single-photo `Back` chip open** on design/manager ruling — the three options are written
+   down above, and **#61’s single-photo route is at risk if the chip lands as first ruled**;
+5. **#79** — design wording pass `a8e69f0` in `待合`, mocks-only;
+6. **photo view** — open on the sign-off build: blocked on the phase-2 slideshow;
+7. **#75** — unit-verified only; needs a retro fixture (a fake retro source, or candidates with
    `MissingCore` / `MissingBios`) for a device check;
-7. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
+8. route (b) for #61 (album children → a photo → Enter) if anyone wants it driven separately.
 
 ## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
 

@@ -218,9 +218,12 @@ series detail + episode list, poster wall, podcast episode list, photo album det
 settings — the eight mislabelled files were removed from `signoff-c580cc5/`. The complete per-screen
 line is `R4-joint-check.md` §0f: 15 screens clean, `#61` closed on `02-01`/`03-02`, open on the build
 = **#76** caption scrim, **#77** photo year, **#78** no focus ring on an action-less detail, the
-phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `3fd23000`: R6 #3’s design frame
-half `5e01529` **merged** (frame count **68**; hub’s half in progress), **#76 shell half `dce356f` gated
-on code and held on design’s pass**, **#78 shell half `bd99266` code-gated and held on design’s pass
-only** (hub answered: no `play` offer for a music album), and **#77 `c63221f` gated pending a
-narrowing** — the manager confirmed dropping the `DateTimeDigitized` fallback, so the rule is
-`DateTimeOriginal` or no year; amended sha awaited, `待合` when it lands.
+phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `7946b0f4`: **`待合` holds four** —
+**#77 `6d8673d`** (narrowed: `DateTimeOriginal` or no year; test `only_date_time_original_counts`),
+**#79 `a8e69f0`** (design wording pass, `21-item-detail` list head `Episodes` → `Season 1  9`), **#76
+tail rule `5bb9ae2`** (design, mocks) and **#78 shell half `bd99266`** (album case — design passed the
+album shot). **Not in it:** #76’s plain shell half `dce356f` (shell’s side of the tail is a follow-up —
+no caption scrim on the next build) and **#78’s single-photo `Back` chip** (design’s chip ruling would
+leave #61’s F-39 notice unreachable; with design and the manager, shell holding). Device checks next:
+**#77** needs an EXIF-dated fixture photo (else **no year** is the correct output), **#78** shows on a
+music album detail (ring on `Tracks`), #79 and the #76 tail are mocks-only.
