@@ -126,6 +126,7 @@
 | 事 | 结果 | 证据 |
 |---|---|---|
 | **headless 25/25 on R3 build** | **`origin/dev` `48d29d9`** 干净检出，**dev 容器**（`run-dev.sh up` / `check`，容器 `hes-dev-2163135060`）→ **25/25** + `cargo test apps/hub` PASS + `cargo test apps/shell` PASS，exit 0 | `artifacts/qa/v0.2/r3-container-headless/{README.md, check-48d29d9.log.txt}`（log blob sha256 `4cf50ad1…9f10`，commit `6226f65`）；**仅 API 级结论**（`mpv = /bin/true`、假设备）；**`3ffd4bc` 的 25/25 不覆盖本 build** |
+| **headless 25/25 on the shipping tip `6096f39`** | **`origin/dev` `6096f39`**（`8fbf0d9` 收口合并 + 1 笔架构）干净检出，**dev 容器** `hes-dev-65798521`，`run-dev.sh check` → **25/25 passed** + `PASS cargo test apps/hub` + `PASS cargo test apps/shell` + `PASS python3 qa/v02/api/run.py`，exit 0 | `artifacts/qa/v0.2/r3-container-headless/check-6096f39.log.txt`（blob sha256 `a9a4e553…ab1c`，commit `39d32fe`）；**API 级 verdict only**；第一次在容器里 OOM（`utf8_iter`），重跑通过、失败日志没留；相对 `916a4c9` 只多 #8 重构 + #9 测试 |
 | **窗口 3b（B + C，`3ffd4bc` 上，不安装）** | **L5 `pass`** · **G4 壳侧 `pass`** · **S4 `unrun`** · **S5 `unrun`** · G3/G5 壳侧 `unrun`；无新缺陷；VM 收干净 | `artifacts/qa/v0.2/L5-live-1000/` · `window-3ffd4bc/{g4-shell, s5-tab, writeoff-run-5.md}` |
 
 **本窗的壳不含 R3 壳修复**（blank-poster / plugin-view focus / clock-contrast 在 `dev`，不在 `3ffd4bc`）→
@@ -171,7 +172,7 @@ W 组（W1–W5，含 F-35/F-36/F-37）未过，转 v0.3。当时 W1 = `fail`，
 | 读的是 | build / 环境 | 结果 |
 |---|---|---|
 | **W1 / F-35 / F-36** | `916a4c9`，dev 容器（`artifacts/qa/v0.2/W1-poster-wall-r3-container/`，commit `86b070c`） | 自 `viewAll` 卡进 `Page::PosterWall` → 6 列×2 行、标题 `全部 20`、卡片 198×295 px（h/w **1.490** ≈ 2:3）、墙内 6 步 6 条 `shell:focus kind=item row=all`、8 行首页会滚、`Back` 回 `viewAll` 卡 |
-| **F-37 / W3 / W4** | **`5d83a77`**，IPTV fork 容器 `hes-dev-522456299`（读数由架构线转来，见下「证据在哪」） | F-37：首页 `Right`×8 → `shell:focus kind=item row=all item=c33011c7…`、行真的滚了（`Film09` 整张在屏内 + 四角焦点环），行尾 → `kind=viewall` 再 `edge`；W3：多版本卡右上角 `2160p` 角标、单版本没有；W4：详情页 Version 1 `2160p` / Version 2 `1080p`、焦点在 Version 2、Enter → plan 带 `MediaSourceId=101-hd`；墙从 `viewAll` 卡进（标题 `全部 14`、6 列 2:3、`shell:focus kind=item row=all`） |
+| **F-37 / W3 / W4** | **`5d83a77`**，IPTV fork 容器 `hes-dev-522456299`（证据 `artifacts/qa/v0.2/W3-W4-F37-container/`，commit `39d32fe`；见下「证据在哪」） | F-37：首页 `Right`×8 → `shell:focus kind=item row=all item=c33011c7…`、行真的滚了（`Film09` 整张在屏内 + 四角焦点环），行尾 → `kind=viewall` 再 `edge`；W3：多版本卡右上角 `2160p` 角标、单版本没有；W4：详情页 Version 1 `2160p` / Version 2 `1080p`、焦点在 Version 2、Enter → plan 带 `MediaSourceId=101-hd`；墙从 `viewAll` 卡进（标题 `全部 14`、6 列 2:3、`shell:focus kind=item row=all`） |
 
 **历史不改写**：`3ffd4bc` 上的 W1 `fail`（315×590 px ≈ 1:1.87、墙内只有 `sound move`）**留作第一条读数**，
 并保留「当时量到的那块屏其实是插件 tab 视图（3b 屏）」这条认定（见上「W1 认定」）。W2 / W5 原本就是观察到的
@@ -184,11 +185,17 @@ W 组（W1–W5，含 F-35/F-36/F-37）未过，转 v0.3。当时 W1 = `fail`，
 4. 两次都是**容器读数**：Xvfb + 合成夹具 + debug build，**真机 / 合成器 / 真 GPU 仍未验**。
 5. W1/F-35/F-36 那次是 20 个合成 `testsrc` + 无封面占位卡（folder 无 `poster.jpg` → 占位，不是纯黑空卡）。
 
-**证据在哪（要归档的话还差一步）**：`916a4c9` 那批截图 / README 在本分支
-（`artifacts/qa/v0.2/W1-poster-wall-r3-container/`）；**`5d83a77` 那批（F-37 / W3 / W4 / 海报墙）不在本仓库的
-`artifacts/qa/v0.2/` 里** —— 它在 IPTV fork 的分支上，架构线已把它记进 `MERGE-APPROVALS.md`。上表数字引自架构线转来的
-fork 读数；要让 v0.2 的归档自带这批证据，请发版线把 fork 的证据目录拷进本分支（**没到位之前，W3 / W4 / F-37 三条的
-结论按「fork 读数 + 架构线记录」引用，别写成本仓库里有截图**）。
+**证据在哪（两批都在仓库里了，commit `39d32fe`）**：
+- `916a4c9`（W1 / F-35 / F-36）→ `artifacts/qa/v0.2/W1-poster-wall-r3-container/`（README + 截图，commit `86b070c`）。
+- `5d83a77`（F-37 / W3 / W4 / 海报墙）→ **`artifacts/qa/v0.2/W3-W4-F37-container/`**：README + fork 引用的 7 张截图
+  （`f37-1-after8right` / `f37-2-at-end` / `wall-1-enter` / `wall-2-dpad` / `w3-1-home` / `w4-4-detail` / `w4-5-version2`）
+  + 拆容器前从 `hes-dev-522456299` 抽出来的日志与数据：`shell.log.txt`（12 条 `shell:focus kind=item row=all`、
+  行尾 `kind=viewall row=all` 后 `sound edge`、墙内 `sound ok` 与 3 次 D-pad）、`hub.log.txt`（`playback started ses_7ffc865d591d` → `PLAYBACK_FAILED`）、
+  `fake-emby.log.txt`（`GET /Videos/101/stream?…MediaSourceId=101-hd` **206**）、`home.json`（`all` metaCount 16、12 张卡 + `查看全部`）。
+  （文件是 `*.log.txt`，因为 `.gitignore` 有 `*.log`。）
+- **归档时写明的两条边界**：fork 那次 build **没打戳**（`shell:first_frame t=575 commit=unknown`）→ `5d83a77` 来自它的 checkout；
+  发版线自己开过其中 4 张截图（`w3-1-home` / `w4-5-version2` / `wall-2-dpad` / `f37-2-at-end`）确认与读数一致，**hub / stub 的日志行是 fork 的报告，没被 QA 重放**。
+- fork 那份读数是**第二条读数**：`3ffd4bc` 上的 W1 `fail` 仍在记录里，不被覆盖。
 
 ### 当初派的 R3 候选（归 shell 线）—— 现在各是什么状态
 
@@ -216,7 +223,7 @@ fork 读数；要让 v0.2 的归档自带这批证据，请发版线把 fork 的
   debug build）与 W3 / W4 / F-37（`5d83a77`，**假 Emby stub 两个 `MediaSources`** + 1 s `testsrc` 片尾 `PLAYBACK_FAILED`
   属容器 mpv 只做功能验证）。**真机 / 合成器 / 真 GPU 仍未验**。
 - **海报墙页面身份靠截图**（墙内 `shell:focus kind=item row=all` 与首页 `all` 行同形）。
-- **`5d83a77` 那批 fork 证据还不在本仓库**（在 IPTV fork 分支 + 架构线 `MERGE-APPROVALS.md`）—— 引用时别写成本仓库里有截图。
+- **`5d83a77` 那批 fork 证据已归档**（`artifacts/qa/v0.2/W3-W4-F37-container/`，`39d32fe`），但带两条边界照抄：fork 的 build **没打戳**（`commit=unknown`，`5d83a77` 来自它的 checkout）；**hub / stub 的日志行是 fork 的报告、QA 没有重放**（QA 自己只看过 7 张截图里的 4 张）。
 - **历史不改写**：`3ffd4bc` 上的 W1 `fail`（F-35 卡片 1.28:1 / F-36 无 `shell:focus` + 首页不滚）与「量到的是插件 tab 视图」
   的认定都留档；「转 v0.3 / 不带病收口」是当天第一次拍板，也留在原处。
 - **`criteria-tbd` 两条**：S2（`/v1/apps` 为空，造不出 app 行）、S5（`Sound::Tab` 从未触发 + 复古卡等切片 ⑤）。
@@ -225,8 +232,7 @@ fork 读数；要让 v0.2 的归档自带这批证据，请发版线把 fork 的
 - **O-10** 只有假传输测试（未对真 Jellyfin / Emby 重测）；**F-42 的规避**只在 VM 的 Mesa virgl 上量过，不代表真实硬件。
 - **两条 R3 观察项没有单独读数**：顶栏时钟对比度（`r3/clock-contrast`）、无封面占位（blank-poster）都已合进 `dev`，
   不在 39 行判据里，仍未在容器 / 真机上看过。
-- headless 25/25 的两次读数分清楚：**`3ffd4bc` 上那次（VM）**与 **`48d29d9` / R3 build 上那次（dev 容器，API 级 verdict only）**；
-  R3 build 之后又进了几笔产品改动，`48d29d9` 的 25/25 不覆盖更新的 tip。
+- headless 25/25 的**三次**读数分清楚：**`3ffd4bc`（VM）** · **`48d29d9`（dev 容器，R3 build）** · **`6096f39`（dev 容器，出货 tip）**——容器那两次都是 **API 级 verdict only**（`mpv = /bin/true`、假设备）。`6096f39` 相对 `916a4c9` 只多 #8 `c8b403b`（`wall.rs` 重构）与 #9 `9f15961`（测试），无行为改动；`6096f39` 那次第一次在容器里 OOM（编译 `utf8_iter`，`Cannot allocate memory`），同一 checkout 重跑通过，失败日志没留。
 
 
 ## 怎么重跑
