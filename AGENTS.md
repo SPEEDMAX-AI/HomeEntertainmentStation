@@ -8,15 +8,23 @@
 
 | 目录 | owner | 内容 |
 | --- | --- | --- |
-| `apps/hub/**` | hub 线 | Hub 服务、存储、连接器、动作 |
+| `apps/hub/**` | hub 线 | Hub 服务、存储、动作 |
+| `apps/hub/crates/hes-connectors/**` | 连接器线（hub 线子域，评审走 hub 线） | 媒体来源连接器 |
 | `apps/shell/**` | shell 线 | GPUI 外壳、hes-client |
 | `crates/hes-proto/**` | hub 线 + shell 线共同 | 共享契约；改 API 两边必须同时过 |
 | `apps/android-tv/**` | Android TV 线 | launcher、Watching API server |
-| `apps/hub/deploy/**`、`apps/desktop/vm/**` | 环境线 | 部署单元、testbed、容器 / VM 脚本 |
+| `apps/hub/deploy/**`、`apps/desktop/vm/**`、`apps/shell/scripts/windows/**` | 环境线 | 部署单元、testbed、容器 / VM 脚本、宿主 Windows 上的壳开发工具（`drive.ps1`、`hes-winui.ps1` 等，路径假设相对 `hes-shell.exe`，所以留在 shell 源码树里） |
 | `qa/**` | QA 线 | 验收脚本、夹具、证据 |
 | `docs/product/**` | 产品线 | PRD、CONTRACT、domain 研究 |
 | `docs/architecture/**` | 架构线 | 架构决策 |
 | `apps/desktop/**`、`apps/web-launcher-mock/**` | 桌面 / 原型线 | 旧 PoC 与界面原型 |
+
+本表只写区域和职责，不写线程名（线程会改名）。**哪个区域由哪条线程持有，由架构线维护在 `docs/architecture/` 的名册里。**
+
+## 各线的职责边界
+
+- **架构线只出方案与评审，不写实现**。要临时借人做实现，先找管理者拍板，并且默认把实现交回对应线的 owner。
+- **实现归各线 owner**：各线的 owner 对本区域的代码、测试、以及合入 `dev` 负责。
 
 ## 派活粒度
 
@@ -31,15 +39,17 @@
 
 ## 开发环境
 
+与 `docs/architecture/ARCHITECT-DECISIONS.md` 的 D15 一致，三档别混用：
+
 | 场景 | 用什么 | 谁独占 |
 | --- | --- | --- |
-| hub / shell 的 feature 开发与自测 | 每线程一个容器：`apps/hub/deploy/dev/run-dev.sh up`（Xvfb + noVNC） | 该线程自己 |
+| hub / shell 的 feature 开发与自测 | **推荐默认**：每线程一个 dev 容器（`apps/hub/deploy/dev/run-dev.sh up`，Arch + Xvfb + noVNC + 软件渲染）。宿主本机直接 `cargo`、以及 `apps/shell/scripts/windows/**` 那套 Windows 壳复现工具，同样合规 | 该线程自己 |
 | Android TV 开发 | 宿主机 Windows 上的 AVD + `adb` | 同一时间只跑一台，启停归 Android TV 线 |
-| 整机验收 | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、手柄、Steam、mpv、AVD-in-VM） | QA 线，验收窗口内独占 |
+| 整机行为验收 | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、真手柄、Steam、mpv、AVD-in-VM） | QA 线在验收窗口内独占；其他线要用先找环境线 / QA 线排时间 |
 
-- **feature 开发不上 VM**。容器里可以随便重启、删掉重建；VM 只在要验整机会话行为时用。
-- 别的线需要 VM 时，先找环境线 / QA 线排时间，不要直接 ssh 上去改环境。
-- 镜像、guest 脚本、testbed 脚本归环境线；需要新依赖或新脚本就提需求，不要各自改 Dockerfile 或 VM 里的文件。
+- **硬约束只有一条：feature 开发不上验收 VM。** 容器是推荐做法而不是强制：容器里跑不了 Windows 专属的壳问题（窗口重绘、快捷菜单长按、D-pad hat 之类），也跑不了 Android。
+- **testbed 不是 dev 容器**：Jellyfin / Emby 两个测试台跑在验收 VM 上、用发行版包（VM 上没有容器运行时）；dev 容器给开发用，testbed 给远端库验收用。
+- 镜像、guest 脚本、testbed 脚本、宿主截图/启动脚本归环境线；需要新依赖或新脚本就提需求，不要各自改 Dockerfile 或 VM 里的文件，也不要直接 ssh 上 VM 改环境。
 
 ## 分支与提交
 
