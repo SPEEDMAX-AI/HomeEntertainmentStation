@@ -131,3 +131,26 @@ diff — those four are batch a's to commit. The hand-written `../*.html` frames
 and `../play.html` are untouched and still the working artifact for the other
 frames; `../build-play.mjs` still reads them. Nothing here is wired into
 `play.html` yet.
+
+## Spellings this layer froze
+
+Names that a family gets wrong at the cost of a whole frame, kept here until they
+are lifted into `API.md`:
+
+| thing | the name | not |
+| --- | --- | --- |
+| `RowHead` spec pill | `specTag` | `pill` |
+| `TopBar` tab spec pill | `tabs[].specTag` | `tabs[].pill` |
+| focus | `focus: { id, flag }` | `focus: true` + a sibling `flag` |
+| half-strength mark | `brackets: true` + `weak: true`, no flag | the `--ink-3` look |
+| smart-home dim | `dim: 'offline'` → `.card.offline`; `dim: 'unavailable'` → `.card.unavail` | `.card.unavailable`, `inert` |
+| live channel glyph | `icon: 'live-tv'` (`.lv-ico`) | `tv`, which is the `.row-ico` device glyph |
+| live channel card | `variant: 'lv'` + `icon: 'live-tv'` + `number` | `art` |
+| live no-programme | `noEpg: true` → `.card.lv.no-epg` | an empty `progress` |
+| viewAll tile | `variant: 'va'`, no `icon` (the variant draws the chevron) | passing `chevron-right` |
+| retro dim | `variant: 'retro no-core'` / `'retro no-bios'` | a `dim` value |
+| poster-wall badge | `state` + `stateAt: 'right'` | `badge` |
+| progress bars | `ProgressBar kind: 'card' | 'download' | 'live'` | `'prog'`, `'dl'` |
+| a sheet's own modifier | `variant`/`hint.variant` carries the sheet's class: `'sh-hint'`, `'in-hint'`, `'dev-hint'`, page `summary.variant: 'sh-src'` | inventing a neutral name |
+| a dimmed overlay layer | `dimmed: true` (boolean, `--layer-dim` in the CSS) | a number in the fixture |
+| a view | `views/<name>.jsx` or `views/<Name>View.jsx` | an entry in a shared list |
