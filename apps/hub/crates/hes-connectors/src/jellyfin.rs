@@ -378,6 +378,21 @@ impl RemoteConnector {
     }
 }
 
+/// The `Authorization` header Jellyfin 12.4 requires, and which Emby 4.10 also accepts.
+///
+/// Measured on the benches: Jellyfin 12.4 answers **401** to `X-Emby-Token` alone and 200 to this
+/// header; Emby 4.10.3 answers 200 to both. The hub sends it (plus `X-Emby-Token` for older
+/// servers) whenever it proxies a remote library's bytes itself.
+pub fn authorization_header(token: &str) -> (String, String) {
+    (
+        "Authorization".to_owned(),
+        format!(
+            "MediaBrowser Client=\"HomeEntertainmentStation\", Device=\"hub\", DeviceId=\"hes-hub\", Version=\"{}\", Token=\"{token}\"",
+            env!("CARGO_PKG_VERSION")
+        ),
+    )
+}
+
 /// The token the hub needs to proxy this source's images and build its stream URLs.
 ///
 /// `options.token` when the source has one, otherwise a sign-in with `username`/`password`. The

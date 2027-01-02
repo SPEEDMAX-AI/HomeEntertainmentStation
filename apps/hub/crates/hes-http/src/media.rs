@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, SeekFrom};
 use tokio_util::io::ReaderStream;
 
-use crate::{ApiError, AppState};
+use crate::{ApiError, AppState, MediaSource};
 
 /// 一个字节区间（闭区间，单位字节）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,8 +76,14 @@ pub async fn stream(
         return ApiError::new(hes_proto::ErrorCode::NotFound, format!("会话 {session_id} 没有可播的流"))
             .into_response();
     };
+    let (path, content_type) = match source {
+        MediaSource::File { path, content_type } => (path, content_type),
+        MediaSource::Upstream { url, headers: upstream, content_type } => {
+            return stream_upstream(url, upstream, content_type, &headers).await;
+        }
+    };
 
-    let Ok(mut file) = tokio::fs::File::open(&source.path).await else {
+    let Ok(mut file) = tokio::fs::File::open(&path).await else {
         // 文件没了：字节取不到，不是 hub 的错。壳的失败态按原因码选文案（SOURCE_UNREADABLE）。
         return ApiError::new(hes_proto::ErrorCode::NotFound, "媒体文件不在了").into_response();
     };
@@ -106,7 +112,7 @@ pub async fn stream(
     let body = Body::from_stream(ReaderStream::new(file.take(len)));
     let mut response = Response::builder()
         .status(status)
-        .header(header::CONTENT_TYPE, source.content_type)
+        .header(header::CONTENT_TYPE, content_type)
         .header(header::ACCEPT_RANGES, "bytes")
         .header(header::CONTENT_LENGTH, len);
     if status == StatusCode::PARTIAL_CONTENT {
@@ -119,6 +125,127 @@ pub async fn stream(
         Ok(response) => response,
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
+}
+
+/// 远端库的字节：hub 带登录头去上游取，Range 透传（播放器要 seek、要读 mkv 尾部的 cues）。
+///
+/// 用 `ureq`（阻塞，和连接器是同一个客户端）在 blocking 池里读，再经 channel 交给 axum
+/// 流式回写：不把整部片读进内存，也不为此引入第二个 HTTP 客户端。
+async fn stream_upstream(
+    url: String,
+    upstream_headers: Vec<(String, String)>,
+    content_type: Option<String>,
+    request_headers: &HeaderMap,
+) -> Response {
+    use futures::StreamExt;
+
+    let range = request_headers
+        .get(header::RANGE)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+
+    let (chunk_tx, chunk_rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, std::io::Error>>(8);
+    let (head_tx, head_rx) =
+        tokio::sync::oneshot::channel::<Result<UpstreamHead, String>>();
+
+    tokio::task::spawn_blocking(move || {
+        let agent = ureq::AgentBuilder::new()
+            .timeout_connect(std::time::Duration::from_secs(5))
+            .build();
+        let mut request = agent.get(&url);
+        for (name, value) in &upstream_headers {
+            request = request.set(name, value);
+        }
+        if let Some(range) = &range {
+            request = request.set(header::RANGE.as_str(), range);
+        }
+        let response = match request.call() {
+            Ok(response) => response,
+            // 上游的 4xx/5xx：照它的状态码回去（凭据失败也只是一个 401，不暴露细节）。
+            Err(ureq::Error::Status(code, response)) => {
+                let _ = head_tx.send(Ok(UpstreamHead {
+                    status: code,
+                    ..UpstreamHead::default()
+                }));
+                drop(response);
+                return;
+            }
+            Err(error) => {
+                let _ = head_tx.send(Err(error.to_string()));
+                return;
+            }
+        };
+        let head = UpstreamHead {
+            status: response.status(),
+            content_type: response.header("content-type").map(str::to_owned),
+            content_length: response.header("content-length").map(str::to_owned),
+            content_range: response.header("content-range").map(str::to_owned),
+        };
+        if head_tx.send(Ok(head)).is_err() {
+            return;
+        }
+        let mut reader = response.into_reader();
+        let mut buffer = vec![0u8; 64 * 1024];
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    if chunk_tx.blocking_send(Ok(buffer[..read].to_vec())).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = chunk_tx.blocking_send(Err(std::io::Error::new(
+                        std::io::ErrorKind::Other,
+                        error.to_string(),
+                    )));
+                    break;
+                }
+            }
+        }
+    });
+
+    let head = match head_rx.await {
+        Ok(Ok(head)) => head,
+        // 上游不可达：字节取不到（壳按原因码回失败态）。
+        _ => return ApiError::new(hes_proto::ErrorCode::Unavailable, "远端媒体服务器没有应答").into_response(),
+    };
+    if !(200..300).contains(&head.status) {
+        let status = StatusCode::from_u16(head.status).unwrap_or(StatusCode::BAD_GATEWAY);
+        return status.into_response();
+    }
+
+    let body = Body::from_stream(futures::stream::unfold(chunk_rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    }).map(|item| item.map(axum::body::Bytes::from)));
+
+    let mut builder = Response::builder()
+        .status(StatusCode::from_u16(head.status).unwrap_or(StatusCode::OK))
+        .header(
+            header::CONTENT_TYPE,
+            head.content_type
+                .or(content_type)
+                .unwrap_or_else(|| "application/octet-stream".to_owned()),
+        )
+        .header(header::ACCEPT_RANGES, "bytes");
+    if let Some(length) = head.content_length {
+        builder = builder.header(header::CONTENT_LENGTH, length);
+    }
+    if let Some(range) = head.content_range {
+        builder = builder.header(header::CONTENT_RANGE, range);
+    }
+    match builder.body(body) {
+        Ok(response) => response,
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[derive(Debug, Default)]
+struct UpstreamHead {
+    status: u16,
+    content_type: Option<String>,
+    content_length: Option<String>,
+    content_range: Option<String>,
 }
 
 #[cfg(test)]

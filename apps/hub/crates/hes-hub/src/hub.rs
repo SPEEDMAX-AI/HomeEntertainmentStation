@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, RwLock, Weak};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use hes_actions::plan::{ActionRequest, SolveContext, SolveRequest};
-use hes_actions::playability::ExtensionProbe;
+use hes_actions::playability::{ExtensionProbe, MediaProbe, ProbeResult};
 use hes_actions::session::{PlanOpen, PlaybackSignal, ProgressUpdate, SessionManager};
 use hes_actions::{ActionError, PlanEffect};
 use hes_connector_api::ConnectorRegistry;
@@ -42,9 +42,10 @@ pub struct Hub {
     plugins: RwLock<PluginHost>,
     sessions: Mutex<SessionManager>,
     lock: Mutex<crate::lock_pin::LockStore>,
+    remote_tokens: crate::remote::TokenCache,
     profile: ProfileId,
     player: PlayerConfig,
-    probe: ExtensionProbe,
+    probe: HubProbe,
     /// 自己的弱引用：起播放器观察线程时需要拿到 `Arc<Hub>` 回调状态。
     self_ref: Weak<Hub>,
 }
@@ -89,9 +90,10 @@ impl Hub {
             plugins: RwLock::new(plugins),
             sessions: Mutex::new(SessionManager::new()),
             lock: Mutex::new(lock),
+            remote_tokens: crate::remote::TokenCache::default(),
             profile,
             player,
-            probe: ExtensionProbe,
+            probe: HubProbe,
             self_ref: self_ref.clone(),
         });
         hub.rebuild_home();
@@ -1088,6 +1090,10 @@ impl HubApi for Hub {
             // 外部源直接读外部地址，不经 hub。
             return None;
         }
+        if let Some(remote) = crate::remote::parse_locator(&locator) {
+            // 远端库：字节在对方服务器上，凭证不进 URL，由 hub 带上登录头代理（WIRE §4）。
+            return self.remote_stream(&item, &remote);
+        }
         let content_type = match locator.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
             Some("mp4") | Some("m4v") => "video/mp4",
             Some("webm") => "video/webm",
@@ -1097,10 +1103,70 @@ impl HubApi for Hub {
             Some("ts") | Some("m2ts") => "video/mp2t",
             _ => "application/octet-stream",
         };
-        Some(MediaSource {
+        Some(MediaSource::File {
             path: PathBuf::from(locator),
             content_type: content_type.to_owned(),
         })
+    }
+}
+
+/// hub 注入给 `hes-actions` 的可播性探测：除了本地扩展名判定，还认得**远端定位符**
+/// （`item:<id>` / `item:<id>#<MediaSourceId>`）。字节在对方服务器上，扩展名本地无从得知，
+/// 由 hub 拼上游地址并代理（见 `remote`）。
+pub struct HubProbe;
+
+impl MediaProbe for HubProbe {
+    fn probe(&self, locator: &str) -> ProbeResult {
+        if crate::remote::parse_locator(locator).is_some() {
+            // 和 http 地址同一条口径：可播性剩下的判断在播放期（原因码）。
+            return ProbeResult::Playable;
+        }
+        ExtensionProbe.probe(locator)
+    }
+}
+
+impl Hub {
+    /// 远端条目的字节：拼上游地址 + 登录头，交给 `/v1/media/<session>/stream` 代理。
+    /// 拿不到 token 或找不到源就不给流（壳回失败态），不把半截信息当成能播。
+    fn remote_stream(
+        &self,
+        item: &hes_core::Item,
+        locator: &crate::remote::RemoteLocator<'_>,
+    ) -> Option<MediaSource> {
+        let records = self.reader.sources().ok()?;
+        let record = records
+            .iter()
+            .find(|record| record.connector_id == item.source_id && record.enabled)?;
+        let token = self
+            .remote_tokens
+            .token(record.id.as_str(), &record.location, &record.options)
+            .ok()?;
+        Some(MediaSource::Upstream {
+            url: crate::remote::stream_url(&record.location, locator),
+            headers: crate::remote::auth_headers(&token),
+            content_type: None,
+        })
+    }
+}
+
+#[cfg(test)]
+mod hub_probe_tests {
+    use super::HubProbe;
+    use hes_actions::playability::{MediaProbe, ProbeResult};
+
+    #[test]
+    fn remote_locators_are_playable_and_local_paths_still_go_through_the_extension_probe() {
+        assert_eq!(HubProbe.probe("item:60"), ProbeResult::Playable);
+        assert_eq!(HubProbe.probe("item:78#mediasource_78"), ProbeResult::Playable);
+        // 本地文件仍走扩展名 + 文件是否存在：不存在的 .mp4 是「字节取不到」。
+        assert!(matches!(
+            HubProbe.probe("/definitely/not/here/nope.mp4"),
+            ProbeResult::Unreadable(_)
+        ));
+        assert!(matches!(
+            HubProbe.probe("/definitely/not/here/nope.exe"),
+            ProbeResult::Unsupported(_)
+        ));
     }
 }
 

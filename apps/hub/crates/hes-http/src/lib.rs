@@ -107,10 +107,22 @@ pub struct WallpaperImage {
     pub bytes: Vec<u8>,
 }
 
-/// 一个可读的媒体文件。
-pub struct MediaSource {
-    pub path: std::path::PathBuf,
-    pub content_type: String,
+/// 一个会话的字节来源：本地文件，或远端媒体库的上游地址（由 hub 代理）。
+///
+/// 远端库的凭证只在 hub 里：`params.media.url` 永远是 hub 自己的
+/// `/v1/media/<session>/stream`，`Upstream` 的登录头不出这个进程。
+pub enum MediaSource {
+    /// 自有资产：本地文件。
+    File {
+        path: std::path::PathBuf,
+        content_type: String,
+    },
+    /// 远端库：`/v1/media/...` 带这些头去上游取字节，Range 透传（播放器要 seek）。
+    Upstream {
+        url: String,
+        headers: Vec<(String, String)>,
+        content_type: Option<String>,
+    },
 }
 
 /// 路由层统一错误。`code` 直接进 JSON 的 `error.code`（wire 形状在 `hes_proto::ApiError`）。

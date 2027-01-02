@@ -15,6 +15,7 @@ mod live_rows;
 mod lock;
 mod lock_pin;
 mod plugins;
+mod remote;
 mod wallpapers;
 mod supervisor;
 
