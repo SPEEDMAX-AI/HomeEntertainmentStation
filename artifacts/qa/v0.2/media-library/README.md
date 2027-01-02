@@ -193,4 +193,5 @@ fix opens a photo's detail from search, and the 15-screen sign-off walk with its
 and open-row list. The **search-caption contrast** observation from the `505f140` frames (captions
 over the bright mosaic with no plate) is opened as **R4 #76** by the manager — priority after #61's
 route fix, gate = full-size shot + design `pass`, and it does not hold the walk. `origin/dev`
-`becd9780`: `待合` holds **#65 `59b5b3c`** (design leftovers, gated, not merged).
+`9f00cbde`: merged-not-installed **#75 `27f1930` → `e98f87d`** (hub) and **#65 `59b5b3c` → `9f00cbd`**
+(design leftovers, mocks only); `待合` empty, next build is shell's `search_target` / `list_target` fix.

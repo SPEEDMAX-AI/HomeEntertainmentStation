@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `becd9780` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `9f00cbde` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -511,7 +511,7 @@ needs the #61 shell half installed.
 | **#71** `ab3f983` → merged `c26b838` | design, **docs-only** — in the `505f140` build |
 | **#75** `27f1930` → merged `e98f87d` | **hub, merged, not installed** — `missing-core` / `missing-bios` 409s now carry the English `title` / `body` from `FAILURE-COPY.md` note 14 (`<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.`). **Still owed: a `curl` of the 409 body (`title` / `body` / `message`)** |
 | **#63**, **#70** | installed, **still not exercised** — the cheap close (one failing plan plus one screen carrying a known plan failure) was not done in this round |
-| **#65** `59b5b3c` | design leftovers, **gated and in `待合`** (`export.mjs` on the trial-merged tree: 67 of 67 frames identical; docs / product mocks only) — **not merged** as of `becd9780` |
+| **#65** `59b5b3c` → `9f00cbd` | design leftovers, **merged, not installed** (`--no-ff` on `becd978`, zero conflicts, 7 files all under `docs/product/mocks/**` — mocks only). `待合` is empty |
 | **#76** | **opened 2027-01-03** — the search-caption contrast row (`## 0e`); gate = a full-size shot + design's `pass` |
 
 **Still owed on the next install:**
@@ -612,8 +612,9 @@ open on that build, at minimum:
 
 - **#76** (the search-caption contrast row above);
 - **photo view blocked on the phase-2 slideshow**;
-- anything else still unmerged at walk time — **#65 `59b5b3c` is gated and in `待合`** as of
-  `origin/dev` `becd9780`, so it drops off once merged; while it is unmerged it stays open.
+- anything else still unmerged at walk time — **#65 `59b5b3c` → `9f00cbd` is merged, not installed** (mocks only), so it goes off the list once the sign-off build carries `9f00cbd` and stays open only on a build that predates it.
+
+**Merged, not installed** at `9f00cbde`: **#75** `27f1930` → `e98f87d` (hub) · **#65** `59b5b3c` → `9f00cbd` (docs / mocks). `待合` is empty; the next build is shell's `search_target` / `list_target` route fix on top of it.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
