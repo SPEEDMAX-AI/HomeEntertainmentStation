@@ -6,10 +6,24 @@ set -euo pipefail
 DISP="${HES_DISPLAY:-:99}"
 SCREEN="${HES_SCREEN:-1920x1080x24}"
 
-# No GPU inside the container: wgpu/GL fall back to software rendering.
-export LIBGL_ALWAYS_SOFTWARE=1
-export VK_DRIVER_FILES="${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.x86_64.json}"
-export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+# GPU when the container was started with the host GPU (Windows: `--device /dev/dxg`
+# plus `-v /usr/lib/wsl:/usr/lib/wsl`, whose libdxcore/libd3d12 vulkan-dzn needs).
+# Otherwise — or when HES_DEV_GPU=0 — render in software with lavapipe/llvmpipe.
+WSL_LIBS=/usr/lib/wsl/lib
+if [ -d "$WSL_LIBS" ]; then
+  export LD_LIBRARY_PATH="$WSL_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+fi
+if [ "${HES_DEV_GPU:-1}" != 0 ] && [ -e /dev/dxg ] && [ -f /usr/share/vulkan/icd.d/dzn_icd.json ]; then
+  export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/dzn_icd.json
+  export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+  unset LIBGL_ALWAYS_SOFTWARE
+  echo "gpu: vulkan via d3d12 (/dev/dxg)"
+else
+  export LIBGL_ALWAYS_SOFTWARE=1
+  export VK_DRIVER_FILES="${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.x86_64.json}"
+  export VK_ICD_FILENAMES="$VK_DRIVER_FILES"
+  echo "gpu: none, software rasteriser (lavapipe/llvmpipe)"
+fi
 export DISPLAY="$DISP"
 
 if ! pgrep -x Xvfb >/dev/null; then

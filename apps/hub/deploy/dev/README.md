@@ -26,7 +26,7 @@ run containers side by side; override with `HES_DEV_VNC_PORT`.
 | --- | --- |
 | Virtual screen | `Xvfb :99` at 1920x1080 (`HES_SCREEN` overrides) |
 | Viewer | `x11vnc` + noVNC/websockify on container port 6080 |
-| Rendering | mesa with software Vulkan (lavapipe) and llvmpipe; no GPU |
+| Rendering | Host GPU through Vulkan over D3D12 (`vulkan-dzn`, needs `--device /dev/dxg` + `-v /usr/lib/wsl:/usr/lib/wsl`); without it, software Vulkan (lavapipe) and llvmpipe. `HES_DEV_GPU=0` forces software |
 | Sound | null ALSA device in `/etc/asound.conf`, so `cpal` opens a stream and drops it |
 | Hub config | `/work/apps/hub/deploy/hub.toml.example` copied to `~/.config/hes/hub.toml` on first start |
 | Data | `~/.local/share/hes`, inside the container |
@@ -39,13 +39,27 @@ Two things that follow from mounting a Delta worktree:
 - `~/.config/hes/hub.toml` and `~/.local/share/hes` live in the container and disappear with
   `run-dev.sh down`; copy anything worth keeping into the checkout first.
 
+## GPU
+
+`run-dev.sh up` asks Docker for the host GPU (`--device /dev/dxg`, `/usr/lib/wsl` mounted)
+and falls back to software rendering if the host refuses. Inside, `entry.sh` prints which one
+took effect (`gpu: vulkan via d3d12 (/dev/dxg)` or `gpu: none, software rasteriser`), sets
+`LD_LIBRARY_PATH=/usr/lib/wsl/lib` (dzn loads `libdxcore`/`libd3d12` from there) and points
+`VK_DRIVER_FILES` at `dzn_icd.json`. Check with `vulkaninfo --summary` inside the container:
+`deviceName = Microsoft Direct3D12 (NVIDIA GeForce RTX 5080)`.
+
+The same GPU path is what makes the container usable for CUDA later: `nvidia-smi` from
+`/usr/lib/wsl/lib` lists the card (620.85.01, CUDA 13.5 on this machine) and `libcuda.so`
+resolves once `/usr/lib/wsl` is mounted. `--gpus all` alone adds no `/dev/nvidia*` on Docker
+Desktop, so mount `/usr/lib/wsl` rather than relying on it.
+
 ## What it cannot verify (stay on the VM)
 
 The container is not a session: there is no systemd, no SDDM autologin, no `hes-shell.service`,
 no PAM lock screen, no suspend/wake, no XInput gamepad path, no Steam, no mpv flatpak and no
-AVD inside the machine. Software rendering also means the picture is not evidence for
-performance, 4K/150% scaling or hardware video decode. Acceptance on the Arch VM covers those;
-see `qa/`.
+AVD inside the machine. Even with the GPU, the picture is not evidence for 4K/150% scaling or
+hardware video decode (the shell decodes nothing itself; mpv does, on the VM). Acceptance on
+the Arch VM covers those; see `qa/`.
 
 ## Status
 

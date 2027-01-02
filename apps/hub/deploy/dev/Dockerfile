@@ -1,15 +1,17 @@
 # Feature-development container for the hub and the GPUI shell.
 #
-# It runs the shell on a virtual X display with software rendering, so feature work
-# does not need the Arch VM. What it cannot verify (session start, PAM lock, suspend,
-# real gamepad, Steam, AVD) stays on the VM and belongs to acceptance.
+# It runs the shell on a virtual X display, so feature work does not need the Arch VM.
+# What it cannot verify (session start, PAM lock, suspend, real gamepad, Steam, AVD)
+# stays on the VM and belongs to acceptance.
 # Owner: environment line (apps/hub/deploy/**). See README.md next to this file.
 #
 # Built and verified on Windows with Docker Desktop 29.10.2 (Linux containers) on
 # 2027-01-02: the image builds, `cargo build` succeeds in both apps/hub and apps/shell,
-# and hes-shell draws its first frame on Xvfb with software rendering (no GPU). This list
-# stays the single source of truth for what the container provides - when a new dependency
-# appears, add it here rather than installing it inside a running container.
+# and hes-shell draws its first frame on Xvfb. Rendering uses the host GPU when the
+# container is started with `/dev/dxg` + `/usr/lib/wsl` (Vulkan over D3D12, mesa dzn),
+# and falls back to the software rasteriser when it is not. This list stays the single
+# source of truth for what the container provides - when a new dependency appears, add
+# it here rather than installing it inside a running container.
 FROM archlinux:latest
 
 ENV LANG=C.UTF-8
@@ -22,6 +24,7 @@ RUN pacman -Sy --noconfirm archlinux-keyring \
  && pacman -Syu --noconfirm --needed \
       base-devel git curl rust pkgconf clang llvm python python-pip \
       mesa vulkan-icd-loader vulkan-headers \
+      vulkan-dzn vulkan-tools \
       libxkbcommon libxkbcommon-x11 wayland wayland-protocols libxcb \
       fontconfig freetype2 noto-fonts noto-fonts-cjk \
       alsa-lib systemd-libs \
