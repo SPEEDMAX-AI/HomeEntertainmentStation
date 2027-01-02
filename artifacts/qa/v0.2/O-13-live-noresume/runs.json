@@ -1,0 +1,146 @@
+[
+  {
+    "plan": {
+      "planId": "pl_266e4cb6edd6",
+      "action": "play",
+      "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+      "itemKind": "live",
+      "issuedAt": "2027-01-02T01:43:11Z",
+      "expiresAt": "2027-01-02T01:44:11Z",
+      "session": {
+        "sessionId": "ses_36c2f8247025",
+        "mode": "new",
+        "replaces": null,
+        "controller": "hub",
+        "focusDevice": "hub",
+        "returnTo": "home"
+      },
+      "steps": [
+        {
+          "id": "s1",
+          "target": "hub",
+          "op": "play",
+          "when": "immediate",
+          "timeoutMs": 8000,
+          "params": {
+            "durationMs": null,
+            "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+            "media": {
+              "expiresAt": "2027-01-02T01:44:11Z",
+              "source": "hub-http",
+              "url": "http://127.0.0.1:8787/v1/media/ses_36c2f8247025/stream"
+            },
+            "offerId": "of_d8bcca8c",
+            "sessionId": "ses_36c2f8247025",
+            "startPositionMs": 0,
+            "title": "QA File Path"
+          },
+          "onFailure": null
+        }
+      ],
+      "onStepFailure": "abort",
+      "ui": {
+        "hint": null,
+        "focus": null
+      }
+    },
+    "sessions": {
+      "revision": 2,
+      "sessions": [
+        {
+          "sessionId": "ses_36c2f8247025",
+          "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-02T01:43:11Z",
+          "positionMs": 0,
+          "durationMs": 0,
+          "paused": false,
+          "tracks": {
+            "subtitleId": null,
+            "audioId": "1",
+            "subtitles": [],
+            "audio": [
+              {
+                "id": "1",
+                "label": "eng"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "plan": {
+      "planId": "pl_dd40b9b224c0",
+      "action": "play",
+      "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+      "itemKind": "live",
+      "issuedAt": "2027-01-02T01:43:18Z",
+      "expiresAt": "2027-01-02T01:44:18Z",
+      "session": {
+        "sessionId": "ses_a8313fe8a0a3",
+        "mode": "takeover",
+        "replaces": "ses_36c2f8247025",
+        "controller": "hub",
+        "focusDevice": "hub",
+        "returnTo": "home"
+      },
+      "steps": [
+        {
+          "id": "s1",
+          "target": "hub",
+          "op": "play",
+          "when": "immediate",
+          "timeoutMs": 8000,
+          "params": {
+            "durationMs": null,
+            "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+            "media": {
+              "expiresAt": "2027-01-02T01:44:18Z",
+              "source": "hub-http",
+              "url": "http://127.0.0.1:8787/v1/media/ses_a8313fe8a0a3/stream"
+            },
+            "offerId": "of_d8bcca8c",
+            "sessionId": "ses_a8313fe8a0a3",
+            "startPositionMs": 0,
+            "title": "QA File Path"
+          },
+          "onFailure": null
+        }
+      ],
+      "onStepFailure": "abort",
+      "ui": {
+        "hint": null,
+        "focus": null
+      }
+    },
+    "sessions": {
+      "revision": 9,
+      "sessions": [
+        {
+          "sessionId": "ses_a8313fe8a0a3",
+          "itemId": "68c26965-7e8b-4fb5-9e6f-f4a103c207bf",
+          "op": "play",
+          "state": "playing",
+          "startedAt": "2027-01-02T01:43:18Z",
+          "positionMs": 1542,
+          "durationMs": 120000,
+          "paused": false,
+          "tracks": {
+            "subtitleId": null,
+            "audioId": "1",
+            "subtitles": [],
+            "audio": [
+              {
+                "id": "1",
+                "label": "eng"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+]
