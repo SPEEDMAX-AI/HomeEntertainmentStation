@@ -53,7 +53,7 @@ pub fn acquire(path: &Path) -> Result<InstanceLock, LockError> {
             .ok()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "（没有记下持有者）".to_owned());
+            .unwrap_or_else(|| "(no holder recorded)".to_owned());
         return Err(LockError::AlreadyLocked(path.to_path_buf(), holder));
     }
 

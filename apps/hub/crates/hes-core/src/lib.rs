@@ -12,7 +12,7 @@ mod ids;
 mod input;
 mod item;
 mod kind;
-mod live;
+pub mod live;
 mod offer;
 mod remote;
 mod locator;

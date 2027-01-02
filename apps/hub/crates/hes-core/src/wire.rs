@@ -91,7 +91,9 @@ pub fn live_ref(live: &crate::LiveInfo, now: chrono::DateTime<chrono::Utc>) -> L
     LiveRef {
         channel_id: live.channel_id.clone(),
         number: live.number,
-        group: live.group.clone(),
+        // R4 #70: 组名上 wire 前过同一条规则（`hes_core::live::display_group`）：没写分组的频道叫
+        // `Ungrouped`，库里旧行的中文默认名不会发到屏幕上。
+        group: Some(crate::live::display_group(live.group.as_deref())),
         now: current.map(to_program),
         next: next.map(to_program),
         stream: Some(live.stream.as_str().to_owned()),

@@ -8,6 +8,21 @@ use crate::kind::RunnableState;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+/// 直播的分组名（R4 #9a/#70）：**上屏和上 wire 的组名是英文的**。没写 `group-title` 的
+/// 频道落进同一桶 `Ungrouped`；库里旧行还带着 m3u 连接器从前的默认值 `未分组`（改连接器
+/// 不会重写旧行），这里一并接住，所以旧库不用重扫也不会把中文发到屏幕上。
+pub const UNGROUPED_GROUP: &str = "Ungrouped";
+const LEGACY_UNGROUPED_GROUP: &str = "未分组";
+
+/// 频道的组名 → 上屏（和 `LiveRef.group`）的名字。空、缺失、以及旧的中文默认名都落进
+/// `Ungrouped` 同一组——否则同一桶会多出一行同名的行，或者一行叫 `Live TV · 未分组`。
+pub fn display_group(raw: Option<&str>) -> String {
+    match raw.map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) if name != LEGACY_UNGROUPED_GROUP => name.to_owned(),
+        _ => UNGROUPED_GROUP.to_owned(),
+    }
+}
+
 /// Who serves the bytes when the channel plays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -162,4 +177,39 @@ pub fn with_thousands(value: usize) -> String {
         out.push(ch);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// R4 #9a/#70: the group name the screen shows is English. A channel with no group, an
+    /// empty one, and one still carrying the m3u connector's old Chinese default all land in
+    /// the one `Ungrouped` bucket, so neither a row title nor `LiveRef.group` can go out as
+    /// `未分组`.
+    #[test]
+    fn a_channel_without_a_group_is_ungrouped_in_english() {
+        for raw in [None, Some(""), Some("   "), Some("未分组"), Some(" 未分组 ")] {
+            assert_eq!(display_group(raw), "Ungrouped", "{raw:?}");
+        }
+        assert_eq!(display_group(Some("News")), "News");
+        assert_eq!(display_group(Some("  Sport  ")), "Sport");
+    }
+
+    #[test]
+    fn the_wire_group_goes_through_the_same_rule() {
+        let live = LiveInfo {
+            channel_id: "ch-1".to_owned(),
+            number: None,
+            group: Some("未分组".to_owned()),
+            stream: LiveStreamKind::External,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        };
+        let projected = crate::wire::live_ref(&live, Utc::now());
+        assert_eq!(projected.group.as_deref(), Some("Ungrouped"));
+
+        let grouped = LiveInfo { group: Some("News".to_owned()), ..live };
+        assert_eq!(crate::wire::live_ref(&grouped, Utc::now()).group.as_deref(), Some("News"));
+    }
 }

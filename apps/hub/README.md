@@ -198,8 +198,10 @@ old shell showed only the first 18), and the candidate order is stable - by titl
 the guide the playlist header advertises (`x-tvg-url` / `url-tvg`). Ported from the old launcher's
 IPTV module (`apps/desktop/electron/iptv.cjs`, `apps/desktop/gpui/src/iptv_refresh.rs`) - the rules
 that carry over are the M3U attribute handling (`tvg-id`, `tvg-name`, `tvg-chno`, `group-title`,
-`#EXTGRP`, default group `未分组`), VLC `|User-Agent=...` pipe options
-stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (never local time).
+`#EXTGRP`, default group `Ungrouped` - R4 #70: the old launcher's `未分组` is kept in
+`hes_core::live::display_group` and folded into that same bucket, so an old database needs no
+rescan), VLC `|User-Agent=...` pipe options stripped, and XMLTV parsed streaming with
+timestamps converted by arithmetic (never local time).
 
 - **Sources may be local**: `http(s)` costs a `ureq` request (10 s connect / 60 s read, ≥500 ms
   between requests, one refresh per source at a time); `file://` or an absolute path reads the
@@ -575,6 +577,16 @@ the TV` / `<item> needs an app that is no longer on <device>.`, the same pair fo
 `unsupported-format` (`Can’t play this file` / `<item> uses a format this box can’t play.`).
 Everything else - an unknown `offerId`, `SESSION_CONFLICT`, `missing-core`, an item that does not
 exist - keeps `code` + `message` and omits the two fields.
+
+**Every string the hub puts on the screen is English** (manager's ruling, 2027-01-03; R4 #63 and
+#70). That covers the plan failure reasons (`hes-actions::plan`, `#63`), the error `message` of an
+unknown session / item / row / plugin / source / directory, the lock-screen refusals, the media
+endpoint's three refusals, the appearance option names (`Default`, `Dark`, `Light`), each
+connector's `displayName` and `configSchema` titles/descriptions (they render in the settings
+form, and every builtin manifest is asserted CJK-free), and the live group name: a channel with no
+`group-title` is `Ungrouped`, and an old row still carrying the connector's Chinese default is
+folded into the same bucket by `hes_core::live::display_group` (`LiveRef.group` uses it too).
+Reason codes, error codes and group ids are untouched.
 
 **Device artwork is proxied by the hub too** (QA O-15): the TV serves its covers at
 `/v1/assets/<file>` **only with `Authorization: Bearer <token>`**, which the shell never has, so

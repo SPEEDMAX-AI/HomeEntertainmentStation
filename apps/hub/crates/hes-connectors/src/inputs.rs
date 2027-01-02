@@ -48,7 +48,7 @@ impl InputsConnector {
         Self {
             manifest: ConnectorManifest {
                 id: ConnectorId::new(CONNECTOR_ID),
-                display_name: "输入源".to_owned(),
+                display_name: "Inputs".to_owned(),
                 kind: ConnectorKind::Device,
                 hosting: Hosting::InProcess,
                 item_types: vec![ItemKind::InputSource],
@@ -65,13 +65,13 @@ impl InputsConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "设备 id",
-                            "description": "输入所在的设备；hub 自己的盒子写 self"
+                            "title": "Device id",
+                            "description": "The device the inputs belong to; write self for this hub's own box"
                         },
                         "inputs": {
                             "type": "array",
-                            "title": "输入列表",
-                            "description": "设备声明的输入：[{ id, label, type?, switch? }]"
+                            "title": "Inputs",
+                            "description": "The inputs the device declares: [{ id, label, type?, switch? }]"
                         }
                     }
                 }),

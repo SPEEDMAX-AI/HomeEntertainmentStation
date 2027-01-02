@@ -105,23 +105,23 @@ impl SteamConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "Steam \u{76ee}\u{5f55}",
-                            "description": "Steam \u{6839}\u{76ee}\u{5f55}\u{3001}steamapps \u{76ee}\u{5f55}\u{6216} libraryfolders.vdf \u{7684}\u{8def}\u{5f84}\u{ff1b}\u{7559}\u{7a7a}\u{5219}\u{7528}\u{672c}\u{673a}\u{9ed8}\u{8ba4}\u{4f4d}\u{7f6e}"
+                            "title": "Steam directory",
+                            "description": "The Steam root, a steamapps directory, or the path to libraryfolders.vdf; leave it empty to use this machine's default location"
                         },
                         "steamRoot": {
                             "type": "string",
-                            "title": "Steam \u{76ee}\u{5f55}\u{ff08}\u{8986}\u{76d6} location\u{ff09}",
-                            "description": "\u{53ef}\u{9009}\u{ff1b}\u{5199}\u{5728} hub.toml \u{7684} [[sources]].options \u{91cc}\u{ff0c}\u{652f}\u{6301} ~/"
+                            "title": "Steam directory (overrides location)",
+                            "description": "Optional; set in hub.toml under [[sources]].options, ~/ is expanded"
                         },
                         "apiKey": {
                             "type": "string",
                             "title": "Steam Web API key",
-                            "description": "\u{53ef}\u{9009}\u{ff1b}\u{6ca1}\u{6709}\u{65f6}\u{53ea}\u{5217}\u{5df2}\u{88c5}\u{6e38}\u{620f}\u{ff08}\u{4e5f}\u{53ef}\u{7528} STEAM_API_KEY \u{73af}\u{5883}\u{53d8}\u{91cf}\u{ff09}"
+                            "description": "Optional; without it only installed games are listed (the STEAM_API_KEY environment variable works too)"
                         },
                         "steamId": {
                             "type": "string",
                             "title": "SteamID64",
-                            "description": "\u{53ef}\u{9009}\u{ff1b}\u{7528}\u{4e8e}\u{62c9}\u{53d6}\u{5df2}\u{62e5}\u{6709}\u{4f46}\u{672a}\u{5b89}\u{88c5}\u{7684}\u{6e38}\u{620f}\u{ff08}\u{4e5f}\u{53ef}\u{7528} STEAM_ID \u{73af}\u{5883}\u{53d8}\u{91cf}\u{ff09}"
+                            "description": "Optional; fetches games you own but haven't installed (the STEAM_ID environment variable works too)"
                         }
                     }
                 }),

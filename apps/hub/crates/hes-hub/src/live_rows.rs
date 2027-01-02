@@ -16,21 +16,12 @@ pub const FAVORITES_NAME: &str = "Favourites";
 pub const RECENT_NAME: &str = "Recent";
 /// 没有 `live.group` 的频道归到这一组。名字会直上屏（`Live TV · Ungrouped`）
 /// （R4 #9a：界面全英文，`未分组` 不能再进画面）。
-pub const UNGROUPED_NAME: &str = "Ungrouped";
+pub const UNGROUPED_NAME: &str = hes_core::live::UNGROUPED_GROUP;
 
-/// m3u 连接器把没有 `group=` 的频道存成这个名字（`hes-connectors/src/live/m3u.rs`
-/// 的 `DEFAULT_GROUP`）。库里现存的数据就是这个字，所以显示侧把它当「未分组」那一桶，
-/// 不去改已存的值（改名得重扫才生效，旧库还会带着它）。R4 #9a。
-const LEGACY_UNGROUPED_NAME: &str = "未分组";
-
-/// 频道的分组名 → 上屏名字。空、缺失、以及旧的中文默认名都落进 `Ungrouped` 同一组，
-/// 不会发出 `Live TV · 未分组`，也不会因为两种「未分组」并存而多出一行同名的行。
+/// 频道的分组名 → 上屏名字：**规则只有一份**（`hes_core::live::display_group`，R4 #9a/#70），
+/// `LiveRef.group` 也过它。空、缺失、以及旧库里的中文默认名都落进 `Ungrouped` 同一组。
 fn display_group_name(raw: Option<&str>) -> String {
-    let trimmed = raw.map(str::trim).filter(|name| !name.is_empty());
-    match trimmed {
-        Some(name) if name != LEGACY_UNGROUPED_NAME => name.to_owned(),
-        _ => UNGROUPED_NAME.to_owned(),
-    }
+    hes_core::live::display_group(raw)
 }
 
 /// `/v1/live/groups` 的 `kind` 取值。
@@ -246,25 +237,34 @@ mod tests {
         assert_eq!(found[0].id, groups(&items)[0].id);
     }
 
-    /// R4 #9a: the m3u connector stores channels without `group=` under the legacy Chinese name
-    /// `未分组`, and that name reached the screen as a row title. It now folds into the same
-    /// `Ungrouped` bucket as a channel with no group at all, so the two do not produce two rows
-    /// with the same title either.
+    /// R4 #9a/#70: the m3u connector used to store channels without `group=` under the Chinese
+    /// name `未分组`, and that name reached the screen as a row title. It now scans as
+    /// `Ungrouped`, and an old database still carrying `未分组` folds into the same bucket as a
+    /// channel with no group at all - one row, and its name is English.
     #[test]
     fn the_legacy_ungrouped_name_folds_into_ungrouped() {
         let items = vec![
-            channel("1", Some(LEGACY_UNGROUPED_NAME), false),
+            // 旧库里的中文默认名（旧连接器写的），R4 #70 之后新扫描写的是 `Ungrouped`。
+            channel("1", Some("未分组"), false),
             channel("2", None, false),
-            channel("3", Some("News"), false),
+            channel("3", Some("Ungrouped"), false),
+            channel("4", Some("News"), false),
         ];
         let found = groups(&items);
         let names: Vec<&str> = found.iter().map(|group| group.name.as_str()).collect();
         assert_eq!(names, vec!["News", UNGROUPED_NAME]);
+        assert_eq!(UNGROUPED_NAME, "Ungrouped");
         let ungrouped = found
             .iter()
             .find(|group| group.name == UNGROUPED_NAME)
             .expect("the ungrouped bucket");
-        assert_eq!(ungrouped.entries.len(), 2, "both channels land in it");
+        assert_eq!(ungrouped.entries.len(), 3, "all three land in it");
         assert_eq!(ungrouped.id, "live:ungrouped");
+        for name in &names {
+            assert!(
+                name.is_ascii(),
+                "a group name reaches the screen; it is English: {name}"
+            );
+        }
     }
 }

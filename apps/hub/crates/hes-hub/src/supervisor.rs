@@ -246,7 +246,7 @@ fn describe_error(error: ConnectorError) -> String {
 /// Ok(summary, warning) 里 warning 有值时源标为 degraded 但扫描结果照旧入库。
 fn scan_one(hub: &Hub, source: &SourceRecord) -> Result<(ScanSummary, Option<String>), String> {
     let Some(connector) = hub.registry().get(&source.connector_id) else {
-        return Err(format!("没有连接器 {}", source.connector_id));
+        return Err(format!("no such connector: {}", source.connector_id));
     };
     let config = SourceConfig {
         id: source.id.clone(),
@@ -891,5 +891,47 @@ mod tests {
                 "the shared items stay episodes whatever order the scans run in"
             );
         }
+    }
+
+    /// R4 #70: the message a source scan returns when the hub has no such connector is English,
+    /// like every other string the hub puts on the wire (it lands in the source's `last_error`).
+    #[test]
+    fn an_unknown_connector_is_reported_in_english() {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+
+        let dir = std::env::temp_dir().join(format!(
+            "hes-hub-supervisor-unknown-connector-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        let source = SourceRecord {
+            id: hes_core::SourceId::new("src-1"),
+            connector_id: hes_core::ConnectorId::new("no-such-connector"),
+            kind: "folder".to_owned(),
+            location: "/media/test".to_owned(),
+            library_kind: None,
+            options: serde_json::Value::Null,
+            enabled: true,
+            state: hes_core::SourceState::Ready,
+            last_error: None,
+            last_attempt_at: None,
+            last_success_at: None,
+            item_count: 0,
+        };
+        let error = scan_one(&hub, &source).expect_err("no such connector");
+        assert_eq!(error, "no such connector: no-such-connector");
+        let cjk = |text: &str| text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch));
+        assert!(!cjk(&error), "{error}");
     }
 }

@@ -73,7 +73,7 @@ pub async fn stream(
     headers: HeaderMap,
 ) -> Response {
     let Some(source) = state.hub.media_stream(&session_id) else {
-        return ApiError::new(hes_proto::ErrorCode::NotFound, format!("会话 {session_id} 没有可播的流"))
+        return ApiError::new(hes_proto::ErrorCode::NotFound, format!("session {session_id} has no stream to play"))
             .into_response();
     };
     let (path, content_type) = match source {
@@ -85,7 +85,7 @@ pub async fn stream(
 
     let Ok(mut file) = tokio::fs::File::open(&path).await else {
         // 文件没了：字节取不到，不是 hub 的错。壳的失败态按原因码选文案（SOURCE_UNREADABLE）。
-        return ApiError::new(hes_proto::ErrorCode::NotFound, "媒体文件不在了").into_response();
+        return ApiError::new(hes_proto::ErrorCode::NotFound, "the media file is gone").into_response();
     };
     let file_len = match file.metadata().await {
         Ok(meta) => meta.len(),
@@ -208,7 +208,7 @@ async fn stream_upstream(
     let head = match head_rx.await {
         Ok(Ok(head)) => head,
         // 上游不可达：字节取不到（壳按原因码回失败态）。
-        _ => return ApiError::new(hes_proto::ErrorCode::Unavailable, "远端媒体服务器没有应答").into_response(),
+        _ => return ApiError::new(hes_proto::ErrorCode::Unavailable, "the remote media server did not answer").into_response(),
     };
     if !(200..300).contains(&head.status) {
         let status = StatusCode::from_u16(head.status).unwrap_or(StatusCode::BAD_GATEWAY);

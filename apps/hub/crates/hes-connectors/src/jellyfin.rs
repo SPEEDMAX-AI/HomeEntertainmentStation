@@ -250,12 +250,12 @@ impl RemoteConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "服务器地址",
-                            "description": "例如 http://127.0.0.1:8096"
+                            "title": "Server address",
+                            "description": "e.g. http://127.0.0.1:8096"
                         },
-                        "token": { "type": "string", "title": "访问令牌" },
-                        "username": { "type": "string", "title": "用户名" },
-                        "password": { "type": "string", "title": "密码" }
+                        "token": { "type": "string", "title": "Access token" },
+                        "username": { "type": "string", "title": "Username" },
+                        "password": { "type": "string", "title": "Password" }
                     }
                 }),
                 // Keys the hub must keep out of `GET /v1/sources` (v0.1 secrets rule).

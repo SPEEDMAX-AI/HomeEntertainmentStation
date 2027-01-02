@@ -4,8 +4,13 @@
 
 use hes_connector_api::ConnectorError;
 
-/// Group used when an entry names none (same string the old launcher stored).
-pub const DEFAULT_GROUP: &str = "未分组";
+/// Group used when an entry names none.
+///
+/// R4 #70: this is the English name the screen shows (`Live TV · Ungrouped`) - the hub sorts a
+/// channel with no group into the `Ungrouped` bucket. The old launcher stored `未分组` here, so
+/// databases scanned before this change still carry it; `hes_core::live::display_group` maps
+/// both spellings to the one bucket, which is why no rescan is required.
+pub const DEFAULT_GROUP: &str = hes_core::live::UNGROUPED_GROUP;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M3uChannel {

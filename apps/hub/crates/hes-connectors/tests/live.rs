@@ -126,9 +126,11 @@ fn playlist_yields_channels_with_group_number_and_stream() {
     );
     assert_eq!(cctv1.offers[0].availability, Availability::Ready);
 
-    // A channel with no group-title falls back to the old launcher's default group.
+    // A channel with no group-title falls back to the default group - English, because it is
+    // the name the screen shows (R4 #70; the old launcher's Chinese sentinel is folded into the
+    // same bucket by `hes_core::live::display_group`).
     let misc = find(&candidates, "无分组频道");
-    assert_eq!(misc.live.as_ref().unwrap().group.as_deref(), Some("未分组"));
+    assert_eq!(misc.live.as_ref().unwrap().group.as_deref(), Some("Ungrouped"));
     // No tvg-id: the id is derived from the normalised name, so it survives a playlist reorder.
     assert_eq!(misc.live.as_ref().unwrap().channel_id, "name:无分组频道");
     // VLC pipe options are stripped; the player could not have honoured them.
@@ -528,7 +530,7 @@ http://provider/x1.m3u8\n";
             .unwrap()
             .group
             .as_deref(),
-        Some("未分组"),
+        Some("Ungrouped"),
         "the group directive is one-shot, so a later ungrouped channel never inherits it"
     );
     assert_eq!(
@@ -538,7 +540,7 @@ http://provider/x1.m3u8\n";
             .unwrap()
             .group
             .as_deref(),
-        Some("未分组")
+        Some("Ungrouped")
     );
 }
 

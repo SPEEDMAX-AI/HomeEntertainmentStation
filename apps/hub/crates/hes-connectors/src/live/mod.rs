@@ -157,7 +157,7 @@ impl LiveConnector {
         Self {
             manifest: ConnectorManifest {
                 id: ConnectorId::new(CONNECTOR_ID),
-                display_name: "直播".to_owned(),
+                display_name: "Live TV".to_owned(),
                 kind: ConnectorKind::ExternalSource,
                 hosting: Hosting::InProcess,
                 item_types: vec![ItemKind::Channel],
@@ -174,13 +174,13 @@ impl LiveConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "播放列表地址",
-                            "description": "M3U / M3U8 订阅地址（http 或 https）"
+                            "title": "Playlist address",
+                            "description": "An M3U / M3U8 subscription address (http or https)"
                         },
                         "epgUrl": {
                             "type": "string",
-                            "title": "节目单地址",
-                            "description": "可选的 XMLTV 地址；留空则用播放列表头里的 x-tvg-url"
+                            "title": "Guide address",
+                            "description": "Optional XMLTV address; leave it empty to use the playlist header's x-tvg-url"
                         }
                     }
                 }),
