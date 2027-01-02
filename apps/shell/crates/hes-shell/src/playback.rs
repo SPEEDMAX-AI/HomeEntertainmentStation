@@ -5,6 +5,24 @@
 //! and Back closes the bar first and only then stops the session (V0.2-WIRE §2). Nothing here
 //! talks to the hub: each step returns the op the caller should send.
 
+/// R4 #61: a plan the shell is handed but has no view for - the photo album's `open`. The hub
+/// answers it with one `play` step carrying `openWith: { how: "slide" }` and `orderedIds` (the
+/// album as a slideshow) and **no session**, so there is nothing the shell can play and nothing it
+/// can draw. `Msg::Plan` used to drop such a plan in silence; the confirm now sounds `edge`.
+///
+/// A real slideshow view is a feature of its own (the ordered ids are all in the step's params);
+/// this only makes sure a plan the shell cannot run is never a dead key without a sound.
+pub fn is_slideshow(plan: &hes_client::ActionPlan) -> bool {
+    plan.session.is_none()
+        && plan.steps.iter().any(|step| {
+            step.params
+                .get("openWith")
+                .and_then(|open| open.get("how"))
+                .and_then(|how| how.as_str())
+                == Some("slide")
+        })
+}
+
 /// Which list a capsule opens. `wire()` is the `track.kind` value `POST /v1/sessions/<id>/control`
 /// takes (V0.2-WIRE §2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +191,56 @@ impl Default for ControlBar {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plan(step_params: serde_json::Value) -> hes_client::ActionPlan {
+        hes_client::ActionPlan {
+            plan_id: "pl_1".into(),
+            action: hes_client::ActionKind::Open,
+            item_id: "album-1".into(),
+            item_kind: "album".into(),
+            issued_at: String::new(),
+            expires_at: String::new(),
+            session: None,
+            steps: vec![hes_client::Step {
+                id: "s1".into(),
+                target: "hub".into(),
+                op: "play".into(),
+                when: Default::default(),
+                timeout_ms: 8_000,
+                params: step_params,
+                on_failure: None,
+            }],
+            on_step_failure: Default::default(),
+            ui: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_slideshow_plan_is_recognised_as_one_the_shell_cannot_run() {
+        // R4 #61: the photo album's `open` is one `play` step with `openWith: {how: "slide"}` and
+        // `orderedIds`, and no session - nothing the shell can play. It used to be dropped in
+        // silence; `Msg::Plan` sounds `edge` on it now.
+        let slideshow = plan(serde_json::json!({
+            "openWith": {"how": "slide", "reason": "a photo album"},
+            "orderedIds": ["a", "b"]
+        }));
+        assert!(is_slideshow(&slideshow));
+        // The same step with a session is playback, whatever it says.
+        let mut playing = slideshow.clone();
+        playing.session = Some(hes_client::Session {
+            session_id: "sess-1".into(),
+            mode: "play".into(),
+            replaces: None,
+            controller: None,
+            focus_device: None,
+            return_to: None,
+        });
+        assert!(!is_slideshow(&playing));
+        // A step that names something else, or a plain play, is not a slideshow.
+        assert!(!is_slideshow(&plan(serde_json::json!({"openWith": {"how": "app"}}))));
+        assert!(!is_slideshow(&plan(serde_json::json!({"itemId": "x"}))));
+        assert!(!is_slideshow(&plan(serde_json::Value::Null)));
+    }
 
     fn option(id: &str) -> TrackOption {
         TrackOption { id: id.to_string(), label: id.to_uppercase() }
