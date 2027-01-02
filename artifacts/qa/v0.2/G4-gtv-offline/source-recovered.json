@@ -1,0 +1,11 @@
+{
+  "id": "android-tv:tv-avd",
+  "kind": "android-tv",
+  "displayName": "tv-avd",
+  "config": {
+    "root": "http://127.0.0.1:8788"
+  },
+  "state": "active",
+  "lastScanAt": "2027-01-02T01:58:42Z",
+  "itemCount": 11
+}

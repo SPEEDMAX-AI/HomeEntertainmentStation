@@ -1,0 +1,15 @@
+{
+  "id": "android-tv:tv-avd",
+  "kind": "android-tv",
+  "displayName": "tv-avd",
+  "config": {
+    "root": "http://127.0.0.1:8788"
+  },
+  "state": "error",
+  "itemCount": 11,
+  "error": {
+    "title": "tv-avd rejected the sign-in",
+    "body": "tv-avd answered, but it refused the credentials. The 11 items from the last scan are still listed, but they cannot play until the sign-in is fixed.",
+    "action": "Try again"
+  }
+}

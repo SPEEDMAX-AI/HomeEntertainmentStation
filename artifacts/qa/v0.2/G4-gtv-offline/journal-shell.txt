@@ -1,0 +1,8 @@
+2027-01-02T01:56:59+00:00 archlinux hes-shell[19851]: shell:sound name=move t=885312
+2027-01-02T01:57:19+00:00 archlinux hes-shell[19851]: shell:sound name=move t=905626
+2027-01-02T01:57:31+00:00 archlinux hes-shell[19851]: shell:sound name=ok t=917625
+2027-01-02T01:59:17+00:00 archlinux hes-shell[19851]: shell:sound name=back t=1023609
+2027-01-02T01:59:22+00:00 archlinux hes-shell[19851]: shell:sound name=ok t=1027721
+2027-01-02T02:02:10+00:00 archlinux hes-shell[19851]: shell:sound name=back t=1196469
+2027-01-02T02:02:14+00:00 archlinux hes-shell[19851]: shell:sound name=back t=1199718
+2027-01-02T02:02:24+00:00 archlinux hes-shell[19851]: shell:sound name=back t=1209777
