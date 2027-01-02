@@ -8,6 +8,7 @@
 pub mod appearance;
 pub mod failure;
 pub mod focus;
+pub mod hold;
 pub mod home;
 pub mod keymap;
 pub mod lock;
