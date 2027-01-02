@@ -247,6 +247,11 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     // Instrument Sans 500、自然大小写、28 px、`--ink`；右侧计数 20 px、`--ink-2`。
     pub const FAMILY_DOT: &str = "Doto";
     pub const FAMILY_TITLE: &str = "Instrument Sans";
+    /// R4 #37: the mock's `body` is `--font-serif` - NType 82, which is Nothing's and cannot be
+    /// redistributed, falling back to the **Libre Caslon Condensed** the design system ships under
+    /// the OFL for exactly this role. The shell's root family is Instrument Sans (P1-6), so the one
+    /// paragraph the mock draws in the body voice - the detail page's synopsis - names it.
+    pub const FAMILY_BODY: &str = "Libre Caslon Condensed";
     pub const ROW_TITLE_SIZE: f32 = 28.0;
     pub const CARD_W: f32 = 300.0;
     pub const CARD_ART_H: f32 = 156.0;
@@ -327,6 +332,14 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const KICKER_SIZE: f32 = 20.0;
     pub const HINT_SIZE: f32 = 22.0;
     pub const KIND_SIZE: f32 = 18.0;
+
+    // 详情页的简介（`media.css` `.detail-overview`）
+    /// R4 #37: 26 px, `line-height: 1.5` (39), `max-width: 860px`, `--ink-2`. The row's prose said
+    /// "condensed serif, line-height 24 px"; `media.css` is what that prose was reading from, and
+    /// the CSS says 26 px on a 1.5 line - so 39 is the line box, not 24.
+    pub const DETAIL_OVERVIEW_SIZE: f32 = 26.0;
+    pub const DETAIL_OVERVIEW_LINE_H: f32 = 39.0;
+    pub const DETAIL_OVERVIEW_MAX_W: f32 = 860.0;
 
     // 屏幕边距
     /// The viewport height every metric is written against: `ui_scale` is the live height over this,
@@ -673,11 +686,24 @@ mod tests {
         // review looked at.
         assert_eq!(metrics::FAMILY_DOT, "Doto");
         assert_eq!(metrics::FAMILY_TITLE, "Instrument Sans");
+        assert_eq!(metrics::FAMILY_BODY, "Libre Caslon Condensed");
         // Doto keeps the two sizes the README names: the wordmark (34) and the clock (26).
         assert_eq!(metrics::BRAND_SIZE, 34.0);
         assert_eq!(metrics::CLOCK_SIZE, 26.0);
         // Row heads are Instrument Sans 500 at 28 px, the count beside them 20 px and no smaller.
         assert_eq!(metrics::ROW_TITLE_SIZE, 28.0);
         assert!(metrics::ROW_META_SIZE >= 20.0, "count got {}", metrics::ROW_META_SIZE);
+    }
+
+    #[test]
+    fn the_detail_overview_is_media_css_26_on_a_1_5_line_and_860_wide() {
+        // R4 #37: the review row said "condensed serif, 24 px" - `media.css .detail-overview` is
+        // what it was describing, and the CSS is 26 px at `line-height: 1.5`, clamped to 860.
+        assert_eq!(metrics::DETAIL_OVERVIEW_SIZE, 26.0);
+        assert_eq!(
+            metrics::DETAIL_OVERVIEW_LINE_H,
+            metrics::DETAIL_OVERVIEW_SIZE * 1.5
+        );
+        assert_eq!(metrics::DETAIL_OVERVIEW_MAX_W, 860.0);
     }
 }

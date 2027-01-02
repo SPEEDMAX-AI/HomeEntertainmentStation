@@ -2384,28 +2384,60 @@ impl Shell {
         if !detail.seasons.is_empty() {
             parts.push(format!("{} seasons", detail.seasons.len()));
         }
+        // R4 #37: the genres the library carries, joined the way the mock joins them
+        // (`Drama, Horror`) and appended after the season count. A blank tag adds nothing, so a
+        // list of only blanks leaves the line as it was.
+        let genres: Vec<&str> = detail
+            .genres
+            .iter()
+            .map(|genre| genre.trim())
+            .filter(|genre| !genre.is_empty())
+            .collect();
+        if !genres.is_empty() {
+            parts.push(genres.join(", "));
+        }
         let line = if parts.len() > 1 { parts.join(" · ") } else { line };
-        column = column
-            .child(
+        column = column.child(
+            div()
+                .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                .font_weight(FontWeight::BOLD)
+                .child(item.title.clone()),
+        );
+        column = column.child(
+            div()
+                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                // P0-2 (visual design review): this line has to stay readable - the review
+                // asked for the full hint at `#9A9E9B` or lighter. `text_muted` is `#7E827F`
+                // in dark; `text_secondary` is `#B3B6B2` and is the token the rest of the
+                // shell already uses for secondary ink.
+                .text_color(rgb(tokens.text_secondary))
+                .child(line),
+        );
+        // R4 #37: the synopsis, between the meta line and the Play row where the mock draws it.
+        // `media.css .detail-overview`: 26 px on a 1.5 line, 860 px wide so it wraps well short of
+        // the column edge, `--ink-2`, and - the mock sets no `font-family` on it and so inherits
+        // `body`'s `--font-serif` - in the body serif. Drawn only when the library carried one:
+        // with no overview the page renders exactly as it did before the field existed.
+        if let Some(overview) = detail
+            .overview
+            .as_deref()
+            .map(str::trim)
+            .filter(|overview| !overview.is_empty())
+        {
+            column = column.child(
                 div()
-                    .text_size(u.px(metrics::PAGE_TITLE_SIZE))
-                    .font_weight(FontWeight::BOLD)
-                    .child(item.title.clone()),
-            )
-            .child(
-                div()
-                    .text_size(u.px(metrics::CARD_SUB_SIZE))
-                    // P0-2 (visual design review): this line has to stay readable - the review
-                    // asked for the full hint at `#9A9E9B` or lighter. `text_muted` is `#7E827F`
-                    // in dark; `text_secondary` is `#B3B6B2` and is the token the rest of the
-                    // shell already uses for secondary ink.
+                    .max_w(u.px(metrics::DETAIL_OVERVIEW_MAX_W))
+                    .font_family(metrics::FAMILY_BODY)
+                    .text_size(u.px(metrics::DETAIL_OVERVIEW_SIZE))
+                    .line_height(u.px(metrics::DETAIL_OVERVIEW_LINE_H))
                     .text_color(rgb(tokens.text_secondary))
-                    .child(line),
-            )
-            // P0-2: the Play button is the compact inline `.btn` of the mock - a flex column
-            // stretches its children, which is what drew the full-width red bar. It sits in a
-            // plain row of its own and keeps its content width.
-            .child(div().flex().child(button));
+                    .child(overview.to_string()),
+            );
+        }
+        // P0-2: the Play button is the compact inline `.btn` of the mock - a flex column
+        // stretches its children, which is what drew the full-width red bar. It sits in a
+        // plain row of its own and keeps its content width.
+        column = column.child(div().flex().child(button));
         // Designer `21`: the seasons come first - the hub's own titles, never built from an index -
         // and the episode list under them. The list is read-only: nobody can focus into it, and the
         // episode being watched carries its progress bar. A film has no seasons at all, so the
@@ -5730,6 +5762,12 @@ const LOGO_PNG: &[u8] =
     const INSTRUMENT_SANS_TTF: &[u8] = include_bytes!(
     "../../../../web-launcher-mock/design-system/fonts/Instrument-Sans/InstrumentSans_wdth-wght.ttf"
     );
+    /// R4 #37: the design system's body serif (`speed.css --font-serif` falls back to it, since
+    /// NType 82 cannot be redistributed), embedded the same way. The mock sets its synopsis in the
+    /// body voice, so this is the one place the shell names a family other than the two above.
+    const LIBRE_CASLON_TTF: &[u8] = include_bytes!(
+    "../../../../web-launcher-mock/design-system/fonts/Libre-Caslon-Condensed/LibreCaslonCondensed-400.ttf"
+    );
 
 fn write_logo(dir: &std::path::Path) -> PathBuf {
     let path = dir.join("logo_avatar.png");
@@ -5821,10 +5859,11 @@ fn main() {
         // fell back to the platform's sans - the wordmark a bold sans and the row heads a plain one,
         // which is what the visual design review saw. Doto is the dot-matrix voice (wordmark, clock,
         // at most one hero) and Instrument Sans everything else.
-        if let Err(error) = cx
-            .text_system()
-            .add_fonts(vec![DOTO_TTF.into(), INSTRUMENT_SANS_TTF.into()])
-        {
+        if let Err(error) = cx.text_system().add_fonts(vec![
+            DOTO_TTF.into(),
+            INSTRUMENT_SANS_TTF.into(),
+            LIBRE_CASLON_TTF.into(),
+        ]) {
             eprintln!("shell: fonts not loaded: {error}");
         }
         // V0.2-MERGE: the key sounds are the shell's own output stream, muted by `HES_SOUND=0|off|false`.
