@@ -164,10 +164,10 @@ R4 #9a/#9b/#9c 给每个首页行加了区域标签（`Live TV · <group>`、`Co
 | 判据 | 结论 | 依据 |
 |---|---|---|
 | Settings 顶栏入口 | **pass** | 顶栏 `全部影片 · Search · Settings · ● Online · 14:40`；Up → `shell:focus kind=tab item=library-tab`，Right×2 → **`kind=settings`** 且 Settings 画**小括号**（`settings/05-05-settings-focused.png`）；OK 开设置页 |
-| 与快捷菜单同一页 | **pass** | 菜单开的（`08`）与顶栏开的（`06`）**像素一致**，平均绝对差 0.0 |
+| 与快捷菜单同一页 | **pass** | 菜单开的（`08`）与顶栏开的（`06`）**像素一致**：发版线量平均绝对差 0.0，**QA 独立复算同样 0.0**（784×540 下不同像素 **0**；对照 `06` vs `01-00-home` = **34.19**，说明这个量分得出差别） |
 | 时钟不被裁（顶栏四项） | **pass** | `14:38` / `14:39` / `14:40` 全在右侧内缩之内，右缘无裁切 |
 | F-46 控制条会出来 | **pass** | 真播 Sintel（会话 `ses_bc1a2c373f49`、mpv 在）：**按 Up** 抬起（不是 OK），`00:42 / 02:00 Playing · OK pause · ← -10s · → +30s · Back close`（`f46/05-04-bar-up.png`） |
-| …5 s 后自己收 | **pass** | 最后一次按键后 **+6.5 s** 条已不在（`f46/07-06-bar-after-5s.png`）；条隐时 `Back` 停播、`/v1/sessions` `[]`、mpv 0 |
+| …5 s 后自己收 | **pass** | 最后一次按键后 **+6.5 s** 条已不在（`f46/07-06-bar-after-5s.png`，**QA 自己开过这张**：画面里无条）；条隐时 `Back` 停播、`/v1/sessions` `[]`、mpv 0 |
 
 **没量到（明写）**：**180 ms / 120 ms 的淡入上移动画本身** —— 截图走查分辨不出亚秒动作（两张之间 1–2 s）。在场、按键抬起、
 5 s 隐藏有截图为证；曲线只有代码（`motion::timed_overlay_motion(left_ms, CONTROL_BAR_VISIBLE_MS)`）和 shell 单测。
