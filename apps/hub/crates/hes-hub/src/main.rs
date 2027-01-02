@@ -13,7 +13,9 @@ mod devices;
 mod executor;
 mod home;
 mod hub;
+mod live_relay;
 mod live_rows;
+mod live_timer;
 mod lock;
 mod lock_pin;
 mod plugins;
@@ -86,6 +88,8 @@ async fn run() -> Result<(), String> {
     // 设备表（`[[devices]]`）也是源：`android-tv:<deviceId>` 与 `inputs:<deviceId>`。
     devices::apply_device_sources(&hub);
     let supervisor_task = supervisor::spawn(hub.clone(), config.source_refresh_seconds);
+    // 直播节目边界：到点重建快照，`now`/`next`/`progressMs` 跟着刷新（V0.2-WIRE §1）。
+    let live_timer_task = live_timer::spawn(hub.clone());
 
     // 6. 绑端口（最后一次可能失败的步骤，之前的失败都不会让壳拿到半成品）。
     let listener = tokio::net::TcpListener::bind(config.listen_addr())
@@ -106,8 +110,9 @@ async fn run() -> Result<(), String> {
         .await
         .map_err(|e| format!("server error: {e}"))?;
 
-    // 8. 关停：supervisor 停掉，剩下的交给 Drop（writer 队列 flush）。
+    // 8. 关停：supervisor 与节目边界定时器停掉，剩下的交给 Drop（writer 队列 flush）。
     supervisor_task.abort();
+    live_timer_task.abort();
     tracing::info!("hes-hub stopped");
     Ok(())
 }

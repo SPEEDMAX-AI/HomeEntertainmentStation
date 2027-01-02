@@ -322,8 +322,9 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
     };
 
     // 契约 1.2：`play.params.media.url` 是唯一字节来源。自有资产经 hub 的流端点，
-    // 外部地址原样给出去。
-    let external = is_external(&offer.locator);
+    // 外部地址原样给出去——除了直播源说 `stream: "hub"` 的频道：那些要 hub 带 UA/Referer
+    // 代取，所以也走 hub 的流端点（V0.2-WIRE §1）。
+    let external = is_external(&offer.locator) && !relayed_by_hub(item);
     let media_url = if external {
         offer.locator.clone()
     } else {
@@ -634,6 +635,13 @@ fn steam_app_id(item: &Item) -> Option<String> {
 
 fn is_external(locator: &str) -> bool {
     locator.starts_with("http://") || locator.starts_with("https://")
+}
+
+/// 直播源说 `stream: "hub"`：字节由 hub 的 `/v1/media/<session>/stream` 中转。
+fn relayed_by_hub(item: &Item) -> bool {
+    item.live
+        .as_ref()
+        .is_some_and(|live| live.relays_through_hub())
 }
 
 /// 选哪个 offer：`offerId` 说了就用它（V0.2-WIRE §2），否则 hub 挑默认的那个
@@ -1543,5 +1551,73 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("missing-bios"));
+    }
+
+    fn live_channel(stream: hes_core::LiveStreamKind) -> Item {
+        let mut item = movie_item("http://provider.example/channel.m3u8");
+        item.kind = ItemKind::Channel;
+        item.title = "CCTV-1".into();
+        item.live = Some(hes_core::LiveInfo {
+            channel_id: "cctv1".into(),
+            number: Some(1),
+            group: Some("央视频".into()),
+            stream,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        });
+        item
+    }
+
+    #[test]
+    fn a_hub_relayed_live_channel_plays_through_the_hub_stream_endpoint() {
+        // V0.2-WIRE §1：`stream: "hub"` 的频道由 hub 代取（带 UA/Referer），所以 `media.url`
+        // 必须是 hub 自己的 `/v1/media/<session>/stream`，不是源地址。
+        let probe = ExtensionProbe;
+        let item = live_channel(hes_core::LiveStreamKind::Hub);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &state,
+                action: None,
+                device_target: None,
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .expect("live plan");
+        let session = solved.plan.session.as_ref().expect("session");
+        let step = &solved.plan.steps[0];
+        assert_eq!(step.params["media"]["source"], "hub-http");
+        assert_eq!(
+            step.params["media"]["url"],
+            format!("http://127.0.0.1:8787/v1/media/{}/stream", session.session_id)
+        );
+    }
+
+    #[test]
+    fn an_external_live_channel_keeps_its_own_url() {
+        // 行业口径：`external` 就是播放器直连源，hub 不挡路。
+        let probe = ExtensionProbe;
+        let item = live_channel(hes_core::LiveStreamKind::External);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &state,
+                action: None,
+                device_target: None,
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .expect("live plan");
+        let step = &solved.plan.steps[0];
+        assert_eq!(step.params["media"]["source"], "external");
+        assert_eq!(step.params["media"]["url"], "http://provider.example/channel.m3u8");
     }
 }

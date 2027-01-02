@@ -664,7 +664,7 @@ impl HubApi for Hub {
     fn remote_image(&self, source_id: &str, key: &str) -> Option<hes_http::WallpaperImage> {
         let parsed = crate::remote::parse_image_key(key)?;
         let records = self.reader.sources().ok()?;
-        let record = pick_remote_source(&records, source_id)?;
+        let record = pick_source(&records, source_id)?;
         let token = self
             .remote_tokens
             .token(record.id.as_str(), &record.location, &record.options)
@@ -1263,13 +1263,25 @@ impl HubApi for Hub {
                 .map(|offer| offer.locator.clone())?,
         };
         if locator.starts_with("http://") || locator.starts_with("https://") {
-            // 外部源直接读外部地址，不经 hub。
+            // 直播源说 `stream: "hub"` 的频道：字节经这个端点中转（带上源配置的 UA/Referer，
+            // V0.2-WIRE §1）；其余外部地址直接给播放器，字节不经 hub。
+            if item
+                .live
+                .as_ref()
+                .is_some_and(|live| live.relays_through_hub())
+            {
+                return Some(self.live_stream(&item, &locator));
+            }
             return None;
         }
         if let Some(remote) = crate::remote::parse_locator(&locator) {
             // 远端库：字节在对方服务器上，凭证不进 URL，由 hub 带上登录头代理（WIRE §4）。
             return self.remote_stream(&item, &remote);
         }
+        // 直播的本地夹具可以用 `file://` 写频道 URL（直播连接器允许）；这里就是本地文件。
+        let locator = hes_connectors::live::local_path(&locator)
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or(locator);
         let content_type = match locator.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
             Some("mp4") | Some("m4v") => "video/mp4",
             Some("webm") => "video/webm",
@@ -1314,6 +1326,23 @@ impl MediaProbe for HubProbe {
 }
 
 impl Hub {
+    /// 直播 `stream: "hub"` 的字节（V0.2-WIRE §1，A4）：频道 URL 原样交给上游，只加源配置的
+    /// UA/Referer。不落盘、不转码。
+    fn live_stream(&self, item: &hes_core::Item, url: &str) -> MediaSource {
+        let options = self
+            .reader
+            .sources()
+            .ok()
+            .and_then(|records| {
+                pick_source(&records, item.source_id.as_str()).map(|record| record.options.clone())
+            });
+        MediaSource::Upstream {
+            url: url.to_owned(),
+            headers: crate::live_relay::relay_headers(options.as_ref()),
+            content_type: None,
+        }
+    }
+
     /// 远端条目的字节：拼上游地址 + 登录头，交给 `/v1/media/<session>/stream` 代理。
     /// 拿不到 token 或找不到源就不给流（壳回失败态），不把半截信息当成能播。
     fn remote_stream(
@@ -1322,7 +1351,7 @@ impl Hub {
         locator: &crate::remote::RemoteLocator<'_>,
     ) -> Option<MediaSource> {
         let records = self.reader.sources().ok()?;
-        let record = pick_remote_source(&records, item.source_id.as_str())?;
+        let record = pick_source(&records, item.source_id.as_str())?;
         let token = self
             .remote_tokens
             .token(record.id.as_str(), &record.location, &record.options)
@@ -1402,7 +1431,7 @@ pub(crate) fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef)
 /// 源实例在库里是 `record.id`（`src_<8hex>`，`POST /v1/sources` 加的那种）。两种都认：先
 /// 按实例 id 找（手写的 `hub.toml` 源用 `id = "jellyfin"`），再按连接器 id 找一个启用的
 /// 源（`remote_stream` 也用这一条）。
-fn pick_remote_source<'a>(
+fn pick_source<'a>(
     records: &'a [SourceRecord],
     source_id: &str,
 ) -> Option<&'a SourceRecord> {
@@ -1496,7 +1525,7 @@ mod hub_probe_tests {
 
 #[cfg(test)]
 mod source_entry_tests {
-    use super::{pick_remote_source, source_config, source_error_copy};
+    use super::{pick_source, source_config, source_error_copy};
     use hes_core::{ConnectorId, SourceId, SourceState};
     use hes_store::SourceRecord;
     use serde_json::json;
@@ -1569,15 +1598,15 @@ mod source_entry_tests {
         let records = vec![remote, disabled];
 
         assert_eq!(
-            pick_remote_source(&records, "jellyfin").expect("by connector id").id.as_str(),
+            pick_source(&records, "jellyfin").expect("by connector id").id.as_str(),
             "src_1234abcd"
         );
         assert_eq!(
-            pick_remote_source(&records, "src_1234abcd").expect("by instance id").id.as_str(),
+            pick_source(&records, "src_1234abcd").expect("by instance id").id.as_str(),
             "src_1234abcd"
         );
-        assert!(pick_remote_source(&records, "emby").is_none(), "a disabled source serves nothing");
-        assert!(pick_remote_source(&records, "nope").is_none());
+        assert!(pick_source(&records, "emby").is_none(), "a disabled source serves nothing");
+        assert!(pick_source(&records, "nope").is_none());
     }
 }
 

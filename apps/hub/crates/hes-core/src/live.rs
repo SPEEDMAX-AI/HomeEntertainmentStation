@@ -75,6 +75,12 @@ fn default_runnable() -> RunnableState {
 }
 
 impl LiveInfo {
+    /// `stream: "hub"`：字节经 hub 的 `/v1/media/<session>/stream` 中转（带源配置的 UA/Referer），
+    /// 不把源地址交给播放器（V0.2-WIRE §1）。`external` 则直接给播放器。
+    pub fn relays_through_hub(&self) -> bool {
+        self.stream == LiveStreamKind::Hub
+    }
+
     /// What is on air at `now`, and what follows it.
     ///
     /// The rule is the current programme only: a programme that already ended never comes back,

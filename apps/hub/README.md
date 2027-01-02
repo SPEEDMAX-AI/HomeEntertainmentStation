@@ -167,6 +167,22 @@ stripped, and XMLTV parsed streaming with timestamps converted by arithmetic (ne
 - **Stream kind**: the connector says `stream: "hub"` because these servers expect the hub's own
   UA/Referer and re-sign their URLs; a hub that hands URLs straight through can override the
   projection to `external`.
+- **`stream: "hub"` is relayed by the hub** (`hes-hub::live_relay`): the `play` plan for such a
+  channel points at the hub's own `/v1/media/<session>/stream` (media source `hub-http`) instead of
+  the provider URL, and the media endpoint returns that URL as a `MediaSource::Upstream` - the same
+  streaming path the remote libraries use (ureq in the blocking pool, `Range` passed through,
+  `content-length`/`content-range` mirrored, nothing buffered whole, no temp file, no transcode).
+  The request carries `User-Agent` (the source's `config.userAgent`, else the hub's
+  `HomeEntertainmentStation/0.2`) and `Referer` (the source's `config.referer`; never invented).
+  A channel whose stream is `external` still gets its own URL directly. A local `file://` channel
+  URL is served as a local file.
+- **Programme boundary**: `now`/`next`/`progressMs` are computed from the hub's clock when the
+  snapshot is built, so `hes-hub::live_timer` sleeps until the next programme `startsAt`/`endsAt`
+  across all channels and rebuilds the snapshot (`rebuild_home`, which bumps the home revision and
+  sends `invalidate home`). It does not poll every second: with a real boundary it caps the sleep
+  at 60 s (so a freshly scanned guide is picked up), with no guide it re-reads the store once a
+  minute. `progressMs` stays the snapshot value - the bump moves `now`/`next` and resets the
+  progress to the new programme, it is not a live clock.
 - **No poster**: live channels project no `artwork` (V0.2-WIRE §1 - the card draws a TV icon, the
   channel number and the programme title). `tvg-logo` is parsed but deliberately not projected.
 - **Source failure**: an unreachable playlist is `ConnectorError::Transient` (the hub marks the
@@ -463,4 +479,8 @@ and round-tripped, the default pick being the highest resolution, single-version
 badge or version list, `offerId` choosing the version in a plan and an unknown one being refused,
 a series listing its seasons in order with `Continue S01E03` as the main button, `actuate` input
 sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
-with the whole row.
+with the whole row; and for the v0.2 media slices: `hes_core::children` ordering (tracks by
+`data.track`, photos by `data.takenAt`, folders before files), the photo/music/files/retro rows,
+the album slideshow plan's `orderedIds`, the album `queue` on the session, the remote/browse
+source lookup by connector or instance id, hub-relayed live channels (`stream: "hub"` getting the
+hub stream URL, `external` keeping its own, the relay headers) and the next programme boundary.
