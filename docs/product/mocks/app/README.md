@@ -36,7 +36,17 @@ The export prints one line per frame:
 ```
 
 and exits 1 if any frame differs, with the difference box and the first few
-pixels. Renders land in `app/out/`; **the reference PNGs in `docs/product/mocks`
+pixels. A frame that differs is rendered again, up to five times, before it is
+called a regression — but only when the diff is small enough to be the known
+rasteriser flake in the documented Chrome command (largest channel delta ≤ 4 on
+a hundred-odd pixels of one art box, about one render in five on one worker's
+machine). A larger delta is a real difference and fails at once. A design change
+is deterministic and fails on every attempt; a clean re-render is printed as
+`<frame>: clean on render 2 - render 1 differed` so it is visible and not
+swallowed. Nothing is ever accepted as identical — the gate passes only on a
+render that matches the reference PNG pixel for pixel.
+
+Renders land in `app/out/`; **the reference PNGs in `docs/product/mocks`
 are read-only** — the export never writes them, so a render cannot quietly
 become the new reference.
 
@@ -123,3 +133,28 @@ diff — those four are batch a's to commit. The hand-written `../*.html` frames
 and `../play.html` are untouched and still the working artifact for the other
 frames; `../build-play.mjs` still reads them. Nothing here is wired into
 `play.html` yet.
+
+## Spellings this layer froze
+
+Names that a family gets wrong at the cost of a whole frame, kept here until they
+are lifted into `API.md`:
+
+| thing | the name | not |
+| --- | --- | --- |
+| `RowHead` spec pill | `specTag` | `pill` |
+| `TopBar` tab spec pill | `tabs[].specTag` | `tabs[].pill` |
+| focus | `focus: { id, flag }` | `focus: true` + a sibling `flag` |
+| half-strength mark | `brackets: true` + `weak: true`, no flag | the `--ink-3` look |
+| smart-home dim | `dim: 'offline'` → `.card.offline`; `dim: 'unavailable'` → `.card.unavail` | `.card.unavailable`, `inert` |
+| live channel glyph | `icon: 'live-tv'` (`.lv-ico`) | `tv`, which is the `.row-ico` device glyph |
+| live channel card | `variant: 'lv'` + `icon: 'live-tv'` + `number` | `art` |
+| live no-programme | `noEpg: true` → `.card.lv.no-epg` | an empty `progress` |
+| viewAll tile | `variant: 'va'`, no `icon` (the variant draws the chevron) | passing `chevron-right` |
+| retro dim | `variant: 'retro no-core'` / `'retro no-bios'` | a `dim` value |
+| poster-wall badge | `state` + `stateAt: 'right'` | `badge` |
+| progress bars | `ProgressBar kind: 'card' | 'download' | 'live'` | `'prog'`, `'dl'` |
+| a sheet's own modifier | `variant`/`hint.variant` carries the sheet's class: `'sh-hint'`, `'in-hint'`, `'dev-hint'`, page `summary.variant: 'sh-src'` | inventing a neutral name |
+| a dimmed overlay layer | `dimmed: true` (boolean, `--layer-dim` in the CSS) | a number in the fixture |
+| a view | `views/<name>.jsx` or `views/<Name>View.jsx` | an entry in a shared list |
+| the view name | `item-detail` (21) and `videos` (22) are the API names, so their files are `views/item-detail.jsx` and `views/videos.jsx` | `DetailView.jsx`, `VideoListView.jsx` — neither derives the frozen name |
+| input / folder card art | `icon: 'hdmi-port'` / `'folder'` on a `Card` → `.art.in-art` `.ico` (1.7) | `.art.sh-art`, or the settings row's 1.8 `.row-ico` folder |
