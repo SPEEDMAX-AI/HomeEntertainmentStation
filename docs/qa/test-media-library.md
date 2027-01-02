@@ -13,8 +13,9 @@ only this page, the generators under `qa/v02/media/` and the `.gitignore` line a
 
 ```
 qa/.media/
-  _source/    fake.mp4 (one template), movies.csv, series.csv, sidecars-report.json
-  library/    Movies/ Shorts/ Shows/   ← the fake-video library + TMDB sidecars
+  _source/    fake.mp4 (one template), movies.csv, series.csv, sidecars-report.json,
+              podcasts-report.json
+  library/    Movies/ Shorts/ Shows/ Podcasts/   ← the fake-video library + real sidecars
   samples/    6 real public-domain clips (different resolutions/codecs/durations)
 ```
 
@@ -36,6 +37,22 @@ qa/.media/
 4. **Sample clips** — real films of different resolutions, downloaded directly from
    `movies.csv`'s `direct_download_url` (not `download.ps1` wholesale); spec + sha256 + URL in
    the round evidence.
+5. **Podcasts (real metadata from iTunes, fake audio)** — the hub's podcast source is a
+   `library_kind = "podcast"` folder (`apps/hub/crates/hes-connectors/src/folder.rs::scan_podcasts`,
+   contract on `feat/hub-podcast-contract` `8d38b59`): one show per **direct subdirectory**,
+   one episode per audio file inside it. iTunes' public lookup API needs no key:
+   `python qa/v02/media/podcast_library.py --root qa/.media/library/Podcasts --report
+   qa/.media/_source/podcasts-report.json` (needs `ffmpeg` on PATH). What it writes per show:
+   `show.nfo` (`<title>` `<plot>` `<genre>`), `<NN - Title>.mp3` + `<NN - Title>.nfo` per episode
+   (`<title>` `<plot>` `<runtime>` in minutes), `cover.jpg` (600×600, inherited by every episode).
+   Episodes are the newest few from the show's own feed, numbered `01…` **oldest first** so
+   `data.episode` rises with time; `Podcasts/Hard Fork` · `The Daily` · `Huberman Lab` today.
+   The titles, plots, dates, durations, genres and covers are real; the audio is a 14–28 s
+   ffmpeg tone, **different length and tone per episode** so no two carriers share a D1
+   fingerprint (R4 #41), and the report lists every size. Two deliberate gaps: no `<year>` on a
+   show (iTunes gives the newest episode's date, not the start year — not guessed), and the
+   characters Windows refuses in a file name are replaced in the stem (the real title lives in
+   the `.nfo`, which the hub prefers over the name).
 
 ## Share it to the VM (SMB via Docker on the Windows host)
 
@@ -64,7 +81,18 @@ world-readable (`0644/0755`) — Jellyfin runs as `jellyfin` and Emby as a dynam
 - **HES hub folder sources** — `~/.config/hes/hub.toml` gets `qa-library-movies`
   (`library_kind = "movie"`) and `qa-library-shows` at `/mnt/hes-qa-media/library/…`, plus
   `/mnt/hes-qa-media/library` in `media_roots`. Restart the hub (`systemctl --user restart
-  hes-hub`); the config sources are scanned on start.
+  hes-hub`); the config sources are scanned on start. The podcast shelf is its own source:
+
+  ```toml
+  [[sources]]
+  id = "qa-library-podcasts"
+  name = "QA Podcasts"
+  connector = "folder"
+  location = "/mnt/hes-qa-media/library/Podcasts"
+  library_kind = "podcast"
+  ```
+
+  (`library_kind` is the TOML key; the connector schema spells the same field `libraryKind`.)
 
 ## The catalogue (recent titles, 2022–2026)
 
@@ -113,5 +141,6 @@ misses come from. Two known gaps on the folder route, reported not worked around
 | reader | layout it reads | today |
 |---|---|---|
 | hub `folder` connector | movie: `<stem>.nfo` + `poster.jpg`; series: `poster.jpg` in the series dir, `<stem>.nfo` + `<stem>-poster.jpg` per episode | sidecars are read (title/year/plot/runtime/genres/tmdb id + poster) |
+| hub `folder` connector, `library_kind = "podcast"` | `<Show>/show.nfo` + `<Show>/NN - Title.mp3` + `<Show>/NN - Title.nfo` + `<Show>/cover.jpg` | real show plot/genre, episode title/plot/runtime, show cover on every episode; `Podcasts` row → show cards, detail's `Episodes` group → the episode list |
 | Jellyfin / Emby | own TMDB scraping (they ignore `.nfo` plot while their NFO reader is off) | full TMDB metadata: overview, genres, Tmdb/Imdb ids, posters, stills |
 | hub `emby` / `jellyfin` connectors | the servers' APIs | real posters + overviews for movies/series/episodes |
