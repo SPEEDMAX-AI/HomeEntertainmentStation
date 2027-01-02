@@ -47,7 +47,9 @@
 - **L5 / S4 / S5 明确记为「v0.2 未跑，列入下一轮必须跑」**——不默认过。
 - **装机 `commit=` 未变**：`hub:start t=0 commit=3ffd4bc` / `shell:first_frame t=595 commit=3ffd4bc`；回滚点 `~/hes-backup/3ffd4bc-20270102-041907/`。
 - **窗口内人工干预（老板本人，04:58–05:01Z）**：时间线记入 QA `SUMMARY.md`；R5 play/progress 半作废记 `unrun`（行本身 `pass`/上版全量），L4 赶在噪音前跑完保留 `pass`；恢复源后 R5 重跑 pass。**以后老板或任何人要在窗口里手点先说一声**（`LINE-OWNERS` 规则 10）。
-- **窗口后放行的是 R3（shell 线那批，见 D16）**；QT tip 与环境线的 `run-dev.sh` 构建修复作为后续一笔补入本表（**都不用重装**）。
+- **窗口后放行的是 R3（shell 线那批，见 D16）**；
+- **已合（架构线在窗口关闭后一并合入）**：R2 #6 `d5d4876`（合 `2dc1b2f`）、R2 #7 `62369cb`（合 `08346ef`）、**QA 最终 tip `ebb455d`**（合 `f4bb020`，本身已含 `99c749f` / `0878aca` / `ebb455d`：write-off、窗口关闭、L5/S4/S5 标「v0.2 未跑，列入下一轮必须跑」、R3 候选第 3b 条）——三笔均无冲突、无产品代码（QA 分支自 merge-base 起只 `docs/qa/**` + `artifacts/qa/v0.2/**`）。**`origin/dev` = `f4bb020`**。
+- **R3 已放行（只这一批，归 shell 线，2027-01-02）**：F-35 卡片比例（本版量到 ≈315×590 px ≈1:1.87，不是 2:3）、F-36 墙内无 `shell:focus` + 首页不滚（**+ 3b：从顶栏 `全部影片` tab 进墙后焦点留在 tab、四向全 `edge`；`viewAll` 卡 ENTER 不开墙**）、F-37 行横向滚动、顶栏时钟 `text_muted` 压亮海报几乎看不见且右缘被裁、folder 无 `poster.jpg` → `artwork: null` 壳画纯黑空卡（**待管理者与 hub/shell 定**：连接器抽封面 / 壳留占位，架构倾向壳留占位）。**一次只放 R3，不顺手恢复其它线。**
 
 **约束（已定）**：
 - **改动人**：目录在 `apps/hub/**` → **hub 线**出这笔提交，只此一个 commit，别的不动；**证据与复验结论由 Linux VM 线出**，它不直接改 `hes-media`。
