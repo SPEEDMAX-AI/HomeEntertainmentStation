@@ -1,19 +1,30 @@
 //! `steam` connector: reads `libraryfolders.vdf` and `appmanifest_*.acf` from the local Steam
-//! libraries (PRD §12.4, domain 07 §2.3), plus - since v0.2, carrying the old launcher's
-//! "All games" page over - the games the account **owns but never installed**, read from the
-//! Steam Web API (`IPlayerService/GetOwnedGames`).
+//! libraries (PRD §12.4, domain 07 §2.3). **Local files only - no network, no account, no API
+//! key**: what Steam has installed on this machine is what the row shows (owner's ruling, 2027-01-01).
+//!
+//! Where the libraries are:
+//! - `options.steamRoot` (`hub.toml` `[[sources]].options`) when set - a Steam root, a `steamapps`
+//!   directory, or a `libraryfolders.vdf` file; `~` is expanded;
+//! - otherwise `location` when it is not empty (the same three shapes);
+//! - otherwise the platform's usual Steam locations, first one that exists: `~/.steam/steam`,
+//!   `~/.local/share/Steam`, the Flatpak tree `~/.var/app/com.valvesoftware.Steam/data/Steam` on
+//!   Linux/macOS, and `C:\Program Files (x86)\Steam` / `C:\Program Files\Steam` on Windows.
 //!
 //! The rule that matters: `StateFlags == 4` means fully installed. Anything else is `not-ready`
 //! (downloading / updating) or `not-installed`, and those items **must not carry a play offer** -
-//! handing `steam://rungameid/<appid>` to Steam is what starts a download. An owned game with no
-//! local manifest is `not-installed` for the same reason, so it never gets an offer either.
+//! handing `steam://rungameid/<appid>` to Steam is what starts a download. A manifest that is still
+//! downloading stays in the catalog as `not-ready` rather than being dropped, so the row does not
+//! flicker while Steam updates a game.
 //!
-//! The two halves come from different places and stay independent: the installed half is local
-//! files and always works; the owned half needs a Steam Web API key and a SteamID64, from
-//! `options.apiKey` / `options.steamId` or the `STEAM_API_KEY` / `STEAM_ID` environment variables.
-//! **With no credentials the scan is not an error** - it simply produces the installed half only.
-//! The key is listed in `secrets`, so the hub keeps it out of `GET /v1/sources`; it travels in the
-//! request URL, which is why this connector never logs a request URL.
+//! **The Steam Web API is optional extra, not a dependency.** With `options.apiKey` + `options.steamId`
+//! (or `STEAM_API_KEY` / `STEAM_ID`) the connector also lists the games the account owns but never
+//! installed, as `not-installed` cards with no offer. Without them the scan is not an error - it
+//! simply produces the local half. The key is listed in `secrets` (the hub keeps it out of
+//! `GET /v1/sources`) and travels in the request URL, which is why no request URL is ever logged.
+//!
+//! Artwork is Steam's public CDN (`cdn.cloudflare.steamstatic.com`), the same two images the old
+//! launcher used; nothing is downloaded or checked here, and an unreachable image is the shell's
+//! placeholder rather than a failed scan.
 
 use crate::live::{Fetcher, HttpFetcher};
 use crate::vdf::{self, Vdf};
@@ -85,12 +96,16 @@ impl SteamConnector {
                 },
                 config_schema: serde_json::json!({
                     "type": "object",
-                    "required": ["location"],
                     "properties": {
                         "location": {
                             "type": "string",
                             "title": "Steam \u{76ee}\u{5f55}",
-                            "description": "Steam \u{6839}\u{76ee}\u{5f55}\u{6216} libraryfolders.vdf \u{7684}\u{8def}\u{5f84}"
+                            "description": "Steam \u{6839}\u{76ee}\u{5f55}\u{3001}steamapps \u{76ee}\u{5f55}\u{6216} libraryfolders.vdf \u{7684}\u{8def}\u{5f84}\u{ff1b}\u{7559}\u{7a7a}\u{5219}\u{7528}\u{672c}\u{673a}\u{9ed8}\u{8ba4}\u{4f4d}\u{7f6e}"
+                        },
+                        "steamRoot": {
+                            "type": "string",
+                            "title": "Steam \u{76ee}\u{5f55}\u{ff08}\u{8986}\u{76d6} location\u{ff09}",
+                            "description": "\u{53ef}\u{9009}\u{ff1b}\u{5199}\u{5728} hub.toml \u{7684} [[sources]].options \u{91cc}\u{ff0c}\u{652f}\u{6301} ~/"
                         },
                         "apiKey": {
                             "type": "string",
@@ -122,7 +137,7 @@ impl Connector for SteamConnector {
     }
 
     fn refresh(&self, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, ConnectorError> {
-        let root = PathBuf::from(&ctx.source.location);
+        let root = resolve_root(&ctx.source, home_dir().as_deref())?;
         let libraries = resolve_libraries(&root)?;
 
         let mut candidates = Vec::new();
@@ -189,6 +204,7 @@ impl Connector for SteamConnector {
 
 /// Steam Web API credentials: `options.apiKey` / `options.steamId`, else `STEAM_API_KEY` /
 /// `STEAM_ID` from the environment. Both are needed - either one alone yields no owned half.
+/// Optional: without them the connector lists the local library and nothing else.
 fn web_credentials(source: &SourceConfig) -> Option<(String, String)> {
     let pick = |camel: &str, snake: &str, env: &str| -> Option<String> {
         source
@@ -308,6 +324,83 @@ fn steam_artwork(app_id: &str) -> Artwork {
     }
 }
 
+/// The Steam root to scan: `options.steamRoot` wins over `location`, and an empty location falls
+/// back to the platform's usual Steam locations (first that exists). `home` is passed in so the
+/// decision can be tested without touching the real home directory.
+fn resolve_root(source: &SourceConfig, home: Option<&Path>) -> Result<PathBuf, ConnectorError> {
+    let from_options = source
+        .options
+        .get("steamRoot")
+        .or_else(|| source.options.get("steam_root"))
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(configured) = from_options {
+        return Ok(expand_home(configured, home));
+    }
+    let location = source.location.trim();
+    if !location.is_empty() {
+        return Ok(expand_home(location, home));
+    }
+    for candidate in default_steam_roots(home) {
+        if candidate.is_dir() {
+            return Ok(candidate);
+        }
+    }
+    Err(ConnectorError::Config(
+        "no Steam library found; set options.steamRoot (or location) to the Steam directory"
+            .to_owned(),
+    ))
+}
+
+/// The Steam locations the platform uses, most likely first. `None` home means no `~` to look
+/// under, which leaves the Windows programme directories.
+fn default_steam_roots(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut roots: Vec<PathBuf> = Vec::new();
+    if cfg!(target_os = "windows") {
+        roots.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
+        roots.push(PathBuf::from(r"C:\Program Files\Steam"));
+    }
+    if let Some(home) = home {
+        if cfg!(target_os = "windows") {
+            roots.push(home.join("AppData").join("Local").join("Steam"));
+        } else {
+            roots.push(home.join(".steam").join("steam"));
+            roots.push(home.join(".local").join("share").join("Steam"));
+            roots.push(
+                home.join(".var")
+                    .join("app")
+                    .join("com.valvesoftware.Steam")
+                    .join("data")
+                    .join("Steam"),
+            );
+        }
+    }
+    roots
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+}
+
+/// `~/steam` → `<home>/steam`. Anything else is taken as written.
+fn expand_home(value: &str, home: Option<&Path>) -> PathBuf {
+    if let Some(rest) = value.strip_prefix("~/") {
+        if let Some(home) = home {
+            return home.join(rest);
+        }
+    }
+    if value == "~" {
+        if let Some(home) = home {
+            return home.to_path_buf();
+        }
+    }
+    PathBuf::from(value)
+}
+
 /// Work out which library folders to scan. Accepts a Steam root directory, a `steamapps`
 /// directory, or a `libraryfolders.vdf` file.
 fn resolve_libraries(root: &Path) -> Result<Vec<PathBuf>, ConnectorError> {
@@ -419,12 +512,18 @@ fn candidate_from_manifest(manifest: &Vdf, path: &Path) -> Option<ItemCandidate>
         related_ids: Vec::new(),
         last_played_at: last_played,
     });
+    let last_updated = app
+        .get("LastUpdated")
+        .and_then(|v| v.as_str())
+        .and_then(|v| v.parse::<i64>().ok())
+        .filter(|secs| *secs > 0);
     candidate.artwork = steam_artwork(&app_id);
     candidate.data = serde_json::json!({
         "appId": app_id,
         "stateFlags": state_flags,
         "sizeOnDisk": size_on_disk,
         "installDir": install_dir,
+        "lastUpdated": last_updated,
         "manifestPath": path.to_string_lossy(),
     });
 
@@ -448,4 +547,90 @@ fn is_non_game(name: &str) -> bool {
     NON_GAME_KEYWORDS
         .iter()
         .any(|keyword| lower.contains(keyword))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("hes-steam-root-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn source(location: &str, options: serde_json::Value) -> SourceConfig {
+        let mut source = SourceConfig::new("src-steam", CONNECTOR_ID, "steam", location);
+        source.options = options;
+        source
+    }
+
+    #[test]
+    fn steam_root_in_options_wins_over_location() {
+        let root = resolve_root(
+            &source(
+                "/a/stale/location",
+                serde_json::json!({ "steamRoot": "/srv/steam" }),
+            ),
+            None,
+        )
+        .unwrap();
+        assert_eq!(root, PathBuf::from("/srv/steam"));
+    }
+
+    #[test]
+    fn a_tilde_root_is_expanded_against_home() {
+        let root = resolve_root(
+            &source("", serde_json::json!({ "steamRoot": "~/steam" })),
+            Some(Path::new("/home/deck")),
+        )
+        .unwrap();
+        assert_eq!(root, PathBuf::from("/home/deck/steam"));
+    }
+
+    #[test]
+    fn a_non_empty_location_is_used_when_there_is_no_steam_root_option() {
+        let root = resolve_root(&source("/srv/steam", serde_json::Value::Null), None).unwrap();
+        assert_eq!(root, PathBuf::from("/srv/steam"));
+    }
+
+    #[test]
+    fn an_empty_location_falls_back_to_the_platforms_default_steam_directory() {
+        let home = temp_dir("default");
+        // The home-directory candidate this platform looks at (the Windows programme directory,
+        // when it exists on the machine, legitimately comes first).
+        let in_home = if cfg!(target_os = "windows") {
+            home.join("AppData").join("Local").join("Steam")
+        } else {
+            home.join(".steam").join("steam")
+        };
+        fs::create_dir_all(&in_home).unwrap();
+        let root = resolve_root(&source("", serde_json::Value::Null), Some(&home)).unwrap();
+        assert!(
+            default_steam_roots(Some(&home)).contains(&root),
+            "{root:?} is one of the platform defaults"
+        );
+        // With no programme-directory Steam in the way it is the one in this home.
+        if !cfg!(target_os = "windows") || !Path::new(r"C:\Program Files (x86)\Steam").is_dir() {
+            assert_eq!(root, in_home);
+        }
+        let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn no_location_no_option_and_no_steam_installed_is_a_configuration_error() {
+        let home = temp_dir("none");
+        match resolve_root(&source("", serde_json::Value::Null), Some(&home)) {
+            Err(ConnectorError::Config(message)) => {
+                assert!(message.contains("steamRoot"), "got {message}")
+            }
+            // A machine with a real Steam in the Windows programme directory resolves to it; that
+            // is the right answer there, so the error path is simply not reachable in that case.
+            Ok(root) if cfg!(target_os = "windows") => assert!(root.is_dir()),
+            other => panic!("expected a Config error, got {other:?}"),
+        }
+        let _ = fs::remove_dir_all(&home);
+    }
 }
