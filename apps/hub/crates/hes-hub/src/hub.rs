@@ -190,6 +190,13 @@ impl Hub {
     /// ① 下一次 `play` 不会带 `--start` 从半截开始（`solve_play` 也直接忽略频道的位置，
     /// 免得老库里已有的那几行还算数）；② `live:recent` 那一行靠 `lastWatchedAt` 照旧有内容；
     /// ③ 频道不会跑进「继续观看」（那一条的条件是 `positionMs > 0`）。电影/剧集/歌曲照旧。
+    ///
+    /// **刚起步就停不能抹掉已有的续播点**（QA VM 复测：`POST /v1/action-plans` 探一下
+    /// `continue` 里的条目，mpv 起来就停，42 s 的续播点全被写成 0，`continue` 从 7 条掉到 4
+    /// 条——本地 folder 素材没有权威来源，掉了就永远没了）。规那么：停在一个极小位置
+    /// （[`SHORT_STOP_MS`] 以下）且该条已有一个更大的续播点 → **不写**；
+    /// 其余照旧（达到「看完」阈值仍然是 95%，见 `Progress::is_finished`）。
+    /// 播放失败（`PlaybackSignal::Failed`）则根本不进这里（`on_playback_signal` 拦住）。
     fn persist_progress(
         &self,
         update: &ProgressUpdate,
@@ -202,6 +209,21 @@ impl Hub {
             .ok()
             .flatten()
             .is_some_and(|item| item.is_live_channel());
+        if !live {
+            let started_and_stopped = !update.finished && update.position_ms < SHORT_STOP_MS;
+            if started_and_stopped {
+                let previous = self
+                    .reader
+                    .progress(&update.profile_id, &update.item_id)
+                    .ok()
+                    .flatten();
+                if previous.is_some_and(|progress| progress.position_ms > update.position_ms)
+                {
+                    // 「按一下就退出」不清续播点：库里那条更大的位置是用户唯一的一份。
+                    return Ok(());
+                }
+            }
+        }
         let (position_ms, duration_ms) = if live {
             (0, 0)
         } else {
@@ -305,10 +327,14 @@ impl Hub {
         }
 
         if let Some(update) = &update {
-            let ended = matches!(
-                signal,
-                PlaybackSignal::Completed | PlaybackSignal::Ended | PlaybackSignal::Failed
-            );
+            // **播放失败不写进度**（QA VM 复测）：起播就失败（mpv 起不来、马上挂）时会话的位置
+            // 还是 0，写下去就把用户那条续播点抹了——那是本地 folder 素材唯一的一份。会话
+            // 已经结束、列表也已经刷新，库里的进度原封不动。
+            if signal == PlaybackSignal::Failed {
+                tracing::debug!(session = %session_id, "playback failed; keeping the stored progress");
+                return;
+            }
+            let ended = matches!(signal, PlaybackSignal::Completed | PlaybackSignal::Ended);
             if let Err(error) = self.persist_progress(update, ended) {
                 tracing::error!(%error, "could not persist progress");
             }
@@ -373,6 +399,10 @@ fn empty_snapshot() -> HomeSnapshot {
         tabs: Vec::new(),
     }
 }
+
+/// 不到这个位置的一次「播放」不算「看到了这里」：它不能覆盖库里更大的续播点（QA VM 复测）。
+/// 2 s 是「按一下又退出」的手速，比任何真的看了几秒的都短。
+const SHORT_STOP_MS: u64 = 2_000;
 
 /// 运行时目录：socket 与播放器日志。systemd 单元给 `$XDG_RUNTIME_DIR`。
 /// `POST /v1/sources` 的 `config` 里，除了 `root`/`location`（它们进 `location`）以外的键都
@@ -1944,6 +1974,203 @@ mod source_entry_tests {
         );
         assert!(pick_source(&records, "emby").is_none(), "a disabled source serves nothing");
         assert!(pick_source(&records, "nope").is_none());
+    }
+}
+
+#[cfg(test)]
+mod progress_guard_tests {
+    //! QA VM 复测：一个已存续播点的片子不能被写成 0。
+    //! 三个入口：`POST /v1/progress`（壳报）、接管/停下（`persist_progress`）、
+    //! 播放失败（`PlaybackSignal::Failed`）——都不该抹掉用户唯一的那一份。
+
+    use super::Hub;
+    use hes_actions::plan::ActionRequest;
+    use hes_core::{
+        ActionKind, Availability, ConnectorId, ItemCandidate, ItemKind, Offer, SourceId,
+    };
+    use hes_http::HubApi;
+    use hes_proto::ProgressReport;
+    use std::sync::Arc;
+
+    fn test_hub(name: &str) -> Arc<Hub> {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        let dir = std::env::temp_dir().join(format!("hes-hub-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            // 测试不该真起播放器：这个名字不存在，`hes_media::start` 立刻失败。
+            mpv: std::path::PathBuf::from("hes-test-no-such-mpv"),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        Hub::open(config, store, registry, Arc::new(Bus::new())).unwrap()
+    }
+
+    fn source(id: &str, connector: &str) -> hes_store::SourceRecord {
+        hes_store::SourceRecord {
+            id: SourceId::new(id),
+            connector_id: ConnectorId::new(connector),
+            kind: connector.to_owned(),
+            location: "/media/test".to_owned(),
+            library_kind: None,
+            options: serde_json::Value::Null,
+            enabled: true,
+            state: hes_core::SourceState::Ready,
+            last_error: None,
+            last_attempt_at: None,
+            last_success_at: None,
+            item_count: 0,
+        }
+    }
+
+    fn candidate(native_key: &str, kind: ItemKind, title: &str, locator: Option<&str>) -> ItemCandidate {
+        let mut candidate = ItemCandidate::new(native_key, kind, title);
+        if let Some(locator) = locator {
+            candidate.offers.push(Offer {
+                connector_id: ConnectorId::new("folder"),
+                action: ActionKind::Play,
+                locator: locator.to_owned(),
+                requires: None,
+                quality: None,
+                availability: Availability::Ready,
+            });
+        }
+        candidate
+    }
+
+    /// 一个能放的本机文件（plan 期的 probe 要文件真在）。
+    fn clip() -> String {
+        let file = std::env::temp_dir().join("hes-hub-progress-guard-clip.mp4");
+        std::fs::write(&file, b"fake movie bytes").unwrap();
+        file.to_string_lossy().into_owned()
+    }
+
+    fn hub_with_movie_and_photo(name: &str) -> (Arc<Hub>, hes_core::ItemId, hes_core::ItemId) {
+        let hub = test_hub(name);
+        hub.writer().upsert_source(source("movies", "folder")).unwrap();
+        let locator = clip();
+        hub.writer()
+            .apply_scan(
+                ConnectorId::new("folder"),
+                SourceId::new("movies"),
+                vec![
+                    candidate("movie:test:sintel", ItemKind::Movie, "Sintel", Some(&locator)),
+                    // 一张照片：修之前 folder 给的是 `open`，远端库给的是 `play`。
+                    candidate("photo:test:beach", ItemKind::Photo, "beach", None),
+                ],
+            )
+            .unwrap();
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        let movie = library
+            .iter()
+            .find(|entry| entry.item.kind == ItemKind::Movie)
+            .expect("movie")
+            .item_id
+            .clone();
+        let photo = library
+            .iter()
+            .find(|entry| entry.item.kind == ItemKind::Photo)
+            .expect("photo")
+            .item_id
+            .clone();
+        (hub, movie, photo)
+    }
+
+    fn stored(hub: &Hub, item: &hes_core::ItemId) -> Option<hes_core::Progress> {
+        hub.reader().progress(hub.profile(), item).unwrap()
+    }
+
+    fn continue_ids(hub: &Hub) -> Vec<String> {
+        HubApi::home(hub)
+            .rows
+            .into_iter()
+            .find(|row| row.id == "continue")
+            .map(|row| row.items.into_iter().map(|item| item.id).collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_short_stop_does_not_wipe_a_bigger_resume_point() {
+        let (hub, movie, _) = hub_with_movie_and_photo("progress-short-stop");
+        let id = movie.as_str().to_owned();
+
+        // 看了一半，存下了 3_120_000。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport { item_id: id.clone(), position_ms: 3_120_000, duration_ms: 8_160_000 },
+        )
+        .unwrap();
+        assert_eq!(stored(&hub, &movie).expect("progress").position_ms, 3_120_000);
+        assert_eq!(continue_ids(&hub), vec![id.clone()], "continue watching lists it");
+
+        // 按一下就退出（500 ms）：不覆盖，继续观看里还在。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport { item_id: id.clone(), position_ms: 500, duration_ms: 8_160_000 },
+        )
+        .unwrap();
+        assert_eq!(
+            stored(&hub, &movie).expect("progress").position_ms,
+            3_120_000,
+            "a half-second stop must not overwrite a 52-minute resume point"
+        );
+        assert_eq!(continue_ids(&hub), vec![id.clone()]);
+
+        // 真的看了几秒（5 s）：那就是新的续播点。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport { item_id: id.clone(), position_ms: 5_000, duration_ms: 8_160_000 },
+        )
+        .unwrap();
+        assert_eq!(stored(&hub, &movie).expect("progress").position_ms, 5_000);
+
+        // 看完（>= 95%，`Progress::is_finished`）：照旧写进去并按规则离开继续观看。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport { item_id: id.clone(), position_ms: 8_000_000, duration_ms: 8_160_000 },
+        )
+        .unwrap();
+        assert_eq!(stored(&hub, &movie).expect("progress").position_ms, 8_000_000);
+        assert!(continue_ids(&hub).is_empty(), "a finished film leaves continue watching");
+    }
+
+    #[test]
+    fn a_failed_playback_keeps_the_stored_progress_and_never_starts_mpv_for_a_photo() {
+        // QA 的真实场景：`POST /v1/action-plans` 探 `continue` 里的条目。
+        let (hub, movie, photo) = hub_with_movie_and_photo("progress-failed-playback");
+        let id = movie.as_str().to_owned();
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport { item_id: id.clone(), position_ms: 3_120_000, duration_ms: 8_160_000 },
+        )
+        .unwrap();
+
+        // 起播（这里的 mpv 不存在 → 立刻 `Failed`）：库里的 3_120_000 原封不动。
+        let plan = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id: movie.clone(), action: None, offer_id: None },
+        );
+        assert!(plan.is_ok(), "a film still plans: {:?}", plan.err());
+        assert_eq!(
+            stored(&hub, &movie).expect("progress").position_ms,
+            3_120_000,
+            "a playback that fails right away must not zero the resume point"
+        );
+        assert_eq!(continue_ids(&hub), vec![id]);
+
+        // 照片根本不得解出 `play`（不得起 mpv）：包一层 NotPlayable。
+        let err = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id: photo.clone(), action: Some(ActionKind::Play), offer_id: None },
+        )
+        .expect_err("a photo has no player");
+        assert_eq!(err.code, hes_proto::ErrorCode::NotPlayable);
+        assert!(stored(&hub, &photo).is_none(), "and it never gets progress");
+        assert!(!continue_ids(&hub).iter().any(|entry| entry == photo.as_str()));
     }
 }
 

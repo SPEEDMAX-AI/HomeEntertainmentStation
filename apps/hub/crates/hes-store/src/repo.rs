@@ -910,6 +910,28 @@ pub fn disable_source(conn: &Connection, id: &SourceId) -> Result<(), StoreError
     Ok(())
 }
 /// Progress is the single truth (PRD §12.2 rule 6): written only here, per profile.
+/// 一个条目在某个 profile 下的进度（`duration > 0` 才算，和 `row_after_user_state` 同一口径）。
+///
+/// 给 `persist_progress` 的「短停不覆盖大续播点」那条规则用（QA VM 复测）：写之前先看一眼
+/// 库里现在是什么，不能为了一个刚起步的位置把已有的续播点抹了。
+pub fn progress(
+    conn: &Connection,
+    profile_id: &ProfileId,
+    item_id: &ItemId,
+) -> Result<Option<hes_core::Progress>, StoreError> {
+    let row: Option<(i64, i64)> = conn
+        .query_row(
+            "SELECT position_ms, duration_ms FROM user_state
+              WHERE item_id = ?1 AND profile_id = ?2",
+            params![item_id.as_str(), profile_id.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(row.and_then(|(position, duration)| {
+        (duration > 0).then(|| hes_core::Progress::new(position.max(0) as u64, duration.max(0) as u64))
+    }))
+}
+
 pub fn set_progress(
     conn: &Connection,
     profile_id: &ProfileId,

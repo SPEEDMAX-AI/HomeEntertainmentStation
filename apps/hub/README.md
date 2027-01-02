@@ -58,6 +58,30 @@ The sessions and sources revisions are still in-memory only - the shell reads th
 items that disappeared from that source. If a scan comes back empty for a source that already had
 items, nothing is deleted - a disconnected mount must not wipe the library.
 
+## Progress writes
+
+Every progress write goes through `Hub::persist_progress`; `user_state` is the only place "how
+far the user got" lives, and for a local folder library there is no authoritative copy anywhere
+else - whatever this funnel drops is gone. Three rules live there (QA VM rerun):
+
+- **A playback that fails does not write progress at all.** `PlaybackSignal::Failed` (mpv could
+  not start, died right away) ends the session and refreshes the session list, but the stored
+  position is left untouched. Before this, the failure persisted the session's current position -
+  0 - over a 52-minute resume point.
+- **A stop below 2 s never overwrites a bigger resume point** (`SHORT_STOP_MS`). This covers the
+  takeover path too: planning another item persists the previous session's position, which for
+  an mpv that just started is 0. If the store already holds a larger position for that item and
+  the new one is under the floor (and it is not a finish), the write is skipped and the home
+  snapshot is not rebuilt. Anything above the floor is the new resume point.
+- **Unchanged otherwise**: finishing is 95 % of the duration (`hes_core::Progress::is_finished`,
+  the same rule as `hes_actions::session::is_finished`), a finished item stores the position and
+  leaves continue-watching, and untouched positions are hidden by the row's own 15 s / 5 % floor
+  (`is_untouched`). Live channels write position 0 and duration 0 on purpose (`lastWatchedAt`
+  only) and never enter continue-watching (QA O-13).
+
+`POST /v1/progress` goes through the same funnel, so a shell reporting a tiny position cannot
+wipe a resume point either.
+
 ## Connectors
 
 `folder`: walks a directory (movies / series / personal video, declared by the source), derives
@@ -80,7 +104,13 @@ not left to Jellyfin/Emby):
   photos. No EXIF decoding: the file's mtime becomes `data.takenAt` (ISO 8601 UTC) and its year
   `release_year`, which is what a timeline sorts on. The album takes `data.photoCount` and its
   poster from the cover file (falling back to the first image) and carries no offer of its own -
-  it is opened through its children.
+  it is opened through its children. **A photo is never playable** (QA VM rerun): the shell has no
+  image viewer yet, so a photo has no player - neither `folder` nor the media-server connectors
+  give a `photo` a `play` offer, `hes_actions::solve_play` refuses one outright with
+  `unsupported-format` even if an old database row still carries such an offer, and the card
+  reports `runnable: { ok: false, reasonCode: "unsupported-format" }` (`Item::runnable_state` -
+  the shell's `Can’t play this file`). A photo album's slideshow stays an `open` on the album
+  (`orderedIds`), which never goes through that path; photos also stay out of continue-watching.
 - `library_kind = "music"`: **one album per directory**, one `song` per audio file,
   `Artist - Album` directory names also produce an `artist` card (no separator → no artist).
   `01 - Ballade no. 1 - Op. 23.mp3` splits on the **first** ` - ` only: track 1, title

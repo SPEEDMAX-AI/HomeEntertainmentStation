@@ -399,6 +399,18 @@ impl Reader {
         repo::item_by_id(&conn, id)
     }
 
+    /// 一个条目当前的续播进度（`None` = 没看过 / 没看完到能继续的程度）。
+    ///
+    /// 写进度前查它一眼：「按一下就退出」不能把一个大续播点覆盖成 0（QA VM 复测）。
+    pub fn progress(
+        &self,
+        profile_id: &ProfileId,
+        item_id: &ItemId,
+    ) -> Result<Option<hes_core::Progress>, StoreError> {
+        let conn = self.connection()?;
+        repo::progress(&conn, profile_id, item_id)
+    }
+
     /// Every item with the caller's platform state - what the hub needs to assemble `/v1/home`.
     pub fn items_for_home(
         &self,
