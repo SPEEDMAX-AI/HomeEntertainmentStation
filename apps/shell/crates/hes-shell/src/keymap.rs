@@ -153,6 +153,80 @@ impl Repeat {
     }
 }
 
+/// Designer `OK_LONG_PRESS` (not `LONG_PRESS_MS`, which is 500 and belongs to Start/Guide): holding
+/// OK on a card this long opens its detail page, while a press let go before that is the ordinary
+/// confirm.
+pub const OK_LONG_PRESS_MS: u32 = 600;
+
+/// A press that has been down this long without a release is treated as a new press. It only
+/// exists so a key-up the shell never saw (focus moved mid-press) cannot wedge the OK key: no real
+/// hold is anywhere near this long.
+pub const OK_STALE_MS: u32 = 5_000;
+
+/// What a released OK press turned out to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OkRelease {
+    /// Let go before `OK_LONG_PRESS_MS`: the ordinary confirm.
+    Tap,
+    /// The long press already fired for this press - the release does nothing more.
+    Hold,
+}
+
+/// R4 #47: the OK key's own press state. One press waits for its release so a hold can become the
+/// detail page; a **key repeat** must leave the clock alone.
+///
+/// That last part is the whole of #47. gpui's Wayland backend marks its own repeats `is_held` and
+/// the shell swallows those, but the X11 backend never sets it - every X server repeat arrives as a
+/// fresh keydown. Re-stamping the press on each one meant a 0.9 s hold never reached 600 ms before
+/// the next repeat reset the clock, so the release took the tap path and the card simply played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OkHold {
+    pressed: Option<u32>,
+    latched: bool,
+}
+
+impl OkHold {
+    pub fn new() -> Self {
+        OkHold::default()
+    }
+
+    /// A keydown at `now_ms`. A keydown that finds the key still down is a repeat and leaves the
+    /// clock (and the latch) where they are.
+    pub fn key_down(&mut self, now_ms: u32) {
+        let down = matches!(self.pressed, Some(since) if now_ms.saturating_sub(since) < OK_STALE_MS);
+        if !down {
+            self.pressed = Some(now_ms);
+            self.latched = false;
+        }
+    }
+
+    /// The tick while the key is down: `true` exactly once per press, the first time the hold has
+    /// lasted `OK_LONG_PRESS_MS`. The caller opens the detail page on it.
+    pub fn long(&mut self, now_ms: u32) -> bool {
+        let Some(since) = self.pressed else {
+            return false;
+        };
+        if self.latched || now_ms.saturating_sub(since) < OK_LONG_PRESS_MS {
+            return false;
+        }
+        self.latched = true;
+        true
+    }
+
+    /// The key came up: `Some(Tap)` when the long press never fired for this press, `Some(Hold)`
+    /// when it did, `None` when no press was down.
+    pub fn release(&mut self) -> Option<OkRelease> {
+        self.pressed.take()?;
+        let latched = std::mem::replace(&mut self.latched, false);
+        Some(if latched { OkRelease::Hold } else { OkRelease::Tap })
+    }
+
+    /// Whether a press is down right now.
+    pub fn is_down(&self) -> bool {
+        self.pressed.is_some()
+    }
+}
+
 /// How far off centre a D-pad hat axis has to be before it counts as pressed. Pads that report
 /// their D-pad as `ABS_HAT0X` / `ABS_HAT0Y` send -1 / 0 / 1; the half-way threshold also swallows
 /// the jitter an analogue stick-hat sends.
@@ -432,5 +506,53 @@ mod tests {
         assert_eq!(global_command(Key::PadGuide, 0), None);
         assert_eq!(global_command(Key::PadGuide, LONG_PRESS_MS), Some(Command::Home));
         assert_eq!(global_command(Key::PadB, 0), Some(Command::Back));
+    }
+
+    #[test]
+    fn a_nine_hundred_ms_hold_opens_the_detail_and_does_not_also_confirm() {
+        // R4 #47: QA held OK for 0.9 s on a card and got `shell:sound ok` + `action_sent` - the
+        // card played and the detail page never opened. A hold is a hold: the long press fires
+        // once and the release does nothing more.
+        let mut ok = OkHold::new();
+        ok.key_down(0);
+        assert!(!ok.long(300), "a hold is not a long press yet at 300 ms");
+        assert!(ok.long(OK_LONG_PRESS_MS), "it fires at 600 ms");
+        assert!(!ok.long(700), "and only once per press");
+        assert_eq!(ok.long(900), false);
+        assert_eq!(ok.release(), Some(OkRelease::Hold), "the release must not confirm");
+        assert!(!ok.long(1_000), "nothing fires after the key is up");
+    }
+
+    #[test]
+    fn a_key_repeat_leaves_the_hold_clock_alone() {
+        // R4 #47: the X11 backend delivers the server's repeats as fresh keydowns. Before the fix
+        // each one re-stamped the press, so the clock never reached 600 ms.
+        let mut ok = OkHold::new();
+        ok.key_down(0);
+        for repeat_at in [400, 600, 650, 700, 750, 800, 850, 900] {
+            ok.key_down(repeat_at);
+        }
+        assert!(ok.long(1_000), "the hold still fires after eight repeats");
+        assert_eq!(ok.release(), Some(OkRelease::Hold));
+    }
+
+    #[test]
+    fn a_tap_still_confirms_and_a_lost_release_cannot_wedge_the_key() {
+        // A press let go before the threshold is the ordinary confirm - and only Confirm.
+        let mut ok = OkHold::new();
+        ok.key_down(0);
+        assert!(!ok.long(200));
+        assert_eq!(ok.release(), Some(OkRelease::Tap));
+        assert_eq!(ok.release(), None, "a second release has nothing to resolve");
+        // Nothing was pressed: no tick, no release.
+        assert!(!ok.long(OK_LONG_PRESS_MS));
+        // A key-up the shell never saw (focus moved mid-press) must not wedge the knob: a press
+        // that has been down past `OK_STALE_MS` reads as a new press.
+        let mut ok = OkHold::new();
+        ok.key_down(0);
+        ok.key_down(OK_STALE_MS + 1);
+        assert!(!ok.long(OK_STALE_MS + 500), "the new press gets its own 600 ms");
+        assert!(ok.long(OK_STALE_MS + 1 + OK_LONG_PRESS_MS));
+        assert_eq!(ok.release(), Some(OkRelease::Hold));
     }
 }

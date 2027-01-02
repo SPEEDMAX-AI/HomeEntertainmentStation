@@ -477,10 +477,10 @@ struct Shell {
     /// When the shell started: the clock `key_repeat` counts against.
     started: Instant,
     /// Designer `OK_LONG_PRESS = 600 ms` (not `keymap::LONG_PRESS_MS`, which is 500 and belongs to
-    /// Start/Guide): holding OK on a card opens its detail page. `ok_pressed` is when the OK key
-    /// went down and `ok_latched` says this press already became a long press.
-    ok_pressed: Option<Instant>,
-    ok_latched: bool,
+    /// Start/Guide): holding OK on a card opens its detail page, a tap confirms. R4 #47: the press
+    /// state - including "a key repeat leaves the clock alone" - is `keymap::OkHold`, where it has
+    /// tests; the shell only feeds it the clock and acts on what it says.
+    ok: keymap::OkHold,
     /// V0.2-WIRE §7.2: the detail page's data, once the hub answered.
     detail: Option<hes_client::ItemDetail>,
     /// The page the detail was opened from, so Back returns there.
@@ -593,8 +593,7 @@ impl Shell {
             lock_pin_set: false,
             key_repeat: keymap::Repeat::new(),
             started: Instant::now(),
-            ok_pressed: None,
-            ok_latched: false,
+            ok: keymap::OkHold::new(),
             detail: None,
             detail_from: None,
             detail_season: 0,
@@ -822,13 +821,9 @@ impl Shell {
                     }
                     // Designer `OK_LONG_PRESS = 600 ms` (not `keymap::LONG_PRESS_MS`): OK held past
                     // the threshold becomes the detail page, once per press.
-                    if let Some(since) = shell.ok_pressed {
-                        if !shell.ok_latched
-                            && since.elapsed().as_millis() >= OK_LONG_PRESS_MS
-                        {
-                            shell.long_ok_fired();
-                            ticked = true;
-                        }
+                    if shell.ok.long(now_ms) {
+                        shell.long_ok_fired();
+                        ticked = true;
                     }
                     if expired {
                         shell.control_bar = None;
@@ -2194,7 +2189,6 @@ impl Shell {
     /// detail page of the focused card (only from the home screen and the poster wall), or
     /// sounds `edge` on a card that cannot be opened - and never twice for one press.
     fn long_ok_fired(&mut self) {
-        self.ok_latched = true;
         // Whoever owns the keys owns the long press too: the lock screen, the quick menu, the 52
         // dialog and a running session all take every key, so a held OK there must not reach the
         // card behind them (holding OK in the open menu opened a hidden card's detail page).
@@ -3112,8 +3106,20 @@ impl Shell {
             // types, `Done` submits. It no longer means "submit" by itself.
             // Designer `OK_LONG_PRESS = 600 ms`: on the home screen and the wall OK waits for its
             // release, so a hold can become the detail page and a tap stays the ordinary confirm.
+            //
+            // QA on `a4c8e2c`: holding OK for 0.9 s on a card played it (`shell:sound name=ok` +
+            // `shell:action_sent`) and never opened the detail page. A key repeat has to leave the
+            // clock alone: gpui's Wayland backend marks its own repeats `is_held` (swallowed at the
+            // top of this function), but the **X11** backend does not - every X server repeat
+            // arrives as a fresh keydown, so re-stamping `ok_pressed` on each one meant a 0.9 s
+            // hold never reached 600 ms before the next repeat reset it, and the release took the
+            // tap path. `ok_pressed` is Some for exactly as long as the key is down (the key-up
+            // clears it), so a keydown that finds it set is a repeat and only refreshes nothing.
             "enter" if matches!(self.page, Page::Home | Page::PosterWall { .. }) => {
-                self.ok_key_down();
+                // R4 #47: a key repeat must not restart the 600 ms clock - the X11 backend hands
+                // the shell the X server's repeats as fresh keydowns. `OkHold::key_down` keeps a
+                // press that is already down.
+                self.ok.key_down(self.started.elapsed().as_millis() as u32);
                 cx.notify();
                 return;
             }
@@ -3154,16 +3160,9 @@ impl Shell {
 
     /// Designer `OK_LONG_PRESS = 600 ms`: the OK key waits for its release so a hold can become the
     /// detail page. A press that is let go before the threshold is the ordinary confirm.
-    fn ok_key_down(&mut self) {
-        self.ok_pressed = Some(Instant::now());
-        self.ok_latched = false;
-    }
-
     /// The OK key came up: no long press happened, so it was a short press.
     fn ok_key_up(&mut self) {
-        let short = self.ok_pressed.take().is_some() && !self.ok_latched;
-        self.ok_latched = false;
-        if short {
+        if self.ok.release() == Some(keymap::OkRelease::Tap) {
             self.apply_control_sounded(Control::Confirm);
         }
     }
@@ -3176,7 +3175,7 @@ impl Shell {
             self.key_repeat.cancel();
         }
         // Designer `OK_LONG_PRESS`: the OK key resolves on release.
-        if key == "enter" && self.ok_pressed.is_some() {
+        if key == "enter" && self.ok.is_down() {
             self.ok_key_up();
             // The short press changed state here and a key-up brings no frame of its own: without
             // this the screen kept drawing what the last frame had - `m` then `enter` opened
