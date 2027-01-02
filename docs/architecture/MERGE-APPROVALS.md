@@ -67,7 +67,7 @@
 
 ## R3 — bug-fix mode 第一批（owner 口径 2027-01-02；冻结 A 照旧，无新功能/新端点/新行）
 
-**基线**：`origin/dev` = `eebde5d`（**已合**：1a `eb7043c`、1b `0dc72e5`、1 `15f275c`、1c `ce151af`、1d `79c21ab`、2 `042df9c`、3 `dafda4f`、4 `257ac1d`、5 `eebde5d`）。**已合产品代码 = O-8 + O-10 + F-43 + blank-poster（壳）→ 25/25 headless 正在 `eebde5d` 的 dev 容器里重跑（发版线自己跑；R2 #6 test-only 单独记）。** **范围就是这张表**（不动别处）；每条一个缺陷一个 commit；**由发版线按本表顺序合**。**只等 shell 线剩余四条（F-35 / F-36+3b / F-37 / 顶栏时钟）；若赶不上，按下方窗口规则 3b 走**。
+**基线**：`origin/dev` = `8fbf0d9`（**R3 表全部合完**：1a `eb7043c`、1b `0dc72e5`、1 `15f275c`、1c `ce151af`、1d `79c21ab`、1e `ba47f9f`、2 `042df9c`、3 `dafda4f`、4 `257ac1d`、5 `eebde5d`、6 `48d29d9`、7 `dbf3e92`、8 `8fbf0d9`、9 `15dbea8`）。**收官合并（发版线，2027-01-02）**：1e `86b070c` → `ba47f9f`；#8 `c8b403b` → `8fbf0d9`；#9 `9f15961` 早已在 `dev`（`15dbea8`，行 no-op）。**发版线自报一次接错手：第一次合时 `dev` 被旧 worktree 占着，两条 merge 跑到了它的 QA worktree 里（把 #8 的 shell 代码落到了 `qa/v0.2-acceptance` 本地）——没推、已 reset 回 `86b070c`、删了旧 worktree、加了「不在 `dev` 就 abort」的守卫；`origin/qa/v0.2-acceptance` = `86b070c` 干净。** **产品代码 → R3 build 需重跑 headless 25/25（上一条读数在 `48d29d9`，不含 #7/#8）**；**装上 R3 build 后才能算收口**。
 
 | # | 分支 | sha | 改了什么 | 守门 |
 | --- | --- | --- | --- | --- |
