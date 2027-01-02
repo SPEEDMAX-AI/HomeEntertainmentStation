@@ -142,7 +142,7 @@
 
 - **feature 开发不上验收 VM**：容器里可以随便重启、删库、重扫；VM 只验「整机才会有的行为」。
 - **testbed 不是 dev 容器**：Jellyfin / Emby 两个测试台跑在验收 VM 上、用**发行版包**（VM 上没有容器运行时，见 `apps/hub/deploy/testbeds/README.md`）。`V0.2-WIRE §4`「测试环境」那句「本地容器」按此更正——**dev 容器给开发用，testbed 给远端库验收用**。
-- **`apps/hub/deploy/**` 与 `apps/desktop/vm/**` 归环境线**（镜像、guest 脚本、testbed 脚本、宿主截图脚本、VM 启动参数）。需要改它们就提需求给环境线，别在自己线里改。
+- **`apps/hub/deploy/**`、`apps/desktop/vm/**` 与 `apps/shell/scripts/windows/**` 归环境线**（镜像、guest 脚本、testbed 脚本、宿主截图/启动脚本、VM 启动参数，以及宿主 Windows 上的壳开发工具：`drive.ps1`、`hes-winui.ps1`）。需要改它们就提需求给环境线，别在自己线里改。**区域 → 线程名册见 `docs/architecture/LINE-OWNERS.md`**（`AGENTS.md` 只写区域不写线程名）。
 - **产物/证据不进仓库**（构建产物、截图之外的临时文件、个人数据；`apps/hub/deploy/README.md §4` 那条 `git archive` 时间戳坑也归环境线记着）。
 
 ## C. 待验证（不要拍脑袋写进契约）

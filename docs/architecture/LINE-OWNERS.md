@@ -1,0 +1,41 @@
+# 区域 → 线程名册（架构线维护）
+
+`AGENTS.md` 只写**区域**与职责，不写线程名（线程会改名）。**哪个区域由哪条线程持有，以本文件为准。**
+改名、换人、线程收工时改这里；改之前先在三方（架构线 + 管理者）说一句。
+
+线程用 Delta 的 thread ID 记（`delta://thread/<id>` 可打开），因为**名字不是键**。
+
+## A. 持有区域（会拉活）
+
+| 线程 | thread ID | 持有什么 |
+| --- | --- | --- |
+| **架构线**（本线程） | `ksQQs87krNFRSjS6ycP4RNyXWJLOAAq_q5IBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/architecture/**`；**只出方案与评审**，不写实现；合并到 `dev` 的守门 |
+| **hub 线** `Hub: music, photos, live relay, retro row` | `ksQQs87krNFRSjS6ycP4RNyXWJLOAF90ipIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/hub/**`（除下面两个子域、以及 `deploy/**`）；`crates/hes-proto/**` 与 shell 线共同 |
+| — hub 线子域：连接器 `Build media-source connectors…` | `ksQQdoRxF2c0Qrepz7QejCuM35LOAAq_jJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/hub/crates/hes-connectors/**`（评审走 hub 线） |
+| **shell 线** `IPTV gpui dev` | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAAq_nJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/shell/**`（除 `scripts/windows/**`，归环境线）；`crates/hes-proto/**` 与 hub 线共同 |
+| **Android TV 线** | `ksQQpbtqbJ8QRjSM-IyXACgSTpLOAAq_eZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/android-tv/**`；宿主 Windows 上的 AVD 启停 |
+| **环境线** `Environment line: VM, testbeds, dev containers` | `ksQQs87krNFRSjS6ycP4RNyXWJLOAFyI2ZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/hub/deploy/**`、`apps/desktop/vm/**`、`apps/shell/scripts/windows/**`；验收 VM 装机、Emby/Jellyfin testbed、dev 容器 |
+| — 环境线子域：Linux VM 定制 | `ksQQZy2ii1VLQhSn0YA_Kpy1tZLOAAqh4ZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | Linux 侧：`hes-media` / mpv、KWin 规则、systemd / kiosk、休眠电源、retro core/BIOS 探测 |
+| **QA 线** `v0.1 acceptance QA` | `ksQQfSape2ObSHuD9evqhOZRWZLOADkOSpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `qa/**`、`docs/qa/**`、`artifacts/qa/**`；**验收窗口内独占 VM**；只报缺陷不改产品代码 |
+| **设计线** `designer` | `ksQQ9QA-1frrTDKKVDOq68NMVJLOACHmhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/mocks/**`（含 `FAILURE-COPY.md` 的文案定稿） |
+| **统筹 / 管理者** | `ksQQeCNNrsTASkSKJLQaQsL7xpLOAApM8JIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 派活、路标、`AGENTS.md` 本身 |
+
+- 产品线（`docs/product/**` 的 PRD / CONTRACT / domain 研究）与桌面/原型线（`apps/desktop/**` 非 `vm/` 部分、`apps/web-launcher-mock/**`）**目前未登记 owner 线程**；要派活先问管理者。
+- 改 `crates/hes-proto/**` 的任何一笔：**hub 线与 shell 线两边必须同时过**（`cargo test --workspace` 两个 workspace 都跑）——这条出过三次事故（`Item.retro`、`ItemRef.input`、`SourceEntry.error`）。
+
+## B. 已完工、只作存档（不再派活）
+
+这三条线程活都干完、代码合进 `dev` 了；**要改它们碰过的区域，找上面 A 表的 owner 线**，别再往这里派任务。
+
+| 线程 | thread ID | 干过什么（存档） |
+| --- | --- | --- |
+| `Hub: Google TV and detail-page wire` | `ksQQs87krNFRSjS6ycP4RNyXWJLOAFyX7pIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `[[devices]]` / `DeviceRegistry` / `/d1/execute`；`ItemDetail` 冻结、`GET /v1/items/<id>`、`offerId`、`badges`、`children` 行 id 支（v0.2） |
+| `Hub: music, photos, live relay, retro row` | `ksQQs87krNFRSjS6ycP4RNyXWJLOAF90ipIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 现为 **hub 线 owner**（仍拉活，见 A 表）；v0.2 的图片/音乐/直播中转/复古行、`hes_core::children`、O-13…O-16、F-38、F-39 都出手过它 |
+| `Windows shell dev tooling and checks` | `ksQQs87krNFRSjS6ycP4RNyXWJLOAF_N1JIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/shell/scripts/windows/**`（`drive.ps1` / `hes-winui.ps1` / `new-fixtures.ps1`）+ `docs/desktop/windows-shell.md` + 本机 Windows 证据。**工具本身归环境线**，本机检查用法见其 README |
+
+## C. 名册维护规则
+
+1. 新建或改名一条线：在本文件 A 表里登记（名字 + thread ID + 持有什么）。
+2. 线程收工：从 A 表移到 B 表，并在它的最后一条消息里写一句「已完工、只作存档，不再派活」。
+3. 区域归属变了：同时改本文件与 `AGENTS.md` 的**区域**表（`AGENTS.md` 保持不写线程名）。
+4. 环境三档（dev 容器 / Windows AVD / 验收 VM）见 `ARCHITECT-DECISIONS.md` 的 **D15**。
