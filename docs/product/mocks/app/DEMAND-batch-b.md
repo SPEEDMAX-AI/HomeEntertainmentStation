@@ -1,113 +1,103 @@
-# Component demand — batch b (pass 2: overlays)
+# Batch b — `underDialog` (frames 06, 52, 61, 72, 81, 92)
 
-Frames: `05-playback`, `06-unsupported`, `15-quick-menu`, `05-return`.
-Branch `design/mocks-react/b`, rebased onto `origin/design/screens-2` @ `1e6c146` (frozen `API.md`).
-Fixtures: `docs/product/mocks/app/src/fixtures/<frame>.js`, flat, default export only.
-Nothing is ported beyond what the frozen layer already draws — waiting for pass 2's sha.
+Owner per API.md §9. Branch `design/mocks-react/b`, based on `origin/design/screens-2` @ `d8f40cf`.
 
-## 1. Status against API.md §3
+## 1. What this branch adds (my family's files only)
 
-| Frame | `view` | In §3? | Exports today |
-| --- | --- | --- | --- |
-| `05-return` | `rows` | yes | **yes — differing pixels 0 of 2073600, max channel delta 0, PNG byte-identical** |
-| `06-unsupported` | `underDialog` | yes, pass 2 | no — view not in `views/index.js` yet |
-| `15-quick-menu` | `quickMenu` | yes, pass 2 | no — view not in `views/index.js` yet |
-| `05-playback` | `stage` | **no** | no — see 3.1 |
+- `src/views/UnderDialogView.jsx` — the view: `Frame` → `Screen` → `Behind` + `DialogPanel`.
+- `src/components/underDialog/DialogPanel.jsx` — the dialog `components/Dialog.jsx` is shared/read-only,
+  so the family owns this one: `variant: 'cover' | 'plain'`, `cover`, `icon: 'error'`, `title`, `body`,
+  `action { label, focus: { id, flag } }`.
+- `src/components/underDialog/Behind.jsx` — the dimmed `.behind` layer: top bar + rows, or the page
+  behind (72/92).
+- `src/components/underDialog/icons.jsx` — the three glyphs the page behinds need (`tv`, `folder`, `file`),
+  copied from the frames' own SVG. `ErrorIcon` is imported from the shared `components/icons.jsx`.
+- Fixtures: `06-unsupported`, `52-live-error`, `61-retro-blocked`, `72-android-tv-failed`,
+  `81-input-failed`, `92-cannot-preview`.
+- `05-return` is untouched here and still exports at 0 differing pixels.
+- `05-playback.js` and `15-quick-menu.js` are **removed** from this branch: §9 gives `stage` and
+  `quickMenu` (frames 05-playback, 15, 15-confirm) to batch d. The data I had verified for them is in this
+  branch's commit `bfcd571` if batch d wants to lift it.
 
-## 2. What I changed for the freeze
+## 2. Registration — the one thing that blocks the numbers
 
-- Views renamed to §3's words: `dialog` → `underDialog`; `quickMenu` kept; `stage` kept pending 3.1.
-- §2: the launcher layer carries `dimmed`; no ring, no `weak`, no flag in it while an overlay is up,
-  so no card in a `launcher` layer carries `focus`.
-- §4: the dialog payload uses `Dialog`'s frozen prop names — `variant: 'cover'`, `cover`, `icon: 'error'`,
-  `title`, `body`, `action { label, flag }` (it replaces the stage-0 `poster` / `message` / `error`).
-- §3: the panel carries `kind: 'list'` (`15-quick-menu-confirm` will be `kind: 'confirm'`).
-- §1: no colour, font size, radius or CSS-owned geometry in any of the four fixtures; `clock: '21:15'`
-  literal on every top bar; asset path tails (`artwork/…`, `wallpapers/…`), no `../../`; the snapshots stay
-  snapshots — `15-quick-menu` keeps `Continue watching 5` over four cards and only `05-return` has `All`.
+`views/index.js` is still static on `d8f40cf`, so all six fixtures render the "names view" message.
+Please register:
 
-## 3. Re-raised against API.md
+```js
+import { UnderDialogView } from './UnderDialogView.jsx';
+// VIEWS
+  underDialog: UnderDialogView,
+```
 
-### 3.1 `05-playback` has no view in §3, and both near ones are pass 3
+The numbers in §3 were measured with **exactly that edit made locally and reverted before committing**
+(`git diff -- src/views/index.js` on this branch is 0 lines). Nothing else in a shared file was touched.
 
-§3 lists `player` (33) and `livePlaying` (53) — each full-bleed — and §7 puts both in **pass 3**. Batch b is
-**pass 2**. `05-playback` is a full-bleed still with no chrome at all: no control bar (so not `player`),
-no LIVE strip (so not `livePlaying`), no focus, nothing focusable. Either:
+## 3. Numbers on `d8f40cf`
 
-- (a) a `stage` view rides along in pass 2 — my fixture already says `view: 'stage'` with
-  `screen: { stage: 'artwork/the-last-of-us.jpg' }`, or
-- (b) confirm `05-playback` goes with pass 3 and I report its number then.
+| Frame | differing pixels | state |
+| --- | --- | --- |
+| `06-unsupported` | **0** of 2073600, max delta 0 | ✅ |
+| `61-retro-blocked` | **0** | ✅ |
+| `72-android-tv-failed` | **0** | ✅ |
+| `92-cannot-preview` | **0** | ✅ |
+| `05-return` | **0** | ✅ (rows, unchanged) |
+| `52-live-error` | 1983106, box x 0..1919 y 0..1065 | blocked — Card icon-art (§4) |
+| `81-input-failed` | 1983853, same box | blocked — Card icon-art (§4) |
 
-Either is fine; I need to know which, so the batch does not half-land. One implementation detail for whoever
-writes it: `.stage` is `inset: 0` in the 1080 px `.screen` and `.caption` is `z-index 30` with an opaque
-`--bg`, so the bottom 54 px of the artwork are **covered, not reserved** — the image must not be laid out as
-1026 px tall.
+## 4. The two blocked frames — and a crash worth fixing first
 
-### 3.2 §2 says `focus: { id, flag }`; the tree says `focus: true` + a sibling `flag`
+52 (live channel cards) and 81 (input cards) have **no art image**: the art box carries the hub's channel
+`number` plus a TV glyph, or a port glyph. The shared `Card` renders `<img src={asset(art)}>`, and
+`asset(undefined)` throws (`Unknown asset 'undefined'`), so those two frames render **blank** — 96 % of
+pixels differ, not a styling gap. That is the `Card` icon-art item §9 assigns to the writer
+("`icon`, `number`, `sub`, no `art`"), and it is shared with batch l (live cards) and batch n
+(input / folder cards), so it is worth doing once.
 
-§2: "focus is data on the element that draws it: `focus: { id, flag }`". On the same commit,
-`src/fixtures/01-home.js` (line 42) and `Card.jsx` use `focus: true` with a separate `flag: 'Focus'`, and
-`Dialog.jsx` reads `action.focus` + `action.flag`. My four fixtures follow the tree, so `05-return` keeps
-exporting at 0 differing pixels.
+My fixtures already speak in Card's words, so no fixture edit is needed when it lands:
 
-If pass 2 switches to the object form, please say (a) what `id` holds — the item id, or a focus-stop id like
-`card-continue-2` — and (b) whether the dialog action and the quick-menu rows take the same object or keep
-`focus: true` + `flag`. I will switch all four fixtures in one edit and re-run `05-return`. I would rather not
-guess and end up with two focus shapes inside one batch.
+- 52: `{ variant: 'lv', icon: 'tv', number: 1, title, sub, progress }` (the frame's `.lv-art` /
+  `.lv-num` / `.lv-ico` / `.prog`)
+- 81: `{ icon: 'port', title }` and `{ icon: 'port', title, inert: true, state: 'Can’t switch' }`
 
-### 3.3 §1 vs §2 on `dimmed: 0.42`
+Glyph ids I need from `icons.jsx`: `tv` (live) and `port` (input) — exact path data and per-glyph caps in
+`52-live-error.html` / `81-input-failed.html`. Until then a one-line guard (`art ? <img/> : null`) at least
+stops the two frames from crashing, which would let me report a real diff box instead of a blank page.
 
-§1 forbids "no geometry number that CSS already owns"; §2 hands the launcher layer `dimmed: 0.42`; §4 gives
-`Screen` a `dim` (`filter: brightness(.42)` on the whole subtree). `0.42` is `mock.css` `.behind`'s value, so
-it is a number CSS owns. I wrote `dimmed: 0.42` because §2 is the sentence about my frames — if the writer
-prefers `dimmed: true`, or a `Dim` boolean on `Screen`, say so and I will drop the number. Nothing else in my
-data depends on it.
+## 5. The page behind (72, 92) — contract note
 
-### 3.4 Two small ones
+A3 says those two behinds name their view (`settings`, `files`). No view resolver is shared yet, and
+importing `views/index.js` from a view would be a cycle, so `Behind.jsx` draws both pages from the fixture's
+layer data: `page { caps, title }` plus `rows` (`{ kind: 'device', icon, label, sub, action }` for 72;
+`{ kind: 'folder' | 'file', label, action | state, inert }` for 92). 72 and 92 are my frames, so nothing
+another family owns was duplicated.
 
-- §3 names the views but not the keys inside `screen` for the overlay views. I used `screen.launcher`
-  (the dimmed layer: `dimmed`, `topBar`, `rows`) plus `screen.dialog` / `screen.quickMenu`, following §3's
-  wording ("launcher layer dimmed + Dialog"). Rename freely — it is data.
-- §6 describes `node scripts/export.mjs [frame ...]`; the script on `1e6c146` still takes `--frame <id>` and
-  defaults to `01-home`, so my numbers below come from `npm run export -- --frame 05-return`. Presumably part
-  of the writer's pass; flagging so nobody reads the difference as a failed run.
+If you would rather have delegation, the contract I would suggest: `screen.behind: { view: 'settings' |
+'files', ...that view's own payload }` resolved by a helper exported from a **non-globbed** module
+(e.g. `src/views/resolve.js`) that both `App.jsx` and `UnderDialogView.jsx` can import. The resolver is a
+shared-file change, so I have not made it — say the word and I switch 72/92 in one edit.
 
-## 4. What batch b asks of pass 2
+One number I could not put in a token: the two page frames carry `padding-top: 60px` on their caps strip as
+an inline style. It sits in `Behind.jsx` with a comment until `src/css/*.css` is globbed and a family sheet
+can hold it.
 
-Nothing beyond my Phase A list — it is all in §3/§4 now. The three asks, in order of how much they cost:
+## 6. Focus and dim, as implemented
 
-1. **`underDialog`** (06): the dimmed launcher layer + `Screen.dim` + `Dialog` in its `cover` variant.
-2. **`quickMenu`** (15): the view + the `QuickMenu` panel, `kind: 'list'`. The one geometry trap: the focused
-   row's pill sits at `row right + 18px` = 1826, i.e. 6 px **inside** the panel's right edge (1832) and ends
-   past it over the frame's 88 px right margin — `overflow` on the panel must stay visible or the pill is
-   clipped. The rest (460 px rail, `caps` heading at 20 px, four 78 px rows, `--quiet-hover` on the focused
-   row with `--ink` text) is already in `mock.css`.
-3. **The `stage` question** — 3.1.
+- One focus per frame: the dialog's action, `focus: { id, flag }` (A1) — ids `dialog:back` and
+  `dialog:try-again`. The layer behind draws no focus, and the "no standalone flag" rule holds across all
+  six fixtures.
+- The dim is mock.css `.behind`'s `filter: brightness(.42)`; a fixture only writes `dimmed: true` (A2).
+  I deliberately do **not** pass `Screen`'s `dim` prop — that would dim the dialog panel too.
+- `variant` on a retro card takes the frame's own classes as one string (`'retro no-core'`), because
+  `v02.css` needs both. If Card would rather take a list, it is one edit in the fixture.
 
-`05-return` needs nothing: it is the only frame of mine the frozen layer already reproduces.
+## 7. What I verified, and what I did not
 
-## 5. Deferred defects (§5)
+Verified: 150 assertions over the six `.html` frames vs the six fixtures — captions and `<title>`
+byte-for-byte, the `sheets` list, the ordered image sequence (logo, cards, dialog cover), behind row
+titles/metas, card titles/subs/progress/states/numbers, the two page behinds' caps/title/labels/states/subs,
+and the dialog's variant/icon/title/body/action/flag, plus "no card in the layer carries focus".
+The export numbers in §3.
 
-My frames touch **B only**: the progress bars draw in `--accent` (in `05-return` and in both dimmed launcher
-layers). B is a token, so it reaches my four frames with no fixture change and no prop. C, D and E do not
-appear in batch b — no list rows, no `.screen.dense` or type floor, no `--ink-3` / `--panel` / `.switch.on`,
-no keypad, no lock screen. No fixture of mine carries a colour, font size or radius.
-
-## 6. What I checked
-
-- `npm run export -- --frame 05-return` on `1e6c146`: differing pixels **0** of 2073600, max channel delta
-  **0**, "wrote 05-return.png (byte-identical to the frame PNG)". That is also the stale-baseline check: the
-  row heads come out Instrument Sans sentence-case 28 px, the `.meta` counts 20 px `--ink-2`, the focused
-  card's large brackets hug the tile with the `Focus` pill inside at 10/10, the three progress bars in
-  `--accent` — all from the existing components and `mock.css`, with no shared file touched.
-- A script over the four `.html` frames vs the four fixtures, in the frozen shape: caption
-  `tag`/`num`/`name`/`note` and `<title>` byte-for-byte, the ordered image sequence, top-bar wordmark and
-  clock, row titles and counts, card titles, progress values and how many cards carry a bar, which card and
-  which menu row are focused, the dialog title/body/action/flag, the quick-menu heading and row labels.
-- `npm run export -- --frame 05-playback` fails cleanly (renders the "names view" message, reference PNG left
-  alone) — which also proves all four fixtures import and the registry globs them.
-
-Not verified: the pixel numbers for `05-playback`, `06-unsupported` and `15-quick-menu` are **unmeasured**,
-not known-good — their views do not exist yet. When pass 2 lands I port those three, run the export for each
-under `node scripts/export.mjs`, and report every number. Anything I cannot reproduce without changing a
-design value I will stop and report rather than adjust.
+Not verified: 52 and 81 (blocked on Card icon-art, §4); and every number in §3 assumes the §2 registration
+lands unchanged.
