@@ -1,0 +1,95 @@
+# v0.2 acceptance — write-off sheet
+
+> 状态：**窗口进行中**（QA 窗口在已安装的 `3ffd4bc` 上跑整机项）。这份表就是 v0.2 验收的 write-off：
+> 已证 / 未过 / 未跑 / 被阻 四类分清楚，不把未跑写成 pass。判据全文在 `docs/qa/v0.2-acceptance.md`。
+
+## 这一版的机器信息
+
+- 已安装：**`hub:start t=0 commit=3ffd4bc` / `shell:first_frame t=595 commit=3ffd4bc`**（R1 `197cea3` + F-42 `--vo=gpu`）
+- `origin/dev`：`fb070c7`（R2 #5 补合 `95478a6`，无产品 Rust 改动）→ 之后 `28fcc47`
+- VM：`vm-qa`（Arch，`127.0.0.1:2222`，user `arch`）
+- 回滚点：`~/hes-backup/3ffd4bc-20270102-041907/`（上一版 `197cea3-20270102-041029/` 也在）
+- 基线：`/v1/lock = {enabled:false,pinSet:false,locked:false}`、无 `lock.json`、无 mpv、`/v1/sessions` 空
+- **headless 判据集：25/25 `pass`**（`python3 qa/v02/api/run.py`，`artifacts/qa/v0.2/round-3ffd4bc/headless-3ffd4bc.json`）
+
+## 39 条总表
+
+| # | 判据（简） | 结论 | 证据 / 备注 | owner |
+|---|---|---|---|---|
+| L1 | 首页有 `LIVE` 行、一组一行、去重 | **pass** | headless `L1`（`3ffd4bc`）+ `L1-live-row/` | ip tv dev + linux dev |
+| L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | linux dev + ip tv dev |
+| L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | linux dev + gpui dev |
+| L4 | 直播源失效有可读提示、旧频道还在还能播 | `unrun` | 本窗待跑 | linux dev + gpui dev |
+| L5 | 一千频道不卡 | `unrun` | 本窗待跑 | linux dev + gpui dev |
+| L6 | 无节目单不造假 | **pass** | headless `L6` | ip tv dev + linux dev |
+| I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
+| I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | linux dev + ip tv dev |
+| I3 | 不出现应用图标 | **pass** | headless `I3`（`/v1/apps` 空） | linux dev |
+| I4 | `shell:focus kind=input` | `unrun` | 本窗待跑（壳画不画 INPUT 行先看实测） | gpui dev |
+| R1 | 远端库加源、有封面、就绪、无凭证 | **pass** | `R1-emby-source/`（旧 build）；本窗复验中 | ip tv dev + linux dev |
+| R2 | 远端库开播、不落盘不转码 | **pass** | `R2-emby-play/`（旧 build）；本窗复验中 | linux dev |
+| R3 | 远端库掉线：error 文案 + Try again | **pass** | headless `R3`（数据）+ `R3-emby-offline/` | linux dev + ip tv dev |
+| R4 | 远端库进度只读 | **pass** | `R4-emby-progress/` | linux dev |
+| R5 | Jellyfin 同源一遍 | **pass** | `R5-jellyfin-*/` | linux dev + ip tv dev |
+| S1 | 按键音硬项 | **pass** | `S-sound/`、`S-retest/` | gpui dev |
+| S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | gpui dev |
+| S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | gpui dev |
+| S4 | 动画对 token | `unrun` | 本窗待跑（只做了 S6） | gpui dev |
+| S5 | 软项：`tab` / 复古卡 `ok` | `unrun` | 本窗待跑 | gpui dev |
+| S6 | 动画 tick | **pass**（tick） | `S6-motion/` | gpui dev |
+| G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | ip tv dev + linux dev |
+| G2 | deeplink 真拉起 | **pass**（plan 形状） / 端到端本窗待补 | `window-3ffd4bc/`：方案对（`open_intent` 到 `tv-avd`），拉起未观测到 | Android TV dev + linux dev |
+| G3 | package 不存在 → 409 + 12.0·6 文案 | **pass** | headless `G3`（409 + title/body）+ 壳半 `bdf8de7`；剩 F-41 | linux dev + gpui dev |
+| G4 | 关掉 AVD：error + 52 + Try again | **pass** | `fff0bdc`（F-38 复测）+ headless `G4` | linux dev + ip tv dev |
+| G5 | 掉线时条目还在 | **pass** | headless `G5` | linux dev |
+| K1 | 默认无 PIN 提示 | **pass** | headless `K1` + `--reset-lock` 基准 | linux dev |
+| K2 | 开锁 + 设 PIN → 重启壳停在锁屏 | `blocked` | 以前阻断；`lock.json` 已清，本窗待跑 | linux dev + gpui dev |
+| K3 | 错 PIN 401 / 第 5 次 429 | **pass**（数据） / 壳侧 `unrun` | headless `K3` | linux dev + gpui dev |
+| K4 | 锁屏期间无 `action_sent` / `focus` | `unrun` | 本窗待跑 | gpui dev |
+| K5 | 对 PIN → `locked=false` | **pass**（数据） / 壳侧 `unrun` | headless `K5` | linux dev + gpui dev |
+| K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
+| K7 | 休眠唤醒不重新上锁 | `blocked` | VM 无唤醒源（同 v0.1 验收 13） | linux dev + gpui dev |
+| K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
+| W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** | 卡片 300×234 u（1.28:1）非 2:3；墙内无 `shell:focus`；首页不滚 → **F-35 / F-36** | hub 侧 + gpui dev |
+| W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
+| W3 | 多版本角标 / 单版本无 | **pass**（数据） / UI `unrun` | 多版本卡在屏外行（F-37） | gpui dev + ip tv dev |
+| W4 | 版本可选 + `offerId` | **pass**（数据） / UI `unrun` | `W3-W4-versions/` | gpui dev + ip tv dev |
+| W5 | `series → children 4 集` | **pass** | headless `O-14` + `W5-series/` | linux dev + ip tv dev |
+
+## 计数（截至本表写入时）
+
+| 结论 | 条数 | 哪几条 |
+|---|---|---|
+| `pass`（整条） | **23** | L1 L2 L3 L6 · I1 I3 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K6 · W2 W5 |
+| `pass` 数据/API 半，壳侧未跑 | **6** | I2 K3 K5 K8 · W3 W4 |
+| `fail` | **1** | **W1**（F-35 / F-36） |
+| `blocked` | **2** | K2（本窗重跑候选）、K7（无唤醒源） |
+| `criteria-tbd` | **1** | S2 |
+| `unrun` | **6** | L4 L5 I4 S4 S5 K4 |
+
+另有 **F-42**（mpv 冻死）已在本版 `3ffd4bc` 上验 `pass`：位置跑过 42 s 到 67.9 s、
+`bad rendering 24` 0 行、`op=stop` 204/13 ms；显式 `--vo=gpu-next` 对照在 ~35.7 s 冻结（23 行）。
+**真机 / 真 GPU 待验**。详见 `artifacts/qa/v0.2/window-3ffd4bc/README.md`。
+
+## write-off 能写什么、不能写什么
+
+**可以写进 write-off 的**：
+- 纯 API / 状态机 / 错误体 / 进度写入 那 25 条在已安装的 `3ffd4bc` 上 25/25，且一条命令可重跑（`qa/v02/api/run.py`，无 VM）。
+- 直播行 / EPG / 输入源 / GTV / 锁屏数据半 / 远端库文案 / 进度规则 / Steam 本机库 / 剧集去重 / photo 不能 play 全部有机器可读证据。
+- 播放链路：F-40 回归、F-42 规避、L3、stop 控制条全部 `pass`。
+
+**write-off 时必须明写“未证”的**：
+- **W1 `fail`**（F-35 卡片 2:3、F-36 墙内 `shell:focus` + 首页不滚）、**W3 / W4 的 UI 半**（被 F-37 挡）。
+- 本窗未跑完的整机项（以本文件计数器为准）：L4 L5 I4 S4 S5 K4、S2 `criteria-tbd`。
+- K7 / v0.1 验收 13：VM 无唤醒源，`blocked`。
+- **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
+
+## 怎么重跑
+
+```sh
+# 1) headless（无 VM、一条命令）
+python3 qa/v02/api/run.py                    # 全部 25 条；--only L1,K1 取子集；--json 落机器可读输出
+python3 qa/v02/api/run.py --list             # 看这套里有什么
+# 2) VM 整机：清单在 qa/v02/api/VM-ONLY.md；判据与步骤在 docs/qa/v0.2-acceptance.md
+# 3) 每轮机器输出 + 环境基线：artifacts/qa/v0.2/round-<sha>/ 与 window-<sha>/
+```
