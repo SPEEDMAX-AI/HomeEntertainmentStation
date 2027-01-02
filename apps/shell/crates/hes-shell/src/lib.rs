@@ -16,6 +16,7 @@ pub mod motion;
 pub mod playback;
 pub mod plugin_view;
 pub mod plan;
+pub mod poster;
 pub mod search;
 pub mod settings;
 pub mod sound;
