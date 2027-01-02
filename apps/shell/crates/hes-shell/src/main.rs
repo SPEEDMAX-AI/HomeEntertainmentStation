@@ -100,9 +100,13 @@ enum Page {
     /// card. `focus` 0 = the main button, then the versions.
     Detail { focus: usize },
     /// A plugin's own screen (D6, CONTRACT §1.7): `view?surface=tab|widget` rendered as the
-    /// declarative node tree. Back goes home with the focus untouched.
+    /// declarative node tree. `focus` is the index into the tree's focus order
+    /// (`plugin_view::focus_order`, draw order); `None` while the view loads, when it cannot be
+    /// drawn, and when the plugin marked nothing focusable. Back goes home with the home focus
+    /// untouched.
     PluginView {
         plugin_id: String,
+        focus: Option<usize>,
     },
 }
 
@@ -993,7 +997,18 @@ impl Shell {
                 }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
-            Msg::PluginView(view) => self.plugin_view = Some(view),
+            // 3b: the view has arrived, so its focus lands on the first node the plugin marked
+            // focusable. The page may have been left (or another plugin opened) while the hub was
+            // answering, so the focus is only taken when this is still the view on screen.
+            Msg::PluginView(view) => {
+                let first = hes_shell::plugin_view::initial_focus(&view);
+                if let Page::PluginView { plugin_id, focus } = &mut self.page {
+                    if *plugin_id == view.plugin_id {
+                        *focus = first;
+                    }
+                }
+                self.plugin_view = Some(view);
+            }
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
             Msg::Children { row, title, meta, entries, wall } => {
                 self.children = entries;
@@ -1229,12 +1244,8 @@ impl Shell {
             self.apply_pin_control(stage, control);
             return;
         }
-        if matches!(self.page, Page::PluginView { .. }) {
-            // Back (or Home) leaves the plugin view; the home focus was never moved.
-            if matches!(control, Control::Back | Control::Home) {
-                self.page = Page::Home;
-                self.plugin_view = None;
-            }
+        if let Page::PluginView { focus, .. } = self.page {
+            self.apply_plugin_view_control(focus, control);
             return;
         }
         match control {
@@ -1782,11 +1793,13 @@ impl Shell {
     }
 
     /// F-26: opens a plugin's view for a tab or a widget. The focus on the home is not touched, so
-    /// Back returns to the card the user came from and `shell:focus` stays quiet.
+    /// Back returns to the card the user came from and `shell:focus` stays quiet until the view
+    /// arrives: the plugin's own focus starts when the tree does.
     fn open_plugin_view(&mut self, plugin_id: String, surface: hes_client::PluginSurface) {
         self.plugin_view = None;
         self.page = Page::PluginView {
             plugin_id: plugin_id.clone(),
+            focus: None,
         };
         self.notice = None;
         let client = self.client.clone();
@@ -2606,6 +2619,48 @@ impl Shell {
         }
     }
 
+    /// 3b: a plugin's own screen. The host owns the focus order (D6) and `plugin_view::focus_order`
+    /// hands it over as one flat list in draw order - the tree carries no geometry (no column
+    /// count, no node widths) the shell could read a 2D grid off, so every direction is the same
+    /// linear step: Up/Left go back one node, Down/Right go forward one, clamped at both ends by
+    /// `step_focus`. That is what makes the D-pad able to walk the nodes a plugin marked
+    /// focusable at all. OK is a no-op this round: there is no confirmed plugin-action endpoint
+    /// for the shell to send a node id to.
+    fn apply_plugin_view_control(&mut self, focus: Option<usize>, control: Control) {
+        let plugin_id = match &self.page {
+            Page::PluginView { plugin_id, .. } => plugin_id.clone(),
+            _ => return,
+        };
+        match control {
+            Control::Nav(step) => {
+                let delta = match step {
+                    Step::Up | Step::Left => -1,
+                    Step::Down | Step::Right => 1,
+                };
+                let order = self.plugin_focus_order();
+                let next = hes_shell::plugin_view::step_focus(&order, focus, delta);
+                self.page = Page::PluginView { plugin_id, focus: next };
+            }
+            // Back (or Home) leaves the plugin view; the home focus was never moved.
+            Control::Back | Control::Home => {
+                self.page = Page::Home;
+                self.plugin_view = None;
+            }
+            _ => {}
+        }
+    }
+
+    /// The focus targets of the plugin view on screen, in draw order. Empty while the view loads,
+    /// when the hub could not render it, and when the plugin marked nothing focusable.
+    fn plugin_focus_order(&self) -> Vec<hes_shell::plugin_view::FocusNode> {
+        self.plugin_view
+            .as_ref()
+            .filter(|view| hes_shell::plugin_view::usable(view))
+            .and_then(|view| view.root.as_ref())
+            .map(hes_shell::plugin_view::focus_order)
+            .unwrap_or_default()
+    }
+
     /// Designer `112`: a fresh PIN entry, starting with the focus on `1`.
     fn start_pin_entry(&mut self, then_enable: bool) {
         self.pin = hes_shell::lock::LockScreen::new();
@@ -3057,9 +3112,13 @@ impl Render for Shell {
         }
         // One `shell:focus` line per focus change, initial focus included (acceptance 3, 7, 12).
         let focus_id = self.shown_focus();
+        // 3b: a plugin view with nothing focusable has no focus to report - `kind=none` means the
+        // backend is not ready yet, so the line is simply not printed and the last one stands.
+        let silent = focus_id.is_none() && matches!(self.page, Page::PluginView { .. });
         // K-group: while the lock screen is up there is no `shell:focus` at all - and none before
         // the lock question is answered either, or a start-up that locks would print one first.
         if self.lock_checked && self.lock.is_none()
+            && !silent
             && (!self.focus_logged || self.logged_focus != focus_id)
         {
             match &focus_id {
@@ -3913,17 +3972,24 @@ impl Shell {
 
     /// F-26: a plugin's own screen - the declarative node tree from
     /// `GET /v1/plugins/<id>/view?surface=tab|widget` (D6, CONTRACT §1.7). The hub has already
-    /// substituted `{{key}}`, so every text is ready to draw.
+    /// substituted `{{key}}`, so every text is ready to draw. 3b: the node the focus sits on wears
+    /// the corner dots - the same node `shell:focus kind=plugin` names.
     fn render_plugin_view(&self, u: U, tokens: appearance::Tokens) -> Div {
         use hes_client::PluginNode;
-        let title = match &self.page {
-            Page::PluginView { plugin_id } => self
-                .plugin_view
-                .as_ref()
-                .map(|view| view.title.clone())
-                .unwrap_or_else(|| plugin_id.clone()),
-            _ => String::new(),
+        let (plugin_id, focus) = match &self.page {
+            Page::PluginView { plugin_id, focus } => (plugin_id.clone(), *focus),
+            _ => (String::new(), None),
         };
+        let title = self
+            .plugin_view
+            .as_ref()
+            .map(|view| view.title.clone())
+            .unwrap_or(plugin_id);
+        // The focused node's id, read out of the same order the keys step through, so the mark on
+        // screen and the `item=` of the focus line cannot drift apart.
+        let focused = focus.and_then(|index| {
+            self.plugin_focus_order().get(index).map(|node| node.id.clone())
+        });
         let mut column = div()
             .flex_1()
             .flex()
@@ -3947,7 +4013,7 @@ impl Shell {
                     .text_color(rgb(tokens.danger_ink))
                     .child(reason.clone()),
                 None => match &view.root {
-                    Some(root) => self.render_plugin_node(root, u, tokens),
+                    Some(root) => self.render_plugin_node(root, focused.as_deref(), u, tokens),
                     None => div()
                         .mt(u.px(24.0))
                         .text_size(u.px(metrics::CARD_SUB_SIZE))
@@ -3962,10 +4028,17 @@ impl Shell {
     }
 
     /// One node of the plugin tree: text with the three styles, row / column / list as flex
-    /// containers, images as a placeholder box, badges and actions as chips.
+    /// containers, images as a placeholder box, badges and actions as chips. `focused` is the id of
+    /// the node the focus is on, if any.
+    ///
+    /// The tree has no card node and carries no sizes of its own: a text, a row or a column is
+    /// drawn as much room as its content needs, and the one boxed node - the image placeholder -
+    /// keeps the shell's own 16:9 card art. Nothing here is a 2:3 poster, so nothing here is
+    /// stretched into one.
     fn render_plugin_node(
         &self,
         node: &hes_client::PluginNode,
+        focused: Option<&str>,
         u: U,
         tokens: appearance::Tokens,
     ) -> Div {
@@ -3985,7 +4058,7 @@ impl Shell {
             PluginNode::Row(container) => {
                 let mut row = div().flex().flex_row().gap(u.px(18.0)).items_center();
                 for child in &container.children {
-                    row = row.child(self.render_plugin_node(child, u, tokens));
+                    row = row.child(self.render_plugin_node(child, focused, u, tokens));
                 }
                 row
             }
@@ -3995,7 +4068,7 @@ impl Shell {
                     .flex_col()
                     .gap(u.px(container.gap.map(|g| g as f32).unwrap_or(10.0)));
                 for child in &container.children {
-                    column = column.child(self.render_plugin_node(child, u, tokens));
+                    column = column.child(self.render_plugin_node(child, focused, u, tokens));
                 }
                 column
             }
@@ -4006,7 +4079,7 @@ impl Shell {
                 };
                 block = block.gap(u.px(12.0));
                 for child in &list.children {
-                    block = block.child(self.render_plugin_node(child, u, tokens));
+                    block = block.child(self.render_plugin_node(child, focused, u, tokens));
                 }
                 block
             }
@@ -4025,22 +4098,22 @@ impl Shell {
                 .text_color(rgb(tokens.badge_text))
                 .child(badge.text.clone()),
             PluginNode::Action(action) => {
-                let chip = div()
+                let mut chip = div()
                     .px(u.px(20.0))
                     .py(u.px(10.0))
                     .rounded(u.px(tokens.surface_radius))
                     .bg(rgb(tokens.surface))
                     .text_size(u.px(metrics::CARD_TITLE_SIZE))
                     .child(action.label.clone());
-                if action.focusable {
-                    // v0.1 renders plugin views but executes nothing (no POST /v1/action-plans from
-                    // here), so a focusable action is the weak bracket: focus can land on it, the
-                    // confirm key has no result.
-                    chip.relative()
-                        .children(brackets(u, tokens.focus_ring, false, tokens.focus_weak_alpha))
-                } else {
-                    chip
+                // Only the node the focus is on wears the mark (3b): the others are drawn plain.
+                // It is the weak bracket because OK on a plugin node has nothing to send this
+                // round - the confirm key has no result yet.
+                if action.focusable && focused == Some(action.id.as_str()) {
+                    chip = chip
+                        .relative()
+                        .children(brackets(u, tokens.focus_ring, false, tokens.focus_weak_alpha));
                 }
+                chip
             }
         }
     }
@@ -4048,11 +4121,18 @@ impl Shell {
     /// The focus that is on screen right now. On Home that is the row card the focus sits on; on
     /// the channel page and the poster wall the focus lives in the page itself, so the card it is
     /// on is the one to report - `shell:focus` has to follow every focus move, not just home's
-    /// (F-36: the wall moved with only a `move` sound and no line).
+    /// (F-36: the wall moved with only a `move` sound and no line). A plugin view (3b) names the
+    /// plugin in `row` and the focused node in `item`, and reports nothing while it has no
+    /// focusable node.
     fn shown_focus(&self) -> Option<FocusId> {
         match &self.page {
             Page::Children { focus, .. } | Page::PosterWall { focus, .. } => {
                 self.children.get(*focus).map(|entry| entry.focus.clone())
+            }
+            Page::PluginView { plugin_id, focus } => {
+                let node = self.plugin_focus_order();
+                let node = node.get((*focus)?)?;
+                Some(FocusId::Plugin { plugin: plugin_id.clone(), node: node.id.clone() })
             }
             _ => self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned()),
         }

@@ -192,6 +192,16 @@ mod tests {
         assert!(tab.starts_with("shell:focus kind=tab row=- item=notes t="), "got {tab}");
         let search = timeline.focus(&FocusId::Search);
         assert!(search.starts_with("shell:focus kind=search row=- item=- t="), "got {search}");
+        // 3b: a focus inside a plugin's own screen names the plugin in `row` and the focused node
+        // in `item` - the same three fields `focus_of` writes for the other kinds.
+        let plugin = timeline.focus(&FocusId::Plugin {
+            plugin: "library-tab".into(),
+            node: "node-1".into(),
+        });
+        assert!(
+            plugin.starts_with("shell:focus kind=plugin row=library-tab item=node-1 t="),
+            "got {plugin}"
+        );
         // V0.2-MERGE: one `shell:sound` line per sound, with the sound's own name.
         let sound = timeline.sound("move");
         assert!(sound.starts_with("shell:sound name=move t="), "got {sound}");
