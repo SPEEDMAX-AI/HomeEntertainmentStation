@@ -394,16 +394,24 @@ impl Hub {
         } else {
             hes_proto::SourceState::Active
         };
+        let error = if state == hes_proto::SourceState::Error {
+            source_error_copy(record, &display_name)
+        } else {
+            None
+        };
         hes_proto::SourceEntry {
             id: record.id.as_str().to_owned(),
             kind: record.connector_id.as_str().to_owned(),
             display_name,
-            config: serde_json::json!({ "root": record.location }),
+            // 只露 `root`：连接器选项里有 token / password / apiKey 这类密钥
+            // （manifest.secrets），`GET /v1/sources` 永远不带它们（v0.1 secrets 规则）。
+            config: source_config(&record.location),
             state,
             last_scan_at: record
                 .last_success_at
                 .map(|time| time.to_rfc3339_opts(SecondsFormat::Secs, true)),
             item_count: Some(record.item_count),
+            error,
         }
     }
 }
@@ -924,6 +932,37 @@ impl HubApi for Hub {
         Ok(self.summarize_source(&record))
     }
 
+    fn refresh_source(&self, id: &str) -> Result<(), hes_http::ApiError> {
+        let id = id.to_owned();
+        let source_id = hes_core::SourceId::new(&id);
+        let known = self
+            .reader
+            .sources()
+            .unwrap_or_default()
+            .into_iter()
+            .any(|record| record.id == source_id && record.enabled);
+        if !known {
+            return Err(hes_http::ApiError::new(
+                ErrorCode::NotFound,
+                format!("源不存在：{id}"),
+            ));
+        }
+        // 扫描在后台跑（WIRE：202 立刻回），扫完按结果重建首页。
+        if let Some(hub) = arc_of(self) {
+            if let Ok(handle) = tokio::runtime::Handle::try_current().map(|rt| {
+                rt.spawn(async move {
+                    let scan_hub = hub.clone();
+                    if crate::supervisor::refresh_source(scan_hub, &id).await.unwrap_or(false) {
+                        hub.rebuild_home();
+                    }
+                })
+            }) {
+                drop(handle);
+            }
+        }
+        Ok(())
+    }
+
     fn remove_source(&self, id: &str) -> Result<(), hes_http::ApiError> {
         self.writer
             .disable_source(hes_core::SourceId::new(id))
@@ -1181,6 +1220,44 @@ impl Hub {
     }
 }
 
+/// `GET /v1/sources` 里一个源的 `config`：只有 `root`，没有 `options`。
+///
+/// 选项（`token` / `password` / `apiKey` / `epgUrl` / `userId` …）住在 store 的
+/// `SourceRecord.options` 里，连接器的 `manifest.secrets` 也只为它而存在——把它原样吐给壳
+/// 就等于把凭据发给网络里的任何一台设备。
+fn source_config(location: &str) -> serde_json::Value {
+    serde_json::json!({ "root": location })
+}
+
+/// `SourceEntry.error` 的文案（V0.2-WIRE §3/§4）：壳只画 hub 给的这几句，自己不拼。
+///
+/// 直播和远端库各有一套文案（`hes-core`）；别的连接器没有这套（v0.1 的 folder/steam 出错时
+/// 壳只看到 `state: "error"`），所以回 `None`。
+fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_proto::SourceError> {
+    let stored = record.last_error.as_deref()?;
+    let items = record.item_count as usize;
+    match record.connector_id.as_str() {
+        "live" => {
+            let copy = hes_core::live_source_error_copy(display_name, items);
+            Some(hes_proto::SourceError {
+                title: copy.title.to_owned(),
+                body: copy.body,
+                action: Some(copy.action.to_owned()),
+            })
+        }
+        "jellyfin" | "emby" => {
+            let kind = hes_core::remote_error_kind_from(stored);
+            let copy = hes_core::remote_source_error_copy(display_name, kind, items);
+            Some(hes_proto::SourceError {
+                title: copy.title,
+                body: copy.body,
+                action: Some(copy.action.to_owned()),
+            })
+        }
+        _ => None,
+    }
+}
+
 /// 远端库的 `artwork` 从前是连接器给的 **key**（`remote:primary:<id>`），不是 URL。
 ///
 /// 壳不能带 token 取图、也不该自己拼 hub 的地址：投影时把它改写成
@@ -1276,6 +1353,70 @@ mod hub_probe_tests {
             HubProbe.probe("/definitely/not/here/nope.exe"),
             ProbeResult::Unsupported(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod source_entry_tests {
+    use super::{source_config, source_error_copy};
+    use hes_core::{ConnectorId, SourceId, SourceState};
+    use hes_store::SourceRecord;
+    use serde_json::json;
+
+    fn record(connector: &str, last_error: Option<&str>, item_count: u64) -> SourceRecord {
+        SourceRecord {
+            id: SourceId::new("src_1"),
+            connector_id: ConnectorId::new(connector),
+            kind: connector.to_owned(),
+            location: "http://127.0.0.1:8096".to_owned(),
+            library_kind: None,
+            // 选项里就是密钥：它绝不能被投影进 GET /v1/sources。
+            options: json!({ "token": "s3cr3t-token", "password": "hunter2", "apiKey": "k-123" }),
+            enabled: true,
+            state: SourceState::Degraded,
+            last_error: last_error.map(str::to_owned),
+            last_attempt_at: None,
+            last_success_at: None,
+            item_count,
+        }
+    }
+
+    #[test]
+    fn a_source_config_carries_root_and_nothing_that_could_be_a_secret() {
+        let projected = source_config("http://127.0.0.1:8096");
+        assert_eq!(projected, json!({ "root": "http://127.0.0.1:8096" }));
+        let text = projected.to_string();
+        for secret in ["s3cr3t-token", "hunter2", "k-123", "token", "password", "apiKey"] {
+            assert!(!text.contains(secret), "config leaked {secret}");
+        }
+    }
+
+    #[test]
+    fn a_remote_source_error_says_which_problem_it_is_and_never_quotes_the_credentials() {
+        let offline = record("jellyfin", Some("offline: http://127.0.0.1:8096 unreachable"), 12);
+        let copy = source_error_copy(&offline, "Home Jellyfin").expect("copy");
+        assert!(copy.title.contains("not answering"), "{}", copy.title);
+        assert_eq!(copy.action.as_deref(), Some("Try again"));
+
+        let refused = record(
+            "emby",
+            Some("unknown: http://127.0.0.1:8096 refused the credentials (HTTP 401)"),
+            0,
+        );
+        let copy = source_error_copy(&refused, "Home Emby").expect("copy");
+        assert!(copy.title.contains("rejected the sign-in"), "{}", copy.title);
+
+        // 老行（没有症状前缀）落回「不应答」，且文案里不出现任何选项值。
+        let legacy = record("jellyfin", Some("something went wrong"), 3);
+        let copy = source_error_copy(&legacy, "Home Jellyfin").expect("copy");
+        assert!(copy.title.contains("not answering"), "{}", copy.title);
+        for secret in ["s3cr3t-token", "hunter2", "k-123"] {
+            assert!(!copy.title.contains(secret) && !copy.body.contains(secret));
+        }
+
+        // 没有错误、或者不是这两家连接器：不给文案。
+        assert!(source_error_copy(&record("jellyfin", None, 0), "x").is_none());
+        assert!(source_error_copy(&record("folder", Some("boom"), 0), "x").is_none());
     }
 }
 

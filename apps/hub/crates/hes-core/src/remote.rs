@@ -61,6 +61,21 @@ impl RemoteErrorKind {
     }
 }
 
+/// 存进 `SourceRecord.last_error` 的前缀：`Remote { kind }` 的两种症状要靠它区分，
+/// 而 `last_error` 是一列文本（不为它加 migration）。写在这里一处，读也只读这一处。
+pub fn remote_error_tag(kind: RemoteErrorKind) -> &'static str {
+    kind.reason_code()
+}
+
+/// 从存下的错误文本认回症状；认不出（老行、别的连接器的错误）就当「对方不应答」。
+pub fn remote_error_kind_from(stored: &str) -> RemoteErrorKind {
+    let (prefix, _) = stored.split_once(": ").unwrap_or((stored, ""));
+    match prefix.trim() {
+        "unknown" => RemoteErrorKind::Unauthorized,
+        _ => RemoteErrorKind::Offline,
+    }
+}
+
 /// The copy the shell draws when a remote source errors (`SourceEntry.state == "error"`, WIRE §4
 /// and the `52-live-error` pattern). Same shape as [`crate::live_source_error_copy`].
 #[derive(Debug, Clone, PartialEq, Eq)]

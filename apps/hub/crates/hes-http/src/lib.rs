@@ -61,6 +61,9 @@ pub trait HubApi: Send + Sync + 'static {
     /// `GET /v1/sources` / `POST /v1/sources` / `DELETE /v1/sources/<id>`（WIRE §7）。
     fn sources(&self) -> hes_proto::SourcesResponse;
     fn add_source(&self, request: hes_proto::NewSource) -> Result<hes_proto::SourceEntry, ApiError>;
+    /// `POST /v1/sources/<id>/refresh`（V0.2-WIRE §3/§4）：让 hub 重拉这个源。202 立刻回，
+    /// 扫描在后台跑；源不存在或是关掉的回 404。
+    fn refresh_source(&self, id: &str) -> Result<(), ApiError>;
     fn remove_source(&self, id: &str) -> Result<(), ApiError>;
     /// `GET /v1/items/<id>`：完整条目（内部形状）。
     fn item_detail(&self, id: &str) -> Result<hes_proto::ItemDetail, ApiError>;
@@ -208,6 +211,7 @@ pub fn router(hub: Arc<dyn HubApi>) -> Router {
         .route("/v1/search", get(search))
         .route("/v1/sources", get(sources).post(add_source))
         .route("/v1/sources/{id}", axum::routing::delete(remove_source))
+        .route("/v1/sources/{id}/refresh", post(refresh_source))
         .route("/v1/items/{id}", get(item_detail))
         .route("/v1/items/{id}/children", get(item_children))
         .route("/v1/live/groups", get(live_groups))
@@ -366,6 +370,15 @@ async fn search(
         return Err(ApiError::new(ErrorCode::InvalidArgument, "q 不能为空"));
     }
     Ok(Json(state.hub.search(&query.q)))
+}
+
+/// `POST /v1/sources/<id>/refresh` -> 202：重拉这个源（52 屏的 `Try again` 走这里）。
+async fn refresh_source(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    state.hub.refresh_source(&id)?;
+    Ok(StatusCode::ACCEPTED)
 }
 
 async fn sources(State(state): State<AppState>) -> Json<hes_proto::SourcesResponse> {

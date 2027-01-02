@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use hes_connector_api::{ScanContext, SourceConfig};
+use hes_connector_api::{ConnectorError, ScanContext, SourceConfig};
 use hes_core::{ConnectorId, SourceId, SourceState};
 use hes_store::{ScanSummary, SourceRecord};
 
@@ -54,55 +54,84 @@ pub async fn refresh_all(hub: Arc<Hub>) -> bool {
 
     let mut changed = false;
     for source in sources.into_iter().filter(|source| source.enabled) {
-        let hub_for_scan = hub.clone();
-        let source_id = source.id.clone();
-        let connector_id = source.connector_id.clone();
-
-        let outcome = tokio::task::spawn_blocking(move || scan_one(&hub_for_scan, &source)).await;
-        match outcome {
-            Ok(Ok((summary, error))) => {
-                let message = error.clone();
-                let ok = message.is_none();
-                if let Err(error) = hub.writer().set_source_state(
-                    source_id.clone(),
-                    if ok {
-                        SourceState::Ready
-                    } else {
-                        SourceState::Degraded
-                    },
-                    message,
-                    ok,
-                ) {
-                    tracing::error!(%error, source = %source_id, "could not record source state");
-                }
-                if summary_changed(&summary) {
-                    changed = true;
-                }
-                tracing::info!(
-                    source = %source_id,
-                    inserted = summary.inserted,
-                    updated = summary.updated,
-                    rebound = summary.rebound,
-                    removed = summary.removed,
-                    kept_existing = summary.kept_existing,
-                    "source refreshed"
-                );
-            }
-            Ok(Err(message)) => {
-                tracing::warn!(source = %source_id, connector = %connector_id, "%message");
-                let _ = hub.writer().set_source_state(
-                    source_id,
-                    SourceState::Degraded,
-                    Some(message),
-                    false,
-                );
-            }
-            Err(error) => {
-                tracing::error!(%error, source = %source_id, "scan task failed");
-            }
-        }
+        changed |= refresh_one(&hub, &source).await;
     }
     changed
+}
+
+/// `POST /v1/sources/<id>/refresh` 的实体：只重拉这一个源（直播就是重拉 M3U/EPG，
+/// 远端库就是重扫一遍）。返回首页要不要重建；源不存在或是关掉的返回 `None`。
+pub async fn refresh_source(hub: Arc<Hub>, source_id: &str) -> Option<bool> {
+    let source = hub
+        .reader()
+        .sources()
+        .ok()?
+        .into_iter()
+        .find(|source| source.id.as_str() == source_id && source.enabled)?;
+    Some(refresh_one(&hub, &source).await)
+}
+
+/// 扫一个源并按结果更新源状态。返回首页要不要重建。
+async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> bool {
+    let hub_for_scan = hub.clone();
+    let source_id = source.id.clone();
+    let connector_id = source.connector_id.clone();
+    let source = source.clone();
+
+    let outcome = tokio::task::spawn_blocking(move || scan_one(&hub_for_scan, &source)).await;
+    match outcome {
+        Ok(Ok((summary, error))) => {
+            let message = error.clone();
+            let ok = message.is_none();
+            if let Err(error) = hub.writer().set_source_state(
+                source_id.clone(),
+                if ok {
+                    SourceState::Ready
+                } else {
+                    SourceState::Degraded
+                },
+                message,
+                ok,
+            ) {
+                tracing::error!(%error, source = %source_id, "could not record source state");
+            }
+            tracing::info!(
+                source = %source_id,
+                inserted = summary.inserted,
+                updated = summary.updated,
+                rebound = summary.rebound,
+                removed = summary.removed,
+                kept_existing = summary.kept_existing,
+                "source refreshed"
+            );
+            summary_changed(&summary)
+        }
+        Ok(Err(message)) => {
+            tracing::warn!(source = %source_id, connector = %connector_id, "%message");
+            let _ = hub.writer().set_source_state(
+                source_id,
+                SourceState::Degraded,
+                Some(message),
+                false,
+            );
+            false
+        }
+        Err(error) => {
+            tracing::error!(%error, source = %source_id, "scan task failed");
+            false
+        }
+    }
+}
+
+/// 连接器错误 → 存进 `last_error` 的文本。远端库的「不应答」和「凭证被拒」要能区分
+/// （V0.2-WIRE §4），所以 `Remote` 那一支把症状码放在前面（见 `hes_core::remote_error_tag`）。
+fn describe_error(error: ConnectorError) -> String {
+    match error {
+        ConnectorError::Remote { kind, detail } => {
+            format!("{}: {detail}", hes_core::remote_error_tag(kind))
+        }
+        other => other.to_string(),
+    }
 }
 
 /// 在阻塞线程里扫一个源。Err 是连接器级别的失败（配置错、暂时失败），
@@ -121,7 +150,7 @@ fn scan_one(hub: &Hub, source: &SourceRecord) -> Result<(ScanSummary, Option<Str
     };
     let context = ScanContext::new(config);
 
-    let candidates = connector.refresh(&context).map_err(|error| error.to_string())?;
+    let candidates = connector.refresh(&context).map_err(describe_error)?;
     // 连扫到空也算成功（`apply_scan` 会保留已有内容，`kept_existing` 会说清楚）。
     let summary = hub
         .writer()

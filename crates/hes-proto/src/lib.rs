@@ -813,6 +813,21 @@ pub struct SourceEntry {
     pub last_scan_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item_count: Option<u64>,
+    /// Why the source is in `state == "error"`, in the words the shell draws (V0.2-WIRE §3/§4:
+    /// the 52 screen). `action` is the primary button label ("Try again"); the body is never
+    /// assembled by the shell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<SourceError>,
+}
+
+/// `SourceEntry.error`: what to show when a source cannot be used. Nothing in here is a secret.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceError {
+    pub title: String,
+    pub body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 
 /// `active` / `disabled` / `error`. Removing a source marks it `disabled` - the items and the
