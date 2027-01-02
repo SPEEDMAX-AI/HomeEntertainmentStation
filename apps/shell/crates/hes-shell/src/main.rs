@@ -2576,6 +2576,11 @@ impl Shell {
         }
         // `Versions` is a real choice now: the focus walks onto a row and OK plays that version
         // with its own `offerId` (PRD §13.2).
+        //
+        // R4 #72: with no versions the page shows nothing here. The else branch printed the
+        // mock's own rail spec note (`21-item-detail.js`'s `{kind:'note'}` beside the versions
+        // list) on every detail page that has no versions - a film, a series, a podcast show, a
+        // photo album under `Photos`. It is a note to the designer, not copy for the TV.
         if !detail.versions.is_empty() {
             let mut list = div().flex().flex_col().gap(u.px(8.0)).child(
                 div()
@@ -2612,13 +2617,6 @@ impl Shell {
                 list = list.child(row);
             }
             column = column.child(list);
-        } else {
-            column = column.child(
-                div()
-                    .text_size(u.px(metrics::CARD_SUB_SIZE))
-                    .text_color(rgb(tokens.text_muted))
-                    .child("Track choice happens in the playback menu."),
-            );
         }
         div()
             .flex_1()
