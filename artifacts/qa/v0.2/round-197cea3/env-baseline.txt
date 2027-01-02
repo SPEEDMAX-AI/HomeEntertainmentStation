@@ -1,0 +1,11 @@
+=== commit lines ===
+Jan 02 04:11:25 archlinux hes-hub[2009]: hub:start t=0 commit=197cea3
+Jan 02 04:11:26 archlinux hes-shell[2031]: shell:first_frame t=192 commit=197cea3
+=== /v1/health ===
+{"ok":true,"revision":65,"version":"0.1.0"}
+=== /v1/lock ===
+{"enabled":false,"pinSet":false,"locked":false}
+=== /v1/sessions ===
+{"revision":1,"sessions":[]}
+=== /v1/sources ===
+{"revision":0,"sources":[{"id":"movies","kind":"folder","displayName":"movies","config":{"root":"/home/arch/media/movies"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":13},{"id":"src_05a184e1","kind":"live","displayName":"直播","config":{"root":"file:///home/arch/hes-fixtures/media/live/iptv.m3u"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":25},{"id":"emby","kind":"emby","displayName":"Emby","config":{"root":"http://127.0.0.1:8096"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":43},{"id":"jellyfin","kind":"jellyfin","displayName":"Jellyfin","config":{"root":"http://127.0.0.1:8097"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":43},{"id":"src_c1e6a460","kind":"live","displayName":"直播","config":{"root":"/home/arch/hes-fixtures/media/live-qa/relay.m3u"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":2},{"id":"inputs:self","kind":"inputs","displayName":"self","config":{"root":"self"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":2},{"id":"android-tv:tv-avd","kind":"android-tv","displayName":"tv-avd","config":{"root":"http://127.0.0.1:8788"},"state":"error","itemCount":11,"error":{"title":"Can’t reach tv-avd","body":"The TV did not answer on this network. Check that it is switched on and on the same network as this box.","action":"Try again"}},{"id":"steam","kind":"steam","displayName":"Steam","config":{"root":"~/hes-fixtures/steam"},"state":"active","lastScanAt":"2027-01-02T04:11:25Z","itemCount":4}]}
