@@ -144,6 +144,7 @@
 
 - **feature 开发不上验收 VM**：容器里可以随便重启、删库、重扫；VM 只验「整机才会有的行为」。
 - **VM 池的做法**：**每台用现有 qcow2 做 backing file 的 overlay**（不整盘拷，盘已 35 GB），**验收前回滚到干净快照**；`run-vm.ps1` 的参数（如 `-Disk`、内存、端口）归环境线。**当下只有 `vm-dev` 开着、`vm-qa` 先关着**：宿主 31.1 GB，VM 全关时可用约 16 GB，Docker WSL 上限仍是默认 16 GB（`.wslconfig` 未改，等批）。**不建 `vm-dev2`、也不预留 2224**：职责已经拆成 `vm-qa`（独占验收）与 `vm-dev`（复现 + 试装）两台，第三台现在没有对应职责；「QA 窗口与复现撞车」才需要它，而且 **B 的 headless 下沉后 VM 用量还会降**。**触发条件**：撞车且下沉后仍紧 → 从 golden overlay 现起一台（≈ 3 分钟）。**同一时间只开一台 VM**（除非 `.wslconfig` 把 Docker 上限压到 8 GB）；`vm-qa` 的 12GB 配置保持不变。
+- **“干净”要读出来，不是推出来（2027-01-03，R4 #21 那次教训）**：`vm-qa` 交还或起机后声称干净，必须**读** `~/.local/share/hes/lock.json`（应不存在）与 `GET /v1/lock`（应为 `{enabled:false,pinSet:false,locked:false}`），再看 `/v1/sessions` 为 `[]`、无 mpv 进程与残留 `lock.json`；**只读 SSH banner 不算检查**（环境线那次把带残留 PIN 的 overlay 当干净交了出去，QA 装完开机直接卡在 PIN 屏）。用 `--reset-lock` 装的话要写明残留 PIN 已备份为 `lock.json.leftover`。**这些只是读状态、不驱动不配置，不违反规则 10**。
 - **GPU 路是共用的**：dev 容器的 GPU 通路（`/dev/dxg` + `/usr/lib/wsl`，`nvidia-smi` 看得见卡，CUDA）后续也给模型训练 / 推理用；**只装 `--gpus all` 在 Docker Desktop 上拿不到 `/dev/nvidia*`，要挂 `/usr/lib/wsl`**。
 - **“整机才知道”现在只剩这些**：会话启动、PAM 锁屏、休眠唤醒、真手柄（XInput）、Steam / mpv、AVD-in-VM、4K/150% 缩放、硬件视频解码（**shell 自己不解码， mpv 在 VM 上**）、整机截图。**UI 流畅度 / 动画这种不再只能靠 VM 判**（容器有宿主 GPU 了）。
 - **验收分层（B，当下执行中）**：v0.2 的 39 条里约 **20 条是纯 API/状态机/错误体/进度写入** → **QA 线出 headless 判据集**（`qa/v02/api/` 或 `tests/contract/`），**环境线接进 dev 容器一条命令**；**验收 VM 窗口只跑 6–8 条整机项**（子集见上一条）。
