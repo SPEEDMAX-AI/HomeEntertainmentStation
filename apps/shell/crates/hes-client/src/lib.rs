@@ -15,7 +15,7 @@ pub mod revision;
 pub mod snapshot;
 pub mod sse;
 
-pub use client::{ClientError, HubClient, SetLockOutcome, UnlockOutcome};
+pub use client::{ClientError, HubApiError, HubClient, SetLockOutcome, UnlockOutcome};
 // V0.2-WIRE §7.2: `ItemDetail` and its parts are `hes-proto`'s; `detail` re-exports them under the
 // names the shell already uses, so there is one definition for hub and shell.
 pub use detail::{ItemDetail, PrimaryAction, Season, Version};

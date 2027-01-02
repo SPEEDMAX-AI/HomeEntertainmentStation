@@ -150,6 +150,10 @@ enum Msg {
     /// O-12: the source the 52 dialog is about answered `GET /v1/sources` without `state ==
     /// "error"` again - the hub's own backoff brought it back without anyone pressing anything.
     SourceRecovered(String),
+    /// F-39: `POST /v1/action-plans` refused. Carries the error so 12.0·6 can show the hub's own
+    /// message (`NOT_PLAYABLE`, `SESSION_CONFLICT`, an unknown `offerId`) instead of the generic
+    /// "this file's format" sentence.
+    PlanFailed(hes_client::ClientError),
     Notice(String),
 }
 
@@ -916,6 +920,14 @@ impl Shell {
                 } else {
                     self.notice = Some(text);
                 }
+            }
+            Msg::PlanFailed(error) => {
+                // F-39: 12.0·6 carries the hub's own words when it sent any; the generic sentence
+                // is only for a failure that carried none (unreachable, 5xx, unreadable).
+                let (title, body) = hes_shell::failure::plan_failure_copy(&error)
+                    .unwrap_or_else(|| (ERROR_TITLE.to_string(), ERROR_BODY.to_string()));
+                self.page = Page::Error { title, body };
+                // The focus never moved, so closing the page puts the user back on their card.
             }
             Msg::Art { url, path } => {
                 self.art.insert(url, path);
@@ -1717,7 +1729,7 @@ impl Shell {
         let inbox = self.inbox.clone();
         std::thread::spawn(move || match client.request_plan(&item_id, &action, None) {
             Ok(plan) => push(&inbox, Msg::Plan(plan)),
-            Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+            Err(error) => push(&inbox, Msg::PlanFailed(error)),
         });
         self.page = Page::Home;
     }
@@ -1865,7 +1877,7 @@ impl Shell {
                 std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                     Ok(plan) => push(&inbox, Msg::Plan(plan)),
                     // 12.0·6: one generic sentence, no format names, only Back out.
-                    Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                    Err(error) => push(&inbox, Msg::PlanFailed(error)),
                 });
             }
             Confirm::OpenSearch => self.open_search(),
@@ -2182,7 +2194,7 @@ impl Shell {
                 std::thread::spawn(move || {
                     match client.request_plan(&item, &action, offer.as_deref()) {
                         Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                        Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                        Err(error) => push(&inbox, Msg::PlanFailed(error)),
                     }
                 });
             }
@@ -2414,7 +2426,7 @@ impl Shell {
                             let inbox = self.inbox.clone();
                             std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                                Err(error) => push(&inbox, Msg::PlanFailed(error)),
                             });
                         }
                         None => self.open_item_children(&item),
@@ -2541,7 +2553,7 @@ impl Shell {
                             let inbox = self.inbox.clone();
                             std::thread::spawn(move || match client.request_plan(&item, &action, None) {
                                 Ok(plan) => push(&inbox, Msg::Plan(plan)),
-                                Err(_) => push(&inbox, Msg::Notice(ERROR_TITLE.to_string())),
+                                Err(error) => push(&inbox, Msg::PlanFailed(error)),
                             });
                         }
                         // An album or an artist inside a group page opens its own children.
@@ -4413,13 +4425,17 @@ impl Shell {
                             .child(title),
                     ),
             )
-            .child(
-                div()
-                    .mt(u.px(18.0))
-                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
-                    .text_color(rgb(tokens.text_secondary))
-                    .child(body),
-            )
+            // F-39: when the hub's message is already one sentence there is nothing to put
+            // underneath it, so no empty line is drawn.
+            .when(!body.is_empty(), |el| {
+                el.child(
+                    div()
+                        .mt(u.px(18.0))
+                        .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                        .text_color(rgb(tokens.text_secondary))
+                        .child(body),
+                )
+            })
             .child(
                 div()
                     .mt(u.px(34.0))
