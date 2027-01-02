@@ -1,0 +1,73 @@
+// Frame fixture - data only. No markup, no classes, no sizes.
+//
+// 50-live-rows: HomeRow.kind = LIVE - one row per group, Favourites and Recent
+// first, then a playlist group. A card is a channel: no poster art, so the art
+// box carries the channel number the hub sends (live.number) and a stroked TV
+// glyph. The second line is the hub's now, the bar its progress. Every row ends
+// in its viewAll card, which opens that group's channels (51).
+//
+// Card props asked for by this frame beyond 01-home's template (see
+// ../DEMAND-l.md): `icon` for the art box, `number` for the channel number, and
+// `noEpg` for a channel the hub has no programme for - its card keeps its place,
+// loses the bar and dims its second line.
+export default {
+  id: '50-live-rows',
+  documentTitle: 'v0.2 · 50 Live rows',
+  view: 'rows',
+  sheets: ['live'],
+  caption: {
+    tag: 'SPEC',
+    num: 'v0.2 · 50',
+    name: 'Live rows',
+    note: "HomeRow.kind = LIVE: one row per group. Card = channel, second line is the hub's now, the bar is its progressMs. Favourites and Recent first.",
+  },
+  screen: {
+    // Three live rows plus the channel sub-line need the tighter scroller
+    // live.css gives `.screen.live-home`, or the third row's second line lands
+    // under the caption strip.
+    variant: 'live-home',
+    topBar: {
+      wordmark: 'Station',
+      search: {},
+      settings: {},
+      net: { online: true },
+      clock: '21:15',
+    },
+    rows: [
+      {
+        title: 'Favourites',
+        meta: 5,
+        pill: 'Live · one row per group · viewAll card ends each row',
+        cards: [
+          { variant: 'lv', icon: 'tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55, focus: true, flag: 'Focus' },
+          { variant: 'lv', icon: 'tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
+          { variant: 'lv', icon: 'tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
+          { variant: 'lv', icon: 'tv', number: 31, title: 'Nature HD', sub: 'Rivers of the north', progress: 72 },
+          { variant: 'va', icon: 'chevron-right', title: 'All 5' },
+        ],
+      },
+      {
+        title: 'Recent',
+        meta: 4,
+        cards: [
+          { variant: 'lv', icon: 'tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
+          { variant: 'lv', icon: 'tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55 },
+          { variant: 'lv', icon: 'tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
+          { variant: 'va', icon: 'chevron-right', title: 'All 4' },
+        ],
+      },
+      {
+        title: 'News',
+        meta: 42,
+        cards: [
+          { variant: 'lv', icon: 'tv', number: 2, title: 'World Desk', sub: 'Europe tonight', progress: 45 },
+          { variant: 'lv', icon: 'tv', number: 3, title: 'Harbour News', sub: 'Tonight at six', progress: 63 },
+          // The hub sent no programme for this one: no bar, and the second line says so.
+          { variant: 'lv', icon: 'tv', number: 4, title: 'Weather Now', sub: 'No programme info', noEpg: true },
+          { variant: 'lv', icon: 'tv', number: 5, title: 'Money Hour', sub: 'Markets close', progress: 20 },
+          { variant: 'va', icon: 'chevron-right', title: 'All 42' },
+        ],
+      },
+    ],
+  },
+};
