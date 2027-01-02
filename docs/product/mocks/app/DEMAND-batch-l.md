@@ -1,10 +1,12 @@
 # Batch `l` — demand list against the frozen API (frames 40, 42, 50, 51, 53)
 
 **Status (API.md §9, family ownership).** All five frames batch l is responsible
-for export at **0 differing pixels** on `design/mocks-react` @ `ec748bf` (writer's
-registration-by-file + shared backlog). Batch l owns `liveGroup` (51) and
-`livePlaying` (53); 40, 42 and 50 ride on the writer's `Card` icon-art variant,
-`rows` `page` / `hint` and `Hint` / `PageTitle`, and needed no shared edit.
+for export at **0 differing pixels** on `origin/design/screens-2` @ `26cfc72`, the
+integration tip (registration by file + shared backlog + the live bar, with the other
+families merged). Batch l owns `liveGroup` (51) and
+`livePlaying` (53); 40, 42 and 50 ride
+on the writer's `Card` icon-art variant, `rows` `page` / `hint` and `Hint` /
+`PageTitle`, and needed no shared edit.
 
 ```
 node scripts/export.mjs 40-smart-home 42-nas-library 50-live-rows 51-live-channels 53-live-playing
@@ -24,23 +26,18 @@ node scripts/export.mjs 40-smart-home 42-nas-library 50-live-rows 51-live-channe
 | fixtures | `src/fixtures/40,42,50,51,53-*.js` |
 
 No new stylesheet and no glyph of its own: both live frames link `live.css` from
-`sheets`, which already owns `.lv-ch` / `.lv-bar` / `.lv-shade` / `.lv-on-air` /
-`.lv-strip`. `LiveGroupView` reuses the shared `PageTitle` and `Hint`; `ChannelRow`
-and `Card` take focus the same way, `focus: { id, flag }` (API §2 as landed in
-`01-home.js` and `Card.jsx`).
-
-**One open naming question for the design line:** API §8 A1 withdrew the object form of
-`focus` in favour of `focus: true` plus a sibling `flag`, but the landed `Card.jsx`
-(and `01-home.js`, and the batch-a fixtures) read `focus?.flag` only — a sibling
-`flag` is not in `Card`'s destructuring, so a fixture written to A1 renders brackets
-with no pill. Batch l's fixtures follow the landed code. Either A1 is reworded to
-match, or `Card` takes the sibling `flag` and all four of my row fixtures switch in
-one line each.
+`sheets`, which already owns `.lv-ch` / `.lv-shade` / `.lv-on-air` / `.lv-strip`.
+`LiveGroupView` reuses the shared `PageTitle` and `Hint`, `ChannelRow` the shared
+`ProgressBar kind: 'live'`, and `ChannelRow` and `Card` take focus the same way,
+`focus: { id, flag }` (API §8 A1).
 
 ---
 
-Base: `design/mocks-react` @ `ec748bf` (the stage-0 writer's registration-by-file +
-shared backlog). Fixtures on the frozen contract:
+Base: `origin/design/screens-2` @ `26cfc72`, the integration tip. The branch carries
+batch l's files only: the writer's export retry (`stage0` `9558a4a`) is not in
+`screens-2` yet and was dropped in the rebase rather than carried on a worker branch,
+and the tip's placeholder `53-live-playing.js` (`screen.live`) is replaced by batch
+l's, which `LivePlayingView` reads. Fixtures on the frozen contract:
 
 | frame | fixture | `view` | `sheets` | screen variant | owner / state |
 | --- | --- | --- | --- | --- | --- |
@@ -117,7 +114,7 @@ must agree on, recorded here so the pass-3 implementation is checkable:
 | `channelrow` (51) | `.lv-ch`, `.n`, `.name`, `.lv-now` (`.t`, `.at`, `.lv-bar`), `.lv-next` (`.lbl`, `.t-can`, `.at`), `.lv-none` |
 | `ProgressBar` in the now column (51) | `.lv-bar` + `<i style="width: 55%">` |
 
-## 4. Settled on `ec748bf` — and what is left
+## 4. Settled by the frozen API and the landed backlog — and what is left
 
 All six items raised at the freeze are answered by the landed code, and every one of
 my five frames exports at 0 diff:
@@ -131,17 +128,17 @@ my five frames exports at 0 diff:
 6. **42's pass** — it is `rows` + `screen.page` + `screen.hint` on this base and exports
    at 0 diff through `PageTitle` / `Hint`, so it ships with the rows view.
 
-Two things batch l still has open:
+Nothing is open against the API any more:
 
-- **`ProgressBar` `kind: 'live'`** (API §4) is not landed; `ChannelRow` draws the
-  `.lv-bar` markup itself, which is why 51 is at 0 diff today. Asked the writer to
-  add it so the deferred B look (the bar's fill) has one owner; when it lands the
-  change here is one line in `ChannelRow.jsx`. Not blocking.
-- **`focus` shape — A1 against the landed code.** API §8 A1 withdrew the object form,
-  but `Card.jsx`, `rows.jsx` and `01-home.js` all read `focus: { id, flag }`, and
-  `Card` does not destructure a sibling `flag`. My fixtures (40, 42, 50, 51) use the
-  object form the code implements; if A1 is meant to win, `Card` needs the sibling
-  `flag` and the four fixtures change in one line each.
+- **`ProgressBar kind: 'live'`** landed with the live bar (`0103b7e` / `3c865fa`) — `ChannelRow` now renders the
+  shared `ProgressBar` with `kind: 'live'` and carries no bar markup of its own. The
+  sheet's fill reads `--progress-fill`, so the deferred B look is one token edit for
+  every bar on every frame.
+- **`focus: { id, flag }`** is what API §8 A1 says on `d575b20` and later ("there is
+  no standalone `flag` prop") and what `Card`, `rows.jsx` and `01-home.js` implement.
+  An earlier copy of A1 said the object form was withdrawn; that was the pre-A1 text
+  and no longer applies. My four row fixtures were written to that older text and now
+  use the object form like everyone else; 51's `ChannelRow` takes the same shape.
 
 Also worth recording: the live channel glyph id is **`live-tv`**, not `tv` — `tv` is
 the device row glyph the settings frames use and the two SVGs differ (stroke-width 1.6
@@ -167,24 +164,43 @@ vs 1.8, rect 3/5/18/12 vs 2.5/5/19/12.5). 50's fixture uses `live-tv`.
 
 ## 6. What was checked on this branch
 
-- On `ec748bf`, with no shared edit and no temporary patch (the views register by
-  file, so `LiveGroupView.jsx` / `LivePlayingView.jsx` need nothing from anyone):
+- On `origin/design/screens-2` @ `26cfc72`, no shared edit, nothing temporary:
 
   ```
-  node scripts/export.mjs 40-smart-home 42-nas-library 50-live-rows 51-live-channels 53-live-playing
+  node scripts/export.mjs                       # every fixture in the tree
+  01-home-offline   differing pixels 0 of 2073600, max channel delta 0
+  01-home           differing pixels 0 of 2073600, max channel delta 0
+  02-same-title     differing pixels 0 of 2073600, max channel delta 0
+  03-no-sources     differing pixels 0 of 2073600, max channel delta 0
+  04-game-states    differing pixels 0 of 2073600, max channel delta 0
+  22-videos-empty   differing pixels 0 of 2073600, max channel delta 0
   40-smart-home     differing pixels 0 of 2073600, max channel delta 0
   42-nas-library    differing pixels 0 of 2073600, max channel delta 0
   50-live-rows      differing pixels 0 of 2073600, max channel delta 0
   51-live-channels  differing pixels 0 of 2073600, max channel delta 0
   53-live-playing   differing pixels 0 of 2073600, max channel delta 0
+  11 of 11 frames identical to their reference PNG
   ```
 
+  Reproduced as the full set twice in a row, and 51 / 53 / 40 re-run on their own after
+  the ProgressBar `kind: 'live'` swap.
+
+- **The one flake seen, and its fix.** In the first full-set run of that day,
+  `40-smart-home` came back `differing pixels 62 of 2073600, max channel delta 4`, box
+  `x 98..397 y 204..359` — the first poster art of *Continue watching*, i.e. an image
+  render, not a component. The writer reproduced it (one full-set run in five, the
+  flaking frame moving between runs, always ≤ 4/255 inside a poster art box) and it is
+  a rasteriser flake in the documented Chrome command. `export.mjs` at `9558a4a` now
+  renders a differing frame again — up to three attempts — before calling it a
+  regression, and prints the retry instead of swallowing it; a deterministic diff
+  still fails three times and exits 1. A frame that fails three times is real.
 - Every caption string, row title, `meta`, spec tag, card title / sub, channel number,
   time range and progress value in `40/42/50/51/53-*.html` is present in its fixture;
   card counts per row match (4/4/8, 5/3, 5/4/5, 5).
 - `id` equals the file base name; every `art` resolves in `assets.js`; no hex colour,
   `px` or `rem` in any fixture, and no colour / size / radius in either view or
-  component — `ChannelRow` and `LivePlayer` only emit class names `live.css` already
-  owns, and `LiveGroupView` reuses the shared `PageTitle` and `Hint`.
-- `git diff ec748bf..HEAD` touches only batch l's own files: the five fixtures, the two
+  component — `ChannelRow` and `LivePlayer` only emit class names `live.css` owns,
+  `LiveGroupView` reuses the shared `PageTitle` and `Hint`, and `ChannelRow` the shared
+  `ProgressBar`.
+- `git diff 26cfc72..HEAD` touches only batch l's own files: the five fixtures, the two
   view files, `components/live/` and this document.

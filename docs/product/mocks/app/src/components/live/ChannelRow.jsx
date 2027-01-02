@@ -1,4 +1,5 @@
 import { FocusRing } from '../FocusRing.jsx';
+import { ProgressBar } from '../ProgressBar.jsx';
 
 // ChannelRow - one channel of a live group (51): the number, the name, the hub's
 // now with its progress, and what is next. The row the group page is a list of.
@@ -17,8 +18,10 @@ import { FocusRing } from '../FocusRing.jsx';
 //            'Focus · OK plays'. Same shape as Card's `focus` (API.md §2); live.css
 //            places the pill above the row so it clears the number
 //
-// The four columns, the row's box, each column's type and the bar are live.css
-// `.lv-ch` … `.lv-bar`; nothing here decides a size, a colour or a radius.
+// The four columns, the row's box and each column's type are live.css `.lv-ch` …
+// `.lv-next`; the bar is the shared ProgressBar `kind: 'live'` (live.css `.lv-bar`,
+// its fill the --progress-fill token). Nothing here decides a size, a colour or a
+// radius.
 export function ChannelRow({ number, name, now, next, focus }) {
   const programme = now?.title ? now : null;
 
@@ -33,9 +36,7 @@ export function ChannelRow({ number, name, now, next, focus }) {
           <>
             <div className="t">{programme.title}</div>
             <div className="at">{programme.timeRange}</div>
-            <span className="lv-bar">
-              <i style={{ width: `${programme.progress}%` }} />
-            </span>
+            <ProgressBar kind="live" value={programme.progress} />
           </>
         ) : (
           <div className="lv-none">{now?.text}</div>
