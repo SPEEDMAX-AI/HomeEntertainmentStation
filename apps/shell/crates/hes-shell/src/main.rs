@@ -2535,22 +2535,14 @@ impl Shell {
         }
         // media.css `.wall`: six equal columns of `1fr` 64 apart, rows 26 apart, the grid 22 under
         // the heading, each poster a 2:3 art of its column. Only the rows that fit are drawn:
-        // at 1080p that is two rows of six - the mock's "6 across · 12 drawn".
-        let content_w = self.viewport_w - 2.0 * metrics::SCREEN_PAD_X;
+        // at 1080p that is two rows of six - the mock's "6 across · 12 drawn". The geometry is
+        // `hes_shell::wall`'s arithmetic (and its tests) rather than something only a screenshot
+        // could check.
         let gap_x = metrics::WALL_GAP_X;
-        let column_w = ((content_w - gap_x * (metrics::WALL_COLUMNS as f32 - 1.0))
-            / metrics::WALL_COLUMNS as f32)
-            .max(120.0);
-        let size = CardSize::poster(column_w);
-        let row_h = size.h + metrics::WALL_TITLE_H;
-        let heading_h = metrics::ROW_TITLE_SIZE + metrics::WALL_TOP;
-        let available = metrics::DESIGN_H
-            - metrics::SCREEN_PAD_TOP
-            - metrics::SCREEN_PAD_BOTTOM
-            - heading_h;
-        let visible_rows = (((available + metrics::WALL_GAP_Y) / (row_h + metrics::WALL_GAP_Y))
-            .floor() as usize)
-            .max(1);
+        let (column_w, art_h) = hes_shell::wall::card_size(self.viewport_w);
+        let size = CardSize { w: column_w, h: art_h };
+        let row_h = hes_shell::wall::row_height(self.viewport_w);
+        let visible_rows = hes_shell::wall::visible_rows(self.viewport_w);
         let total_rows = (self.children.len() + metrics::WALL_COLUMNS - 1) / metrics::WALL_COLUMNS;
         let first_row = focus / metrics::WALL_COLUMNS;
         let start_row = first_row.min(total_rows.saturating_sub(visible_rows));
@@ -4955,11 +4947,6 @@ impl CardSize {
     /// A card in a home row: 300 wide, 16:9 art - the same for every row shape, the way
     /// `01-home.html` crops a poster into the same 156 px box.
     const HOME: CardSize = CardSize { w: metrics::CARD_W, h: metrics::CARD_ART_H };
-
-    /// A poster in the wall, sized from the width its column got.
-    fn poster(column_w: f32) -> CardSize {
-        CardSize { w: column_w, h: column_w * metrics::POSTER_ASPECT }
-    }
 }
 
 /// Artwork for the detail page's poster: the same cached copy the cards use, at the poster size.
