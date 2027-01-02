@@ -1,6 +1,6 @@
 # v0.2 acceptance — write-off sheet
 
-> 状态：**窗口已关闭（2027-01-02）**。装机 `3ffd4bc`，本窗口未入新 R 单、未重装。这份表就是 v0.2 验收的 write-off：
+> 状态：**v0.2 验收窗口已关闭（2027-01-02）；之后进入 bug-fix 模式（特性冻结）**。v0.2 的 write-off 基于装机 `3ffd4bc`；R3 轮的后续读数在下面单开一节（build 不同，不混算）。这份表就是 v0.2 验收的 write-off：
 > 已证 / 未过 / 未跑 / 被阻 四类分清楚，不把未跑写成 pass。判据全文在 `docs/qa/v0.2-acceptance.md`。
 
 ## 这一版的机器信息
@@ -20,7 +20,7 @@
 | L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | linux dev + ip tv dev |
 | L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | linux dev + gpui dev |
 | L4 | 直播源失效有可读提示、旧频道还在还能播 | **pass** | `window-3ffd4bc/writeoff-run-3.md`：`relay.m3u` 移走 → refresh 202 → `state: error` + `itemCount 2` 保留 + 文案对；两条 LIVE 行仍存、`QA File Path` 仍能播（plan 200 / stop 204） | linux dev + gpui dev |
-| L5 | 一千频道不卡 | `unrun` | 本窗待跑 | linux dev + gpui dev |
+| L5 | 一千频道不卡 | **pass** | 窗口 3b on `3ffd4bc`：1000 频道 20×50、扫盘 1177 ms、`/v1/home` 中位 1 ms、28 LIVE 行 / 270 卡 / 1030 条在后、RSS 31 MB；人判无可见卡顿（`live:bulk_11` 11 次 focus 中位 172 ms）；扫尾回到基线。`artifacts/qa/v0.2/L5-live-1000/`（README + 2 张截图）。`criteria_gaps`：直播屏内 journal 间隔量不到 | linux dev + gpui dev |
 | L6 | 无节目单不造假 | **pass** | headless `L6` | ip tv dev + linux dev |
 | I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
 | I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | linux dev + ip tv dev |
@@ -61,13 +61,13 @@
 
 | 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
 |---|---|---|---|
-| `pass`（整条） | 28 | **26** | L1 L2 L3 L4 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
+| `pass`（整条） | 29 | **27** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
 | `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
-| `fail` | 1 | 0 | **W1**（F-35 / F-36） |
+| `fail` | 1 | 0 | **W1**（F-35 / F-36；见下“W1 认定”） |
 | `blocked` | 1 | 1 | K7（VM 无唤醒源） |
 | `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
-| `unrun` | 3 | 3 | **L5 S4 S5** —— v0.2 未跑，**列入下一轮必须跑**（不得默认过） |
-| **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但不收口，W3/W4 数据半但 UI 被 F-37 挡） |
+| `unrun` | 2 | 2 | S4 S5（另：G3/G5 壳侧本窗未重跑，行本身 `pass`） |
+| **转 v0.3** | **5** | — | **W1–W5** |
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
 - 第一轮：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）· G2（端到端拉起，`g-shell/`）·
@@ -86,9 +86,34 @@
 
 **读这张表要知道的保留**：
 - **R5 的 play/progress 半**已在第四轮**在安静 VM 上补跑完**（首跑与人工干预撞了而作废）。
-- **G3 / G4 / G5 的壳侧 52 对话框**本窗没重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里没有坏包条目）。
-- **L5 / S4 / S5** 窗口关了没跑 —— **v0.2 未跑，列入下一轮必须跑**（不默认过）。S5 仅观测到：
-  顶栏 tab 移动打 `shell:focus kind=tab`，但 `shell:sound name=tab` 从未响（软项不响不算错）。
+- **O-10（R3 #3，`hes-connectors/*/jellyfin.rs`）的认证：fake-transport 测试过，未对真 Jellyfin/Emby 重测**；
+  R5 “两个 testbeds 都是 null” 那条笔记早于 `a4eeb36` → **R5 保留已记录的 verdict（`pass`）并带上这个保留**。
+- **G3 / G5 的壳侧 52 对话框**在窗口 3b 未重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里
+  没有坏包条目，没编场景）；**G4 的壳侧已在窗口 3b 重跑 = `pass`**。
+- **S4 / S5 仍 `unrun`**：S4 无动作捕获（逐页动画未对 token；S6 的 `tick` 仍是早前的 `pass`）；
+  S5 观测到顶栏 tab 移动打 `shell:focus kind=tab` + `sound move`、**`sound tab` 从未响**（软项），
+  复古卡不存在。
+
+### W1 认定（2027-01-02，架构线 git 核实）
+
+`6dd66d0`（海报墙 2:3 + 页内 `shell:focus`）、`5ada7db`（首页滚行）、`d7544b6`（行横向滚）**早于 `3ffd4bc`**，
+也就是说那个 build 已带这些修复；当时量到的「≈315×590 px ≈1:1.87、墙内无 `shell:focus`」的屏幕
+**其实是顶栏 `全部影片` 的插件 tab 视图（3b 屏）**——焦点卡在 tab 上（`944d8fe` 之前）且背景是内置 mosaic 壁纸，
+不是海报墙。**两份读数都保留**：W1 在 `3ffd4bc` 上的 `fail` 不重写，只加注「量到的屏是插件 tab 视图」；
+**下窗在 R3 build 上必须从 `viewAll` 卡进墙重测 W1/W3/W4**，并用截图或 `shell:focus` 的 `kind=` 确认在哪个页；
+**F-36 / F-37 以重测结果收口**（不当分支交付）；F-35 的可复现产物是 R3 #8 `r3/wall-geometry` `2090810`
+（`wall.rs` 钉住 1:1.5 = 2:3、6 列、3 个测试）。
+
+## R3 轮（bug-fix 模式，特性冻结）
+
+| 事 | 结果 | 证据 |
+|---|---|---|
+| **headless 25/25 on R3 build** | **`origin/dev` `48d29d9`** 干净检出，**dev 容器**（`run-dev.sh up` / `check`，容器 `hes-dev-2163135060`）→ **25/25** + `cargo test apps/hub` PASS + `cargo test apps/shell` PASS，exit 0 | `artifacts/qa/v0.2/r3-container-headless/{README.md, check-48d29d9.log.txt}`（log blob sha256 `4cf50ad1…9f10`，commit `6226f65`）；**仅 API 级结论**（`mpv = /bin/true`、假设备）；**`3ffd4bc` 的 25/25 不覆盖本 build** |
+| **窗口 3b（B + C，`3ffd4bc` 上，不安装）** | **L5 `pass`** · **G4 壳侧 `pass`** · **S4 `unrun`** · **S5 `unrun`** · G3/G5 壳侧 `unrun`；无新缺陷；VM 收干净 | `artifacts/qa/v0.2/L5-live-1000/` · `window-3ffd4bc/{g4-shell, s5-tab, writeoff-run-5.md}` |
+
+**本窗的壳不含 R3 壳修复**（blank-poster / plugin-view focus / clock-contrast 在 `dev`，不在 `3ffd4bc`）→
+**窗口 3b 不算 R3 覆盖**；本轮已 gated 的壳/bin 笔（O-8、O-10、F-43、blank-poster、plugin-view focus、
+clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安装集**，**F-35 / F-36 / F-37 仍需重测**。
 
 ## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
