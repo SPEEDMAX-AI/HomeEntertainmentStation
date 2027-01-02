@@ -31,6 +31,11 @@ pub fn session_control(session_id: &str) -> String {
     format!("/v1/sessions/{session_id}/control")
 }
 
+/// V0.2-WIRE §7.2: `GET /v1/items/<id>` - the detail page's data.
+pub fn item(id: &str) -> String {
+    format!("/v1/items/{id}")
+}
+
 /// V0.2-WIRE §2: every child of an item or a row - folder browsing, the photos in an album and
 /// the channels of a live row all use this one endpoint.
 pub fn item_children(id: &str) -> String {

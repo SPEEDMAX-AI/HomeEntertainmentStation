@@ -126,6 +126,12 @@ impl HubClient {
         self.get_json(&endpoints::plugin_view(plugin_id, surface))
     }
 
+    /// `GET /v1/items/<id>` (V0.2-WIRE §7.2): what the detail page draws. A hub without the
+    /// endpoint answers 404, which is an error here - the caller treats it as "no detail".
+    pub fn item_detail(&self, id: &str) -> Result<ItemDetail, ClientError> {
+        self.get_json(&endpoints::item(id))
+    }
+
     /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the children of an item or a row. A hub that
     /// does not serve the endpoint answers 404, and the caller degrades.
     pub fn children(&self, id: &str) -> Result<ChildrenResponse, ClientError> {

@@ -74,8 +74,13 @@ enum Page {
         focus: usize,
     },
     /// V0.2-WIRE §7.1 / designer `20`: the six-column poster wall a `DISCOVERY` row's `viewAll`
-    /// opens. `LIVE` and `FILES` rows keep the single column of `Page::Children`.
-    PosterWall { focus: usize },
+    /// opens. `LIVE` and `FILES` rows keep the single column of `Page::Children`. The heading is
+    /// the row's own title and count - the same words the home row shows.
+    PosterWall {
+        title: String,
+        meta: String,
+        focus: usize,
+    },
     /// Designer `110`: the lock screen's settings - the switch and `Change PIN`, plus the hint.
     LockSettings { focus: usize },
     /// Designer `112` / `113`: entering a new PIN, then the same PIN again. `stage` 0 is `112`.
@@ -106,7 +111,13 @@ enum Msg {
     Candidates(hes_client::SourceCandidatesResponse),
     PluginView(hes_client::PluginView),
     /// V0.2-WIRE §2: the children of a row answered.
-    Children { row: String, title: String, entries: Vec<hes_shell::home::Entry>, wall: bool },
+    Children {
+        row: String,
+        title: String,
+        meta: String,
+        entries: Vec<hes_shell::home::Entry>,
+        wall: bool,
+    },
     /// The hub has no children endpoint (404): the `viewAll` card becomes one that cannot open.
     ChildrenMissing { row: String },
     /// V0.2-WIRE §6: `GET /v1/lock` answered. `None` = no answer (404 or unreachable), which is
@@ -807,10 +818,10 @@ impl Shell {
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::PluginView(view) => self.plugin_view = Some(view),
             Msg::AppearanceOptions(options) => self.appearance_options = Some(options),
-            Msg::Children { row, title, entries, wall } => {
+            Msg::Children { row, title, meta, entries, wall } => {
                 self.children = entries;
                 self.page = if wall {
-                    Page::PosterWall { focus: 0 }
+                    Page::PosterWall { title, meta, focus: 0 }
                 } else {
                     Page::Children { title, row, focus: 0 }
                 };
@@ -1009,7 +1020,7 @@ impl Shell {
             self.apply_children_control(focus, control);
             return;
         }
-        if let Page::PosterWall { focus } = self.page {
+        if let Page::PosterWall { focus, .. } = self.page {
             self.apply_wall_control(focus, control);
             return;
         }
@@ -1739,25 +1750,26 @@ impl Shell {
             .find(|entry| matches!(&entry.focus, FocusId::Item { item, .. } if item == item_id))
             .map(|entry| entry.label.clone())
             .unwrap_or_default();
-        self.load_children(item_id, title, false);
+        self.load_children(item_id, title, String::new(), false);
     }
 
     /// V0.2-WIRE §2: `GET /v1/items/<rowId>/children` for the row whose `viewAll` was confirmed.
     fn open_children(&mut self, row: &str) {
         let visible = self.screen.rows.iter().find(|visible| visible.key == row);
         let title = visible.map(|visible| visible.title.clone()).unwrap_or_default();
+        let meta = visible.map(|visible| visible.meta.clone()).unwrap_or_default();
         // V0.2-WIRE §7.1: a `DISCOVERY` row's `viewAll` is the poster wall; `LIVE` and `FILES`
         // stay one column.
         let wall = matches!(
             visible.map(|visible| visible.kind),
             Some(hes_client::RowKind::Discovery)
         );
-        self.load_children(row, title, wall);
+        self.load_children(row, title, meta, wall);
     }
 
     /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the one endpoint behind `viewAll` and behind an
     /// `album` / `artist` card. A hub without it answers 404 and the card that led here is dimmed.
-    fn load_children(&mut self, id: &str, title: String, wall: bool) {
+    fn load_children(&mut self, id: &str, title: String, meta: String, wall: bool) {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         let online = self.online;
@@ -1769,6 +1781,7 @@ impl Shell {
                     entries: hes_shell::home::entries_for_items(&row_owned, &response.items, online),
                     row: row_owned,
                     title,
+                    meta,
                     wall,
                 },
             ),
@@ -1782,21 +1795,25 @@ impl Shell {
     fn apply_wall_control(&mut self, focus: usize, control: Control) {
         const COLS: usize = 6;
         let len = self.children.len();
+        let (title, meta) = match &self.page {
+            Page::PosterWall { title, meta, .. } => (title.clone(), meta.clone()),
+            _ => (String::new(), String::new()),
+        };
         match control {
             Control::Nav(Step::Left) => {
-                self.page = Page::PosterWall { focus: focus.saturating_sub(1) };
+                self.page = Page::PosterWall { title, meta, focus: focus.saturating_sub(1) };
             }
             Control::Nav(Step::Right) => {
                 if focus + 1 < len {
-                    self.page = Page::PosterWall { focus: focus + 1 };
+                    self.page = Page::PosterWall { title, meta, focus: focus + 1 };
                 }
             }
             Control::Nav(Step::Up) => {
-                self.page = Page::PosterWall { focus: focus.saturating_sub(COLS) };
+                self.page = Page::PosterWall { title, meta, focus: focus.saturating_sub(COLS) };
             }
             Control::Nav(Step::Down) => {
                 if focus + COLS < len {
-                    self.page = Page::PosterWall { focus: focus + COLS };
+                    self.page = Page::PosterWall { title, meta, focus: focus + COLS };
                 }
             }
             Control::Confirm => {
@@ -1840,13 +1857,31 @@ impl Shell {
             .gap(u.px(18.0))
             .px(u.px(metrics::SCREEN_PAD_X))
             .child(
-                div()
-                    .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.6))
-                    .font_weight(FontWeight::BOLD)
-                    .child(match &self.page {
-                        Page::PosterWall { .. } => "All".to_string(),
-                        _ => String::new(),
-                    }),
+                // The same heading a home row wears: the row's title in the row-title size, then
+                // its count in the muted small size (V0.2-WIRE §7.1: `ALL 42`).
+                {
+                    let (title, meta) = match &self.page {
+                        Page::PosterWall { title, meta, .. } => (title.clone(), meta.clone()),
+                        _ => (String::new(), String::new()),
+                    };
+                    let mut head = div()
+                        .flex()
+                        .items_center()
+                        .gap(u.px(14.0))
+                        .text_size(u.px(metrics::ROW_TITLE_SIZE))
+                        .font_weight(FontWeight::BOLD)
+                        .child(title);
+                    if !meta.is_empty() {
+                        head = head.child(
+                            div()
+                                .text_size(u.px(metrics::KIND_SIZE))
+                                .font_weight(FontWeight::NORMAL)
+                                .text_color(rgb(tokens.text_muted))
+                                .child(meta),
+                        );
+                    }
+                    head
+                },
             );
         if self.children.is_empty() {
             return column
@@ -2526,7 +2561,7 @@ impl Render for Shell {
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
-            Page::PosterWall { focus } => self.render_wall(*focus, u, tokens),
+            Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
             Page::PluginView { .. } => self.render_plugin_view(u, tokens),
