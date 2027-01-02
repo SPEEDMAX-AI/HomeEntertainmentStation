@@ -238,3 +238,13 @@ caption scrim is not in `a63e269`; shell’s tail `6706181` is code-gated and he
 `origin/dev` `0359cf38`: **R6 #3’s hub half `a4a8583` merged** (Films/Series rows, live cap, migration
 v6 `items.added_at`) — device checks: the rows on `/v1/home`, schema version 6 and non-null
 `added_at` on the older rows (shared backfill stamp → title tie-break for “newest”, expected).
+
+**Night close, `origin/dev` `28bba4e9`** — nothing installs tonight (`vm-qa` stays `a63e269`, R6 #3’s hub
+half merged-not-installed). **`待合` for the morning, final order**: **#76 tail `6706181` → #81
+`1919326` → #80 `e84f186` → #82 `13e2b2e` → `aa3e1d4` → #78 `4c7c039`**, over R6 #3’s hub half. **#78’s
+single-photo case is in `待合`** (`4c7c039`) on the manager’s ruling accepting the **`Back` chip
+bracket-only as built** (no `Focus` pill on any focused button; pills-everywhere its own row with its
+own design pass); **#80** `21` pill read-only in v0.2, **#81** search-card clamp in `mock.css`, **#82**
+`58-series-episodes` pill text, **`aa3e1d4`** the v6 backfill note. Morning window checks: the v5 → v6
+migration, `Films`/`Series` against `64-films-series-rows`, the live cap + Live TV reach, and the three
+frames (search caption scrim, single-photo inline reason + `Back` chip, music-album ring).
