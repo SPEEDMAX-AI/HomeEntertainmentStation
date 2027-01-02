@@ -1,5 +1,11 @@
 # `a63e269` — #78 ring on the Tracks chip, #77 EXIF year (1920×1080)
 
+**Provenance for the sign-off line:** the 15-screen walk was taken on **`c580cc5`**
+(`../signoff-c580cc5/` + `../recheck2-c580cc5/`). `a63e269` differs from it only in #77 and #78, so
+the walk **stands for the 13 unchanged screens** and **`a63e269` carries two delta frames**
+(`01-music-album-detail.png`, `02-photo-detail.png`). Read it as **walk on `c580cc5` +
+delta frames on `a63e269`**, not "walk on `a63e269`".
+
 **Build:** `hub:start t=0 commit=a63e269` / `shell:first_frame t=223 commit=a63e269`
 (`hes-a63e269.tgz`, sha256 `656cd175ec4d1d84ed19ddbed485279f14a13a299af0f4904c993765c6203692`;
 rollback `~/hes-backup/a63e269-20270102-123331`). Display 1920×1080; lock
