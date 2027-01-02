@@ -21,8 +21,7 @@ export default {
   screen: {
     variant: 'bare',
     topBar: null,
-    breadcrumb: 'Settings',
-    pageTitle: 'Content sources',
+    page: { kicker: 'Settings', title: 'Content sources' },
     items: [
       {
         variant: 'set-row',
@@ -31,7 +30,8 @@ export default {
         label: 'Add folder',
         sub: 'Choose from folders the hub can see',
         go: '›',
-        focus: { id: 'add-folder', flag: 'Focus' },
+        focus: true,
+        flag: 'Focus',
       },
     ],
   },

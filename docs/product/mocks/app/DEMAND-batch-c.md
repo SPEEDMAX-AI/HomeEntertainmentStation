@@ -1,101 +1,87 @@
-# Batch c — demand list, post-adjudication
+# Batch c — `settings` family (API.md §9)
 
-Frames: `15-quick-menu-confirm`, `07-movie-folders`, `07-movie-folders-empty`, `07-add-folder`.
-Branch `design/mocks-react/c` on `origin/design/screens-2` @ `a606ea5` (`eda0614` plus pass 1).
-Pass 2 (overlays + settings pages) - porting waits for pass 2's sha.
+Frames: `07-movie-folders`, `07-movie-folders-empty`, `07-add-folder`, `12-settings`,
+`12a-settings-lock`, `13-plugins`, `14-apps`, `70-android-tv-found`, `70a-settings-devices`,
+`110-lock-settings`. Branch `design/mocks-react/c` on `origin/design/screens-2` @ `d8f40cf`.
 
-Fixtures: `docs/product/mocks/app/src/fixtures/<frame>.js`, flat, shaped like `01-home.js` and
-`API.md` including §8.
+## 1. Result
 
-## 1. Settled by `API.md`
+`node scripts/export.mjs <frame>` — **10 of 10 frames, differing pixels 0 of 2073600, max
+channel delta 0**:
 
-| Phase-A ask | where it landed |
-| --- | --- |
-| bracket size on a focused `picker` / `qm-row` | §2: the host component knows it — the fixture names no ring |
-| flag anchor per host | §2: the position belongs to the host (list row 96, quick-menu row +18, …) |
-| `ListItem.icon` cannot be an element in a fixture | §4 + §8 A4: `icon: '<name>'` resolved through `icons.jsx` |
-| views | §3 + §8 A3: `settings` and `quickMenu` (`screen.behind` + `screen.quickMenu { kind: 'list' \| 'confirm', heading, rows }`) |
-| the quick-menu panel, and batch b's `layers` vs my `screen` | §8 A3: `behind`, not `launcher`, plus `quickMenu` — I matched batch b's keys |
-| caps / page title / group heading / hint | §4: `PageHead`, `Hint`, `SpecTag`; §8 A4: the group block `{ kind: 'group', title, items, hint }` inside `items` |
-| `Remove` on a source row | §8 A4: `action: { label: 'Remove' }` |
-| reference PNG baseline | §1: `design/screens-2`, the `c65c88a` PNGs |
-| asset tails, fixture location | §1 |
+```
+07-movie-folders        0      12-settings             0      14-apps                 0
+07-movie-folders-empty  0      12a-settings-lock       0      70-android-tv-found     0
+07-add-folder           0      13-plugins              0      70a-settings-devices    0
+110-lock-settings       0
+```
 
-## 2. Adjudications applied to these four fixtures
+Measured with the view registered locally (one line in `src/views/index.js`) and that line
+**reverted again before the commit** — the shared file is the writer's. Nothing else was needed:
+the family ships no stylesheet of its own, because every class these pages draw (`caps`,
+`page-title`, `group`, `set-row`, `folder`, `picker`, `switch-wrap`, `hint`, `spec-tag`, `flag`,
+`row-ico`) is already in `mock.css` / `v02.css` / `speed.css`.
 
-- **A1 focus** — all four focused rows are now `focus: { id, flag }` (ids `movies`, `add-folder`,
-  `recordings`, `cancel`), no standalone `flag` prop. **See Q-a below**: this is §8 A1 and what
-  pass-1 `Card.jsx` / `01-home.js` actually do, but the covering message said the opposite.
-- **A2 dim** — `screen.behind` carries `dimmed: true`, not `0.42`.
-- **A4 names** — `screen.behind`, `screen.quickMenu`, `quickMenu.heading` on both kinds,
-  `action: { label: 'Remove' }`, `icon: '<name>'`, the `group` block inside `items` — as written.
-- **A5 glyphs** — §4 below holds the ids and the path data for the writer.
+**Registration for the writer:** `src/views/SettingsView.jsx` -> view name `settings` (one line in
+`src/views/index.js`, or the file-drop glob when that lands).
 
-## 3. Open against `API.md`
+## 2. Files added (new files only — no shared file edited)
 
-**Q-a — A1 contradicts itself.** The message said "`focus: true` + sibling `flag` is the frozen
-shape (what you followed; the object in §2 is withdrawn)". `API.md` §8 A1 says the reverse:
-"A focused element carries `focus: { id, flag }` … there is **no standalone `flag` prop**. This is
-what pass 1 put on `Card` and `01-home.js`, and all five batch-a frames export at 0 diff with
-it." Reading the tree at `a606ea5`: `01-home.js` line 42 and pass-1 `Card.jsx` both carry
-`focus: { id, flag }`, and batch a's `03-no-sources.js` does too. I followed §8 and the shipped
-code. If the message was the intent, it is a one-line revert on four rows — tell me.
+```
+src/views/SettingsView.jsx              the view: PageHead + items (rows and groups) + hint
+src/components/settings/PageHead.jsx     kicker (.caps) + title (.page-title)
+src/components/settings/Hint.jsx         .hint, + the v02 `dev-hint` variant
+src/components/settings/SetRow.jsx       .set-row / .dev-row: icon, label, sub, go, tag, focus, weak, idle, standalone, control, action
+src/components/settings/SourceRow.jsx    .folder: label, sub, subError, focus, flag, action
+src/components/settings/PickerRow.jsx    .picker: icon, label, focus, flag
+src/components/settings/Switch.jsx       .switch-wrap + .switch(.on) — the control holds the focus
+src/components/settings/Button.jsx       .btn.btn-secondary.remove
+src/components/settings/icons.jsx        the family's row glyphs, by id
+src/components/settings/focus.js         reads the pill text from either focus shape
+src/fixtures/<10 frames>.js              the ten fixtures
+```
 
-**Q-b — `hint` shape.** §8 A4 lists `hint: { text, variant: 'dev-hint' }`. My three page hints
-out of `07-movie-folders` and `07-add-folder` are the plain `.hint` copy, exactly like batch a's
-`03-no-sources` and batch d's `07-add-folder-empty` / `13-plugins`, so they stay plain strings.
-If every `hint` must be an object, say so and I wrap them.
+Fixtures follow the frozen names: `page: { kicker, title }`, `items`, a group as
+`{ kind: 'group', title, items, hint }` inside `items`, `control: { kind: 'switch', on, focus, flag }`,
+`action: { label: 'Remove' }`, `icon: '<name>'`, `tag` for a row's spec-tag, `sheets` as the
+frame's own link list (`[]`, `['v02']`, or `['v02', 'lock']` for 110).
 
-**Q-c — `sheets: []`.** Added explicitly to all four, as batch a does, to state that these
-frames link nothing beyond `mock.css`; the template `01-home.js` at this base carries no `sheets`
-key. Tell me if the writer prefers it omitted.
+## 3. Glyphs (API.md §8 A5, §9)
 
-**Q-d — focus id scheme.** Mine are element-scoped without a prefix (`movies`, `add-folder`,
-`recordings`, `cancel`), following batch a's `add-content`. If the walkthrough wants a namespaced
-id (`source/movies`, `quick-menu/cancel`), name the scheme and I will apply it.
+All eight live in `src/components/settings/icons.jsx`, copied from the frames' own SVG with their
+per-glyph caps / joins, and drawn without `width`/`height` so `.row-ico` sizes them (26 px, 30 px
+in a `.set-row`): `folder`, `folder-plus`, `appearance`, `plug`, `apps`, `tv`, `lock`, `key`.
+Nothing to add to `icons.jsx` for this family.
 
-## 4. Glyphs for `icons.jsx` (A5)
+## 4. Two things to know at integration
 
-Both 24×24, `stroke-width 1.8`, `stroke-linecap round`, `stroke-linejoin round`, `fill none`,
-`--ink-3` inside a row:
+- **`13-plugins.js` exists on batch d's branch too**, written before §9 moved the frame to this
+  family. Theirs uses the pre-§9 names (`breadcrumb` / `pageTitle`); mine uses the frozen
+  `page: { kicker, title }` and exports at 0 diff. One of the two has to go — mine is the one that
+  matches the frozen field names.
+- **`15-quick-menu-confirm.js` is no longer on this branch.** §9 gives `quickMenu` + `stage` to
+  batch d; my Phase-A copy of that fixture is still in commit `b34de49` if it is useful to them.
 
-- **`folder`** — `<path d="M3 7h7l2 3h9v9H3z"/>` — the three `picker` rows on `07-add-folder`
-- **`folder-plus`** — the same path plus `<path d="M12 13h6M15 10v6"/>` — the `Add folder` entry
-  row on both `07-movie-folders` frames
+## 5. Focus shape — both accepted, one ruling still open
 
-My fixtures name them `icon: 'folder'` / `icon: 'folder-plus'`.
-
-## 5. Row geometry the writer needs (no fixture carries any of it)
-
-| | source row (`.folder`) | entry row (`.set-row.standalone`) | candidate row (`.picker`) |
-| --- | --- | --- | --- |
-| frames | `07-movie-folders` x2 | `07-movie-folders`, `07-movie-folders-empty` | `07-add-folder` x3 |
-| height | min 104 | min 104 | 88 |
-| top margin | 34 | 40 | 12 |
-| padding | 0 28 | 0 28 | 0 26 |
-| leading icon | none | 30 px `folder-plus`, gap 22 | 26 px `folder`, gap 16 |
-| label | 32 px serif | 28 px Instrument Sans 500 | 30 px serif |
-| second line | 20 px `--ink-2`, `--status-err-ink` for `Error` | 20 px serif `--ink-2` | none |
-| trailing | `Remove` button 62 px | `›` 24 px `--ink-3` | none |
-| bracket | `bk bk-lg` | `bk bk-lg` | `bk` |
-| flag anchor | above the row, left 0, top −36 | inside, right 96 | inside, right 26 |
-
-The quick-menu choice takes the small bracket with its flag outside the row's right edge
-(§2 `+18`). All of this is mock.css today.
+The design line's message for this pass says focus is `focus: true` + `flag`; API.md §8 A1 says
+`focus: { id, flag }` with no standalone flag prop, and that is what pass-1 `Card.jsx`,
+`01-home.js` and batch a's fixtures carry. The family's fixtures use `focus: true` + `flag` (the
+message, and batch d's `13-plugins` which this view also renders), and `settings/focus.js` reads
+either shape, so a settings fixture written either way draws the same pill. Worth one line in
+§8 either way.
 
 ## 6. Rule 4
 
-No fixture in this batch carries a colour, a font size or a radius (checked mechanically), nor a
-geometry number CSS owns. The two deferred items my frames touch are tokens now in `mock.css`
-(`--progress-fill`, `--row-surface` / `--row-border` / `--row-radius`, pass 1): **B** the four
-progress bars on `15-quick-menu-confirm` (the fixture carries `progress: 32/68/61/74`), **C** the
-framed list rows (my three `07-*` frames name the variant, never the box).
+No colour, font size or radius in any of the ten fixtures or in the family's components — the
+only inline style in the family is none at all. The deferred looks stay tokens: **B** the
+progress bar is not in this family; **C** the `.folder` box is still `--row-surface` /
+`--row-border` / `--row-radius` in `mock.css` and `SourceRow` only emits the class.
 
-## 7. Checks
+## 7. Checks run
 
-Run: `export default` + `id` == file name for all four; every caption field, the `documentTitle`
-and every text node of the four screens compared against the source `.html`. Not run: export and
-pixel diff — pass 2 has not landed (`src/views/index.js` at `a606ea5` still has `rows` only, and
-`QuickMenu` / `PageHead` / `Hint` / the two glyphs do not exist yet). Once the pass-2 sha arrives
-I port and report the differing-pixel count per frame (`node scripts/export.mjs --frame <id>`,
-§8 A6).
+- `node scripts/export.mjs` on all ten frames: 0 differing pixels each (above).
+- A script over the ten fixtures: `documentTitle`, all four caption fields, every text node of the
+  frame body (161 checks) and the `sheets` list against each frame's own `<link>` list — 0
+  problems; plus a scan for colour / size literals — none.
+- `01-home` still exports at 0 differing pixels on this tree (re-ran after `npm ci`).

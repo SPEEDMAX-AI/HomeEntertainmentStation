@@ -29,8 +29,7 @@ export default {
   screen: {
     variant: 'bare',
     topBar: null,
-    breadcrumb: 'Settings',
-    pageTitle: 'Content sources',
+    page: { kicker: 'Settings', title: 'Content sources' },
     items: [
       {
         kind: 'group',
@@ -40,7 +39,8 @@ export default {
             variant: 'folder',
             label: 'movies',
             sub: '42 items',
-            focus: { id: 'movies', flag: 'Focus · OK removes it' },
+            focus: true,
+            flag: 'Focus · OK removes it',
             action: { label: 'Remove' },
           },
           {

@@ -24,10 +24,9 @@ export default {
   screen: {
     variant: 'bare',
     topBar: null,
-    breadcrumb: 'Settings › Content sources',
-    pageTitle: 'Add folder',
+    page: { kicker: 'Settings › Content sources', title: 'Add folder' },
     items: [
-      { variant: 'picker', icon: 'folder', label: 'recordings', focus: { id: 'recordings', flag: 'Focus' } },
+      { variant: 'picker', icon: 'folder', label: 'recordings', focus: true, flag: 'Focus' },
       { variant: 'picker', icon: 'folder', label: 'downloads' },
       { variant: 'picker', icon: 'folder', label: 'series' },
     ],
