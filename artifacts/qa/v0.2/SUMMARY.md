@@ -19,7 +19,7 @@
 | L1 | 首页有 `LIVE` 行、一组一行、去重 | **pass** | headless `L1`（`3ffd4bc`）+ `L1-live-row/` | ip tv dev + linux dev |
 | L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | linux dev + ip tv dev |
 | L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | linux dev + gpui dev |
-| L4 | 直播源失效有可读提示、旧频道还在还能播 | `unrun` | 本窗待跑 | linux dev + gpui dev |
+| L4 | 直播源失效有可读提示、旧频道还在还能播 | **pass** | `window-3ffd4bc/writeoff-run-3.md`：`relay.m3u` 移走 → refresh 202 → `state: error` + `itemCount 2` 保留 + 文案对；两条 LIVE 行仍存、`QA File Path` 仍能播（plan 200 / stop 204） | linux dev + gpui dev |
 | L5 | 一千频道不卡 | `unrun` | 本窗待跑 | linux dev + gpui dev |
 | L6 | 无节目单不造假 | **pass** | headless `L6` | ip tv dev + linux dev |
 | I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
