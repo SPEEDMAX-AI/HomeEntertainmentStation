@@ -6,7 +6,7 @@ import { RowHead } from '../components/RowHead.jsx';
 import { ActionButton } from '../components/detail/ActionButton.jsx';
 import { Chip } from '../components/detail/Chip.jsx';
 import { EpisodeRow } from '../components/podcast/EpisodeRow.jsx';
-import { ThumbTile } from '../components/media/ThumbTile.jsx';
+import { asset } from '../assets.js';
 
 // podcast-show - the `podcast-show` view (frame 55, v0.2 · 55 Podcast show): one
 // show's page - 1:1 cover, title and byline line, description, the one primary
@@ -17,14 +17,14 @@ import { ThumbTile } from '../components/media/ThumbTile.jsx';
 // `.detail-meta`, `.detail-overview`, `.actions`, `.seasons`, `.eps-head`,
 // `.ep-list` are media.css and `ActionButton` / `Chip` are the detail family's.
 // Two things differ, and both are the item, not a restyle: the cover is square
-// (`.art.sq`, a thumbnail tile like the music sleeves) and there is no rail - a
-// podcast has no versions to list.
+// (`.art.sq`, a 1:1 stand-in crop - the same cover the card on 54 carries) and
+// there is no rail - a podcast has no versions to list.
 //
 // It reads a fixture's `screen`:
 //   variant   extra `.screen` classes (none on 55: a show has no poster to
 //             veil, so the page is the plain launcher screen, as 34 is)
 //   topBar    TopBar props
-//   artwork   { art, sheetTile } - the show cover (media/ThumbTile.jsx)
+//   artwork   the show cover: a 1:1 crop under assets/crops (assets.js)
 //   title     the show name (.detail-title)
 //   meta[]    the byline line, joined with ` · `: the author first, then the
 //             kind, the episode count and the show's category
@@ -48,7 +48,7 @@ export default function PodcastShowView({ frame }) {
         {screen.topBar ? <TopBar {...screen.topBar} /> : null}
         <div className="pod">
           <div className="art sq">
-            <ThumbTile {...screen.artwork} />
+            <img src={asset(screen.artwork)} alt="" />
           </div>
           <div className="pod-main">
             <h1 className="detail-title">{screen.title}</h1>

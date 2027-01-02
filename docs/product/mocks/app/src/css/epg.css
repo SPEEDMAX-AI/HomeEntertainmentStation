@@ -7,10 +7,15 @@
 
 /* the page title's review pill: the rule smart-home.css owns for 42 is not
    loaded here, so this page places its own (scoped to .epg-head, never
-   .page-title alone, so 42 keeps its own pill) */
+   .page-title alone, so 42 keeps its own pill).
+   `letter-spacing: 0` is not a placement: a pill inside a 52 px `.page-title`
+   inherits that title's -0.03 em tracking, which at 15 px is wide enough to
+   close the word spaces - the pill read 'Guidegrid·5channels×2hours·14programmes'.
+   The one-line fix belongs in the shared `.spec-tag` (mock.css), which cannot be
+   touched from here; this keeps 63's own pill readable until it lands. */
 .epg-head { position: relative; }
 .epg-head .page-title { position: relative; display: inline-block; }
-.epg-head .spec-tag { left: 100%; right: auto; top: 50%; transform: translateY(-50%); margin-left: 22px; }
+.epg-head .spec-tag { left: 100%; right: auto; top: 50%; transform: translateY(-50%); margin-left: 22px; letter-spacing: 0; }
 
 /* one grid for the whole guide: the channel column and then the slots. The slot
    count is the fixture's (`--epg-slots`), the channel column and the gaps are

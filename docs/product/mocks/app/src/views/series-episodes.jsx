@@ -4,8 +4,8 @@ import { Screen } from '../components/Screen.jsx';
 import { TopBar } from '../components/TopBar.jsx';
 import { PageTitle } from '../components/PageTitle.jsx';
 import { RowHead } from '../components/RowHead.jsx';
-import { Chip } from '../components/detail/Chip.jsx';
 import { EpisodeRow } from '../components/podcast/EpisodeRow.jsx';
+import { SeasonTabs } from '../components/podcast/SeasonTabs.jsx';
 
 // series-episodes - the `series-episodes` view (frame 58, v0.2 · 58 Series
 // episodes): one season of a series as a page of its own - the series name and
@@ -17,17 +17,18 @@ import { EpisodeRow } from '../components/podcast/EpisodeRow.jsx';
 // four episode rows and no more, because the hero above them and the caption
 // strip below leave no taller a list. This page is where the longer list goes,
 // so it keeps 21's parts rather than inventing new ones - `.page-title` and
-// `.detail-meta` for the head, the detail family's `Chip` for the season
-// selector (`.seasons`), `RowHead` over the list (`.eps-head`) and media.css
-// `.ep` rows (`.ep-list`) drawn by podcast/EpisodeRow.jsx, the row 55 uses for a
-// podcast's episode group, which is where the played mark comes from.
+// `.detail-meta` for the head, this family's `SeasonTabs` for the season
+// selector (the launcher's tab skin, podcast/SeasonTabs.jsx), `RowHead` over the
+// list (`.eps-head`) and media.css `.ep` rows (`.ep-list`) drawn by
+// podcast/EpisodeRow.jsx, the row 55 uses for a podcast's episode group, which
+// is where the played mark comes from.
 //
 // It reads a fixture's `screen`:
 //   variant   extra `.screen` classes (none on 58)
 //   topBar    TopBar props (see TopBar.jsx)
 //   page      PageTitle props - the series name
 //   meta[]    the byline line, joined with ` · `, as 21 writes it
-//   seasons   Chip props (`label`, `active`): the season selector, >1 season
+//   seasons   SeasonTabs props (`label`, `active`): the season tabs, >1 season
 //   episodes  { head: RowHead props, items: EpisodeRow props[] } - one season's
 //             episodes. `played: true` is a watched episode (quiet title and the
 //             check), `progress` the one left part-way, and the row that holds
@@ -46,9 +47,7 @@ export default function SeriesEpisodesView({ frame }) {
             <Fragment key={part}>{index > 0 ? <span className="sep">·</span> : null}{part}</Fragment>
           ))}
         </div>
-        <div className="seasons">
-          {(screen.seasons ?? []).map((season) => <Chip key={season.label} {...season} />)}
-        </div>
+        <SeasonTabs seasons={screen.seasons} />
         <section className="row">
           <div className="eps-head">
             <RowHead title={episodes.head.title} meta={episodes.head.meta} specTag={episodes.head.specTag} />

@@ -13,15 +13,17 @@
 // is this frame's own row: RowHead props plus a ShowCard per entry
 // (components/podcast/ShowCard.jsx).
 //
-// A show has no cover art in this repo, so its cover is one tile of a wallpaper
-// sheet already in it: `sheetTile` is the column 0-5 the frame cuts out
-// (media/ThumbTile.jsx), the same stand-in the album sleeves on 31/32 use.
-// `progress` is the hub's 0-100 for how far through the show you are - played
-// progress, not an episode count; `sub` carries the author and the count.
-// Focus is `{ id, flag }` on the first show (API.md §8 A1).
+// A show has no cover art in this repo, so its cover is a 1:1 stand-in crop:
+// 'crops/1x1-*.jpg', cut by assets/crops/make-crops.py from a 6x2 wallpaper
+// sheet the repo already ships. The crop carries the square the slot asks for,
+// so the card draws it like any other picture - no tile offset, no
+// `objectPosition`. `progress` is the hub's 0-100 for how far through the show
+// you are - played progress, not an episode count; `sub` carries the author and
+// the count. Focus is `{ id, flag }` on the first show (API.md §8 A1).
 //
-// sheets: `media-playback` for the tile crop, `live` for the viewAll box that 50
-// ends its rows with (`.va-art` / `.va-ico` live there today).
+// sheets: `live` for the viewAll box that 50 ends its rows with (`.va-art` /
+// `.va-ico` live there today), `media-playback` for the row head's review pill
+// (`.row-head` / `.spec-tag`) - the sheet the media pages link.
 export default {
   id: '54-podcast-shows',
   documentTitle: 'v0.2 · 54 Podcasts',
@@ -61,8 +63,7 @@ export default {
       cards: [
         {
           id: 'show-the-slow-signal',
-          art: 'wallpapers/original-2.jpg',
-          sheetTile: 1,
+          art: 'crops/1x1-original-2.jpg',
           title: 'The Slow Signal',
           sub: 'Nadia Okonjo · 128 episodes',
           progress: 38,
@@ -70,23 +71,20 @@ export default {
         },
         {
           id: 'show-harbour-notes',
-          art: 'wallpapers/original-4.jpg',
-          sheetTile: 2,
+          art: 'crops/1x1-original-4.jpg',
           title: 'Harbour Notes',
           sub: 'Tomas Berger · 64 episodes',
           progress: 12,
         },
         {
           id: 'show-field-recordings',
-          art: 'wallpapers/original-6.jpg',
-          sheetTile: 4,
+          art: 'crops/1x1-original-6.jpg',
           title: 'Field Recordings',
           sub: 'Ilse Marchetti · 41 episodes',
         },
         {
           id: 'show-the-understory',
-          art: 'wallpapers/original-3.jpg',
-          sheetTile: 5,
+          art: 'crops/1x1-original-3.jpg',
           title: 'The Understory',
           sub: 'Priya Raman · 96 episodes',
           progress: 71,

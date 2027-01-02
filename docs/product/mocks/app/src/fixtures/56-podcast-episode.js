@@ -42,9 +42,8 @@ export default {
       clock: '21:15',
     },
     episode: {
-      // the show's cover, the same tile crop 54 and 55 draw
-      art: 'wallpapers/original-2.jpg',
-      sheetTile: 1,
+      // the show's cover, the same 1:1 crop 54 and 55 draw
+      art: 'crops/1x1-original-2.jpg',
       kicker: 'Now playing',
       title: 'The bridge that nobody crosses',
       showLine: 'The Slow Signal · 14 March 2024',

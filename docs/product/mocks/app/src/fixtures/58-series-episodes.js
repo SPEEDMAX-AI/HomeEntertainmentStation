@@ -6,15 +6,16 @@
 // carries the season chips but only has room for four episode rows under its
 // hero; this is the longer list the detail page points at.
 //
-// view 'series-episodes' is src/views/series-episodes.jsx. `seasons` is the same
-// chip selector 21 draws (more than one season, one active); `episodes.head` is
-// the RowHead over the list, and `episodes.items` are EpisodeRow props - the row
-// 55 draws a podcast's episode group with, so the watched state is the same
-// `played` mark (check + quiet title) and the part-watched episode the same
-// accent bar. The hub lists ten episodes in this season; the frame draws the
-// seven that fit and says so in the head's review pill.
+// view 'series-episodes' is src/views/series-episodes.jsx. `seasons` is the
+// season selector as a strip of tabs - the launcher build's tab skin, first
+// season active (podcast/SeasonTabs.jsx); `episodes.head` is the RowHead over
+// the list, and `episodes.items` are EpisodeRow props - the row 55 draws a
+// podcast's episode group with, so the watched state is the same `played` mark
+// (check + quiet title) and the part-watched episode the same accent bar. The
+// hub lists ten episodes in this season; the frame draws the seven that fit and
+// says so in the head's review pill.
 //
-// The one focus ring is on S02E05, the first episode not yet watched: focus is
+// The one focus ring is on S01E05, the first episode not yet watched: focus is
 // `{ id, flag }` on the row that draws it (API.md §8 A1), row-scoped as the
 // content's identity is.
 //
@@ -40,31 +41,30 @@ export default {
       clock: '21:15',
     },
     page: { title: 'Northern Reach' },
-    meta: ['2022', 'Series', '3 seasons', 'Drama'],
+    meta: ['2022', 'Series', '2 seasons', 'Drama'],
     seasons: [
-      { label: 'Season 1' },
-      { label: 'Season 2', active: true },
-      { label: 'Season 3' },
+      { label: 'Season 1', active: true },
+      { label: 'Season 2' },
     ],
     episodes: {
       head: {
-        title: 'Season 2',
+        title: 'Season 1',
         meta: 10,
         specTag: 'Scroll · 7 of 10 drawn · OK plays the episode',
       },
       items: [
-        { index: 'S02E01', title: 'Low Tide', duration: '48 min', played: true },
-        { index: 'S02E02', title: 'The Ferryman', duration: '51 min', played: true },
-        { index: 'S02E03', title: 'Salt and Timber', duration: '46 min', progress: 62 },
-        { index: 'S02E04', title: 'The Long Night', duration: '54 min' },
+        { index: 'S01E01', title: 'Low Tide', duration: '48 min', played: true },
+        { index: 'S01E02', title: 'The Ferryman', duration: '51 min', played: true },
+        { index: 'S01E03', title: 'Salt and Timber', duration: '46 min', progress: 62 },
+        { index: 'S01E04', title: 'The Long Night', duration: '54 min' },
         {
-          index: 'S02E05',
+          index: 'S01E05',
           title: 'North of the Line',
           duration: '49 min',
-          focus: { id: 'season-2/s02e05', flag: 'Focus' },
+          focus: { id: 'season-1/s01e05', flag: 'Focus' },
         },
-        { index: 'S02E06', title: 'What the Water Took', duration: '52 min' },
-        { index: 'S02E07', title: 'The Quiet Coast', duration: '45 min' },
+        { index: 'S01E06', title: 'What the Water Took', duration: '52 min' },
+        { index: 'S01E07', title: 'The Quiet Coast', duration: '45 min' },
       ],
     },
   },
