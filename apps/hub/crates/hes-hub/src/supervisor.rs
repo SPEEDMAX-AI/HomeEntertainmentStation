@@ -47,6 +47,79 @@ pub fn apply_config_sources(hub: &Hub, decls: &[SourceDecl]) {
     }
 }
 
+/// The source ids the last startup declared through config (R4 #48): `[[sources]]` plus the
+/// device sources `[[devices]]` produces. Kept next to the database - one small bookkeeping
+/// list, no schema migration.
+const DECLARED_SOURCES_FILE: &str = "config-sources.json";
+
+/// Reconcile the sources `hub.toml` declares against the ones the previous startup declared.
+///
+/// **The rule (R4 #48): removing a `[[sources]]` (or `[[devices]]`) entry from `hub.toml`
+/// disables that source at the next startup, and its items leave the home screen and search
+/// immediately** - a source that is no longer declared must not keep its rows on the wall until
+/// something expires. A source added through `POST /v1/sources` is never in this list, so it is
+/// untouched; a source that is still declared keeps its `enabled` value from the declaration.
+///
+/// The other halves of the rule live where they belong: `DELETE /v1/sources/<id>` disables a
+/// source and `items_for_home`/`search` already drop its rows at once; a remote library that no
+/// longer reports an item prunes it on the next successful scan; and while a remote server is
+/// unreachable its rows stay (that is the R3 acceptance criterion - an outage is not a deletion).
+pub fn reconcile_declared_sources(hub: &Hub, decls: &[SourceDecl]) {
+    let declared_now: Vec<String> = decls
+        .iter()
+        .map(|decl| decl.id.clone())
+        .chain(
+            hub.devices()
+                .source_records()
+                .into_iter()
+                .map(|record| record.id.as_str().to_owned()),
+        )
+        .collect();
+    let ledger = hub.config.data_dir.join(DECLARED_SOURCES_FILE);
+    let declared_before = read_declared_sources(&ledger);
+
+    let mut disabled: Vec<String> = Vec::new();
+    for id in &declared_before {
+        if declared_now.contains(id) {
+            continue;
+        }
+        match hub.writer().disable_source(SourceId::new(id.clone())) {
+            Ok(()) => disabled.push(id.clone()),
+            Err(error) => {
+                tracing::error!(%error, source = %id, "could not disable a removed source");
+            }
+        }
+    }
+    if let Err(error) = write_declared_sources(&ledger, &declared_now) {
+        tracing::warn!(%error, "could not record the configured sources");
+    }
+    if !disabled.is_empty() {
+        // Their items already drop out of `items_for_home` (the source is `enabled = 0`); rebuild
+        // so the rows the shell is holding lose them now, not at the next scan.
+        hub.rebuild_home();
+        hub.bus().publish_sources();
+        tracing::info!(
+            sources = ?disabled,
+            "sources removed from the config are disabled"
+        );
+    }
+}
+
+fn read_declared_sources(path: &std::path::Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    serde_json::from_str::<Vec<String>>(&text).unwrap_or_default()
+}
+
+fn write_declared_sources(path: &std::path::Path, ids: &[String]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string(ids).unwrap_or_else(|_| "[]".to_owned());
+    std::fs::write(path, text)
+}
+
 /// 一轮刷新：每个启用的源调一次连接器、写库、按结果更新源状态。返回首页要不要重建。
 pub async fn refresh_all(hub: Arc<Hub>) -> bool {
     let sources = match hub.reader().sources() {
@@ -509,6 +582,157 @@ mod tests {
                 "the source entry leaked {secret}: {text}"
             );
         }
+    }
+
+    /// R4 #48: removing a source from the config disables it at the next startup, and its items
+    /// leave the home snapshot at once - the wall does not keep a removed library's rows.
+    #[test]
+    fn a_source_removed_from_the_config_leaves_the_home_snapshot() {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        use hes_core::ItemCandidate;
+        use hes_http::HubApi;
+
+        let dir = std::env::temp_dir().join(format!("hes-hub-removal-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir.clone(),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        let decl = |id: &str| SourceDecl {
+            id: id.to_owned(),
+            connector: "folder".to_owned(),
+            location: dir.join(id).to_string_lossy().into_owned(),
+            kind: None,
+            library_kind: None,
+            options: None,
+            enabled: true,
+        };
+        let decls = vec![decl("shows-src"), decl("movies-src")];
+        apply_config_sources(&hub, &decls);
+        reconcile_declared_sources(&hub, &decls);
+
+        // One item per source, the way a scan would write them.
+        for (source, title) in [("shows-src", "Alpha"), ("movies-src", "Beta")] {
+            hub.writer()
+                .apply_scan(
+                    hes_core::ConnectorId::new("folder"),
+                    hes_core::SourceId::new(source),
+                    vec![ItemCandidate::new(
+                        format!("movie:{title}"),
+                        hes_core::ItemKind::Movie,
+                        title,
+                    )],
+                )
+                .unwrap();
+        }
+        hub.rebuild_home();
+        let titles = |hub: &std::sync::Arc<Hub>| -> Vec<String> {
+            HubApi::home(hub.as_ref())
+                .rows
+                .iter()
+                .flat_map(|row| row.items.iter().map(|item| item.title.clone()))
+                .collect()
+        };
+        let before = titles(&hub);
+        assert!(before.contains(&"Alpha".to_owned()) && before.contains(&"Beta".to_owned()), "{before:?}");
+
+        // The next startup no longer declares `movies-src`.
+        reconcile_declared_sources(&hub, &[decl("shows-src")]);
+
+        let sources = hub.reader().sources().unwrap();
+        let removed = sources.iter().find(|source| source.id.as_str() == "movies-src").unwrap();
+        assert!(!removed.enabled, "a source no longer declared is disabled");
+        let kept = sources.iter().find(|source| source.id.as_str() == "shows-src").unwrap();
+        assert!(kept.enabled, "the source that is still declared stays enabled");
+
+        let after = titles(&hub);
+        assert!(!after.contains(&"Beta".to_owned()), "the removed source's item is gone from home: {after:?}");
+        assert!(after.contains(&"Alpha".to_owned()), "{after:?}");
+        assert!(
+            hub.reader()
+                .search(&hub.profile().clone(), "Beta")
+                .unwrap()
+                .is_empty(),
+            "and out of search too"
+        );
+
+        // Idempotent: a further startup with the same config changes nothing.
+        reconcile_declared_sources(&hub, &[decl("shows-src")]);
+        assert!(hub.reader().sources().unwrap().iter().any(|source| {
+            source.id.as_str() == "movies-src" && !source.enabled
+        }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// R4 #48, the other path: a hub source disabled by `DELETE /v1/sources/<id>` loses its rows
+    /// from the home snapshot at once (`HubApi::remove_source` → `rebuild_home`).
+    #[test]
+    fn disabling_a_source_takes_its_rows_off_home_immediately() {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        use hes_core::{ItemCandidate, ItemKind};
+        use hes_http::HubApi;
+
+        let dir = std::env::temp_dir().join(format!("hes-hub-disable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir.clone(),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, std::sync::Arc::new(Bus::new())).unwrap();
+
+        hub.writer()
+            .upsert_source(SourceRecord {
+                id: SourceId::new("gone-src"),
+                connector_id: ConnectorId::new("folder"),
+                kind: "folder".to_owned(),
+                location: dir.to_string_lossy().into_owned(),
+                library_kind: None,
+                options: serde_json::Value::Null,
+                enabled: true,
+                state: SourceState::Configured,
+                last_error: None,
+                last_attempt_at: None,
+                last_success_at: None,
+                item_count: 0,
+            })
+            .unwrap();
+        hub.writer()
+            .apply_scan(
+                ConnectorId::new("folder"),
+                SourceId::new("gone-src"),
+                vec![ItemCandidate::new("movie:gone", ItemKind::Movie, "Gone")],
+            )
+            .unwrap();
+        hub.rebuild_home();
+        assert!(HubApi::home(hub.as_ref())
+            .rows
+            .iter()
+            .flat_map(|row| row.items.iter())
+            .any(|item| item.title == "Gone"));
+
+        HubApi::remove_source(hub.as_ref(), "gone-src").unwrap();
+
+        assert!(
+            !HubApi::home(hub.as_ref())
+                .rows
+                .iter()
+                .flat_map(|row| row.items.iter())
+                .any(|item| item.title == "Gone"),
+            "the row loses the disabled source's cards at once"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
