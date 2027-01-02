@@ -145,9 +145,23 @@
 
 **R4 壳-only 验收窗（2027-01-02，管理者点名、老板拍板：只做壳、紧急）——已关窗、`dev` 已释放**：发版线把 `vm-qa` 从 `3ffd4bc` 装到 `66bed7a`（**快路径** `vm-release.sh 66bed7a --vm-port 2222` → `vm-install.sh --bins ~/hes-bins-66bed7a`，**46 s** 端到端、exit 0、verify 全 PASS；回滚点 `/home/arch/hes-backup/66bed7a-20270102-063813`，上一版 `3ffd4bc` 备份仍在盘上）；**两个 `commit=`**：`hub:start t=0 commit=66bed7a` / `shell:first_frame t=1810 commit=66bed7a`。**本窗三项全 pass**（Settings 顶栏入口与 Menu 开的同一页、时钟四件不裁、F-46 控制条出现/5 s 后隐），**未量**：180/120 ms 淡入上浮本身（截图解不了亚秒动效，留在代码与 shell 单测层面）；**明确延后（deferred，不是 waived）**：行标题 #9c、headless 重跑、AVD、testbed。交还时 VM 干净：`/v1/lock {false,false,false}`、无 `lock.json`、`/v1/sessions` `[]`、无 mpv、8 源 active、`/home` 剩 6.8 G、`~/hes-bins-66bed7a` 已删。
 
-**当前状态（2027-01-02，架构线维护）**：**`origin/dev` = `4271cd8`**（#17 `9712144` → `4271cd8` 已合）（#13 `cba73b7` → `b3a1dfc`、#14 `6f3306c` → `37cfe1c`、#15 `154585e` → `3fd09f1`、#16 `5fb44d5` → `8d71b4b` 已合，全 docs/artifacts，0 产品文件）。**待合（已守门）**：#18 `65e1823`（外部视觉设计评审，只读）、#19 `e69c14c`（设计线逐条回应，含 Doto 规则改口）——两笔均 docs only。**待合（已守门）**：#20 `c65c88a`（设计线 10 分钟那版：mock.css 行标题改口 + 两份 README + 脚本重出 27 帧 PNG，docs only）。**awaited**：#21（shell 线 P1-6：字标+时钟 Doto、行标题 Instrument Sans；**先入表，等线程可达再派**）。**交付阻塞**：发版线 / QA / shell 这几条线程目前收不到消息（`cannot reconcile shared history`，统筹与我都撞上），#18/#19 的合并通知只能等它恢复或用 CLI 送达；表在 origin 上，发版线 fetch 就能看到。**R4 全表已清零**；除死 ref `origin/r3/wall-geometry` `2090810` 外，origin 上所有分支都已合进 `dev`。`vm-qa` 现装 **`66bed7a`**，回滚点 `66bed7a-20270102-063813`。**awaited：无**（#10 已取消）。**最近读数**：VM 壳-only 三项全 pass（`66bed7a`）；容器 headless **25/25** 仍是对 **`caa2113`**（含 #9c + #11，容器读数只算 API 层结论）。**下一轮（第 37 轮）欠的**：行标题检查、安装版上的 headless 重跑、AVD、testbed，以及本窗已装机但**未量**的 F-44/F-45（#3/#4）与 180/120 ms 淡入上浮本身——全记延后（deferred，不是 waived）。
+**当前状态（2027-01-02，架构线维护）**：**`origin/dev` = `4271cd8`**（#17 `9712144` → `4271cd8` 已合）（#13 `cba73b7` → `b3a1dfc`、#14 `6f3306c` → `37cfe1c`、#15 `154585e` → `3fd09f1`、#16 `5fb44d5` → `8d71b4b` 已合，全 docs/artifacts，0 产品文件）。**待合（已守门）**：#18 `65e1823`（外部视觉设计评审，只读）、#19 `e69c14c`（设计线逐条回应，含 Doto 规则改口）——两笔均 docs only。**待合（已守门）**：#20 `c65c88a`（设计线 10 分钟那版：mock.css 行标题改口 + 两份 README + 脚本重出 27 帧 PNG，docs only）。**awaited**：#21（shell 线 P1-6：字标+时钟 Doto、行标题 Instrument Sans；**先入表，等线程可达再派**）。**R5 开表**：R5 #1 awaited（设计线把 mock 集重构到共享组件，先 slice 1，见下）。**交付阻塞**：发版线 / QA / shell 这几条线程目前收不到消息（`cannot reconcile shared history`，统筹与我都撞上），#18/#19 的合并通知只能等它恢复或用 CLI 送达；表在 origin 上，发版线 fetch 就能看到。**R4 全表已清零**；除死 ref `origin/r3/wall-geometry` `2090810` 外，origin 上所有分支都已合进 `dev`。`vm-qa` 现装 **`66bed7a`**，回滚点 `66bed7a-20270102-063813`。**awaited：无**（#10 已取消）。**最近读数**：VM 壳-only 三项全 pass（`66bed7a`）；容器 headless **25/25** 仍是对 **`caa2113`**（含 #9c + #11，容器读数只算 API 层结论）。**下一轮（第 37 轮）欠的**：行标题检查、安装版上的 headless 重跑、AVD、testbed，以及本窗已装机但**未量**的 F-44/F-45（#3/#4）与 180/120 ms 淡入上浮本身——全记延后（deferred，不是 waived）。
+
 
 **由来**：fork 那次读数 `commit=unknown`（见 1e 的 caveat）与容器缺 `xdotool` 就是 #1 这两条的例子；**#1 不挡 v0.2 收口（已合）**；**#2 是部署路径变更**——**发版线在下一窗用新脚本前先读 `vm-release.sh` / `vm-install.sh --bins` 与 recipe**，且它是自选路径（archive 模式仍做回退）。
+
+## R5 — mock 集重构到共享组件（设计线；管理者 2027-01-02 点名，先 slice 1）
+
+**基线**：`origin/dev` = `d1dfa69`。**顺序：先 slice 1，不一次搬完 59 帧。**
+
+| # | 分支 | sha | 改了什么 | 守门 |
+| --- | --- | --- | --- | --- |
+| 1 | `origin/design/screens-2`（**设计线**，**待推 sha**） | awaited | **slice 1：组件集 + `01-home` 移植 + 导出路径像素对齐**——在 `docs/product/mocks/` 里建 React + Vite 应用，一个重复东西一个组件（`TopBar`、`RowHead`、`Card`、`Poster`、`ListItem`、`FocusRing`、`Dialog`、`Keypad`、`ProgressBar`），token 继续留在 design-system 的 CSS 里，59 帧最终各变一份数据 fixture（字幕/编号保留），`play.html`/`play-frames.js` 也由同一套 fixture 驱动、不再自己拷一份标记。**slice 1 只做：组件集 + 把 `01-home` 移植过去 + 脚本化 Chrome-headless 导出与当前 PNG 像素对齐**；其余 58 帧的**计划、目录布局与工时估计**先报给管理者，等它看过再搬 | 等 sha；**只 `docs/product/mocks/**`**（设计线目录，docs-only，**不动 `apps/shell`、`apps/hub`、任何 `.rs`**）；**无产品代码、不用重装**。入单时我会看：脚本化导出能跑、当前 PNG 能复现、**任何像素差异都在提交里解释**、`node_modules/` 之类生成物不入库（.gitignore 或换 lockfile 策略，提交里说清）。**验收口径（管理者定）：这是移植不是重设计** |
+
+**为什么做（管理者 2027-01-02）**：`docs/product/mocks/` 现在是 62 份手写 HTML，卡片 / 顶栏 / 行的标记在每一帧里各拷一份——所以今天的行标题规则只能靠 CSS 选择器覆盖，B/C/D/E 也被估成一天。**拆成共享组件后**这些才可能变成小改动。
+
+**留意**：这次重构**不会自动解锁 B/C/D/E**——B（进度条不用红）、C（开放列表行）、D（字号下限与删掉 `.screen.dense`）、E（token 与锁屏 102 的红色 `!`）要等组件集在之后落上去，**在那之前它们的 v0.3 归属不变**（见 R4 #19/#20）。
+
 
 ## 格式（以后每一轮照此）
 
