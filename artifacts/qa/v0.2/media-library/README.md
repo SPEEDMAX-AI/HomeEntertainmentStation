@@ -218,12 +218,14 @@ series detail + episode list, poster wall, podcast episode list, photo album det
 settings — the eight mislabelled files were removed from `signoff-c580cc5/`. The complete per-screen
 line is `R4-joint-check.md` §0f: 15 screens clean, `#61` closed on `02-01`/`03-02`, open on the build
 = **#76** caption scrim, **#77** photo year, **#78** no focus ring on an action-less detail, the
-phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `7946b0f4`: **`待合` holds four** —
-**#77 `6d8673d`** (narrowed: `DateTimeOriginal` or no year; test `only_date_time_original_counts`),
-**#79 `a8e69f0`** (design wording pass, `21-item-detail` list head `Episodes` → `Season 1  9`), **#76
-tail rule `5bb9ae2`** (design, mocks) and **#78 shell half `bd99266`** (album case — design passed the
-album shot). **Not in it:** #76’s plain shell half `dce356f` (shell’s side of the tail is a follow-up —
-no caption scrim on the next build) and **#78’s single-photo `Back` chip** (design’s chip ruling would
-leave #61’s F-39 notice unreachable; with design and the manager, shell holding). Device checks next:
-**#77** needs an EXIF-dated fixture photo (else **no year** is the correct output), **#78** shows on a
-music album detail (ring on `Tracks`), #79 and the #76 tail are mocks-only.
+phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `28b7915e` — **release merged all
+four, `待合` empty**: **#77 `6d8673d` → `1ad0009`** (EXIF `DateTimeOriginal` or no year) · **#79
+`a8e69f0` → `20de74c`** (design wording pass) · **#76 tail rule `5bb9ae2` → `759c842`** (design,
+mocks) · **#78 shell half `bd99266` → `a63e269`** (album case). Next install = the dev tip carrying
+those four: device checks **#77** (no EXIF → no year) and **#78** (music album detail rings on
+`Tracks`); **#79** and the #76 tail are mocks-only and **no caption scrim is in this build**. The
+**manager ruled option 1 for #78/#61**: the F-39 sentences sit inline in the action slot (non-
+focusable), the `Back` chip is the page’s only focus stop with OK = Back, and the dialog stays for a
+runnable item whose plan fails — **#61 stays closed**; #78 stays **partially fixed** until design
+shapes the inline reason and shell implements it. The **`21` pill**: correct it for v0.2 (read-only
+detail list), with focusable episode rows + OK-to-play recorded as a v0.3 candidate — design owns it.
