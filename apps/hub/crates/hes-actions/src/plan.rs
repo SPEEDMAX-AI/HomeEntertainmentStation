@@ -141,6 +141,13 @@ pub enum PlanEffect {
         app_id: String,
         uri: String,
     },
+    /// 复古游戏：hub 自己起模拟器前端（D8：`retroarch -L <core> <rom>`，全屏跑）。
+    /// 和 Steam 一样，起来之后就不归 hub 管，也没有播放会话。
+    LaunchRetro {
+        platform: String,
+        core: String,
+        rom: String,
+    },
     /// 这一步由另一台设备执行：hub 把它 POST 到 `<device>/d1/execute`（04 §2.5.8）。
     ExecuteOnDevice {
         device_id: String,
@@ -482,13 +489,20 @@ fn solve_game(
     req: &SolveRequest<'_>,
     game: &hes_core::GameInfo,
 ) -> Result<SolvedPlan, ActionError> {
-    // 验收 4/5：不是 ready 就是没有 plan——未安装不能顺手开始下载，
+    // 不是 ready 就是没有 plan——未安装不能顺手开始下载，
     // 下载中也不能让确认键重新触发。
     match game.runnable {
         RunnableState::Ready => {}
         RunnableState::NotInstalled => return Err(ActionError::NotInstalled),
         RunnableState::NotReady => return Err(ActionError::NotReady),
         other => return Err(ActionError::NotRunnable(other)),
+    }
+
+    // 复古游戏（V0.2，领域 07）：hub 自己起 libretro 核心（D8），不是 Steam。核心与 BIOS
+    // 在编目时就验过（`runnable == Ready` 才走到这里），这里只把连接器给的平台/核心/ROM
+    // 拼成启动步骤。
+    if let Some(retro) = &req.item.retro {
+        return solve_retro(ctx, req, game, retro);
     }
 
     let app_id = steam_app_id(req.item).ok_or_else(|| ActionError::NotPlayable {
@@ -527,6 +541,77 @@ fn solve_game(
     Ok(SolvedPlan {
         plan,
         effect: PlanEffect::LaunchSteam { app_id, uri },
+    })
+}
+
+/// 复古游戏的启动步骤（V0.2，领域 07 §2.2；D8）：`play` 步，`openWith` 说明这是交给
+/// hub 自己的模拟器跑的（A4 的「打开方式 + 原因」）。步骤里带平台、核心与 ROM，
+/// `PlanEffect::LaunchRetro` 让 executor 起 `retroarch -L <core> <rom>`。
+fn solve_retro(
+    ctx: &SolveContext<'_>,
+    req: &SolveRequest<'_>,
+    game: &hes_core::GameInfo,
+    retro: &hes_core::RetroInfo,
+) -> Result<SolvedPlan, ActionError> {
+    let item = req.item;
+    let rom = item
+        .offers
+        .iter()
+        .find(|offer| offer.action == hes_core::ActionKind::Play)
+        .map(|offer| offer.locator.clone())
+        .ok_or_else(|| ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: "这个复古游戏没有 ROM 路径".to_owned(),
+        })?;
+    let core = retro.core.clone().filter(|core| !core.trim().is_empty()).ok_or_else(|| {
+        ActionError::NotPlayable {
+            reason_code: "missing-core",
+            reason: "这个平台没有指定模拟器核心".to_owned(),
+        }
+    })?;
+
+    let now = ctx.now;
+    let plan = ActionPlan {
+        plan_id: new_plan_id(),
+        action: WireActionKind::Play,
+        item_id: item.id.as_str().to_owned(),
+        item_kind: item.kind.as_key().to_owned(),
+        issued_at: iso(now),
+        expires_at: iso(now + Duration::seconds(ctx.plan_ttl_seconds)),
+        // 启动器把进程起来之后就不归 hub 管了（同 Steam）：没有播放会话。
+        session: None,
+        steps: vec![Step {
+            id: "s1".to_owned(),
+            target: ctx.hub_device.as_str().to_owned(),
+            op: "play".to_owned(),
+            when: StepWhen::Immediate,
+            timeout_ms: 15_000,
+            params: json!({
+                "itemId": item.id.as_str(),
+                "title": item.title,
+                // A17：执行方就是这台盒子，直读本地文件（ROM 不经 hub 的 HTTP 端点）。
+                "media": { "source": "local-path", "url": rom, "kind": "rom" },
+                "platform": game.platform,
+                "core": core,
+                "openWith": {
+                    "how": "external_app",
+                    "app": "retroarch",
+                    "reason": "retro platforms run on the hub's libretro core",
+                },
+            }),
+            on_failure: None,
+        }],
+        on_step_failure: StepFailure::Abort,
+        ui: PlanUi::default(),
+    };
+
+    Ok(SolvedPlan {
+        plan,
+        effect: PlanEffect::LaunchRetro {
+            platform: game.platform.clone(),
+            core,
+            rom,
+        },
     })
 }
 
@@ -1189,5 +1274,85 @@ mod tests {
         )
         .expect("play plan");
         assert!(solved.plan.steps[0].params.get("queue").is_none());
+    }
+
+    fn retro_game_item(runnable: RunnableState) -> Item {
+        let mut item = movie_item("/roms/nes/Super Mario Bros. (World).nes");
+        item.kind = ItemKind::Game;
+        item.title = "Super Mario Bros.".into();
+        item.game = Some(GameInfo {
+            platform: "nes".into(),
+            runnable,
+            related_ids: Vec::new(),
+            last_played_at: None,
+        });
+        item.retro = Some(hes_core::RetroInfo::new(
+            "mesen",
+            hes_core::RetroState::Ready,
+            Some(hes_core::RetroState::Ready),
+        ));
+        if runnable != RunnableState::Ready {
+            item.offers.clear();
+            item.actions.clear();
+        }
+        item
+    }
+
+    #[test]
+    fn a_ready_retro_game_becomes_a_launch_step_with_platform_core_and_rom() {
+        // 领域 07 / D8：hub 自己起 `retroarch -L <core> <rom>`，不是 Steam。
+        let probe = ExtensionProbe;
+        let item = retro_game_item(RunnableState::Ready);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &state,
+                action: None,
+                device_target: None,
+                library: &[],
+            },
+        )
+        .expect("launch plan");
+
+        assert!(solved.plan.session.is_none());
+        let step = &solved.plan.steps[0];
+        assert_eq!(step.op, "play");
+        assert_eq!(step.params["platform"], "nes");
+        assert_eq!(step.params["core"], "mesen");
+        assert_eq!(step.params["media"]["url"], "/roms/nes/Super Mario Bros. (World).nes");
+        assert_eq!(step.params["openWith"]["app"], "retroarch");
+        match &solved.effect {
+            PlanEffect::LaunchRetro { platform, core, rom } => {
+                assert_eq!(platform, "nes");
+                assert_eq!(core, "mesen");
+                assert!(rom.ends_with("Super Mario Bros. (World).nes"));
+            }
+            other => panic!("unexpected effect: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_retro_game_without_a_core_gets_no_plan() {
+        // 缺核心/BIOS 在编目阶段就拒绝（领域 07 §1.3）。
+        let probe = ExtensionProbe;
+        let item = retro_game_item(RunnableState::MissingBios);
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let err = solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &state,
+                action: None,
+                device_target: None,
+                library: &[],
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+        assert_eq!(err.reason_code(), Some("missing-bios"));
     }
 }

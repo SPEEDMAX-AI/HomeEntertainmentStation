@@ -763,6 +763,7 @@ impl HubApi for Hub {
         .map_err(api_error)?;
 
         // 接管时前一个会话的进度要先落盘，不能因为换了片就把位置丢了。
+        let mut replaced_session: Option<SessionId> = None;
         if let Some(open) = Self::plan_open(&solved.plan) {
             let previous = {
                 let mut manager = self.sessions.lock().unwrap();
@@ -773,6 +774,29 @@ impl HubApi for Hub {
                     tracing::error!(%error, "could not persist the replaced session's progress");
                 }
             }
+            replaced_session = active_session.clone();
+        }
+
+        // PRD §13.2：开始播视频或游戏时音乐停下。`launch_steam` 没有会话进账本，所以正在响的
+        // 那一路（音乐）要在这里结束并落盘；视频/音乐的 takeover 已经由 `plan_accepted` 结束。
+        let mut sessions_changed = solved.plan.session.is_some();
+        if solved.plan.session.is_none() && replaces_playback(&solved.effect) {
+            if let Some(previous) = &active_session {
+                let update = self.sessions.lock().unwrap().end(previous, now);
+                if let Some(update) = update {
+                    if let Err(error) = self.persist_progress(&update, false) {
+                        tracing::error!(%error, "could not persist the stopped session's progress");
+                    }
+                }
+                replaced_session = Some(previous.clone());
+                sessions_changed = true;
+            }
+        }
+
+        // 账本只改状态，播放器还在响：被换下的那一路真的得停下来（04 §2.5 的
+        // takeover = 旧 session 收到 `stop`，即 mpv 的 `quit`）。
+        if let Some(previous) = &replaced_session {
+            executor::stop(self, previous);
         }
 
         match &solved.effect {
@@ -791,6 +815,10 @@ impl HubApi for Hub {
                 title,
             ),
             PlanEffect::LaunchSteam { app_id, uri } => executor::launch_steam(app_id, uri),
+            // 复古游戏：hub 自己起模拟器（D8），和 Steam 一样交出去就不管了。
+            PlanEffect::LaunchRetro { core, rom, .. } => {
+                executor::launch_retro(self, core, rom)
+            }
             // 设备步骤由 hub 发到那台设备（`POST <device>/d1/execute`，V0.2-WIRE §5.2）。
             // 设备说失败（且退路也失败）时这里就是个 `Err`：那份 plan 不交给壳，一次按下去
             // 没反应的确认比一次失败更难查（A14 的失败提示走壳的通用对话框）。
@@ -802,7 +830,7 @@ impl HubApi for Hub {
         }
 
         // 新会话落账后会话列表变了（WIRE §5：只 bump sessions revision）。
-        if solved.plan.session.is_some() {
+        if sessions_changed {
             let revision = self.bus.sessions_revision() + 1;
             self.refresh_session_view(revision);
             self.bus.publish_sessions();
@@ -1206,6 +1234,18 @@ impl HubApi for Hub {
     }
 }
 
+/// 一份新 plan 会不会把正在响的那一路换下：本机起播放器（`StartPlayback`）和起游戏
+/// （`LaunchSteam`）都会（PRD §13.2：开始播视频或游戏时音乐停下；04 §2.5 的 takeover）；
+/// 设备步骤与相册幻灯不会（04 §2.4.3(5)：切源 / 开灯 / 幻灯不打断正在看的东西）。
+fn replaces_playback(effect: &PlanEffect) -> bool {
+    matches!(
+        effect,
+        PlanEffect::StartPlayback { .. }
+            | PlanEffect::LaunchSteam { .. }
+            | PlanEffect::LaunchRetro { .. }
+    )
+}
+
 /// hub 注入给 `hes-actions` 的可播性探测：除了本地扩展名判定，还认得**远端定位符**
 /// （`item:<id>` / `item:<id>#<MediaSourceId>`）。字节在对方服务器上，扩展名本地无从得知，
 /// 由 hub 拼上游地址并代理（见 `remote`）。
@@ -1472,5 +1512,46 @@ mod source_options_tests {
         let existing = json!({ "epgUrl": "http://x/epg.xml" });
         assert_eq!(source_options(&config, Some(&existing)), existing);
         assert_eq!(source_options(&config, None), serde_json::Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod playback_takeover_tests {
+    use super::replaces_playback;
+    use hes_actions::PlanEffect;
+
+    fn start_playback() -> PlanEffect {
+        PlanEffect::StartPlayback {
+            session_id: hes_core::SessionId::new("ses_1"),
+            item_id: hes_core::ItemId::new("item-1"),
+            media_url: "http://127.0.0.1:8787/v1/media/ses_1/stream".to_owned(),
+            start_at_ms: 0,
+            title: "A".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_video_or_a_game_stops_what_is_playing_but_a_device_step_and_a_slideshow_do_not() {
+        // PRD §13.2: starting a video or a game stops the music. 04 §2.4.3(5): switching an
+        // input, actuating and a photo slideshow never interrupt what is being watched.
+        assert!(replaces_playback(&start_playback()));
+        assert!(replaces_playback(&PlanEffect::LaunchSteam {
+            app_id: "304430".to_owned(),
+            uri: "steam://rungameid/304430".to_owned(),
+        }));
+        assert!(replaces_playback(&PlanEffect::LaunchRetro {
+            platform: "nes".to_owned(),
+            core: "mesen".to_owned(),
+            rom: "/roms/nes/mario.nes".to_owned(),
+        }));
+        assert!(!replaces_playback(&PlanEffect::Nothing));
+        assert!(!replaces_playback(&PlanEffect::ExecuteOnDevice {
+            device_id: "tv-living".to_owned(),
+            step: hes_connector_api::DeviceStep {
+                op: "select_input".to_owned(),
+                params: serde_json::json!({ "inputId": "hdmi4" }),
+                on_failure: None,
+            },
+        }));
     }
 }
