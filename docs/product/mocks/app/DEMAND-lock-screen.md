@@ -1,10 +1,13 @@
 # Component demand — lock screen frames (batch g: 100–103)
 
-Phase A deliverable. Frames: `100-lock-empty`, `101-lock-typed`, `102-lock-wrong`,
+Phase A deliverable, re-cut onto the `origin/design/screens-2` base (`40d6fd9`, the
+stage-0 app). Frames: `100-lock-empty`, `101-lock-typed`, `102-lock-wrong`,
 `103-lock-cooldown` (`docs/product/mocks/<frame>.html` + `.png`). Their CSS is
 `lock.css` on top of `mock.css`. Data-only fixtures sit in
-`docs/product/mocks/fixtures/<frame>.js`; the exact fixture format and file location
-are re-cut to whatever API freeze publishes.
+`docs/product/mocks/app/src/fixtures/<frame>.js` in the `01-home.js` shape
+(`id`, `documentTitle`, `view`, `sheets`, `caption { tag, num, name, note }`,
+`screen`), with the lock-specific state under `screen`. `view: 'lock'` is my
+proposed shape name; the frozen API decides it.
 
 ## 1. What the four frames draw
 
@@ -23,15 +26,18 @@ Constant across the four: wallpaper + heavy lock veil, `STATION` wordmark, clock
 
 ## 2. Components and props/variants these frames need
 
-### 2.1 Frame wrapper — a `lock` screen variant (shared layer)
+### 2.1 Frame wrapper and the `lock` view (partly covered by stage 0)
 
-- `screen: 'lock'` means: no top bar, and the heavier veil from `lock.css`
-  (`.screen.lock-bg` overrides `--mock-veil` to `rgba(11,12,12, 0.90 / 0.93 / 0.96)`);
-  the existing `.screen.bare` padding (88 px top, 60 px bottom) stays.
-- Inside it: `.lock-wrap` — a full-height flex column, centred on both axes,
-  `padding-bottom: 40px`.
-- Request: the wrapper accepts the screen variant so the lock veil can apply, and
-  the caption comes from the fixture (`pill`, `num`, `screenName`, `note`).
+- **Covered:** `Screen` already takes a variant string, so `variant: 'bare lock-bg'`
+  renders `screen bare lock-bg`; `sheets.js` already carries `lock` → `lock.css`,
+  and `Caption`/`Frame` already take `{ tag, num, name, note }`. My fixtures use
+  those (`sheets: ['lock']`, caption keys renamed). No shared-CSS ask is left.
+- **Still needed: a `lock` view** in `src/views/index.js` (only `rows` exists).
+  Shape: `Frame` → `Screen variant` → `.lock-wrap` (full-height flex column, centred
+  on both axes, `padding-bottom: 40px`) holding the header, PIN dots, message and
+  the `Keypad` in `container="pin-pad"`.
+- Inside `.screen.lock-bg` the veil is the `lock.css` override
+  (`rgba(11,12,12, 0.90 / 0.93 / 0.96)`); `.screen.bare` padding stays.
 
 ### 2.2 `LockHeader` — brand + clock, no top bar (new; not one of the nine)
 
@@ -40,13 +46,11 @@ Constant across the four: wallpaper + heavy lock veil, `STATION` wordmark, clock
   not the top bar's 26 px.
 - Props: `brand` (`Station`, drawn uppercase — Doto 800, 34 px, `0.12em`;
   the frame's text is `Station` and the uppercase comes from CSS) and
-  `time` (`21:15`).
-- The wordmark spec is identical to the top bar's `.wm`; the clock's **dotted
-  colon** (`.dcolon`) is the same mark the top bar clock uses. Request: one shared
-  `DotClock` / `DotTime` atom used by both `TopBar` and `LockHeader`, so the colon
-  markup lives in one place and the two timestamps cannot drift.
-- The time must come from the fixture (pinned `21:15`), not from a live clock
-  (see §4).
+  `time` (`21:15`, pinned like `TopBar`'s `clock`).
+- `TopBar.jsx` already has the dotted-colon `Clock`, but it is private to that file.
+  Re-raise: export that `Clock` (or move it to a shared atom) so `LockHeader` draws
+  the same `.dcolon` markup instead of copying it; the only new markup is the
+  brand span and the lock clock's class. One edit in a shared file, by its owner.
 
 ### 2.3 `PinDots` — the four-dot PIN row (new; not one of the nine)
 
@@ -60,17 +64,24 @@ Constant across the four: wallpaper + heavy lock veil, `STATION` wordmark, clock
 ### 2.4 `LockMessage` — the line under the dots (new; not one of the nine)
 
 - Props: `text`, `tone: 'info' | 'error'`. Info is `--ink-2`, error is
-  `--status-err-ink` (`.lock-msg.err`).
+  `--status-err-ink` (`.lock-msg.err`). The tone is a token on the component, not
+  a colour in the fixture, so the red `!` the design system wants on an error
+  (`lock 102`, deferred to v0.3, R4 #19/#20 E) is **a one-file addition in
+  `LockMessage` later** — no fixture edit, no frame edit.
+- **Text only for now:** the current PNG shows no icon, and the port must not draw
+  it; the tone stays so it can be added without touching data.
 - Spec from `lock.css`: Instrument Sans 500, 28 px, `letter-spacing: -0.01em`,
   centred, `min-height: 36px`, `margin-top: 30px`.
-- **Text only, no icon.** The design system's "error carries an icon and text"
-  rule is not what these frames draw; the missing red `!` on lock 102 is the
-  deferred v0.3 item (R4 #19/#20, item E) and must not be added in this port.
 - 110/112/113 use `.lock-hint` in the same slot (22 px, `--ink-3`, left aligned
   inside `.pin-page`). Those frames belong to the search/PIN-set batch; the API
   union should decide between one component with a variant and two small ones.
 
 ### 2.5 `Keypad` — the 3×4 numeric pad (named in the nine; variants these frames need)
+
+`Keypad.jsx` in stage 0 already has `container: 'pin-pad'` with a flat `keys` list,
+`FocusRing size="sm"` on the focused key and the `flag` pill. What it does **not**
+express yet (checked against `Keypad.jsx` at `40d6fd9`): the `confirm` key class,
+the `weak` class on the focused key, and the disabled (`pin-pad off`) container.
 
 Built from `mock.css`'s `.key` chip, sized up by `lock.css`:
 
@@ -105,11 +116,15 @@ Built from `mock.css`'s `.key` chip, sized up by `lock.css`:
   delete = `move`, confirm = `ok`, disabled = no-op with `edge`
   (`design-system/MOTION-SOUND.md` §4). The static frames need none of it.
 
-### 2.6 `FocusRing` — variants used here (named in the nine)
+### 2.6 `FocusRing` / key focus — variants used here (named in the nine)
 
-- Small bracket (`size: 'sm'`, `.bk`), `weak` (opacity 0.45), flag placed
-  `above` the element (`top: −34px`, centred) with the text `Focus`. Confirm the
-  frozen API covers small + weak + above-flag on one element.
+- `FocusRing size="sm"` already draws the small `.bk` (15 px arms). `Key` already
+  renders the `flag` pill after it at the `top: −34px` centred position, and the
+  flag stays full strength in both focus states.
+- The weak state is CSS only: mock.css `.weak .bk { opacity: 0.45 }`. So the one
+  missing bit is the `weak` class on the focused key when `focusEmphasis` is
+  `weak` (103), which the pad's container can also apply (`pin-pad off`). No new
+  `FocusRing` prop is needed if the frozen `Key` accepts it.
 
 ## 3. Explicitly not needed
 
@@ -117,17 +132,18 @@ No `TopBar`, `RowHead`, `Card`, `Poster`, `ListItem`, `Dialog` or `ProgressBar`
 in these four frames. No icon on the message line, no hint line, no buttons
 outside the pad.
 
-## 4. Shared CSS / tooling asks (not mine to edit — one writer takes them)
+## 4. Shared-layer asks after reading stage 0 (all resolved or re-raised)
 
-1. **`lock.css` is shared** between 100–103 and 12a/110/112/113 (another batch). I
-   did not edit it. The frozen layer needs to carry it (or its rules) once so the
-   lock class names exist in the ported app; the same applies to `mock.css`'s
-   `.key` rules.
-2. **Frozen clock for export**: all four frames pin the clock at `21:15`. If the
-   ported app uses the live-clock idiom from `apps/web-launcher-mock/src/hooks/useClock.js`,
-   the scripted export must take the fixture's time instead of `new Date()`.
-3. **Caption strip** (`SPEC` pill, numbering, screen name, `<em>` sentence) is
-   wrapper-owned; the fixtures carry the exact strings verbatim.
+1. **`lock.css` is already wired** — `src/sheets.js` carries `lock` and a fixture
+   lists `sheets: ['lock']`, as the hand-written frames link it. No CSS edit asked.
+2. **Pinned clock is already the idiom** — `TopBar` takes `clock` and only falls
+   back to `useClock.js` when it is absent; `LockHeader` should do the same, so
+   `clock: '21:15'` in the fixture is enough for the export.
+3. **Caption** is `Caption.jsx` (`tag`, `num`, `name`, `note`); the fixtures carry
+   the four strings verbatim.
+4. **Re-raised, not mine to edit:** export `TopBar`'s private `Clock` (the
+   `.dcolon` markup) for `LockHeader` to reuse (see 2.2); and the `lock` view name
+   in `views/index.js` is the design line's call.
 
 ## 5. Stop-and-report items (no workarounds planned)
 
