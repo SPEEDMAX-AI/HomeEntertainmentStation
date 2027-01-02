@@ -1,0 +1,187 @@
+//! R3 "blank poster": what a card's artwork tile draws.
+//!
+//! A card whose item has no artwork (a folder source without a `poster.jpg`, a film the hub has
+//! no picture for yet) used to leave the tile an empty `surface` rectangle, which reads as a
+//! broken image. The architect's decision is a shell-side placeholder, so the choice lives here -
+//! a pure function of the entry and whether the shell actually has the picture file in hand - and
+//! the window only draws what it says.
+
+use hes_client::Artwork;
+
+use crate::home::Entry;
+
+/// What one card's artwork tile draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TileArt {
+    /// The cached artwork image fills the tile.
+    Poster,
+    /// A live channel card: its own outlined TV glyph (V0.2-WIRE §1), never a placeholder and
+    /// never a poster.
+    Live,
+    /// No picture to draw: a muted placeholder carrying the item's initial, or `None` when the
+    /// label has no letter or digit to monogram (the tile then draws its neutral dot). The
+    /// initial is never an empty string.
+    Placeholder { initial: Option<String> },
+}
+
+impl TileArt {
+    /// The character the placeholder shows as text, or `None` when there is none to show - the
+    /// tile draws its neutral glyph instead. Also `None` for a `Poster` or `Live` tile.
+    pub fn initial(&self) -> Option<&str> {
+        match self {
+            TileArt::Placeholder { initial } => initial.as_deref(),
+            TileArt::Poster | TileArt::Live => None,
+        }
+    }
+}
+
+/// The URL a card's artwork would be fetched under: poster, then backdrop, then thumb. Empty
+/// strings name nothing and are skipped, so a hub that sends `poster: ""` is as blank as one that
+/// sends none.
+pub fn artwork_url(art: Option<&Artwork>) -> Option<&str> {
+    let art = art?;
+    [
+        art.poster.as_deref(),
+        art.backdrop.as_deref(),
+        art.thumb.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|url| !url.is_empty())
+}
+
+/// What a card's artwork tile shows.
+///
+/// `image` is whether the shell has the picture in hand: the artwork cache resolved a local file
+/// for the URL, or the URL named a file on disk. Only the shell can know that; the rest of the
+/// decision is here.
+pub fn tile_art(entry: &Entry, image: bool) -> TileArt {
+    // V0.2-WIRE §1: a live channel card has no poster - it draws its own TV glyph.
+    if entry.live.is_some() {
+        return TileArt::Live;
+    }
+    // A picture is only drawn when the entry names one *and* the file was found; a stale cache
+    // entry or a missing `poster.jpg` is the placeholder, not a broken image.
+    if image && artwork_url(entry.artwork.as_ref()).is_some() {
+        return TileArt::Poster;
+    }
+    TileArt::Placeholder { initial: initial_of(&entry.label) }
+}
+
+/// The first letter or digit of the label, uppercased: the monogram on a card without artwork.
+/// Leading punctuation, symbols and whitespace are skipped so `"(500) Days of Summer"` still
+/// gives `5`; a label with nothing to monogram gives `None` (the neutral dot), never an empty
+/// string.
+fn initial_of(label: &str) -> Option<String> {
+    label
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .map(|c| c.to_uppercase().collect())
+        .filter(|initial: &String| !initial.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::focus::FocusId;
+    use crate::home::LiveCard;
+
+    fn entry(label: &str, artwork: Option<Artwork>, live: bool) -> Entry {
+        Entry {
+            focus: FocusId::Item { row: "library".into(), item: "item-1".into() },
+            label: label.to_string(),
+            subtitle: None,
+            artwork,
+            badges: Vec::new(),
+            progress: None,
+            dimmed: false,
+            actionable: true,
+            route: None,
+            live: live.then(|| LiveCard { number: None, now_title: None, next_title: None }),
+            actions: Vec::new(),
+            kind: if live { "live" } else { "movie" }.into(),
+        }
+    }
+
+    fn poster(url: &str) -> Option<Artwork> {
+        Some(Artwork { poster: Some(url.into()), backdrop: None, thumb: None })
+    }
+
+    #[test]
+    fn a_card_with_its_picture_draws_the_poster() {
+        let card = entry("Arrival", poster("http://hub/poster.jpg"), false);
+        assert_eq!(tile_art(&card, true), TileArt::Poster);
+        assert_eq!(tile_art(&card, true).initial(), None, "a poster carries no monogram");
+    }
+
+    #[test]
+    fn a_card_without_artwork_draws_a_placeholder_with_its_initial() {
+        // The QA case: a folder source with no `poster.jpg` sends `artwork: null`.
+        let card = entry("Arrival", None, false);
+        let art = tile_art(&card, false);
+        assert_eq!(art, TileArt::Placeholder { initial: Some("A".into()) });
+        assert_eq!(art.initial(), Some("A"));
+    }
+
+    #[test]
+    fn a_card_whose_picture_is_not_cached_yet_is_a_placeholder_not_a_broken_image() {
+        // The entry names a poster URL but the shell has no file for it: still no blank tile.
+        let card = entry("Arrival", poster("http://hub/poster.jpg"), false);
+        assert_eq!(
+            tile_art(&card, false),
+            TileArt::Placeholder { initial: Some("A".into()) }
+        );
+        // And a claimed image cannot turn an entry with no artwork at all into a poster.
+        let bare = entry("Arrival", None, false);
+        assert!(matches!(tile_art(&bare, true), TileArt::Placeholder { .. }));
+        // An empty URL names nothing.
+        let empty = entry("Arrival", poster(""), false);
+        assert!(matches!(tile_art(&empty, true), TileArt::Placeholder { .. }));
+    }
+
+    #[test]
+    fn a_live_channel_draws_its_own_glyph_whatever_else_is_true() {
+        let channel = entry("BBC One", poster("http://hub/poster.jpg"), true);
+        assert_eq!(tile_art(&channel, true), TileArt::Live);
+        assert_eq!(tile_art(&channel, false), TileArt::Live);
+        assert_eq!(tile_art(&channel, false).initial(), None, "the TV glyph is the mark");
+    }
+
+    #[test]
+    fn the_placeholder_initial_is_one_character_and_never_empty() {
+        let initial = |label: &str| tile_art(&entry(label, None, false), false).initial().map(str::to_owned);
+        assert_eq!(initial("arrival"), Some("A".into()), "uppercased");
+        assert_eq!(initial("  (500) Days of Summer"), Some("5".into()), "leading symbols skipped");
+        assert_eq!(initial("千と千尋の神隠し"), Some("千".into()), "non-Latin labels keep their letter");
+        // Nothing to monogram: the tile draws the neutral dot, never an empty string.
+        assert_eq!(initial(""), None);
+        assert_eq!(initial("   "), None);
+        assert_eq!(initial("---"), None);
+        // Every placeholder the function can return is either `None` or a non-empty string.
+        for label in ["", "   ", "---", "a", "9", "ßeta", "  !? movie"] {
+            if let TileArt::Placeholder { initial } = tile_art(&entry(label, None, false), false) {
+                assert!(initial.as_deref() != Some(""), "label {label:?} gave an empty initial");
+            } else {
+                panic!("label {label:?} without artwork was not a placeholder");
+            }
+        }
+    }
+
+    #[test]
+    fn the_artwork_url_prefers_poster_then_backdrop_then_thumb() {
+        let all = Artwork {
+            poster: Some("p".into()),
+            backdrop: Some("b".into()),
+            thumb: Some("t".into()),
+        };
+        assert_eq!(artwork_url(Some(&all)), Some("p"));
+        let no_poster = Artwork { poster: None, ..all.clone() };
+        assert_eq!(artwork_url(Some(&no_poster)), Some("b"));
+        let thumb_only = Artwork { poster: None, backdrop: None, thumb: Some("t".into()) };
+        assert_eq!(artwork_url(Some(&thumb_only)), Some("t"));
+        let empty = Artwork { poster: Some("".into()), backdrop: Some("b".into()), thumb: None };
+        assert_eq!(artwork_url(Some(&empty)), Some("b"));
+        assert_eq!(artwork_url(Some(&Artwork { poster: None, backdrop: None, thumb: None })), None);
+        assert_eq!(artwork_url(None), None);
+    }
+}

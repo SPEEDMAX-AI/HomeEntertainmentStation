@@ -236,6 +236,11 @@ pub mod metrics {
     pub const CARD_TITLE_SIZE: f32 = 23.0;
     pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
     pub const CARD_SUB_SIZE: f32 = 19.0;
+    /// R3 blank poster: the monogram plate a card without artwork draws, the size of its initial,
+    /// and the dot that stands in when the label has no letter or digit to show.
+    pub const PLACEHOLDER_PLATE: f32 = 72.0;
+    pub const PLACEHOLDER_INITIAL_SIZE: f32 = 34.0;
+    pub const PLACEHOLDER_GLYPH: f32 = 8.0;
 
     /// F-37: a home row is laid out at a height written down here rather than measured, so the
     /// scroll offset (arithmetic on these numbers) and the drawing cannot disagree. The two text

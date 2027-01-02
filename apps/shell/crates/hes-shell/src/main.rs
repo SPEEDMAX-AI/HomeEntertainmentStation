@@ -27,6 +27,7 @@ use hes_shell::appearance::{self, Theme, metrics};
 use hes_shell::focus::FocusId;
 use hes_shell::home::{Confirm, Entry, Focus, NetworkMark, Screen, Step};
 use hes_shell::keymap::{self, Command, Key, PadCommand, PadKey};
+use hes_shell::poster;
 use hes_shell::search;
 use hes_shell::timeline::{self, Timeline};
 
@@ -4717,6 +4718,11 @@ impl Shell {
         let tokens = self.theme.tokens;
         let art_h = size.h;
         let card_w = size.w;
+        // R3 "blank poster": a card whose artwork the shell cannot draw gets a placeholder tile
+        // instead of an empty one. `artwork_image` does the file lookup; what the tile shows is
+        // the library's decision (`hes_shell::poster::tile_art`).
+        let artwork = artwork_image(entry, &self.art, u);
+        let tile_art = poster::tile_art(entry, artwork.is_some());
         let mut card = div()
             .flex()
             .flex_none()
@@ -4733,7 +4739,10 @@ impl Shell {
                 .overflow_hidden()
                 // V0.2-WIRE §1: a live channel card has no poster - an outlined TV, the
                 // channel number when the hub sent one, then `now.title` and the bar below.
-                .when(entry.live.is_none(), |el| el.children(artwork_image(entry, &self.art, u)))
+                .when(entry.live.is_none(), |el| el.children(artwork))
+                .when(matches!(tile_art, poster::TileArt::Placeholder { .. }), |el| {
+                    el.child(placeholder_tile(tile_art.initial(), u, tokens))
+                })
                 .when_some(entry.live.clone(), |el, live| {
                     el.child(
                         div()
@@ -4879,14 +4888,12 @@ fn artwork_image_for(
     art_map: &std::collections::HashMap<String, PathBuf>,
     u: U,
 ) -> Option<gpui::AnyElement> {
-    let url = art.as_ref().and_then(|art| {
-        art.poster.clone().or_else(|| art.backdrop.clone()).or_else(|| art.thumb.clone())
-    })?;
-    let path = art_map.get(&url).cloned().or_else(|| {
+    let url = poster::artwork_url(art.as_ref())?;
+    let path = art_map.get(url).cloned().or_else(|| {
         let local = url
             .strip_prefix("file://")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(&url));
+            .unwrap_or_else(|| PathBuf::from(url));
         local.is_file().then_some(local)
     })?;
     Some(
@@ -4906,13 +4913,12 @@ fn detail_item_id(detail: Option<&hes_client::ItemDetail>) -> String {
 
 /// Artwork: the local copy the artwork cache downloaded for this URL, or a plain file path the
 /// hub named. Nothing is fetched here - `request_artwork` does that off the UI thread - so a card
-/// without its picture yet simply shows its surface.
+/// without its picture yet gets `None` and the tile falls back to the placeholder
+/// (`hes_shell::poster::tile_art`).
 fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>, _u: U) -> Option<gpui::AnyElement> {
-    let url = entry.artwork.as_ref().and_then(|art| {
-        art.poster.clone().or_else(|| art.backdrop.clone()).or_else(|| art.thumb.clone())
-    })?;
-    let path = art.get(&url).cloned().or_else(|| {
-        let local = url.strip_prefix("file://").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(&url));
+    let url = poster::artwork_url(entry.artwork.as_ref())?;
+    let path = art.get(url).cloned().or_else(|| {
+        let local = url.strip_prefix("file://").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(url));
         local.is_file().then_some(local)
     })?;
     Some(
@@ -4923,6 +4929,40 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
+}
+
+/// R3 "blank poster": what a card tile with no picture draws - a muted monogram plate (the
+/// item's initial, or a dot when the label has no letter or digit) on the raised surface, outlined
+/// with the theme's panel border. Every colour and size is a token, so it reads as a deliberate
+/// "no cover" mark in both themes instead of an empty rectangle.
+fn placeholder_tile(initial: Option<&str>, u: U, tokens: appearance::Tokens) -> Div {
+    let mut plate = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w(u.px(metrics::PLACEHOLDER_PLATE))
+        .h(u.px(metrics::PLACEHOLDER_PLATE))
+        .rounded(u.px(tokens.card_radius))
+        .bg(rgb(tokens.surface_raised))
+        .border_1()
+        .border_color(rgba(
+            (tokens.panel_border << 8) | (tokens.panel_border_alpha * 255.0).round() as u32,
+        ));
+    plate = match initial {
+        Some(text) => plate
+            .text_size(u.px(metrics::PLACEHOLDER_INITIAL_SIZE))
+            .font_weight(FontWeight::BOLD)
+            .text_color(rgb(tokens.text_muted))
+            .child(text.to_string()),
+        None => plate.child(
+            div()
+                .size(u.px(metrics::PLACEHOLDER_GLYPH))
+                .rounded_full()
+                .bg(rgb(tokens.text_muted)),
+        ),
+    };
+    div().size_full().flex().items_center().justify_center().child(plate)
 }
 
 /// The focus mark: four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`). `large` is the card /
