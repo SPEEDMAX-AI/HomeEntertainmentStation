@@ -55,6 +55,35 @@ pub fn artwork_url(art: Option<&Artwork>) -> Option<&str> {
     .find(|url| !url.is_empty())
 }
 
+/// R4 #69: are these bytes a picture at all? The shell writes what the hub serves straight to
+/// its artwork cache and hands the path to `gpui::img`, so a body that is not an image - a 200
+/// carrying an error page, a truncated download - became a `*.img` that cannot decode and a card
+/// that lost its placeholder tile to a blank box. Only files that start with a known image
+/// signature are cached; anything else leaves the card on the placeholder, which is the drawn
+/// answer for "no picture".
+///
+/// Covers the formats the poster fetchers return: JPEG, PNG, GIF, WebP, BMP, and the ISO-BMFF
+/// ones (AVIF/HEIC) by their `ftyp` box.
+pub fn image_signature_ok(bytes: &[u8]) -> bool {
+    const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF];
+    const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    const GIF: &[u8] = b"GIF8";
+    const BMP: &[u8] = b"BM";
+    if bytes.starts_with(JPEG) || bytes.starts_with(PNG) || bytes.starts_with(GIF) || bytes.starts_with(BMP) {
+        return true;
+    }
+    // RIFF....WEBP
+    if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        return true;
+    }
+    // ....ftyp<brand>
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let brand = &bytes[8..12];
+        return matches!(brand, b"avif" | b"avis" | b"heic" | b"heix" | b"mif1" | b"msf1");
+    }
+    false
+}
+
 /// What a card's artwork tile shows.
 ///
 /// `image` is whether the shell has the picture in hand: the artwork cache resolved a local file
@@ -195,6 +224,25 @@ mod tests {
             card.focus = FocusId::ViewAll { row: "live".into() };
             assert_eq!(tile_art(&card, false), TileArt::ViewAll, "label {label:?}");
         }
+    }
+
+    #[test]
+    fn only_bytes_that_are_a_picture_are_cached_as_one() {
+        // R4 #69: a poster the hub could not fetch answered 404 with its JSON error body, and the
+        // shell cached that body as `*.img`. The status check catches the 404; this catches a 200
+        // that is not a picture either (an error page, a half download).
+        assert!(image_signature_ok(&[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]), "JPEG");
+        assert!(image_signature_ok(b"\x89PNG\r\n\x1a\n\0\0\0"));
+        assert!(image_signature_ok(b"GIF89a...."));
+        assert!(image_signature_ok(b"BM\0\0\0\0"), "BMP");
+        assert!(image_signature_ok(b"RIFF\0\0\0\0WEBPVP8 "), "WebP");
+        assert!(image_signature_ok(b"\0\0\0\x20ftypavif\0\0"), "AVIF");
+        // Not pictures: the hub's error JSON, an HTML page, an empty body, a short read.
+        assert!(!image_signature_ok(b"{\"error\":{\"code\":\"NOT_FOUND\"}}"));
+        assert!(!image_signature_ok(b"<!DOCTYPE html><html></html>"));
+        assert!(!image_signature_ok(b""));
+        assert!(!image_signature_ok(&[0xFF, 0xD8]));
+        assert!(!image_signature_ok(b"RIFF\0\0\0\0AVI "));
     }
 
     #[test]
