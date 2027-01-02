@@ -1,7 +1,8 @@
 # 验收 VM 发版配方（装机 + testbed 交接）
 
 这份文档是环境线把「在 Arch 验收 VM 上装一个 `origin/dev` 版本」的整套做法交给 QA 发版子线程。
-脚本是同目录的 `vm-install.sh`；testbed 的细节在 `testbeds/README.md` 与 `testbeds/jellyfin-emby.sh`。
+脚本是同目录的 `vm-release.sh`（宿主机上跑，快路）与 `vm-install.sh`（VM 上跑，两条路都用）；
+testbed 的细节在 `testbeds/README.md` 与 `testbeds/jellyfin-emby.sh`。
 
 边界：`vm-qa`（ssh 2222）现在是 QA 独占，环境线不再进去装机、不再碰里面的 testbed；
 环境线负责的是 VM 池本身（golden/overlay、起停与回滚、宿主内存），见 `apps/desktop/vm/README.md`。
@@ -18,7 +19,32 @@ scp -P 2222 hes-$tip.tgz arch@127.0.0.1:~/hes-$tip.tgz
 `git archive` 出来的树没有 `.git`，两个 `build.rs` 把 `HES_COMMIT` 写进 `commit=<sha>`（`hub:start`
 和 `shell:first_frame` 都会打）。**必须**用 `--prefix=hes-$tip/`，`vm-install.sh` 会 `--strip-components=1`。
 
-## 2. VM 上：一条命令装完
+## 2. 快路（推荐）：dev 容器里编一次，把二进制拷到 VM
+
+```bash
+git checkout <sha>                       # 容器编的是挂载进去的 /work，HEAD 必须就是那个 sha
+apps/hub/deploy/vm-release.sh <sha> --vm-port 2222
+# 默认 origin/dev 的 tip；--reset-lock 透传给 vm-install.sh；--skip-build 跳过编译
+```
+
+`vm-release.sh`（宿主机跑）做的：在 dev 容器里 `HES_COMMIT=<sha> cargo build --release`（hub + shell，
+容器默认并行度，不用 `CARGO_BUILD_JOBS=2`）→ `docker cp` 出两个二进制 + 两个 unit 文件 →
+scp 到 VM → 在 VM 上跑 `vm-install.sh --bins ~/hes-bins-<sha> <sha>`。VM 上**不编译**：
+不碰 `~/hub-target` / `~/shell-target`（留给回退路），备份、装二进制与 unit、重启、核对的流程
+和源码包那条完全一样。
+
+实测（2027-01-02，宿主 dev 容器 + `vm-dev` 6144 MB/6 vCPU，sha `5d83a77`）：
+
+| 路径 | 时间 | 备注 |
+| --- | --- | --- |
+| 旧：VM 上编（源码包，targets 已热） | **52 s** | hub 25 s + shell 22 s；VM **冷 targets**（新盘/依赖变动）就是 10–15 分钟 |
+| 新：`vm-release.sh`（容器编 + 拷 + 装） | **29 s** | 容器编译 22–23 s（重新打 `HES_COMMIT` 时；全缓存时 ~0 s）+ 传输 + VM 上安装与核对 ~4 s |
+| 新：同一宿主的另一个容器再编（共享 `hes-cargo-target`） | **7.8 s**（cargo）/ 14.8 s 含启容器 | 空 target 卷（冷）同一命令 **89 s**（24 核，crate 已在 registry 卷里）；失败/重建 GPUI 不再要 ~2.5 分钟 |
+
+`vm-install.sh --bins <dir> <sha>` 可以单独用：`<dir>` 里放 `hes-hub`、`hes-shell`
+（可选 `hes-hub.service` / `hes-shell.service`，没给就保留现有 unit）。
+
+## 3. 回退路：在 VM 上编（源码包）
 
 ```bash
 ssh -p 2222 arch@127.0.0.1
@@ -42,9 +68,9 @@ sha256sum ~/hes-$tip.tgz
 5. 装二进制到 `~/.local/bin/`，重装 `~/.config/systemd/user/hes-{hub,shell}.service`，
    `systemctl --user daemon-reload`。
 6. `restart hes-hub.service`，等 `/v1/health` 起来，再 `restart hes-shell.service`。
-7. 核对下面第 5 节那一串，全部 PASS 才 exit 0，否则 exit 1。
+7. 核对下面第 6 节那一串，全部 PASS 才 exit 0，否则 exit 1。
 
-选项：`--reset-lock`（把 `lock.json` 挪进备份 → `/v1/lock` 回到 `{"enabled":false,"pinSet":false}`，见第 4 节）、
+选项：`--reset-lock`（把 `lock.json` 挪进备份 → `/v1/lock` 回到 `{"enabled":false,"pinSet":false}`，见第 5 节）、
 `--no-install`（只编不装）、`--targets DIR`（构建输出换地方）。
 
 ### 为什么一定要 touch（mtime 坑）
@@ -54,14 +80,14 @@ sha256sum ~/hes-$tip.tgz
 二进制里的 `commit=` 是新 sha，代码却是旧的（甚至直接一堆 `cannot find function … in crate`）。
 不是仓库的问题，`apps/hub/deploy/README.md` 第 4 节也记了。
 
-## 3. 备份、回滚
+## 4. 备份、回滚
 
 - 备份目录：`~/hes-backup/<tip>-<stamp>/`（每次装都新建一个，不覆盖）。
 - 回滚到上一个版本：`systemctl --user stop hes-shell.service hes-hub.service`，把 `~/hes-backup/<旧>/` 里的
   `hub.db`（连同 wal/shm）、`hub.toml`、`lock.json` 拷回 `~/.local/share/hes/`（`hub.toml` 回 `~/.config/hes/`），
   然后把旧版本二进制 `install -Dm755` 回 `~/.local/bin/`，再起 unit。
 
-## 4. `lock.json` 基线
+## 5. `lock.json` 基线
 
 - 锁屏状态不在 sqlite 里，在 `~/.local/share/hes/lock.json`（`enabled` / `pin`）。
 - 新 VM 没有这个文件 → `/v1/lock` = `{"enabled":false,"pinSet":false,"locked":false}`，
@@ -70,7 +96,7 @@ sha256sum ~/hes-$tip.tgz
   `systemctl --user restart hes-hub.service`。**动前先问在跑 K 组的人**，否则会把别人正在用/测的 PIN 抹掉。
 - 锁屏开关的状态会保留：上一次装完 `enabled=false` 就还是 `false`。
 
-## 5. 装完核对清单（脚本里已实现）
+## 6. 装完核对清单（脚本里已实现）
 
 | 项 | 期望 |
 | --- | --- |
@@ -84,7 +110,7 @@ sha256sum ~/hes-$tip.tgz
 | `~/.config/kwinrulesrc` | 保留 `mpv → acceptfocus=false` 这条（v0.2 设备配置，不要改） |
 | `~/.config/hes/hub.toml` | 脚本不动它；`[[sources]]` / `[[devices]]` 改了要重启 hub 才生效 |
 
-## 6. Emby / Jellyfin testbed
+## 7. Emby / Jellyfin testbed
 
 在 VM 上（`apps/hub/deploy/testbeds/`）：
 
@@ -110,7 +136,7 @@ sh ~/jellyfin-emby.sh                          # 幂等：起服务、等健康�
     少了 body 或 shape 不对就是 400/500。成功回 204。
   - Emby 的 `POST /Library/VirtualFolders` 只有 query 参数（同样要 `X-Emby-Token`），脚本里分了两个分支。
 
-## 7. 速查
+## 8. 速查
 
 ```bash
 ssh -p 2222 arch@127.0.0.1                                          # vm-qa
