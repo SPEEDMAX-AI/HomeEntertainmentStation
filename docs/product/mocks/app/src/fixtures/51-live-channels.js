@@ -5,13 +5,13 @@
 // next. No all-day grid and no catch-up in v0.2.
 //
 // `now` is a two-case value, the same one 50 shows on a card: a programme the hub
-// sent (name, time range, progress) or nothing known about it, in which case the
-// row keeps its place, says so, and leaves `next` empty rather than drawing a
+// sent (name, time range, progress) or, when it sent none, just the words the row
+// says instead - a `now` without a `title` draws no bar. `next` is null then, so
+// the row keeps its place and leaves that column empty rather than drawing a
 // programme nobody sent. Times are the hub's strings - the shell does not read a
 // local clock to work them out.
 //
-// Asked for in ../DEMAND-batch-l.md: the `liveGroup` view and the `ChannelRow`
-// component - this frame is not the rows shape.
+// The `liveGroup` view and its ChannelRow are batch l's own (API.md §9).
 export default {
   id: '51-live-channels',
   documentTitle: 'v0.2 · 51 Live group',
@@ -33,31 +33,31 @@ export default {
         name: 'News 24',
         focus: true,
         flag: 'Focus · OK plays',
-        now: { kind: 'programme', title: 'News at nine', timeRange: '22:00–22:30', progress: 55 },
+        now: { title: 'News at nine', timeRange: '22:00–22:30', progress: 55 },
         next: { label: 'Next', title: 'Weather', at: '22:30' },
       },
       {
         number: 2,
         name: 'World Desk',
-        now: { kind: 'programme', title: 'Europe tonight', timeRange: '22:00–22:45', progress: 45 },
+        now: { title: 'Europe tonight', timeRange: '22:00–22:45', progress: 45 },
         next: { label: 'Next', title: 'Business day', at: '22:45' },
       },
       {
         number: 3,
         name: 'Harbour News',
-        now: { kind: 'programme', title: 'Tonight at six', timeRange: '22:00–22:30', progress: 63 },
+        now: { title: 'Tonight at six', timeRange: '22:00–22:30', progress: 63 },
         next: { label: 'Next', title: 'Late bulletin', at: '22:30' },
       },
       {
         number: 4,
         name: 'Weather Now',
-        now: { kind: 'missing', text: 'No programme info' },
+        now: { text: 'No programme info' },
         next: null,
       },
       {
         number: 5,
         name: 'Money Hour',
-        now: { kind: 'programme', title: 'Markets close', timeRange: '22:00–23:00', progress: 20 },
+        now: { title: 'Markets close', timeRange: '22:00–23:00', progress: 20 },
         next: { label: 'Next', title: 'Asia open', at: '23:00' },
       },
     ],

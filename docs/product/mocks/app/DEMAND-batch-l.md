@@ -1,14 +1,42 @@
-# Batch `l` — demand list against the frozen API (frames 40, 42, 50, 51)
+# Batch `l` — demand list against the frozen API (frames 40, 42, 50, 51, 53)
 
-Base: `origin/design/screens-2` @ `eda0614` (`1e6c146` + the §8 adjudications).
-Fixtures are already on the frozen contract; the four files are
+**Status (API.md §9, family ownership).** Batch l owns `liveGroup` (51) and
+`livePlaying` (53): both are ported in this branch and export at **0 differing
+pixels**. 40 and 50 stay on `rows` and wait for the stage-0 writer's `Card`
+icon-art variant (§4 below is the request); 42 is `rows` + `PageHead` + `Hint`
+and ships with pass 2.
 
-| Frame | Fixture | `view` | `sheets` | screen variant | pass |
+| what batch l ships | file |
+| --- | --- |
+| `liveGroup` view | `src/views/LiveGroupView.jsx` |
+| `livePlaying` view | `src/views/LivePlayingView.jsx` |
+| `ChannelRow` (51) | `src/components/live/ChannelRow.jsx` |
+| `LivePlayer` (53) | `src/components/live/LivePlayer.jsx` |
+| fixtures | `src/fixtures/51-live-channels.js`, `src/fixtures/53-live-playing.js` |
+
+No new stylesheet: both frames link `live.css` from `sheets`, which already owns
+`.lv-ch` / `.lv-bar` / `.lv-shade` / `.lv-on-air` / `.lv-strip`, and no glyph is
+needed by either — so nothing is requested for `src/css/` or `components/*/icons.jsx`.
+
+**Two things still owed by the stage-0 writer** (sent to him directly as well):
+
+1. **Register the two views** — `liveGroup` → `LiveGroupView`, `livePlaying` →
+   `LivePlayingView`, in `views/index.js` (or land the §9 step-1 glob of
+   `./views/*.jsx`, which registers them by file). Each view file exports both a
+   named and a default export, so either convention works.
+2. **`Card` icon-art variant** for 40 and 50 — §4 below.
+
+---
+
+Base: `origin/design/screens-2` @ `d8f40cf`. Fixtures on the frozen contract:
+
+| frame | fixture | `view` | `sheets` | screen variant | owner / state |
 | --- | --- | --- | --- | --- | --- |
-| 40 smart home row | `src/fixtures/40-smart-home.js` | `rows` | `smart-home` | — | 3 |
-| 42 NAS library | `src/fixtures/42-nas-library.js` | `rows` + `screen.page` + `screen.hint` | `smart-home` | — | 2 (asked) |
-| 50 live rows | `src/fixtures/50-live-rows.js` | `rows` | `live` | `live-home` | 3 |
-| 51 live group channels | `src/fixtures/51-live-channels.js` | `liveGroup` | `live` | `bare` | 3 |
+| 40 smart home row | `src/fixtures/40-smart-home.js` | `rows` | `smart-home` | — | waits on `Card` |
+| 42 NAS library | `src/fixtures/42-nas-library.js` | `rows` + `screen.page` + `screen.hint` | `smart-home` | — | pass 2 (`PageHead`, `Hint`) |
+| 50 live rows | `src/fixtures/50-live-rows.js` | `rows` | `live` | `live-home` | waits on `Card` |
+| 51 live group channels | `src/fixtures/51-live-channels.js` | `liveGroup` | `live` | `bare` | **batch l — 0 diff** |
+| 53 live playing | `src/fixtures/53-live-playing.js` | `livePlaying` | `live` | — | **batch l — 0 diff** |
 
 No colour, font size, radius or geometry number in any of the four (§1, §5). Progress is
 a `0–100` number (B stays a token in `.prog`), the framed channel rows are the sheets' boxes
@@ -122,9 +150,16 @@ must agree on, recorded here so the pass-3 implementation is checkable:
 
 ## 6. What was checked on this branch
 
+- `node scripts/export.mjs 51-live-channels 53-live-playing`, with the two views
+temporarily mapped in `views/index.js` for the run and that file reverted afterwards
+(no diff to the shared file):
+  `51-live-channels differing pixels 0 of 2073600, max channel delta 0` and
+  `53-live-playing differing pixels 0 of 2073600, max channel delta 0`.
+- `node scripts/export.mjs 01-home` still prints 0 differing pixels, so the new view
+and component files change nothing for a frame that does not use them.
 - Every caption string, row title, `meta`, spec tag, card title / sub, channel number, time
-  range and progress value in the four HTML frames is present in its fixture (script-compared
-  against `40/42/50/51-*.html`), and card counts per row match (4/4/8, 5/3, 5/4/5, 5).
+  range and progress value in `40/42/50/51/53-*.html` is present in its fixture; card counts
+  per row match (4/4/8, 5/3, 5/4/5, 5).
 - `id` equals the file base name; every `art` resolves in `assets.js`; no hex colour, `px` or
-  `rem` appears anywhere in the fixture data.
-- No export run yet — that is pass 3, after the design line's sha.
+  `rem` in any fixture, and no colour / size / radius in either view or component —
+  `ChannelRow` and `LivePlayer` only emit class names `live.css` already owns.
