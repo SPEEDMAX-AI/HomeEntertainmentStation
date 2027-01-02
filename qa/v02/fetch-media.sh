@@ -33,6 +33,7 @@ for arg in "$@"; do
 done
 
 log() { printf '[fetch-media] %s\n' "$*" >&2; }
+continues=0
 
 # ---------------------------------------------------------------- live fixtures
 
@@ -43,7 +44,12 @@ link_live_loops() {
   local n=0
   while IFS=$'\t' read -r src out op; do
     [[ -z "$src" || "$src" == \#* ]] && continue
-    case "$out" in movies/*/*) continue ;; movies/*.mp4) ;; *) continue ;; esac
+    case "$out" in
+      movies/*/*.mp4)
+        case "$out" in "movies/Blender Shorts/"*) continue ;; esac
+        ;;
+      *) continue ;;
+    esac
     n=$((n + 1))
     [ "$n" -gt 6 ] && break
     if [ -f "$MEDIA_ROOT/$out" ]; then
@@ -190,6 +196,34 @@ build_output() { # src_cache out_path op src_id
       from="$(printf '%s' "$op" | cut -d: -f3-)"
       ffmpeg -nostdin -loglevel error -ss "$sec" -i "$MEDIA_ROOT/$from" -frames:v 1 \
         -vf 'crop=ih*2/3:ih,scale=720:1080' -q:v 2 -y "$target" ;;
+    clipfrom:*)
+      # clipfrom:START:SECONDS:relative/clip.mp4 - a short cut out of an already built clip
+      local cstart clen cfrom
+      cstart="$(printf '%s' "$op" | cut -d: -f2)"
+      clen="$(printf '%s' "$op" | cut -d: -f3)"
+      cfrom="$(printf '%s' "$op" | cut -d: -f4-)"
+      ffmpeg -nostdin -loglevel error -ss "$cstart" -t "$clen" -i "$MEDIA_ROOT/$cfrom" \
+        -c:v libx264 -preset veryfast -crf 26 -vf 'scale=-2:480' \
+        -c:a aac -b:a 96k -ac 2 -movflags +faststart -y "$target" ;;
+    mp3)
+      # mp3: stream copy with ID3 tags so Emby/Jellyfin see album + artist + track number.
+      # album = the folder the track sits in, title = the part after "NN - ", track = NN.
+      local album base title num
+      album="$(basename "$(dirname "$out")")"
+      base="$(basename "$out" .mp3)"
+      num="${base%% - *}"
+      title="${base#* - }"
+      ffmpeg -nostdin -loglevel error -i "$cache" -c copy -id3v2_version 3 \
+        -metadata album="$album" -metadata album_artist="Musopen" \
+        -metadata artist="Musopen (Aaron Dunn)" -metadata title="$title" \
+        -metadata track="$num" -metadata date="2008" -y "$target" ;;
+    text:notes)
+      printf 'QA files fixture - plain text.\nThe files browser must list this one but offer no preview.\n' > "$target" ;;
+    text:packlist)
+      printf 'pack list\n- camera\n- charger\n- sandwiches\n' > "$target" ;;
+    pdf)
+      # A minimal, valid one-page PDF (no external tool needed).
+      printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\n-trailer<</Root 1 0 R>>\n%%%%EOF\n' > "$target" ;;
     symlink:*)
       ln -sfn "$MEDIA_ROOT/$(printf '%s' "$op" | cut -d: -f2-)" "$target" ;;
     *)
@@ -199,11 +233,28 @@ build_output() { # src_cache out_path op src_id
   log "built $out ($(du -h "$target" | cut -f1))"
 }
 
+# True when at least one output of this source is still missing (then the source has to be
+# fetched again). All outputs present -> nothing to do for this source at all, so the big
+# downloads are skipped on a re-run.
+source_has_pending_outputs() {
+  local src="$1" o_src o_out o_op
+  while IFS=$'\t' read -r o_src o_out o_op; do
+    [[ -z "${o_src:-}" || "$o_src" == \#* ]] && continue
+    [ "$o_src" = "$src" ] || continue
+    if [ ! -s "$MEDIA_ROOT/$o_out" ] || [ "$FORCE" = 1 ]; then return 0; fi
+  done < "$OUT_TSV"
+  return 1
+}
+
 run_manifest() {
   mkdir -p "$MEDIA_ROOT" "$CACHE"
   local src url want cache_name lic author page
   while IFS=$'\t' read -r src url want cache_name lic author page; do
     [[ -z "${src:-}" || "$src" == \#* ]] && continue
+    if [ "$MODE" = build ] && ! source_has_pending_outputs "$src"; then
+      continues=$((continues + 1))
+      continue
+    fi
     local cache="$CACHE/$cache_name"
     fetch_source "$url" "$want" "$cache"
     if [ "$MODE" = report ]; then
@@ -227,6 +278,7 @@ run_manifest() {
     [ "$o_src" = "-" ] || continue
     build_output /dev/null "$o_out" "$o_op" "-"
   done < "$OUT_TSV"
+  [ "${continues:-0}" -gt 0 ] && log "$continues sources already complete (skipped)"
 }
 
 case "$MODE" in

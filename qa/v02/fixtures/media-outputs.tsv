@@ -1,19 +1,19 @@
 # src_id	out_path	op
 # op: copy | clip:START:SECONDS | posterfrom:SECOND:relative_clip | symlink:relative_target
 # ---- movies (6) -------------------------------------------------------------
-bbb	movies/Big Buck Bunny (2008).mp4	clip:65:120
-sintel	movies/Sintel (2010).mp4	clip:340:120
-tos	movies/Tears of Steel (2012).mp4	clip:120:120
-cosmos	movies/Cosmos Laundromat (2015).mp4	clip:60:120
-cama1	movies/Caminandes - Llama Drama (2013).mp4	clip:0:90
-cama3	movies/Caminandes 3 - Llamigos (2016).mp4	clip:0:150
+bbb	movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4	clip:65:120
+sintel	movies/Sintel (2010)/Sintel (2010).mp4	clip:340:120
+tos	movies/Tears of Steel (2012)/Tears of Steel (2012).mp4	clip:120:120
+cosmos	movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4	clip:60:120
+cama1	movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4	clip:0:90
+cama3	movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4	clip:0:150
 # ---- posters (2:3 crops from the clips) -------------------------------------
--	movies/Big Buck Bunny (2008)-poster.jpg	posterfrom:24:movies/Big Buck Bunny (2008).mp4
--	movies/Sintel (2010)-poster.jpg	posterfrom:30:movies/Sintel (2010).mp4
--	movies/Tears of Steel (2012)-poster.jpg	posterfrom:40:movies/Tears of Steel (2012).mp4
--	movies/Cosmos Laundromat (2015)-poster.jpg	posterfrom:20:movies/Cosmos Laundromat (2015).mp4
--	movies/Caminandes - Llama Drama (2013)-poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013).mp4
--	movies/Caminandes 3 - Llamigos (2016)-poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016).mp4
+-	movies/Big Buck Bunny (2008)/poster.jpg	posterfrom:24:movies/Big Buck Bunny (2008)/Big Buck Bunny (2008).mp4
+-	movies/Sintel (2010)/poster.jpg	posterfrom:30:movies/Sintel (2010)/Sintel (2010).mp4
+-	movies/Tears of Steel (2012)/poster.jpg	posterfrom:40:movies/Tears of Steel (2012)/Tears of Steel (2012).mp4
+-	movies/Cosmos Laundromat (2015)/poster.jpg	posterfrom:20:movies/Cosmos Laundromat (2015)/Cosmos Laundromat (2015).mp4
+-	movies/Caminandes - Llama Drama (2013)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013).mp4
+-	movies/Caminandes 3 - Llamigos (2016)/poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4
 # ---- personal videos (4 short clips, 30-40 s) --------------------------------
 bbb	videos/Backyard Friends.mp4	clip:20:30
 sintel	videos/Mountain Crossing.mp4	clip:5:40
@@ -35,21 +35,21 @@ p12	photos/flower-garden-kromeriz.jpg	copy
 # ---- album covers (from the photo set; not the album's own artwork) ----------
 p11	music/Chopin - Nocturnes/cover.jpg	copy
 p06	music/Chopin - Ballades and Impromptus/cover.jpg	copy
-m01	music/Chopin - Nocturnes/01 - Nocturne Op. 9 no. 2 in E flat major.mp3	copy
-m02	music/Chopin - Nocturnes/02 - Nocturne Op. 15 no. 1 In F major.mp3	copy
-m03	music/Chopin - Nocturnes/03 - Nocturne Op. 27 no. 1 in C sharp minor.mp3	copy
-m04	music/Chopin - Nocturnes/04 - Nocturne Op. 32 no. 1 in B major.mp3	copy
-m05	music/Chopin - Nocturnes/05 - Nocturne Op. 32 no. 2 in A flat major.mp3	copy
-m06	music/Chopin - Nocturnes/06 - Nocturne Op. 48 no. 1 in C minor.mp3	copy
-m07	music/Chopin - Nocturnes/07 - Nocturne Op. 55 no. 1 in F minor.mp3	copy
-m08	music/Chopin - Ballades and Impromptus/01 - Ballade no. 1 - Op. 23.mp3	copy
-m09	music/Chopin - Ballades and Impromptus/02 - Ballade no. 2 - Op. 38.mp3	copy
-m10	music/Chopin - Ballades and Impromptus/03 - Ballade no. 3 - Op. 47.mp3	copy
-m11	music/Chopin - Ballades and Impromptus/04 - Ballade no. 4 - Op. 52.mp3	copy
-m12	music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3	copy
-m13	music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3	copy
-m14	music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3	copy
-m15	music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3	copy
+m01	music/Chopin - Nocturnes/01 - Nocturne Op. 9 no. 2 in E flat major.mp3	mp3
+m02	music/Chopin - Nocturnes/02 - Nocturne Op. 15 no. 1 In F major.mp3	mp3
+m03	music/Chopin - Nocturnes/03 - Nocturne Op. 27 no. 1 in C sharp minor.mp3	mp3
+m04	music/Chopin - Nocturnes/04 - Nocturne Op. 32 no. 1 in B major.mp3	mp3
+m05	music/Chopin - Nocturnes/05 - Nocturne Op. 32 no. 2 in A flat major.mp3	mp3
+m06	music/Chopin - Nocturnes/06 - Nocturne Op. 48 no. 1 in C minor.mp3	mp3
+m07	music/Chopin - Nocturnes/07 - Nocturne Op. 55 no. 1 in F minor.mp3	mp3
+m08	music/Chopin - Ballades and Impromptus/01 - Ballade no. 1 - Op. 23.mp3	mp3
+m09	music/Chopin - Ballades and Impromptus/02 - Ballade no. 2 - Op. 38.mp3	mp3
+m10	music/Chopin - Ballades and Impromptus/03 - Ballade no. 3 - Op. 47.mp3	mp3
+m11	music/Chopin - Ballades and Impromptus/04 - Ballade no. 4 - Op. 52.mp3	mp3
+m12	music/Chopin - Ballades and Impromptus/05 - Fantasie Impromptu Op. 66.mp3	mp3
+m13	music/Chopin - Ballades and Impromptus/06 - Impromptu no. 1 - Op. 29.mp3	mp3
+m14	music/Chopin - Ballades and Impromptus/07 - Impromptu no. 2 - Op. 36.mp3	mp3
+m15	music/Chopin - Ballades and Impromptus/08 - Impromptu no. 3 - Op. 51.mp3	mp3
 
 # ---- fake series: 4 episodes + posters + a folder cover (Jellyfin/Emby read folder.jpg) ----
 bbb	movies/Blender Shorts/Blender Shorts S01E01.mp4	clip:200:70
@@ -60,4 +60,18 @@ cosmos	movies/Blender Shorts/Blender Shorts S01E04.mp4	clip:330:70
 -	movies/Blender Shorts/Blender Shorts S01E02-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E02.mp4
 -	movies/Blender Shorts/Blender Shorts S01E03-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E03.mp4
 -	movies/Blender Shorts/Blender Shorts S01E04-poster.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
--	movies/Blender Shorts/folder.jpg	posterfrom:35:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/poster.jpg	posterfrom:35:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/Blender Shorts S01E01.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E01.mp4
+-	movies/Blender Shorts/Blender Shorts S01E02.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E02.mp4
+-	movies/Blender Shorts/Blender Shorts S01E03.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E03.mp4
+-	movies/Blender Shorts/Blender Shorts S01E04.jpg	posterfrom:30:movies/Blender Shorts/Blender Shorts S01E04.mp4
+p11	music/Chopin - Nocturnes/folder.jpg	copy
+p06	music/Chopin - Ballades and Impromptus/folder.jpg	copy
+
+# ---- files browser fixture (library_kind = "files"): two levels, mixed types ----
+#   .jpg/.mp4 are previewable -> open ; .txt/.pdf -> no offer + unsupported-format
+p04	files/Holiday 2027/beach.jpg	copy
+-	files/Holiday 2027/clip.mp4	clipfrom:4:15:videos/Mountain Crossing.mp4
+-	files/Holiday 2027/pack list.txt	text:packlist
+-	files/Read me first.txt	text:notes
+-	files/Manual.pdf	pdf

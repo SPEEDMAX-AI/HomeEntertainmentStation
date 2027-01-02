@@ -13,7 +13,9 @@
 #  - several channels that share one URL: dedupe is by channel identity, NOT by URL
 # Channels in 「新闻」 and 「电影」 have EPG rows in epg.xmltv; 「音乐」 and 「购物」 do not,
 # so those cards must show no programme info rather than a made up one.
-#EXTM3U
+# The guide is advertised in the header so the connector finds it without `options.epgUrl`
+# (POST /v1/sources drops every config key except location; x-tvg-url accepts file:// too).
+#EXTM3U x-tvg-url="file://@MEDIA@/live/epg.xmltv"
 #EXTINF:-1 tvg-id="news.hn1" tvg-name="HN1 News" tvg-chno="1" group-title="新闻",HN1 News
 file://@MEDIA@/live/loop-1.mp4
 #EXTINF:-1 tvg-id="news.hn2" tvg-name="HN2 World" tvg-chno="2" group-title="新闻",HN2 World
