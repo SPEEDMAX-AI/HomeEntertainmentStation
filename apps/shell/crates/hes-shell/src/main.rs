@@ -32,6 +32,11 @@ use hes_shell::timeline::{self, Timeline};
 
 const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
 
+/// O-12: how often the 52 dialog asks the hub whether the source it is about came back. Short
+/// enough that a hub backoff (tens of seconds) closes the dialog on its own, long enough to be
+/// nothing next to the polls the shell already does for home and sessions.
+const SOURCE_WATCH_EVERY: Duration = Duration::from_secs(3);
+
 /// One thing the user asked for, from the keyboard or the gamepad alike.
 enum Control {
     Nav(Step),
@@ -142,6 +147,9 @@ enum Msg {
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
     AppearanceOptions(hes_client::AppearanceOptions),
+    /// O-12: the source the 52 dialog is about answered `GET /v1/sources` without `state ==
+    /// "error"` again - the hub's own backoff brought it back without anyone pressing anything.
+    SourceRecovered(String),
     Notice(String),
 }
 
@@ -402,6 +410,8 @@ struct Shell {
     /// F-37 ②: the same per row, sideways - one entry per home row, so a row keeps its offset
     /// while the focus is elsewhere.
     home_scroll_x: Vec<f32>,
+    /// O-12: the flag the 52 watcher thread checks; `Some` while a dialog is up.
+    source_watch: Option<Arc<AtomicBool>>,
     /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
     /// page being opened, so the page underneath and the focus stay where they were.
@@ -530,6 +540,7 @@ impl Shell {
             menu: None,
         home_scroll: 0.0,
         home_scroll_x: Vec::new(),
+        source_watch: None,
         source_error: None,
             control_bar: None,
             edge_muted: false,
@@ -919,6 +930,22 @@ impl Shell {
                 // the page the user is looking at is fed by sources (07, or a live surface).
                 if self.on_error_surface() {
                     self.raise_source_error();
+                }
+            }
+            Msg::SourceRecovered(id) => {
+                // O-12: only the dialog that is actually about this source closes - a newer one
+                // for another source is left alone, and the focus never moved in the first place.
+                let about_this_source = self
+                    .source_error
+                    .as_ref()
+                    .map(|(failing, _)| *failing == id)
+                    .unwrap_or(false);
+                if about_this_source {
+                    self.close_source_error();
+                }
+                // The row on 07 should stop reading `Error` as well.
+                if matches!(self.page, Page::Sources { .. }) {
+                    self.load_sources();
                 }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
@@ -1905,6 +1932,47 @@ impl Shell {
     fn raise_source_error(&mut self) {
         if self.source_error.is_none() {
             self.source_error = hes_shell::settings::source_error(&self.sources);
+            if let Some((id, _)) = self.source_error.clone() {
+                self.watch_source_recovery(id);
+            }
+        }
+    }
+
+    /// O-12: the dialog must not outlive the fault. The hub retries a failed source on its own
+    /// backoff and can be back 35 s later with nobody pressing anything, so while the dialog is up
+    /// that one source is asked about every few seconds and the dialog closes itself as soon as it
+    /// is no longer in `error`. The flag stops the thread when the dialog is closed by hand.
+    fn watch_source_recovery(&mut self, id: String) {
+        if let Some(flag) = self.source_watch.take() {
+            flag.store(false, Ordering::Relaxed);
+        }
+        let flag = Arc::new(AtomicBool::new(true));
+        self.source_watch = Some(flag.clone());
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            while flag.load(Ordering::Relaxed) {
+                std::thread::sleep(SOURCE_WATCH_EVERY);
+                if !flag.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Ok(sources) = client.sources() else { continue };
+                let still_failing = sources.sources.iter().any(|source| {
+                    source.id == id && source.state == hes_client::SourceState::Error
+                });
+                if !still_failing {
+                    push(&inbox, Msg::SourceRecovered(id));
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Closes the 52 dialog and stops watching for the source to come back.
+    fn close_source_error(&mut self) {
+        self.source_error = None;
+        if let Some(flag) = self.source_watch.take() {
+            flag.store(false, Ordering::Relaxed);
         }
     }
 
@@ -1941,11 +2009,11 @@ impl Shell {
                     return;
                 };
                 if let Some(id) = hes_shell::settings::confirm_retries_source(&id, &error) {
-                    self.source_error = None;
+                    self.close_source_error();
                     self.refresh_source(id);
                 }
             }
-            Control::Back | Control::Home | Control::Menu => self.source_error = None,
+            Control::Back | Control::Home | Control::Menu => self.close_source_error(),
             _ => {}
         }
     }
