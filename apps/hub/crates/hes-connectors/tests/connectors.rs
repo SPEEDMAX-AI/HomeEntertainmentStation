@@ -204,6 +204,76 @@ fn a_series_without_a_cover_file_gets_no_artwork() {
     let _ = fs::remove_dir_all(&root);
 }
 
+#[test]
+fn every_file_is_its_own_movie_and_the_scan_order_is_stable() {
+    // O-3 (architect's ruling): v0.2 multi-version comes from Jellyfin/Emby `MediaSources` only,
+    // so two files of the same movie in one folder are simply two candidates. What the connector
+    // owes the rest of the system is a repeatable order - `read_dir` on ext4 and NTFS disagrees,
+    // so the scan sorts by relative path.
+    let root = temp_dir("versions");
+    let dir = root.join("Caminandes - Llama Drama (Versions)");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(
+        dir.join("Caminandes - Llama Drama - 1080p.mp4"),
+        vec![1u8; 2048],
+    )
+    .unwrap();
+    fs::write(
+        dir.join("Caminandes - Llama Drama - 720p.mp4"),
+        vec![2u8; 2048],
+    )
+    .unwrap();
+    fs::write(dir.join("poster.jpg"), b"jpeg").unwrap();
+
+    let connector = folder::FolderConnector::new();
+    let connector_ref: &dyn Connector = &connector;
+    let run = || {
+        let mut source = SourceConfig::new(
+            "src",
+            folder::CONNECTOR_ID,
+            "folder",
+            root.to_string_lossy(),
+        );
+        source.library_kind = Some("movie".to_owned());
+        connector_ref.refresh(&ScanContext::new(source)).unwrap()
+    };
+
+    let first = run();
+    let second = run();
+    let keys = |candidates: &[hes_core::ItemCandidate]| -> Vec<String> {
+        candidates
+            .iter()
+            .map(|candidate| candidate.native_key.clone())
+            .collect()
+    };
+    assert_eq!(
+        keys(&first),
+        keys(&second),
+        "the same tree scans the same way"
+    );
+    assert_eq!(first.len(), 2, "one candidate per file");
+    assert!(
+        first[0].native_key.ends_with("- 1080p.mp4") && first[1].native_key.ends_with("- 720p.mp4"),
+        "sorted by path: {:?}",
+        keys(&first)
+    );
+    for candidate in &first {
+        assert_eq!(candidate.offers.len(), 1, "each file offers its own path");
+        assert!(
+            candidate.artwork.poster.is_some(),
+            "the folder poster applies"
+        );
+    }
+    let locators: Vec<&str> = first
+        .iter()
+        .map(|candidate| candidate.offers[0].locator.as_str())
+        .collect();
+    assert!(locators[0].ends_with("- 1080p.mp4"), "{locators:?}");
+    assert!(locators[1].ends_with("- 720p.mp4"), "{locators:?}");
+
+    let _ = fs::remove_dir_all(&root);
+}
+
 fn write_steam_fixture(root: &PathBuf, appid: &str, name: &str, state_flags: u32) {
     let steamapps = root.join("steamapps");
     fs::create_dir_all(&steamapps).unwrap();

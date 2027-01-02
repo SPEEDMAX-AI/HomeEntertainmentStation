@@ -142,6 +142,10 @@ impl Connector for FolderConnector {
 
         let mut files = Vec::new();
         collect_videos(&root, &root, 0, ctx, &mut files)?;
+        // `read_dir` hands files back in whatever order the filesystem keeps them. Sorting by
+        // relative path makes the scan repeatable, so "the same library always produces the same
+        // candidates in the same order" holds on ext4 and NTFS alike (O-3).
+        files.sort();
 
         let mut candidates = Vec::new();
         // Series container candidates are keyed by directory, one per series directory.

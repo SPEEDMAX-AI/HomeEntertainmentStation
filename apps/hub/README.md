@@ -55,6 +55,12 @@ items, nothing is deleted - a disconnected mount must not wipe the library.
 title and year from the file name, reads a sibling poster and an optional `.nfo`, skips zero-byte
 files and `extras` folders, and fingerprints every video. Online scraping is not v0.1.
 
+Two files of the same movie in one folder are just two movies (O-3, architect 2027-01-01): v0.2
+multi-version comes from Jellyfin/Emby `MediaSources` only, not from file names. What the scan does
+owe the rest of the system is a repeatable order: `read_dir` returns whatever the filesystem keeps,
+so the movie/series scan sorts the collected files by relative path before turning them into
+candidates.
+
 Since v0.2 the same connector serves photos and music by `library_kind` (PRD §13.2: photo albums,
 music albums with a track list - and **local music plays with no network**, which is why this is
 not left to Jellyfin/Emby):
