@@ -574,12 +574,16 @@ the hub returns that plan and posts nothing.
 optional `title` and `body` fields - so the shell can draw the 12.0·6 dialog with its own title
 and body instead of splitting one string. `message` is never dropped: for those failures it is
 **`"{title} {body}"`**, the same joined sentence on every path (logs and older shells read it).
-Two paths fill the fields: a device step that failed (`device_failure_copy`: `Can’t open this on
-the TV` / `<item> needs an app that is no longer on <device>.`, the same pair for
-`BACKGROUND_BLOCKED`, and `Can’t reach <device>` for an unreachable device) and
-`unsupported-format` (`Can’t play this file` / `<item> uses a format this box can’t play.`).
-Everything else - an unknown `offerId`, `SESSION_CONFLICT`, `missing-core`, an item that does not
-exist - keeps `code` + `message` and omits the two fields.
+Three plan failures fill the fields: a device step that failed (`device_failure_copy`: `Can’t open
+this on the TV` / `<item> needs an app that is no longer on <device>.`, the same pair for
+`BACKGROUND_BLOCKED`, and `Can’t reach <device>` for an unreachable device); `unsupported-format`
+(`Can’t play this file` / `<item> uses a format this box can’t play.`); and the two retro states
+`missing-core` / `missing-bios` (R4 #75, `hes-hub::api_error` -> `<game> can’t start` /
+`This platform needs an emulator core the hub doesn’t have yet.` or `This game needs a BIOS file
+the hub doesn’t have yet.` - both from `FAILURE-COPY.md` note 14, the words the hub already uses,
+explaining why it will not start and never what to install; a game with no title reads
+`This game can’t start`). Everything else - an unknown `offerId`, `SESSION_CONFLICT`, an item
+that does not exist - keeps `code` + `message` and omits the two fields.
 
 **Every string the hub puts on the screen is English** (manager's ruling, 2027-01-03; R4 #63 and
 #70). That covers the plan failure reasons (`hes-actions::plan`, `#63`), the error `message` of an
@@ -702,7 +706,10 @@ the `runnable_state` column (migration v5); and for devices: `[[devices]]` parsi
 `android-tv:<deviceId>` / `inputs:<deviceId>` sources, the scoped connector id resolving to its
 connector, a confirm becoming a `open_intent` step on the device with the token in the header,
 the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFailure` fallback
-run exactly once, and a 302 never being followed (S11); and for the detail page: offer ids derived
+run exactly once, and a 302 never being followed (S11); and for the error copy: `unsupported-format`,
+`missing-core` and `missing-bios` (R4 #75) answering a 409 with the `FAILURE-COPY.md` title/body
+pair and a joined `message`, an English check on all three, and a game with no title reading
+`This game can’t start`; and for the detail page: offer ids derived
 and round-tripped, the default pick being the highest resolution, single-version items getting no
 badge or version list, `offerId` choosing the version in a plan and an unknown one being refused,
 a series listing its seasons in order with `Continue S01E03` as the main button, a photo album's
