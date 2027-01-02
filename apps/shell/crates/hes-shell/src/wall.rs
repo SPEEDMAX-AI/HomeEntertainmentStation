@@ -137,9 +137,30 @@ mod tests {
     }
 
     #[test]
+    fn a_wall_tile_is_one_line_and_a_home_card_is_two() {
+        // The manager's ruling on R4 #43 (2027-01-03): the mock's `.title` is one line with an
+        // ellipsis and `.wall .card` inherits it, so a wall tile's text block is the gap plus ONE
+        // title line - which is what puts two rows of six back on a 1080p screen (12 per screen,
+        // the mock's wall). The two-line clamp with the subtitle pushed below stays on the home
+        // card, where `card_title_h(2)` is two lines' worth.
+        let wall_tile = tile_text_h(1, false);
+        assert_eq!(wall_tile, metrics::CARD_TEXT_GAP + metrics::CARD_TITLE_H);
+        assert!(
+            wall_tile < appearance::card_title_h(2),
+            "a wall tile is one title line, a home card may take two"
+        );
+        assert_eq!(appearance::card_title_h(2), metrics::CARD_TITLE_H * 2.0);
+        assert_eq!(
+            rows_that_fit(1920.0, &[wall_tile, wall_tile]),
+            2,
+            "two rows of six fit again at 1080p"
+        );
+    }
+
+    #[test]
     fn the_wall_fits_as_many_rows_as_their_own_heights_allow() {
-        // R4 #43: two rows of six still fit at 1080p when the tiles carry a one-line title and no
-        // sub - the case the mock's own `wallTile` draws - and a carrying row costs its space.
+        // R4 #43: a row is as tall as its own text block, and the wall draws the rows those heights
+        // leave room for - the sub is what would cost a row.
         let one_line = tile_text_h(1, false);
         assert_eq!(rows_that_fit(1920.0, &[one_line, one_line]), 2);
         // With a subtitle in the box, the second row no longer fits: the wall draws one row of six

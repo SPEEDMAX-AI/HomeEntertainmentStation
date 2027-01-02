@@ -2648,7 +2648,7 @@ impl Shell {
 
     /// Designer `20`: the wall's title then six 2:3 posters per row, the focused one wearing the
     /// corner dots. Only the rows around the focus are drawn.
-    fn render_wall(&self, focus: usize, u: U, tokens: appearance::Tokens, measure: &TitleMeasure) -> Div {
+    fn render_wall(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
         let mut column = div()
             .flex_1()
             .flex()
@@ -2679,25 +2679,13 @@ impl Shell {
         // could check.
         let gap_x = metrics::WALL_GAP_X;
         let (column_w, art_h) = hes_shell::wall::card_size(self.viewport_w);
-        let size = CardSize { w: column_w, h: art_h };
+        let size = CardSize { w: column_w, h: art_h, title_lines: 1, sub: false };
         let total_rows = (self.children.len() + metrics::WALL_COLUMNS - 1) / metrics::WALL_COLUMNS;
         // R4 #43: a row is as tall as its tallest tile - the art plus that tile's text block, the
         // clamped title and the sub - and the wall draws only the rows those heights leave room
         // for. Before the clamp the text was drawn outside this box and landed on the next row.
         let row_text: Vec<f32> = (0..total_rows)
-            .map(|row_index| {
-                let start = row_index * metrics::WALL_COLUMNS;
-                let end = (start + metrics::WALL_COLUMNS).min(self.children.len());
-                self.children[start..end]
-                    .iter()
-                    .map(|entry| {
-                        hes_shell::wall::tile_text_h(
-                            measure.lines(&entry.label, u.px(column_w)),
-                            entry.subtitle.is_some(),
-                        )
-                    })
-                    .fold(0.0_f32, f32::max)
-            })
+            .map(|_| hes_shell::wall::tile_text_h(1, false))
             .collect();
         let visible_rows = hes_shell::wall::rows_that_fit(self.viewport_w, &row_text);
         let first_row = focus / metrics::WALL_COLUMNS;
@@ -3601,7 +3589,7 @@ impl Render for Shell {
             Page::Sources { focus } => self.render_sources(*focus, u, tokens),
             Page::Candidates { focus } => self.render_candidates(*focus, u, tokens),
             Page::Children { focus, .. } => self.render_children(*focus, u, tokens),
-            Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens, &measure),
+            Page::PosterWall { focus, .. } => self.render_wall(*focus, u, tokens),
             Page::Detail { focus } => self.render_detail(*focus, u, tokens),
             Page::LockSettings { focus } => self.render_lock_settings(*focus, u, tokens),
             Page::PinEntry { stage } => self.render_pin_entry(*stage, u, tokens),
@@ -5281,7 +5269,11 @@ impl Shell {
                     .entries
                     .iter()
                     .map(|entry| {
-                        appearance::card_title_h(measure.lines(&entry.label, u.px(metrics::CARD_W)))
+                        appearance::card_title_h(measure.lines(
+                            &entry.label,
+                            u.px(metrics::CARD_W),
+                            metrics::CARD_TITLE_LINES,
+                        ))
                     })
                     .fold(0.0_f32, f32::max);
                 let card = metrics::CARD_ART_H
@@ -5402,14 +5394,19 @@ impl Shell {
             div()
                 .mt(u.px(metrics::CARD_TEXT_GAP))
                 .w_full()
-                .line_clamp(metrics::CARD_TITLE_LINES)
+                .line_clamp(size.title_lines)
+                // The wall's single line takes the ellipsis (the mock's `text-overflow`), and at one
+                // line `truncate()` has no conflict with the clamp. The home card's two lines do not
+                // - `truncate()` with a clamp widens the budget to `width * lines` and lays the text
+                // out on one line, which is the #43 overflow - so it keeps the plain cut.
+                .when(size.title_lines == 1, |el| el.truncate())
                 .line_height(u.px(metrics::CARD_TITLE_H))
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if entry.dimmed { tokens.text_idle } else { tokens.text_primary }))
                 .child(entry.label.clone()),
         );
-        if let Some(subtitle) = &entry.subtitle {
+        if let Some(subtitle) = entry.subtitle.as_ref().filter(|_| size.sub) {
             // P1-13: a live card's second line is the programme on now, or "No programme info" -
             // the review's tiny and faint line. It gets the design's 21 px (`live.css
             // .card.lv .sub`) and the readable ink pair, never the muted one; every other card
@@ -5461,7 +5458,7 @@ impl TitleMeasure {
         }
     }
 
-    fn lines(&self, text: &str, width: gpui::Pixels) -> usize {
+    fn lines(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> usize {
         let width_of = |run: &str| -> f32 {
             run.chars()
                 .map(|ch| {
@@ -5471,8 +5468,7 @@ impl TitleMeasure {
                 })
                 .sum()
         };
-        hes_shell::text_fit::wrapped_lines(text, width.as_f32(), &width_of)
-            .clamp(1, metrics::CARD_TITLE_LINES)
+        hes_shell::text_fit::wrapped_lines(text, width.as_f32(), &width_of).clamp(1, max_lines.max(1))
     }
 }
 
@@ -5483,12 +5479,25 @@ impl TitleMeasure {
 struct CardSize {
     w: f32,
     h: f32,
+    /// How many lines the title may take: the home card's two-line clamp, or the poster wall's
+    /// one line with an ellipsis (R4 #43 follow-up: the manager's ruling of 2027-01-03, from
+    /// `mock.css:193-202` `.title { white-space: nowrap; text-overflow: ellipsis }`, which
+    /// `.wall .card` inherits - the mock's wall shows twelve at 1080p).
+    title_lines: usize,
+    /// Whether the card draws its second line. The mock's `wallTile` passes no `sub` - a wall
+    /// tile is a poster and its title - and that is also what lets two rows of six fit again.
+    sub: bool,
 }
 
 impl CardSize {
     /// A card in a home row: 300 wide, 16:9 art - the same for every row shape, the way
-    /// `01-home.html` crops a poster into the same 156 px box.
-    const HOME: CardSize = CardSize { w: metrics::CARD_W, h: metrics::CARD_ART_H };
+    /// `01-home.html` crops a poster into the same 156 px box. Two title lines, and the sub.
+    const HOME: CardSize = CardSize {
+        w: metrics::CARD_W,
+        h: metrics::CARD_ART_H,
+        title_lines: metrics::CARD_TITLE_LINES,
+        sub: true,
+    };
 }
 
 /// Artwork for the detail page's poster: the same cached copy the cards use, at the poster size.
