@@ -2332,7 +2332,6 @@ impl Shell {
     /// Designer `20`: the wall's title then six 2:3 posters per row, the focused one wearing the
     /// corner dots. Only the rows around the focus are drawn.
     fn render_wall(&self, focus: usize, u: U, tokens: appearance::Tokens) -> Div {
-        const COLS: usize = 6;
         let mut column = div()
             .flex_1()
             .flex()
@@ -2371,17 +2370,38 @@ impl Shell {
             return column
                 .child(div().text_color(rgb(tokens.text_muted)).child("Nothing here yet."));
         }
-        let first_row = focus / COLS;
-        let start_row = first_row.saturating_sub(2);
-        for row_index in start_row..=first_row + 2 {
-            let start = row_index * COLS;
-            if start >= self.children.len() {
-                break;
-            }
-            let mut strip = div().flex().flex_row().gap(u.px(18.0));
-            for index in start..(start + COLS).min(self.children.len()) {
+        // media.css `.wall`: six equal columns of `1fr` 64 apart, rows 26 apart, the grid 22 under
+        // the heading, each poster a 2:3 art of its column. Only the rows that fit are drawn:
+        // at 1080p that is two rows of six - the mock's "6 across · 12 drawn".
+        let content_w = self.viewport_w - 2.0 * metrics::SCREEN_PAD_X;
+        let gap_x = metrics::WALL_GAP_X;
+        let column_w = ((content_w - gap_x * (metrics::WALL_COLUMNS as f32 - 1.0))
+            / metrics::WALL_COLUMNS as f32)
+            .max(120.0);
+        let size = CardSize::poster(column_w);
+        let row_h = size.h + metrics::WALL_TITLE_H;
+        let heading_h = metrics::ROW_TITLE_SIZE + metrics::WALL_TOP;
+        let available = metrics::DESIGN_H
+            - metrics::SCREEN_PAD_TOP
+            - metrics::SCREEN_PAD_BOTTOM
+            - heading_h;
+        let visible_rows = (((available + metrics::WALL_GAP_Y) / (row_h + metrics::WALL_GAP_Y))
+            .floor() as usize)
+            .max(1);
+        let total_rows = (self.children.len() + metrics::WALL_COLUMNS - 1) / metrics::WALL_COLUMNS;
+        let first_row = focus / metrics::WALL_COLUMNS;
+        let start_row = first_row.min(total_rows.saturating_sub(visible_rows));
+        for row_index in start_row..(start_row + visible_rows).min(total_rows) {
+            let start = row_index * metrics::WALL_COLUMNS;
+            let mut strip = div()
+                .flex()
+                .flex_none()
+                .flex_row()
+                .gap(u.px(gap_x))
+                .h(u.px(row_h));
+            for index in start..(start + metrics::WALL_COLUMNS).min(self.children.len()) {
                 let entry = &self.children[index];
-                strip = strip.child(self.render_card(entry, hes_client::CardShape::Poster, index == focus, u));
+                strip = strip.child(self.render_card(entry, size, index == focus, u));
             }
             column = column.child(strip);
         }
@@ -2883,7 +2903,7 @@ impl Render for Shell {
             self.first_frame_logged = true;
         }
         // One `shell:focus` line per focus change, initial focus included (acceptance 3, 7, 12).
-        let focus_id = self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned());
+        let focus_id = self.shown_focus();
         // K-group: while the lock screen is up there is no `shell:focus` at all - and none before
         // the lock question is answered either, or a start-up that locks would print one first.
         if self.lock_checked && self.lock.is_none()
@@ -2904,7 +2924,7 @@ impl Render for Shell {
         }
 
         let viewport = window.viewport_size();
-        self.ui_scale = (viewport.height.as_f32() / 1080.0).max(0.4);
+        self.ui_scale = (viewport.height.as_f32() / metrics::DESIGN_H).max(0.4);
         self.viewport_w = viewport.width.as_f32() / self.ui_scale;
 
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
@@ -3830,6 +3850,19 @@ impl Shell {
         }
     }
 
+    /// The focus that is on screen right now. On Home that is the row card the focus sits on; on
+    /// the channel page and the poster wall the focus lives in the page itself, so the card it is
+    /// on is the one to report - `shell:focus` has to follow every focus move, not just home's
+    /// (F-36: the wall moved with only a `move` sound and no line).
+    fn shown_focus(&self) -> Option<FocusId> {
+        match &self.page {
+            Page::Children { focus, .. } | Page::PosterWall { focus, .. } => {
+                self.children.get(*focus).map(|entry| entry.focus.clone())
+            }
+            _ => self.focus_pos.and_then(|pos| self.screen.focus_id(pos).cloned()),
+        }
+    }
+
     /// Designer `52` / V0.2-WIRE §4: the source-failure dialog over the dimmed page. Every word is
     /// the hub's (`error.title`, `error.body`, the button label `error.action`); the shell adds
     /// only the red `!`. `Try again` is the one focus stop, so an accidental OK is the retry the
@@ -4409,7 +4442,7 @@ impl Shell {
                 .pb(u.px(metrics::SCROLLER_PAD_BOTTOM * 0.6));
             for (col, entry) in row.entries.iter().enumerate() {
                 let focused = self.focus_pos == Some(Focus::Row { row: row_index, col });
-                strip = strip.child(self.render_card(entry, row.shape, focused, u));
+                strip = strip.child(self.render_card(entry, CardSize::HOME, focused, u));
             }
             column = column.child(block.child(strip));
         }
@@ -4419,25 +4452,23 @@ impl Shell {
     fn render_card(
         &self,
         entry: &Entry,
-        shape: hes_client::CardShape,
+        size: CardSize,
         focused: bool,
         u: U,
     ) -> Div {
         let tokens = self.theme.tokens;
-        let art_h = match shape {
-            hes_client::CardShape::Landscape => metrics::CARD_ART_H,
-            hes_client::CardShape::Poster => metrics::CARD_ART_H * 1.5,
-        };
+        let art_h = size.h;
+        let card_w = size.w;
         let mut card = div()
             .flex()
             .flex_none()
             .flex_col()
-            .w(u.px(metrics::CARD_W))
+            .w(u.px(card_w))
             .when(entry.dimmed, |el| el.opacity(0.45));
         card = card.child(
             div()
                 .relative()
-                .w(u.px(metrics::CARD_W))
+                .w(u.px(card_w))
                 .h(u.px(art_h))
                 .rounded(u.px(tokens.card_radius))
                 .bg(rgb(tokens.surface))
@@ -4562,6 +4593,26 @@ impl Shell {
     }
 }
 
+/// The size of one card's artwork in design units. Home rows always use the 300-wide 16:9 card
+/// (`mock.css .card` / `.art`); a poster wall card takes its column width and is 2:3 of it
+/// (`media.css .wall .card { width: auto }` + `.art.poster { aspect-ratio: 2/3 }`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CardSize {
+    w: f32,
+    h: f32,
+}
+
+impl CardSize {
+    /// A card in a home row: 300 wide, 16:9 art - the same for every row shape, the way
+    /// `01-home.html` crops a poster into the same 156 px box.
+    const HOME: CardSize = CardSize { w: metrics::CARD_W, h: metrics::CARD_ART_H };
+
+    /// A poster in the wall, sized from the width its column got.
+    fn poster(column_w: f32) -> CardSize {
+        CardSize { w: column_w, h: column_w * metrics::POSTER_ASPECT }
+    }
+}
+
 /// Artwork for the detail page's poster: the same cached copy the cards use, at the poster size.
 fn artwork_image_for(
     art: &Option<hes_client::Artwork>,
@@ -4596,7 +4647,7 @@ fn detail_item_id(detail: Option<&hes_client::ItemDetail>) -> String {
 /// Artwork: the local copy the artwork cache downloaded for this URL, or a plain file path the
 /// hub named. Nothing is fetched here - `request_artwork` does that off the UI thread - so a card
 /// without its picture yet simply shows its surface.
-fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>, u: U) -> Option<gpui::AnyElement> {
+fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>, _u: U) -> Option<gpui::AnyElement> {
     let url = entry.artwork.as_ref().and_then(|art| {
         art.poster.clone().or_else(|| art.backdrop.clone()).or_else(|| art.thumb.clone())
     })?;
@@ -4605,9 +4656,10 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
         local.is_file().then_some(local)
     })?;
     Some(
+        // The tile around it carries the size, so a home card (16:9) and a wall poster (2:3)
+        // crop the same picture the same way and nothing here needs to know which it is.
         gpui::img(path)
-            .w(u.px(metrics::CARD_W))
-            .h(u.px(metrics::CARD_ART_H))
+            .size_full()
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
