@@ -30,7 +30,7 @@ export default {
         title: 'Recently played',
         meta: 3,
         cards: [
-          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: { id: 'recent-games:harbor-run', flag: 'Focus' } },
+          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: true, flag: 'Focus' },
           { art: 'wallpapers/lake.jpg', title: 'Dust Circuit', state: 'Not installed', inert: true, weak: true, brackets: true, inertTag: 'Reachable · OK does nothing' },
           { art: 'wallpapers/city.jpg', title: 'Pale Circuit', state: 'Downloading 42%', download: true, loading: true, weak: true, brackets: true },
         ],
