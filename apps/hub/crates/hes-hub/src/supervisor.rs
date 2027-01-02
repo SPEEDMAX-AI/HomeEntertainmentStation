@@ -121,7 +121,7 @@ async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> RefreshOutcome {
             }
         }
         Ok(Err(message)) => {
-            tracing::warn!(source = %source_id, connector = %connector_id, "%message");
+            warn_refresh_failed(&source_id, &connector_id, &message);
             let _ = hub.writer().set_source_state(
                 source_id,
                 SourceState::Degraded,
@@ -141,6 +141,16 @@ async fn refresh_one(hub: &Arc<Hub>, source: &SourceRecord) -> RefreshOutcome {
             }
         }
     }
+}
+
+/// 连接器级别的刷新失败进日志（QA O-8）。
+///
+/// 这里修的是一个 `tracing` 的坑：`warn!(source = …, "%message")` 里**字符串字面量是格式串**，
+/// `%message` 原样打出来，连接器说的话根本没进日志——线上只见 `WARN %message
+/// source=emby connector=emby`，排障得去翻 sqlite 的 `last_error`。所以错误正文要走
+/// 字段值（`error = %message`），消息体是固定的一句人话。
+fn warn_refresh_failed(source: &SourceId, connector: &ConnectorId, error: &str) {
+    tracing::warn!(source = %source, connector = %connector, error = %error, "source refresh failed");
 }
 
 /// 连接器错误 → 存进 `last_error` 的文本。三类要能区分（V0.2-WIRE §4、F-33）：
@@ -298,6 +308,54 @@ pub fn spawn(hub: Arc<Hub>, interval_seconds: u64) -> tokio::task::JoinHandle<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 抓 `tracing` 渲染输出的最小 sink。O-8 的坑就在渲染出来的那一行里，
+    /// 不把日志抓下来看，单测无法把它钉住。
+    #[derive(Clone, Default)]
+    struct LogSink(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+
+    impl std::io::Write for LogSink {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_failed_refresh_puts_the_connector_sentence_in_the_log() {
+        // QA O-8：`warn!(source = …, "%message")` 把 `%message` 当字面量打了出去，
+        // 连接器说的话没进日志。日志里必须有那句话，而且不能再出现 `%message`。
+        let sink = LogSink::default();
+        let writer = sink.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            warn_refresh_failed(
+                &SourceId::new("emby"),
+                &ConnectorId::new("emby"),
+                "offline: Emby is not answering",
+            );
+        });
+
+        let logged = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            logged.contains("offline: Emby is not answering"),
+            "the connector's sentence never reached the log: {logged:?}"
+        );
+        assert!(
+            !logged.contains("%message"),
+            "the format placeholder is being logged literally again: {logged:?}"
+        );
+        // 源和连接器仍要能从日志里认出来（排障靠它们定位是哪个源）。
+        assert!(logged.contains("source=emby"), "source missing from {logged:?}");
+        assert!(logged.contains("connector=emby"), "connector missing from {logged:?}");
+    }
 
     #[test]
     fn an_empty_rescan_does_not_rebuild_the_home() {
