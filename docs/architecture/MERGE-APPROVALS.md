@@ -150,7 +150,7 @@
 
 **由来**：fork 那次读数 `commit=unknown`（见 1e 的 caveat）与容器缺 `xdotool` 就是 #1 这两条的例子；**#1 不挡 v0.2 收口（已合）**；**#2 是部署路径变更**——**发版线在下一窗用新脚本前先读 `vm-release.sh` / `vm-install.sh --bins` 与 recipe**，且它是自选路径（archive 模式仍做回退）。
 
-## R5 — mock 集重构到共享组件（设计线；管理者 2027-01-02 点名，先 slice 1）
+## R5 — mock 集重构到共享组件（设计线；管理者 2027-01-02 点名，先 slice 1）；前端由设计线派子线程（worker）做，入单仍记在设计线名下
 
 **基线**：`origin/dev` = `d1dfa69`。**顺序：先 slice 1，不一次搬完 59 帧。**
 
