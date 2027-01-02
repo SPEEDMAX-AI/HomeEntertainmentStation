@@ -50,7 +50,9 @@ export default {
       head: {
         title: 'Season 1',
         meta: 10,
-        specTag: 'Scroll · 7 of 10 drawn · OK plays the episode',
+        // The same v0.2 rule as 21-item-detail's episode list: rows are
+        // read-only, focusable rows with OK to play are a v0.3 candidate.
+        specTag: 'Scroll · 7 of 10 drawn · episode rows are read-only in v0.2',
       },
       items: [
         { index: 'S01E01', title: 'Low Tide', duration: '48 min', played: true },
