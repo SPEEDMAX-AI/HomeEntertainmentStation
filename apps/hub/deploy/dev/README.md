@@ -18,7 +18,46 @@ docker exec -it hes-dev-<id> bash
 `run-dev.sh shell` opens the same shell, `run-dev.sh logs` tails `/tmp/hes-hub.log` and
 `/tmp/hes-shell.log`, `run-dev.sh down` removes the container (the checkout is untouched).
 The noVNC port is derived from the checkout path (`7900 + cksum % 90`) so several threads can
-run containers side by side; override with `HES_DEV_VNC_PORT`.
+run containers side by side; override with `HES_DEV_VNC_PORT`. `run-dev.sh up` rebuilds the
+image when the Dockerfile changed (cached layers, ~1 s), so a package added there reaches an
+existing container on its next `up`.
+
+## Headless checks (no VM)
+
+One command runs the checks that do not need the Arch VM: `cargo test` for both
+workspaces, then QA's headless criteria set against a hub of its own - a spare port, a
+throwaway data dir and a minimal `hub.toml`, so a run never touches your
+`~/.local/share/hes` or a QA machine's state.
+
+```sh
+apps/hub/deploy/dev/run-dev.sh check                  # both stages, inside this checkout's container
+apps/hub/deploy/dev/run-dev.sh check --skip-cargo     # only the criteria set (fast loop)
+```
+
+Inside the container it is just `/work/apps/hub/deploy/dev/check.sh`; it also works in any
+clone (a VM or a Linux box) that has cargo and python3.
+
+What the criteria set looks like - `check.sh` runs the first that exists in the checkout:
+
+| Path | Run as |
+| --- | --- |
+| `qa/v02/api/run.py` or `qa/v02/api/check.py` | `python3 <file>` |
+| `tests/contract/run.sh`, `run.py`, `Cargo.toml` | `sh`, `python3`, `cargo test --manifest-path` |
+| `qa/v02/api/check_*.py`, `*_check.py`, `test_*.py` | each with `python3` |
+
+The set reaches the hub through the environment; it never starts or stops a hub itself:
+
+| Variable | Meaning |
+| --- | --- |
+| `HES_QA_HUB_URL` (same value in `HES_CHECK_HUB_URL`) | base URL of the hub to test |
+| `HES_CHECK_HUB_CONFIG` / `HES_CHECK_HUB_LOG` / `HES_CHECK_DATA_DIR` | that hub's config, log file and data dir |
+
+Exit code 0 only when every stage passed. A stage with nothing to run is reported `SKIP`;
+`HES_CHECK_REQUIRE_API=1` makes a missing criteria set fail. Other flags: `--skip-api`,
+`--hub-url URL` (test a hub you started), `--hub-bin PATH`, `--keep-hub`, `--list`.
+
+It still cannot judge what the container cannot reproduce (see below): systemd session,
+PAM lock screen, suspend, gamepad, Steam, AVD-in-VM.
 
 ## What is in the container
 
@@ -31,6 +70,7 @@ run containers side by side; override with `HES_DEV_VNC_PORT`.
 | Hub config | `/work/apps/hub/deploy/hub.toml.example` copied to `~/.config/hes/hub.toml` on first start |
 | Data | `~/.local/share/hes`, inside the container |
 | Crate cache | named volume `hes-cargo-registry`; `target/` stays in your checkout |
+| Check entry | `apps/hub/deploy/dev/check.sh` (`run-dev.sh check`) |
 
 Two things that follow from mounting a Delta worktree:
 
