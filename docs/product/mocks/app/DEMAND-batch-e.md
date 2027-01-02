@@ -311,7 +311,13 @@ No stylesheet. mock.css already carries every rule 08 draws with - `.layout`,
 `.t-panel`, `.bk` - so this family ships no `src/css/` file and needs no glob
 from `main.jsx`.
 
-Number, from `node scripts/export.mjs 08-appearance`:
+Number, from `node scripts/export.mjs 08-appearance 01-home` on `3c865fa`
+halfway through the run, so `appearance` was registered by the writer's glob:
+
+    08-appearance  differing pixels 0 of 2073600, max channel delta 0
+    01-home        differing pixels 0 of 2073600, max channel delta 0
+
+The earlier figure on its own:
 
     08-appearance  differing pixels 0 of 2073600, max channel delta 0
 
@@ -321,16 +327,17 @@ re-exported after the revert and is still 0 of 2073600.
 
 ### For the writer
 
-- **Registration**: view name `appearance` -> `src/views/AppearanceView.jsx`
-  (named `AppearanceView` and default export). That is the only shared-layer
-  entry 08 needs.
+- **Registration needs nothing now**: `views/index.js` globs `./*.jsx` and a
+  `<Name>View.jsx` registers under `<name>`, so `AppearanceView.jsx` is already
+  the `appearance` view. No shared-layer entry 08 needs.
 - **`Card` `mini`** needed no change: `variant` already lands on the card
   element's class list, so `PreviewPanel` renders
   `<Card variant="mini" {...card} />` and `.mini .art` / `.mini .title` apply.
-- **`PageHead`** has not landed, so `AppearanceView` draws the page head inline
-  (`.caps` + `h1.page-title`). Two lines to swap to
-  `<PageHead {...screen.heading} />` when it does - `screen.heading` is
-  `{ kicker, title }`.
+- **`PageHead`** has not landed, so `AppearanceView` draws the heading with the
+  shared `PageTitle` and the `.caps` kicker as one line of its own. When
+  `PageHead` lands, both lines become `<PageHead {...screen.heading} />` -
+  `screen.heading` is `{ kicker, title }`. The group hints already use the
+  shared `Hint`.
 - **Glyphs (R6), split by family**: the six icon-set glyphs (`set-a` /
   `set-b`) are now landed in `src/components/appearance/icons.jsx` under
   `ICON_SETS`, per §9 ("icons live per family"). The **six settings row icons**

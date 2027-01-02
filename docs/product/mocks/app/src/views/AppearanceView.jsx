@@ -1,5 +1,6 @@
 import { Frame } from '../components/Frame.jsx';
 import { Screen } from '../components/Screen.jsx';
+import { PageTitle } from '../components/PageTitle.jsx';
 import { ChoiceGroup } from '../components/appearance/ChoiceGroup.jsx';
 import { PreviewPanel } from '../components/appearance/PreviewPanel.jsx';
 import { Button } from '../components/appearance/Button.jsx';
@@ -21,10 +22,10 @@ import { Button } from '../components/appearance/Button.jsx';
 // mock.css; so is every rule the page draws with, which is why this family
 // ships no stylesheet of its own.
 //
-// The page head is PageHead's job (API.md §4, landed by the stage-0 writer).
-// Until it exists those two lines are the same two elements under mock.css's
-// own `.caps` / `.page-title` rules; swap in <PageHead {...screen.heading} />
-// when the writer lands it.
+// The heading is the shared PageTitle; the `.caps` kicker above it is one line
+// of page-head markup, because PageHead (API.md §4 - a `.caps` line over a
+// PageTitle) has not landed yet. When it does, both lines become
+// <PageHead {...screen.heading} />.
 export function AppearanceView({ frame }) {
   const { screen } = frame;
   return (
@@ -33,7 +34,7 @@ export function AppearanceView({ frame }) {
         <div className="layout">
           <section className="settings-panel t-panel">
             <div className="caps">{screen.heading.kicker}</div>
-            <h1 className="page-title">{screen.heading.title}</h1>
+            <PageTitle title={screen.heading.title} />
             {screen.items.map((group) => <ChoiceGroup key={group.id} {...group} />)}
             {screen.action ? <Button {...screen.action} /> : null}
           </section>

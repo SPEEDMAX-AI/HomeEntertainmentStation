@@ -1,4 +1,5 @@
 import { ChoiceTile } from './ChoiceTile.jsx';
+import { Hint } from '../Hint.jsx';
 
 // ChoiceGroup - one headed group of swatch tiles on 08-appearance: the group
 // title, the row of tiles, and the hint line under them.
@@ -14,6 +15,8 @@ import { ChoiceTile } from './ChoiceTile.jsx';
 //
 // The hint sits INSIDE `.group`, after `.choices`: `.group`'s top margin and
 // `.hint`'s own margin both count, so it cannot be lifted out to the page.
+// It is the shared Hint (text + optional variant); the base `.hint` line is
+// mock.css, and neither of 08's two hints carries a variant.
 export function ChoiceGroup({ title, items, hint }) {
   return (
     <div className="group">
@@ -21,7 +24,7 @@ export function ChoiceGroup({ title, items, hint }) {
       <div className="choices">
         {items.map((tile) => <ChoiceTile key={tile.id} {...tile} />)}
       </div>
-      {hint ? <p className="hint">{hint.text}</p> : null}
+      {hint ? <Hint {...hint} /> : null}
     </div>
   );
 }
