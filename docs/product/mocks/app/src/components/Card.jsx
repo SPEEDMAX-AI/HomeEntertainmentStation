@@ -16,10 +16,13 @@ import { asset } from '../assets.js';
 //   play       true draws the play triangle (.play)
 //   state      short reason badge inside the art box, e.g. 'Not installed'
 //   stateAt    'right' pins that badge to the right (poster wall versions)
-//   flag       light pill in the tile's top-left, e.g. 'Focus'
 //   inertTag   pill in the tile's top-right, e.g. 'Reachable · OK does nothing'
-//   same       the other top-right pill, e.g. 'Same title'
-//   focus      true: .card.focus - brackets, and the pill you pass in `flag`
+//   same       the other top-right pill, e.g. 'Also in All'
+//   focus      { id, flag } - this card is the focused one: large brackets and the
+//              light pill whose text is `flag` ('Focus', 'Focus · OK does nothing').
+//              `id` is the focus id the walkthrough follows; it carries its row
+//              (continue-watching/dune-part-two) because one item can sit in two
+//              rows (02-same-title) and focus stays on its own copy
 //   brackets   true: draw brackets on a card that is not itself focused
 //              (the frames that show the weak mark on every card)
 //   weak       true: .weak - the brackets drop to the small half-strength size
@@ -27,8 +30,12 @@ import { asset } from '../assets.js';
 //   tile       true: keep the .tile wrapper when no bracket, pill or flag needs it
 //   variant    extra card class for a v0.2 row: 'lv' (live), 'retro', ...
 //
-// The wrapper rule is the frames' own: brackets, pills and flags live inside
-// .tile so they hug the art box and the title stays outside the corners.
+// Two rules the frames keep everywhere, so this component keeps them too:
+//   - `.flag` is the focus flag: in the whole mock set its text is 'Focus' or
+//     'Focus · OK does nothing', and it sits on the focused element only. There
+//     is therefore no separate flag slot - a pill comes from focus.flag.
+//   - brackets, pills and flags live inside .tile, which hugs the art box, so
+//     the title stays outside the corners.
 export function Card({
   art,
   artVariant,
@@ -40,7 +47,6 @@ export function Card({
   play,
   state,
   stateAt,
-  flag,
   inertTag,
   same,
   focus,
@@ -51,8 +57,8 @@ export function Card({
   tile,
   variant,
 }) {
-  const ring = focus || brackets;
-  const wrapped = ring || flag || inertTag || same || tile;
+  const ring = Boolean(focus) || brackets;
+  const wrapped = ring || inertTag || same || tile;
   const className = ['card', variant, inert && 'inert', loading && 'loading', focus && 'focus', weak && 'weak']
     .filter(Boolean)
     .join(' ');
@@ -68,11 +74,11 @@ export function Card({
   );
 
   return (
-    <article className={className}>
+    <article className={className} data-focus-id={focus?.id}>
       {wrapped ? (
         <div className="tile">
           {ring ? <FocusRing size={weak ? 'sm' : 'lg'} /> : null}
-          {flag ? <span className="flag">{flag}</span> : null}
+          {focus?.flag ? <span className="flag">{focus.flag}</span> : null}
           {inertTag ? <span className="inert-tag">{inertTag}</span> : null}
           {same ? <span className="same">{same}</span> : null}
           {artBox}

@@ -7,28 +7,32 @@ import { useClock } from '../hooks/useClock.js';
 // status, and the clock.
 //
 // Props (all optional - the defaults are what 01-home draws)
-//   wordmark  the brand wordmark text, 'Station'
-//   divider   true keeps the design system's hairline divider after the brand
-//             (only 09-plugin-on draws it, to set the plugin tab apart)
-//   tabs      [{ label, pill, active }] - one plugin tab (09-plugin-on); `pill` is
-//             a spec-tag annotation such as 'Plugin tab'
-//   search    { active } - the accent dot under Search marks it as the open entry
-//   settings  { active } - same shape, for Settings
-//   net       { online } - false draws the red dot and 'Offline'
-//   clock     'HH:MM'. A fixture pins it because a still frame is the spec;
-//             leave it out and the bar follows the wall clock (useClock.js).
+//   wordmark      the brand wordmark text, 'Station'
+//   brandDivider  keeps the design system's hairline divider after the brand. It
+//                 separates the wordmark from a plugin tab, so it defaults to true
+//                 only when the bar carries tabs: false for every bar with `tabs: []`
+//   tabs          [{ label, specTag, active }] - one plugin tab (09-plugin-on);
+//                 `specTag` is the light pill on the tab, e.g. 'Plugin tab'
+//   search        { active } - the accent dot under Search marks it as the open entry
+//   settings      { active } - same shape, for Settings
+//   net           { online } - false draws the red dot and 'Offline'
+//   clock         'HH:MM'. A fixture pins it because a still frame is the spec;
+//                 leave it out and the bar follows the wall clock (useClock.js).
 //
-// The clock's dot-matrix colon is design-system markup (`.dcolon`), which is why
-// the clock is not written as one text node.
+// The two named entries stay Search then Settings, in that order: that is the
+// bar's contract, not a per-frame choice. The clock's dot-matrix colon is
+// design-system markup (`.dcolon`), which is why the clock is not one text node.
 export function TopBar({
   wordmark = 'Station',
-  divider = false,
+  brandDivider,
   tabs = [],
   search = {},
   settings = {},
   net = { online: true },
   clock,
 }) {
+  const divider = brandDivider ?? tabs.length > 0;
+
   return (
     <header className="tv-top">
       <div className={divider ? 'tv-brand' : 'tv-brand plain'}>
@@ -41,7 +45,7 @@ export function TopBar({
             <span key={tab.label} className={tab.active ? 'tv-tab dot-txt on' : 'tv-tab dot-txt'}>
               {tab.label}
               {tab.active ? <span className="tab-dot" /> : null}
-              {tab.pill ? <span className="spec-tag">{tab.pill}</span> : null}
+              {tab.specTag ? <span className="spec-tag">{tab.specTag}</span> : null}
             </span>
           ))}
         </div>

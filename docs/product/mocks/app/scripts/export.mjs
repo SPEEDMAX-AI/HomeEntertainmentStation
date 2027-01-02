@@ -1,28 +1,30 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createHash } from 'node:crypto';
 import { readPng, comparePng } from './png.mjs';
 
-// One command, on a clean checkout:
+// One command, on a clean checkout (API.md §6):
 //
-//   npm run export                # renders 01-home
-//   npm run export -- --frame 04-game-states
+//   node scripts/export.mjs                    # every fixture
+//   node scripts/export.mjs 01-home 02-same-title
 //
 // It installs the app's dependencies if they are missing, builds the app, has
-// Chrome render the fixture to app/out/<frame>.png, and compares that render
-// pixel by pixel with the frame PNG in docs/product/mocks. The reference PNG is
-// only written when nothing differs, so a redesign can never slip in through a
-// re-export.
+// Chrome render each fixture to app/out/<frame>.png with the frames' own render
+// command, and compares every render pixel by pixel with
+// docs/product/mocks/<frame>.png. One line per frame; exit 1 if any differs.
+//
+// The reference PNGs are read-only: this script never writes into
+// docs/product/mocks, so a render can never quietly become the new reference.
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mocks = resolve(app, '..');
-const frameId = process.argv.includes('--frame') ? process.argv[process.argv.indexOf('--frame') + 1] : '01-home';
+const fixtureDir = join(app, 'src', 'fixtures');
 
-if (!existsSync(join(app, 'src', 'fixtures', `${frameId}.js`))) {
-  const known = readdirSync(join(app, 'src', 'fixtures')).filter((name) => name.endsWith('.js')).map((name) => name.slice(0, -3));
-  fail(`no fixture src/fixtures/${frameId}.js. Ported frames: ${known.join(', ')}`);
-}
+const ported = readdirSync(fixtureDir).filter((name) => name.endsWith('.js')).map((name) => name.slice(0, -3));
+const frames = process.argv.slice(2);
+const missing = frames.filter((id) => !ported.includes(id));
+if (missing.length) fail(`no fixture src/fixtures/<frame>.js for: ${missing.join(', ')}\nPorted frames: ${ported.join(', ')}`);
+if (!frames.length) frames.push(...ported);
 
 const CHROME_CANDIDATES = [
   process.env.CHROME,
@@ -48,70 +50,73 @@ if (!chrome) fail(`no Chrome found. Set CHROME to your chrome executable. Looked
 
 const outDir = join(app, 'out');
 mkdirSync(outDir, { recursive: true });
-const shot = join(outDir, `${frameId}.png`);
 const page = pathToFileURL(join(app, 'dist', 'index.html')).href;
-const url = `${page}?frame=${encodeURIComponent(frameId)}`;
 
-// The documented render command, unchanged: same flags, same 1920x1080 window,
-// same virtual time budget.
-const args = [
-  '--headless=new',
-  '--disable-gpu',
-  '--hide-scrollbars',
-  '--force-device-scale-factor=1',
-  '--window-size=1920,1080',
-  '--allow-file-access-from-files',
-  '--virtual-time-budget=4000',
-  `--screenshot=${shot}`,
-  url,
-];
-console.log(`${chrome} ${args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}`);
-run(chrome, args, app);
-if (!existsSync(shot)) fail(`Chrome wrote no screenshot to ${shot}`);
+const results = [];
+for (const frame of frames) {
+  const shot = join(outDir, `${frame}.png`);
+  const url = `${page}?frame=${encodeURIComponent(frame)}`;
 
-step('compare');
-const reference = join(mocks, `${frameId}.png`);
-if (!existsSync(reference)) {
-  copyFileSync(shot, reference);
-  console.log(`no reference PNG yet - wrote ${relative(process.cwd(), reference)}`);
-  process.exit(0);
+  // The documented render command, unchanged: same flags, same 1920x1080 window,
+  // same virtual time budget.
+  const args = [
+    '--headless=new',
+    '--disable-gpu',
+    '--hide-scrollbars',
+    '--force-device-scale-factor=1',
+    '--window-size=1920,1080',
+    '--allow-file-access-from-files',
+    '--virtual-time-budget=4000',
+    `--screenshot=${shot}`,
+    url,
+  ];
+  console.log(`\n${chrome} ${args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}`);
+  run(chrome, args, app, true);
+  results.push(compare(frame, shot));
 }
 
-const rendered = readPng(shot);
-const expected = readPng(reference);
-const result = comparePng(rendered, expected);
-console.log(`render     ${rendered.width}x${rendered.height}`);
-console.log(`reference  ${expected.width}x${expected.height}  ${relative(mocks, reference)}`);
+step('diff');
+for (const result of results) console.log(result.line);
 
-if (result.sizeMismatch) {
-  const [w1, h1, w2, h2] = result.sizeMismatch;
-  fail(`size differs: ${w1}x${h1} vs ${w2}x${h2}`);
+const failed = results.filter((result) => result.differs);
+console.log(`\n${results.length - failed.length} of ${results.length} frames identical to their reference PNG`);
+if (failed.length) fail(`${failed.map((result) => result.frame).join(', ')} differ from the reference PNG`);
+
+function compare(frame, shot) {
+  const reference = join(mocks, `${frame}.png`);
+  if (!existsSync(shot)) return { frame, differs: true, line: `${frame}  Chrome wrote no screenshot` };
+  if (!existsSync(reference)) return { frame, differs: true, line: `${frame}  no reference PNG at ${relative(app, reference)}` };
+
+  const rendered = readPng(shot);
+  const expected = readPng(reference);
+  const result = comparePng(rendered, expected);
+
+  if (result.sizeMismatch) {
+    const [w1, h1, w2, h2] = result.sizeMismatch;
+    return { frame, differs: true, line: `${frame}  size differs: ${w1}x${h1} vs ${w2}x${h2}` };
+  }
+
+  const line = `${frame}  differing pixels ${result.differing} of ${result.pixels}, max channel delta ${result.maxDelta}`;
+  if (!result.differing) return { frame, differs: false, line };
+
+  const box = `  box x ${result.box.x[0]}..${result.box.x[1]} y ${result.box.y[0]}..${result.box.y[1]}`;
+  const first = result.first.map(({ x, y, delta }) => `(${x}, ${y}) delta ${delta}`).join('  ');
+  return { frame, differs: true, line: `${line}\n${box}\n  first: ${first}` };
 }
-
-console.log(`differing pixels  ${result.differing} of ${result.pixels}`);
-console.log(`max channel delta ${result.maxDelta}`);
-
-if (result.differing) {
-  console.log(`difference box    x ${result.box.x[0]}..${result.box.x[1]}  y ${result.box.y[0]}..${result.box.y[1]}`);
-  for (const { x, y, delta } of result.first) console.log(`  (${x}, ${y}) delta ${delta}`);
-  fail(`${frameId} does not match ${relative(mocks, reference)} - the reference PNG was left alone`);
-}
-
-const before = createHash('sha1').update(readFileSync(reference)).digest('hex');
-const after = createHash('sha1').update(readFileSync(shot)).digest('hex');
-copyFileSync(shot, reference);
-console.log(`wrote ${relative(mocks, reference)} (${before === after ? 'byte-identical to the frame PNG' : 'same pixels, different bytes'})`);
 
 function step(name) {
   console.log(`\n== ${name}`);
 }
 
-function run(command, args, cwd) {
+function run(command, args, cwd, quiet = false) {
   // Through the shell, so `npm` resolves on Windows; paths with spaces are
   // quoted here rather than by the shell.
   const line = [command, ...args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(' ');
-  const result = spawnSync(line, { cwd, stdio: 'inherit', shell: true });
-  if (result.status !== 0) fail(`${command} exited with ${result.status}`);
+  const result = spawnSync(line, { cwd, stdio: quiet ? ['ignore', 'ignore', 'pipe'] : 'inherit', shell: true, encoding: 'utf8' });
+  if (result.status !== 0) {
+    if (quiet && result.stderr) console.error(result.stderr);
+    fail(`${command} exited with ${result.status}`);
+  }
 }
 
 function fail(message) {

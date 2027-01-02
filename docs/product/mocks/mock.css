@@ -9,6 +9,12 @@
 @import url('../../../apps/web-launcher-mock/design-system/speed.css');
 
 :root {
+  /* Deferred v0.3 look (visual review P1-10 / P1-11): the progress fill and the
+     list-row framing. One edit here reaches every frame that draws a bar or a row. */
+  --progress-fill: var(--accent);
+  --row-surface: var(--surface);
+  --row-border: var(--border);
+  --row-radius: 14px;
   /* The shell computes the scrim from the wallpaper's own brightness (D10); on this bright
      red/orange collage that lands around 80 %, which is what the frames show. Colour is the
      design system's scrim colour (--scrim is rgba(11,12,12,.16)); only the alpha is higher. */
@@ -228,7 +234,7 @@ html, body {
   overflow: hidden;
   background: var(--track-bg);
 }
-.prog i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+.prog i { display: block; height: 100%; background: var(--progress-fill); border-radius: 99px; }
 
 .dl {
   position: absolute;
@@ -406,9 +412,9 @@ html, body {
   min-height: 104px;
   margin-top: 34px;
   padding: 0 28px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--row-surface);
+  border: 1px solid var(--row-border);
+  border-radius: var(--row-radius);
   font-size: 32px;
   color: var(--ink);
 }
@@ -428,9 +434,9 @@ html, body {
   height: 88px;
   margin-top: 12px;
   padding: 0 26px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--row-surface);
+  border: 1px solid var(--row-border);
+  border-radius: var(--row-radius);
   font-size: 30px;
   color: var(--ink);
 }
@@ -447,9 +453,9 @@ html, body {
   width: 208px;
   min-height: 108px;
   padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--row-surface);
+  border: 1px solid var(--row-border);
+  border-radius: var(--row-radius);
   font-family: var(--font-title);
   font-size: 22px;
   font-weight: 500;
@@ -586,9 +592,9 @@ html, body {
   min-height: 104px;
   margin-top: 14px;
   padding: 0 28px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  background: var(--row-surface);
+  border: 1px solid var(--row-border);
+  border-radius: var(--row-radius);
   font-family: var(--font-title);
   font-size: 28px;
   font-weight: 500;

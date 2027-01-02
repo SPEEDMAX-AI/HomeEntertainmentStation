@@ -88,9 +88,9 @@ Each pass: the single writer commits on `design/mocks-react`; the design line re
 
 ## 8. Adjudications (frozen - supersedes sections 2-4 where they disagree)
 
-**A1. Focus shape.** `focus: true` plus a sibling `flag`, and `weak` / `brackets` where the frame draws the half-strength mark - exactly as `01-home.js`, `Card.jsx` and `Dialog.jsx` already do. The `{ id, flag }` object in section 2 is **withdrawn**; the row scope of focus is expressed by which card carries `focus: true`. Batch a switches back.
+**A1. Focus shape (final, pass 1 implements it).** A focused element carries `focus: { id, flag }` - the id is row-scoped for content (`continue-watching/dune-part-two`) or element-scoped for a control (`switch:plugin-reminders`, `key:5`); the pill text lives in `flag` and there is **no standalone `flag` prop**. An unfocused element that draws the half-strength mark uses `brackets: true` + `weak: true` and no flag. This is what pass 1 put on `Card` and `01-home.js`, and all five batch-a frames export at 0 diff with it.
 
-**A2. Dim.** a boolean `dimmed: true` on the layer behind an overlay - never a number (section 1). `Screen.dim` takes `filter: brightness(.42)` from mock.css.
+**A2. Dim.** a boolean `dimmed: true` on the layer behind an overlay - never a number (section 1). The 0.42 lives in mock.css (`.behind`); pass 2 switches `Screen`'s `dim` prop to read it from CSS rather than from the fixture.
 
 **A3. View names (final).**
 - `rows` - home and row frames; optional `screen.page` (h1 + tag + summary) and `screen.hint` (42); `rows: []` + `screen.empty` (03); per-row `container` `'scroller' | 'wall' | 'vlist'` (20, 22); `screen.widgets` (09, an array - WIRE section 8 allows one per row).
