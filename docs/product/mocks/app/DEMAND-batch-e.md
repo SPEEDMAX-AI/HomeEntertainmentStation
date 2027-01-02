@@ -339,8 +339,42 @@ re-exported after the revert and is still 0 of 2073600.
   `screen.heading` is `{ kicker, title }`. The group hints already use the
   shared `Hint`.
 - **Glyphs (R6), split by family**: the six icon-set glyphs (`set-a` /
-  `set-b`) are now landed in `src/components/appearance/icons.jsx` under
-  `ICON_SETS`, per §9 ("icons live per family"). The **six settings row icons**
-  (`folder`, `sliders`, `plug`, `grid`, `tv`, `padlock`) are still outstanding
-  - they belong to the `settings` view (batch c), so they are the writer's
-  `icons.jsx` entry, with the path data in R6 above.
+  `set-b`) are landed in `src/components/appearance/icons.jsx` under
+  `ICON_SETS`, per §9 ("icons live per family"). The six settings row icons
+  went the same way through batch c - `src/components/settings/icons.jsx`,
+  `ROW_ICONS`, ids `folder` / `appearance` / `plug` / `apps` / `tv` / `lock`.
+
+## Rebase onto the integration tip — `26cfc72`
+
+Batch c's `settings` view and its 12 / 12a / 70a fixtures landed in the tip
+while this branch carried its own copies of those three, so the rebase had
+add/add conflicts in exactly those files. Resolved by **taking the tip's
+versions**: they are the same three frames, expressed in the field names that
+view actually reads (`page` for the page head, `variant: 'set-row'` on a row,
+and the settings family's glyph ids `folder` / `appearance` / `plug` / `apps` /
+`tv` / `lock`). One owner for those fixtures, and no second shape for the same
+page.
+
+So this branch now adds only the appearance family:
+
+    src/views/AppearanceView.jsx
+    src/components/appearance/{Button,ChoiceGroup,ChoiceTile,PreviewPanel,icons}.jsx
+    src/fixtures/08-appearance.js
+    DEMAND-batch-e.md
+
+`git diff origin/design/screens-2 -- docs/product/mocks` is those files and
+nothing else.
+
+Numbers, `node scripts/export.mjs 08-appearance 12-settings 12a-settings-lock
+70a-settings-devices` on `26cfc72`:
+
+    08-appearance       differing pixels 0 of 2073600, max channel delta 0
+    12-settings         differing pixels 0 of 2073600, max channel delta 0
+    12a-settings-lock   differing pixels 0 of 2073600, max channel delta 0
+    70a-settings-devices differing pixels 0 of 2073600, max channel delta 0
+
+    4 of 4 frames identical to their reference PNG
+
+The six settings row icons are no longer an open ask either: batch c landed
+them in `src/components/settings/icons.jsx` under `ROW_ICONS`, with the ids the
+three fixtures use.

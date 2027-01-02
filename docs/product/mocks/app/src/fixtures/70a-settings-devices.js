@@ -25,7 +25,8 @@ export default {
         label: 'Content sources',
         sub: 'Movie folders on this box',
         go: '›',
-        focus: { id: 'sources', flag: 'Focus' },
+        focus: true,
+        flag: 'Focus',
       },
       {
         variant: 'set-row',
