@@ -115,3 +115,30 @@ Note: `dev` carried the **older** check set (round 28's) for as long as the R1 m
 one that touched `qa/v02/api`; the fixes are two commits later on `qa/v0.2-acceptance` and need
 their own approved merge. Running from `qa/v02/api` on that branch (the release line copied it to
 `~/qa-api/`) is what produced the 25/25.
+
+## Row titles — what `L1` compares (R4 #9a/#9c)
+
+`HomeRow.title` now carries the owner-approved area label: `Live TV · <group>` for live rows and
+`Continue watching` / `Recently played` / `All` / `Inputs` / `Retro games` / `Photo albums` /
+`Music · Albums` / `Music · Artists` / `Files` for the rest
+(`docs/product/mocks/design-system/ROW-TITLES.md`). The m3u connector still stores channels
+without `group=` under the legacy default `未分组`, and the hub folds that (and a blank/missing
+group) into one `Ungrouped` bucket — so the row reads `Live TV · Ungrouped`, `/v1/live/groups`
+reports `Ungrouped` too, and the card's own `live.group` stays as stored.
+
+`L1` is about "one row per group", not about the wording, so it compares the group part of the
+row title against the card's `live.group` and accepts both shapes:
+
+| card `live.group` | accepted row titles |
+|---|---|
+| `新闻` | `新闻` (a build before #9c) or `Live TV · 新闻` |
+| `未分组`, or missing/blank | `未分组` (a build before #9c) or `Live TV · Ungrouped` |
+
+Both accepted strings are derived from the card's own group, so a card that lands in the wrong
+row still fails. `live:favorites` / `live:recent` are hub-computed pseudo groups — their cards
+keep the channel's own `live.group`, so `L1` does not compare their row title (it never could;
+those rows only appear once a channel is favourited or has progress).
+
+The other 24 checks pick rows by `id` (`ctx.row("inputs")`, `ctx.row("all")`, …) and never
+compare a row title, so nothing else in this folder moved with #9c. Checked by the hub line, by
+the architect, and again here with a grep over `checks.py`.
