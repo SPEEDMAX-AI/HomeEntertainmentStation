@@ -58,6 +58,10 @@ mod tests {
                 offer_id: None,
                 label: "Play".into(),
             }),
+            // Both are `#[serde(default, skip_serializing_if)]` in hes-proto (R4 #37), so the
+            // "without seasons or versions" shape below is unchanged by leaving them empty.
+            overview: None,
+            genres: Vec::new(),
         };
         let text = serde_json::to_string(&detail).expect("serialises");
         assert!(!text.contains("seasons"), "{text}");
