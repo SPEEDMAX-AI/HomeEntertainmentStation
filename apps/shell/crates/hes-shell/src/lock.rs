@@ -3,6 +3,28 @@
 //! 产品口径：默认关。壳只读 hub 的状态，`enabled && pinSet` 才先画锁屏；错次数由 hub 数，
 //! 壳不做本地计数；冷却时间按 hub 回的 `retryAfterMs` 倒数。
 
+/// What a lock screen needs from the wall clock: the time since the last time it asked.
+///
+/// Kept as a value the caller holds (rather than reading the clock inside the screen) so the
+/// model stays a pure function of "how long has it been" and a test can hand it exact numbers.
+#[derive(Debug, Clone, Copy)]
+pub struct TickClock {
+    last: std::time::Instant,
+}
+
+impl TickClock {
+    pub fn new(now: std::time::Instant) -> Self {
+        Self { last: now }
+    }
+
+    /// Milliseconds since the previous call, and `now` becomes the new reference.
+    pub fn delta_ms(&mut self, now: std::time::Instant) -> u64 {
+        let delta = now.saturating_duration_since(self.last).as_millis() as u64;
+        self.last = now;
+        delta
+    }
+}
+
 /// `GET /v1/lock` 的答复。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct HubLock {
@@ -153,6 +175,15 @@ impl LockScreen {
         }
     }
 
+    /// The cooldown's clock: the real time that passed since the last tick, not a fixed step per
+    /// wake-up. The window's wake-up loop is "sleep 33 ms, then do the work", so feeding `tick(33)`
+    /// once per loop turn made a 30 s cooldown run for 40 s on the box - the screen counted down
+    /// `0:30` and the shell went on refusing keys after the hub had already let them through.
+    pub fn tick_at(&mut self, now: std::time::Instant, clock: &mut TickClock) {
+        let delta = clock.delta_ms(now);
+        self.tick(delta);
+    }
+
     /// `103` 的倒数文案：`0:25`，向上取整到秒（剩余 1 ms 也显示 `0:01`）。
     pub fn countdown_label(&self) -> Option<String> {
         let LockPhase::Cooldown { remaining_ms } = self.phase else {
@@ -259,6 +290,39 @@ mod tests {
         // Typing again leaves the warning behind.
         screen.press_focused();
         assert_eq!(screen.phase, LockPhase::Entry);
+    }
+
+    #[test]
+    fn the_cooldown_clock_counts_real_time_not_loop_turns() {
+        let start = std::time::Instant::now();
+        let mut clock = TickClock::new(start);
+        // A wake-up loop that sleeps 33 ms and then does 10 ms of work: 43 ms per turn. 700 turns
+        // is 30.1 s of hanging around, so a 30 s cooldown is over after them - the old code fed
+        // 33 ms per turn and would still have 7 s to go.
+        let mut now = start;
+        let mut screen = LockScreen::new();
+        screen.cooldown(30_000);
+        for _ in 0..700 {
+            now += std::time::Duration::from_millis(43);
+            screen.tick_at(now, &mut clock);
+        }
+        assert!(!screen.in_cooldown(), "thirty seconds of turns is thirty seconds");
+        assert_eq!(screen.countdown_label(), None);
+
+        // Half of them: 700 * 43 / 2 = 15.05 s in, so about 15 s are left, not 18.5 s.
+        let mut clock = TickClock::new(start);
+        let mut screen = LockScreen::new();
+        screen.cooldown(30_000);
+        let mut now = start;
+        for _ in 0..350 {
+            now += std::time::Duration::from_millis(43);
+            screen.tick_at(now, &mut clock);
+        }
+        assert_eq!(screen.countdown_label().as_deref(), Some("0:15"));
+
+        // A tick that came late counts the whole wait, not one step.
+        let late = now + std::time::Duration::from_millis(4_000);
+        assert_eq!(clock.delta_ms(late), 4_000);
     }
 
     #[test]

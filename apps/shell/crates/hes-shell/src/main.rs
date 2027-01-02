@@ -412,6 +412,9 @@ struct Shell {
     home_scroll_x: Vec<f32>,
     /// O-12: the flag the 52 watcher thread checks; `Some` while a dialog is up.
     source_watch: Option<Arc<AtomicBool>>,
+    /// When the cooldown was last ticked, so the lock screen counts down by real time rather than
+    /// by how often the wake-up loop came round.
+    lock_tick: hes_shell::lock::TickClock,
     /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
     /// page being opened, so the page underneath and the focus stay where they were.
@@ -541,6 +544,7 @@ impl Shell {
         home_scroll: 0.0,
         home_scroll_x: Vec::new(),
         source_watch: None,
+        lock_tick: hes_shell::lock::TickClock::new(Instant::now()),
         source_error: None,
             control_bar: None,
             edge_muted: false,
@@ -751,12 +755,19 @@ impl Shell {
             // repaint even when no message arrived.
             let expired = this
                 .update(cx, |shell, cx| {
-                    // V0.2-WIRE §6: the lock screen's cooldown counts down on the same tick.
+                    // V0.2-WIRE §6: the lock screen's cooldown counts down on the same tick - but
+                    // by the time that really passed, not by loop turns. The wake-up loop sleeps
+                    // 33 ms and then does work, so a 30 s cooldown fed 33 ms per turn ran for
+                    // 40 s on the box and refused keys long after the hub had let them through.
                     let mut ticked = false;
                     if let Some(screen) = shell.lock.as_mut() {
                         if screen.in_cooldown() {
-                            screen.tick(33);
+                            screen.tick_at(Instant::now(), &mut shell.lock_tick);
                             ticked = true;
+                        } else {
+                            // Keep the clock's reference point fresh so the first tick of a new
+                            // cooldown counts from now instead of from the last one.
+                            let _ = shell.lock_tick.delta_ms(Instant::now());
                         }
                     }
                     let expired = shell
