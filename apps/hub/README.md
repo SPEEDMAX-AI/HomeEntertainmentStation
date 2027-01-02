@@ -481,6 +481,23 @@ options = { coresDir = "/home/hes/cores", biosDir = "/home/hes/bios" }
   missing setting (`hes_core::source_config_error_copy`). An unreachable server and rejected
   credentials keep `Emby is not answering` / `Emby rejected the sign-in` with `Try again`. A source
   that was never given a token therefore no longer reads like a server that is down (QA F-33).
+- **Removing a source removes its rows** (R4 #48). Four paths, one rule - a source that is gone
+  does not keep its cards on the wall until something expires:
+  - deleting a `[[sources]]` (or `[[devices]]`) entry from `hub.toml` disables that source at
+    the next startup (`supervisor::reconcile_declared_sources`, bookkeeping list kept next to the
+    database as `config-sources.json`) and its items leave `/v1/home` and `/v1/search` at once.
+    A source added through `POST /v1/sources` is never in that list, so it is untouched; a
+    source still declared keeps its `enabled` value (so a source deleted through the API but
+    still declared in `hub.toml` comes back on restart - remove the declaration to be rid of
+    it);
+  - `DELETE /v1/sources/<id>` disables the source and its rows leave the home snapshot
+    immediately (the items and their progress stay in the database: removing a source means
+    stop scanning, not delete - WIRE-V0.1 §7);
+  - a remote library (Emby / Jellyfin) that no longer reports an item prunes it on the next
+    successful scan - anything a source used to have and no longer does is gone for real;
+  - while a remote server is **unreachable** its already-scanned items stay (the R3 acceptance
+    criterion: an outage is not a deletion). They disappear on the first scan after the server
+    answers again without them.
 - **A failed scan is retried sooner than the next full scan** (QA O-8). Every source is scanned at
   startup and then every `source_refresh_seconds` (default 900). A source whose scan failed is
   retried after 30 s, then 60, 120, 240, 480 s, and after that one normal cycle apart at most - so

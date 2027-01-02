@@ -88,6 +88,9 @@ async fn run() -> Result<(), String> {
     supervisor::apply_config_sources(&hub, &config.sources);
     // 设备表（`[[devices]]`）也是源：`android-tv:<deviceId>` 与 `inputs:<deviceId>`。
     devices::apply_device_sources(&hub);
+    // R4 #48: a source the previous startup declared and `hub.toml` no longer does is disabled
+    // here, so its rows leave the home screen instead of lingering until something expires.
+    supervisor::reconcile_declared_sources(&hub, &config.sources);
     let supervisor_task = supervisor::spawn(hub.clone(), config.source_refresh_seconds);
     // 直播节目边界：到点重建快照，`now`/`next`/`progressMs` 跟着刷新（V0.2-WIRE §1）。
     let live_timer_task = live_timer::spawn(hub.clone());
