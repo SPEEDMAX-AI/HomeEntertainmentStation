@@ -4,6 +4,32 @@
 build, so the result can be written as "clean except #43 outstanding" but **not** as "pass". The
 clean sign-off for phase 2 needs `#43` plus the same walk again on that build.
 
+## Interim status at the close of the `9d8b2df` session
+
+Walked and **clean**: movie detail with overview / genres / year / poster
+(`06-05-movie-detail-library.png`), series detail with seasons and the complete episode list
+(`07-06-series-detail.png`), the `#44` close-condition read (61 = movie 54 + series 3 + game 4, no
+episode, 0 duplicate titles), `#47` hold-OK on a home card, Steam reachability from the VM
+(200 / 200), and `#48` / `#49` being present in the build.
+
+**Open from this round:**
+
+- **#52 — hold-OK does nothing on the poster wall** (shell; the code path is §2b). `01-04-detail.png`
+  and `04`/`05` are the fixture-game / fixture-movie detail shots that worked from a home card;
+  `03-05-movie-detail.png` is the wall again, the failure evidence.
+- **Fixture placeholder defect** — 4 poster-less cards on the wall, the four `~/hes-fixtures/media/videos`
+  clips (§1). Manager ruled it a fixture defect; the fixture side is fixed
+  (`media-outputs.tsv` folders + `posterfrom:` posters), the VM step (move, posters, Emby refresh,
+  rescan) is still to do. The wall is therefore **not yet** at the "zero placeholder cards" the
+  final walk requires.
+- **Not captured yet** (10 of the 15 screens): podcast show, photos album + photo view, music,
+  live + EPG, games, search, settings, lock, continue-watching, top bar.
+- **Not done yet**: the Steam source re-point (`steam` 4 → 6, wall 61 → 63) and one game's
+  `/v1/items/<id>` with `people`; `completeness.py` on the reset DB.
+
+So the honest one-liner for `9d8b2df` is **"clean where walked; not a full walk; #52 open, the
+placeholder fixture step pending, #43 not in the build"** — not "clean except #43".
+
 Installed on `vm-qa` (hub + shell rebuilt):
 
 ```
