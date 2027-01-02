@@ -60,26 +60,43 @@
 
 | 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
 |---|---|---|---|
-| `pass`（整条） | 27 | **25** | L1 L2 L3 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
+| `pass`（整条） | 28 | **26** | L1 L2 L3 L4 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
 | `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
 | `fail` | 1 | 0 | **W1**（F-35 / F-36） |
 | `blocked` | 1 | 1 | K7（VM 无唤醒源） |
 | `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
-| `unrun` | 4 | 4 | L4 L5 S4 S5 |
+| `unrun` | 3 | 3 | L5 S4 S5（另：R5 的 play/progress 半本版作废记 `unrun`，行本身仍 `pass`/上版全量） |
 | **转 v0.3** | **5** | — | **W1–W5**（W1 `fail`，W2/W5 观察到过但不收口，W3/W4 数据半但 UI 被 F-37 挡） |
 
-**本窗在 `3ffd4bc` 上新翻绿/重验的**：
+**今窗在 `3ffd4bc` 上新翻绿/重验的**：
 - 第一轮：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）· G2（端到端拉起，`g-shell/`）·
   L3 · G1 · O-15 · S1 · F-42。见 `writeoff-run.md`。
 - 第二轮：**F-41**（子页 52 里 `Back` 回 Content sources、焦点留原行）· **O-17**（`Try again` 后同一页上
   那行 `Error` → `43 items`）· **R1 R2 R4** 在真 Emby 上重验（R5 只重验了源+海报半）。
   见 `window-3ffd4bc/writeoff-run-2.md` + `f41-o17/`。
+- 第三轮：**L4**（直播源弄坏 → 文案对 + 两条 LIVE 行还在 + 仍能播）。见 `writeoff-run-3.md`。
 
 **读这张表要知道的保留**：
-- **R5 的 play/progress 半**本版未重跑（上版全量记录已过）；写 write-off 时写明「R1 半本版重验」即可。
+- **R5 的 play/progress 半**本版 **作废，记 `unrun`**（与窗口内并行播放撞了，见下面的窗口记录）；行自身上版已全量 `pass`。
 - **G3 / G4 / G5 的壳侧 52 对话框**本窗没重跑（数据/API 半都在 headless 25/25 里；AVD 当前目录里没有坏包条目，
   没为它编场景）。
-- **L4 / W1 复核 / S4 / S5** 待本窗最后一轮；本文件计数器以它们跑完后的版本为准。
+- **L5 / S4 / S5** 本窗未跑；**W1 复核**未做（本版结论按早前记录 `fail`）。
+
+## 窗口记录 —— 未归因的并行操作
+
+窗口期间（`3ffd4bc`，2027-01-02）出现**未归因的并行操作**，不是 QA 线也不是发版线做的：
+
+- **04:58:44Z / 04:58:46Z**：两次 `DELETE /v1/sources/…`，删掉了 `movies` 与 `src_05a184e1`
+  （25 频道直播源）。发版线的脚本只发 GET / `POST /v1/action-plans` / `POST …/control`，从不删源。
+- **05:01:0x–05:01:2xZ**：近 30 s 内 `shell` journal 有 **90 行** `shell:focus|sound|action_sent|control`
+  （焦点在首页→顶栏→搜索里跑）、hub 有 **6 行** `playback started` / `session control`，
+  播了它没点过的 `Backyard Friends`（`ses_5b54e4999efc`）等，并把发版线自己的会话 `replaced player stopped`。
+
+处置：已向各线核对（架构线向 Linux VM / 环境 / Android TV / shell / hub 五条线发问，
+截至本表写入时未归因；疑点包括命令行手动键与“连错 VM”）；**受影响的 R5 play/progress 测量作废并记 `unrun`**，
+**L4 在噪音前跑完、保留 `pass`**。`movies` 与 25 频道直播源被删后，安静下来要用
+`bash qa/v02/seed-media.sh` 补回再跑 W1 复核 / S4·S5 / R5 那半。
+**在确认静默前不再计时、不再跑。**
 
 另有 **F-42**（mpv 冻死）已在本版 `3ffd4bc` 上验 `pass`：位置跑过 42 s 到 67.9 s、
 `bad rendering 24` 0 行、`op=stop` 204/13 ms；显式 `--vo=gpu-next` 对照在 ~35.7 s 冻结（23 行）。
