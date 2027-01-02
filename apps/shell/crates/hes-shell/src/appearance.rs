@@ -236,6 +236,17 @@ pub mod metrics {
     pub const CARD_TITLE_SIZE: f32 = 23.0;
     pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
     pub const CARD_SUB_SIZE: f32 = 19.0;
+
+    /// F-37: a home row is laid out at a height written down here rather than measured, so the
+    /// scroll offset (arithmetic on these numbers) and the drawing cannot disagree. The two text
+    /// lines get these boxes; both leave room for a line of that size.
+    pub const ROW_HEAD_H: f32 = 40.0;
+    pub const CARD_TEXT_GAP: f32 = 8.0;
+    pub const CARD_TITLE_H: f32 = 30.0;
+    pub const CARD_SUB_H: f32 = 26.0;
+    /// How far the list is inset from the top of its viewport, so the focus brackets (12 design
+    /// units outside a card) of the first row are not clipped.
+    pub const LIST_INSET_TOP: f32 = 16.0;
     pub const PROGRESS_H: f32 = 6.0;
     pub const PROGRESS_INSET: f32 = 14.0;
     pub const BADGE_SIZE: f32 = 18.0;

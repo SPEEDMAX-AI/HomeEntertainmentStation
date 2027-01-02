@@ -396,6 +396,9 @@ struct Shell {
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
     /// is open, so closing it returns the user where they were.
     menu: Option<hes_shell::menu::QuickMenu>,
+    /// F-37: how far the home list is scrolled down, in design units. Worked out each frame by
+    /// `home::scroll_to` and applied as the list's offset inside its clipped viewport.
+    home_scroll: f32,
     /// Designer `52` / V0.2-WIRE §3/§4: the source that stopped answering, as the hub worded it
     /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
     /// page being opened, so the page underneath and the focus stay where they were.
@@ -522,6 +525,7 @@ impl Shell {
             search_results: None,
             search_pending: false,
             menu: None,
+        home_scroll: 0.0,
         source_error: None,
             control_bar: None,
             edge_muted: false,
@@ -2927,6 +2931,26 @@ impl Render for Shell {
         self.ui_scale = (viewport.height.as_f32() / metrics::DESIGN_H).max(0.4);
         self.viewport_w = viewport.width.as_f32() / self.ui_scale;
 
+        // F-37: the home list scrolls to keep the focused row on screen. The list gets everything
+        // under the top bar minus the inset its first row's focus brackets need.
+        if matches!(self.page, Page::Home) {
+            let heights = self.home_row_heights();
+            let viewport_h = metrics::DESIGN_H
+                - metrics::TOP_BAR_H
+                - metrics::LIST_INSET_TOP
+                - metrics::SCREEN_PAD_BOTTOM;
+            let focus_row = match self.focus_pos {
+                Some(Focus::Row { row, .. }) => row,
+                _ => 0,
+            };
+            self.home_scroll = hes_shell::home::scroll_to(
+                self.home_scroll,
+                &heights,
+                viewport_h,
+                focus_row,
+            );
+        }
+
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
         self.screen.set_clock(clock_label());
         let tokens = self.theme.tokens;
@@ -4407,18 +4431,38 @@ impl Shell {
 
     fn render_rows(&self, u: U) -> Div {
         let tokens = self.theme.tokens;
-        let mut column = div()
+        // F-37: the list is taller than the screen, so it is shifted by the scroll offset the last
+        // frame worked out (see `home_row_heights` / `home::scroll_to`) inside a clipped viewport.
+        let mut viewport = div()
+            .relative()
             .flex_1()
-            .flex()
-            .flex_col()
+            .w_full()
             .min_h(px(0.0))
-            .px(u.px(metrics::SCREEN_PAD_X));
+            .overflow_hidden();
+        let mut column = div()
+            .absolute()
+            .top(u.px(metrics::LIST_INSET_TOP - self.home_scroll))
+            .left(u.px(metrics::SCREEN_PAD_X))
+            .right(u.px(metrics::SCREEN_PAD_X))
+            .flex()
+            .flex_col();
+        let heights = self.home_row_heights();
         for (row_index, row) in self.screen.rows.iter().enumerate() {
-            let mut block = div().flex().flex_none().flex_col();
+            let row_h = heights.get(row_index).copied().unwrap_or(0.0);
+            // The block is given its arithmetic height: the scroll offset is computed from the
+            // same numbers, so a row can never be half off screen because a text line measured
+            // differently from what was assumed.
+            let mut block = div()
+                .flex()
+                .flex_none()
+                .flex_col()
+                .h(u.px(row_h));
             if !row.title.is_empty() {
                 let mut head = div()
                     .flex()
+                    .flex_none()
                     .items_center()
+                    .h(u.px(metrics::ROW_HEAD_H))
                     .gap(u.px(14.0))
                     .text_size(u.px(metrics::ROW_TITLE_SIZE))
                     .font_weight(FontWeight::BOLD)
@@ -4446,7 +4490,29 @@ impl Shell {
             }
             column = column.child(block.child(strip));
         }
-        column
+        viewport.child(column)
+    }
+
+    /// F-37: the height of each home row block in design units, from the same numbers
+    /// `render_rows` lays out with - the row block is given exactly this height.
+    fn home_row_heights(&self) -> Vec<f32> {
+        self.screen
+            .rows
+            .iter()
+            .map(|row| {
+                let head = if row.title.is_empty() {
+                    0.0
+                } else {
+                    metrics::ROW_HEAD_H
+                };
+                let has_subtitle = row.entries.iter().any(|entry| entry.subtitle.is_some());
+                let card = metrics::CARD_ART_H
+                    + metrics::CARD_TEXT_GAP
+                    + metrics::CARD_TITLE_H
+                    + if has_subtitle { metrics::CARD_SUB_H } else { 0.0 };
+                head + metrics::SCROLLER_PAD_TOP * 0.6 + card + metrics::SCROLLER_PAD_BOTTOM * 0.6
+            })
+            .collect()
     }
 
     fn render_card(
@@ -4545,7 +4611,8 @@ impl Shell {
         );
         card = card.child(
             div()
-                .mt(u.px(8.0))
+                .mt(u.px(metrics::CARD_TEXT_GAP))
+                .h(u.px(metrics::CARD_TITLE_H))
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if entry.dimmed { tokens.text_idle } else { tokens.text_primary }))
@@ -4554,6 +4621,7 @@ impl Shell {
         if let Some(subtitle) = &entry.subtitle {
             card = card.child(
                 div()
+                    .h(u.px(metrics::CARD_SUB_H))
                     .text_size(u.px(metrics::CARD_SUB_SIZE))
                     .text_color(rgb(tokens.text_muted))
                     .child(subtitle.clone()),
