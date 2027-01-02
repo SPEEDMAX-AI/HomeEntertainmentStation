@@ -88,8 +88,8 @@ and stays the #44 close-condition read — the sign-off numbers are the 63.
   a reading of the post-restart wall; the shot has to be re-taken after the shell refetches, and
   the 63-card / 0 poster-less numbers come from the API read, not from this frame.
 - **Design verdicts received so far**: `01-04-detail.png` — the **artless** fixture-game detail —
-  **fail** (no veil, no poster column); a shell row was requested. `07-06-series-detail.png` —
-  season tabs **accepted**.
+  **fail** (no veil, no poster column); a shell row was requested (now **R4 #53**, not in
+  `afd8513`). `07-06-series-detail.png` — season tabs **accepted**.
 - **New fixture defect, same class as `Backyard`** — the two old Emby fixture albums
   (`Chopin - Ballades and Impromptus`, `Chopin - Nocturnes`) draw `C` letter placeholders on the
   home music rows (`03-10-podcast-show.png` is that home frame — the QA library's 6 Deezer albums
@@ -173,8 +173,17 @@ cause is two-sided:
   design's mock has the tile carry the count (`All 12`).
 
 **Same family as `全部影片` / `提醒`** (placeholder-looking chrome the boss called garbage UI).
-Rows open (hub + shell); design rules the copy. **The home screen is not clean while these tiles
-are on it** — the sign-off line has to say so.
+Rows open as **R4 #56** (hub + shell); design rules the copy. **The home screen is not clean while
+these tiles are on it** — the sign-off line has to say so.
+
+### Open rows on the `afd8513` sign-off build
+
+| row | what | state on `afd8513` |
+|---|---|---|
+| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open, visible on the home rows** |
+| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **open** — a VM step **after** the walk, so the two `Chopin` `C` placeholders are on this build's music rows |
+| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — that screen still fails on `afd8513`; its own re-take belongs to the build that carries #53 |
+| **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
