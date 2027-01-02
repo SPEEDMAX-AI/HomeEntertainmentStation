@@ -225,6 +225,16 @@ Notes for the Deck:
   build from an exported tarball or with uncommitted changes, because a dirty build
   still reports the last commit.
 
+  **Extracting a `git archive` tarball over an existing `target/`: reset the mtimes.**
+  `git archive` stamps every file with the commit's own timestamp. When that time is older
+  than the artifacts already in the target directory, cargo decides the unchanged-looking
+  sources are fresh and does not recompile them - the build then fails with odd
+  "cannot find function … in crate …" errors, or worse, links a new bin against stale
+  rlibs and stamps it with the new `HES_COMMIT` although it was not built from those
+  sources. After extracting, `find <tree> -type f -exec touch {} +` (or extract with
+  `tar -m`) so every file is newer than the old artifacts; a full-ish rebuild of the
+  workspace crates is the expected cost, third-party crates stay cached.
+
 ## 5. What the hub serves (v0.1, WIRE-V0.1)
 
 | endpoint | note |
