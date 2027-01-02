@@ -16,9 +16,10 @@
   top-level window at any point is not the QEMU one, exits 1 and names it - clear it or pass
   -Focus. Nothing is written in that case.
 
-  Runs DPI-aware so CopyFromScreen speaks physical pixels. QEMU's GTK is only system-DPI aware,
-  so the guest framebuffer (1817x1251) is stretched onto whatever panel the window is on - pass
-  -ResizeWidth 1817 to get the guest framebuffer back.
+  Runs DPI-aware so CopyFromScreen speaks physical pixels. The kiosk pins the guest screen to
+  1920x1080 (apps/desktop/vm/guest/tvui-session.sh) while the QEMU window fills the host VDD
+  panel's 2420x1668 (aspect 1.451), so QEMU stretches the 16:9 framebuffer across the window:
+  pass -ResizeWidth 1920 -ResizeHeight 1080 to get the 1920x1080 guest pixels back.
 
   Diagnostics go to stderr, one line, so a bad shot can be explained:
     capture-vdd: rect=0,0 3840x2160 source=qemu-window pid=15804 hwnd=... focused=True out=...
@@ -30,13 +31,15 @@
 
   Usage:
     .\capture-vdd.ps1 -Out shot.png
-    .\capture-vdd.ps1 -Out shot.png -ResizeWidth 1817     # guest framebuffer pixels
+    .\capture-vdd.ps1 -Out shot.png -ResizeWidth 1920 -ResizeHeight 1080     # 1920x1080 guest pixels
     .\capture-vdd.ps1 -Out shot.png -Focus                # raise the window first (it is covered)
   -NoFocus is still accepted and changes nothing: not raising is the default now.
 #>
 param(
   [string]$Out = "$env:TEMP\vdd.png",
   [int]$ResizeWidth = 0,
+  # With -ResizeWidth: resize to exactly WxH instead of keeping the window's aspect.
+  [int]$ResizeHeight = 0,
   [string]$ProcessName = 'qemu-system-x86_64',
   # Off by default on purpose: raising the QEMU window makes it swallow host keystrokes.
   [switch]$Focus,
@@ -204,13 +207,18 @@ if ([VmCapture]::IsUniform($Out, 12)) {
 }
 if ($ResizeWidth -gt 0) {
   $src = [System.Drawing.Image]::FromFile($Out)
-  $h = [int]([math]::Round($src.Height * $ResizeWidth / $src.Width))
-  $dst = New-Object System.Drawing.Bitmap $ResizeWidth, $h
+  # -ResizeWidth alone keeps the captured rect's aspect. The window is the VDD panel (2420x1668,
+  # 1.451) and the guest is pinned to 1920x1080 (16:9), so QEMU fills the window by stretching:
+  # -ResizeWidth 1920 -ResizeHeight 1080 reverses that on both axes and gives the guest pixels.
+  $w = $ResizeWidth
+  $h = if ($ResizeHeight -gt 0) { $ResizeHeight } else { [int]([math]::Round($src.Height * $ResizeWidth / $src.Width)) }
+  $dst = New-Object System.Drawing.Bitmap $w, $h
   $g = [System.Drawing.Graphics]::FromImage($dst)
   $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-  $g.DrawImage($src, 0, 0, $ResizeWidth, $h)
+  $g.DrawImage($src, 0, 0, $w, $h)
   $g.Dispose(); $src.Dispose()
-  $scaled = [System.IO.Path]::ChangeExtension($Out, $null).TrimEnd('.') + "-$ResizeWidth.png"
+  $suffix = if ($ResizeHeight -gt 0) { "$ResizeWidth" + "x$ResizeHeight" } else { "$ResizeWidth" }
+  $scaled = [System.IO.Path]::ChangeExtension($Out, $null).TrimEnd('.') + "-$suffix.png"
   $dst.Save($scaled, [System.Drawing.Imaging.ImageFormat]::Png)
   $dst.Dispose()
   Write-Output $scaled

@@ -85,6 +85,38 @@ journalctl --user -u hes-shell | grep -E '^shell:'
 Do not swallow stdout (no `StandardOutput=null`): the focus log is how acceptance 7/12/13 are
 judged.
 
+### display: the acceptance screen is 1920×1080 (16:9)
+
+Every frame and every right-edge / overflow reading is taken at **1920×1080** - the design
+resolution the mocks use (R4 #66). Check it inside the VM:
+
+```sh
+XAUTH=$(ls -t /run/user/1000/xauth_* | head -1)
+DISPLAY=:1 XAUTHORITY=$XAUTH xrandr | head -3   # Screen 0: ... current 1920 x 1080
+```
+
+On the Arch VM the kiosk session pins that mode itself (the QEMU window fills the host's
+2420×1668 virtual display at 200% scaling while the system DPI is 150% and QEMU is only
+system-DPI-aware, so KWin's own preferred mode would be 1817×1251 - aspect 1.45). The pin is
+`kscreen-doctor output.Virtual-1.mode.1920x1080@60` in
+`apps/desktop/vm/guest/tvui-session.sh`; KWin stores it in `~/.config/kwinoutputconfig.json`,
+so a session restart and a VM reboot keep 1920×1080. Re-assert it without a VM rebuild:
+
+```sh
+XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 \
+  kscreen-doctor output.Virtual-1.mode.1920x1080@60      # or: sudo systemctl restart sddm
+```
+
+Host screenshots take the QEMU window (2420×1668 - QEMU stretches the 16:9 framebuffer across
+it), so convert back to guest pixels with both dimensions:
+
+```powershell
+C:\Users\xjttt\vms\arch\capture-vdd.ps1 -Out shot.png -ResizeWidth 1920 -ResizeHeight 1080
+```
+
+`-ResizeWidth` alone keeps the window's 1.451 aspect and gives 1920×1323. Details and the
+guest-side pitfalls are in `apps/desktop/vm/README.md`.
+
 ## 2. Player (mpv) — D3: an external process, never embedded libmpv
 
 `hub.toml` has `mpv = "mpv"`; the hub spawns it in **its own session** (`setsid`), so a hub

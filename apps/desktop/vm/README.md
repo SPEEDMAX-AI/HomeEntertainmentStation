@@ -9,11 +9,11 @@ Windows 宿主上用 QEMU 跑一台 Arch Linux 虚拟机，里面直接开机进
 | --- | --- | --- |
 | `apps/desktop/vm/host/run-vm.ps1` | Windows | 启动 QEMU：按 `-Name` 选一台 VM（`vm-qa` ssh 2222、`vm-dev` ssh 2223），每个名字一个 qcow2 overlay、backing file 是同一个 golden；`-Reset` 删掉 overlay 回出厂；`-Gui` 时自动调用下一行脚本 |
 | `apps/desktop/vm/host/move-vm-display.ps1` | Windows | 把 QEMU 窗口搬到专用虚拟显示器（`VDD by MTT`），去边框全屏，并向左外扩 1px 抵消窗口隐形边 |
-| `apps/desktop/vm/host/capture-vdd.ps1` | Windows | DPI-aware 截图：**按 QEMU 窗口自己的 rect 取**，取不到才退回副屏（VDD）/主屏；`-ResizeWidth 1817` 去掉 DWM 的 4/3 上采样，得到 guest 帧缓冲尺寸。**默认不动宿主焦点**（只有传 `-Focus` 才把窗口提到前台），窗口被挡住时拒绝出图并点名遮挡者 |
+| `apps/desktop/vm/host/capture-vdd.ps1` | Windows | DPI-aware 截图：**按 QEMU 窗口自己的 rect 取**，取不到才退回副屏（VDD）/主屏；`-ResizeWidth 1920 -ResizeHeight 1080` 把 2420×1668 的窗口缩回 1920×1080 的 guest 帧（QEMU 把 16:9 的帧缓冲拉伸铺满 1.451 的窗口）。**默认不动宿主焦点**（只有传 `-Focus` 才把窗口提到前台），窗口被挡住时拒绝出图并点名遮挡者 |
 | `apps/desktop/vm/host/install-host.ps1` | Windows | 把上面几个脚本复制到放 qcow2 的目录（`C:\Users\xjttt\vms\arch`），那边是实际运行副本 |
 | `apps/desktop/vm/host/ssh.sh` | Windows (Git Bash) | `ssh -p 2222 arch@127.0.0.1` 小包装，带免 known_hosts 选项 |
 | `apps/desktop/vm/guest/start-tvui.sh` | Arch | kiosk 会话入口：`kwin_wayland --xwayland --no-lockscreen --exit-with-session=~/tvui-session.sh` |
-| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，然后 `systemctl --user restart hes-shell.service` 拉起壳（壳是 systemd user unit：退出自己重启、日志进 journal；自己的 kwin 没了就退出）；`RELAY_LOCK_ON_START=1` 让每次开机从登录屏/锁屏开始。**开机不起** focus 监视、`steam -silent`、Android TV（要就手动，见下） |
+| `apps/desktop/vm/guest/tvui-session.sh` | Arch | 等 KWin 的 Xwayland socket，把输出钉成 1920×1080（`kscreen-doctor`，见“坑和限制”第一条），然后 `systemctl --user restart hes-shell.service` 拉起壳（壳是 systemd user unit：退出自己重启、日志进 journal；自己的 kwin 没了就退出）；`RELAY_LOCK_ON_START=1` 让每次开机从登录屏/锁屏开始。**开机不起** focus 监视、`steam -silent`、Android TV（要就手动，见下） |
 | `apps/desktop/vm/guest/tvui.desktop` | Arch | `/usr/share/wayland-sessions/tvui.desktop`，SDDM 选择/自动登录的会话 |
 | `apps/desktop/vm/guest/10-autologin.conf` | Arch | `/etc/sddm.conf.d/10-autologin.conf`：`Session=tvui` 自动登录，不进 Plasma |
 | `apps/desktop/vm/guest/20-theme.conf` | Arch | `/etc/sddm.conf.d/20-theme.conf`：`Current=relay-tv`，启用下面那套 SDDM 主题 |
@@ -98,7 +98,7 @@ Windows 宿主                                  Arch guest
 run-vm.ps1 -Gui                                SDDM autologin (session=tvui)
   └ QEMU virtio-vga-gl + GTK                      └ kwin_wayland --xwayland --no-lockscreen
       └ 窗口被挪到 VDD 虚拟屏 (2420×1668)             └ tvui-session.sh → hes-shell.service（GPUI 壳，自己 fullscreen）
-           物理像素经过 DWM 4/3 → guest 1817×1251         └ RELAY_LOCK_ON_START=1：开机就是 GPUI 登录屏
+           200% 缩放 → guest 先 1817×1251，钉成 1920×1080        └ RELAY_LOCK_ON_START=1：开机就是 GPUI 登录屏
 
 xinput（Xbox 手柄）                            gilrs 读 /dev/input
   └ apps/desktop/scripts/vm-pad-bridge.ps1 ⇄ ssh 2222 ⇄ ~/pad-bridge.py（uinput 虚拟手柄）
@@ -127,8 +127,8 @@ Steam / 游戏 / Android TV                          外部全屏 X11 窗口（X
 # 启动 VM（自动全屏到专用屏）
 C:\Users\xjttt\vms\arch\run-vm.ps1 -Gui
 
-# 截图（-ResizeWidth 1817 得到 guest 实际分辨率；默认不抢焦点，被挡住时才加 -Focus）
-C:\Users\xjttt\vms\arch\capture-vdd.ps1 -Out C:\temp\shot.png -ResizeWidth 1817
+# 截图（-ResizeWidth 1920 -ResizeHeight 1080 得到 1920×1080 的 guest 帧；默认不抢焦点，被挡住时才加 -Focus）
+C:\Users\xjttt\vms\arch\capture-vdd.ps1 -Out C:\temp\shot.png -ResizeWidth 1920 -ResizeHeight 1080
 
 # 手柄桥（每次开机后跑一次；需要 VM 已 ssh 可用）
 powershell -ExecutionPolicy Bypass -File apps\desktop\scripts\vm-pad-bridge.ps1
@@ -178,9 +178,22 @@ ssh -p 2222 arch@127.0.0.1 '~/start-gtv-emulator.sh'
   窗口被挡住就会拍到挡住它的那个程序——所以出图前按 7×7 网格采样，发现前面不是 QEMU 就 `exit 1` 并
   点名遮挡者（`capture-vdd: window occluded: <标题> [<类名>] at x,y is in front of pid…`），**不写文件**；
   清掉遮挡或加 `-Focus`。`focused=False` 是正常的未提权情形。
-- **分辨率 1817×1251 而不是 2420×1668**：QEMU 的 GTK 只到 system DPI aware（按主屏 150%），
-  在 200% 缩放的虚拟屏上按 1.5× 渲染、再被 DWM 拉 4/3。`GDK_SCALE=2` 会变 908×626，
-  AppCompat 的 `PERMONITORV2` 被 QEMU 的 manifest 盖掉，都不行。要真 1:1 得把虚拟屏缩放改成 150%。
+- **guest 的屏幕被钉成 1920×1080，不是宿主 VDD 的 2420×1668**（R4 #66）：QEMU 的 GTK 只到
+  system DPI aware（按主屏 150%），在 200% 缩放的虚拟屏上按 1.5× 渲染、再被 DWM 拉 4/3，
+  virtio-gpu 报给 KWin 的 preferred mode 就是窗口大小 ×(150/200) = **1817×1251**
+  （1.45 宽高比，比 16:9 宽 18%）。那个 2420×1668 的虚拟屏不是我们设的：它是宿主上
+  EternalMonitor（iPad 副屏 App）装的 VDD，分辨率和缩放由它自己配
+  （`C:\VirtualDisplayDriver\vdd_settings.xml`、`%APPDATA%\EternalMonitor\vdd-*.json`），
+  它还用自己的计划任务开关这个设备（`schtasks /Run /TN "EternalMonitor VDD Enable"`）——
+  **不要去改宿主那边的分辨率**，它一改只会改窗口大小（因而改宿主截图的缩放系数）。
+  16:9 由 **kiosk 自己钉**：`tvui-session.sh` 在 KWin 起来后跑 `kscreen-doctor
+  output.Virtual-1.mode.1920x1080@60`，KWin 会写进 `~/.config/kwinoutputconfig.json`，
+  重启会话与开机都保持（`xrandr` 里 `current 1920 x 1080`）。QEMU 把这个 1920×1080 的帧缓冲
+  拉伸铺满 2420×1668 的窗口，所以宿主窗口截图还是 2420×1668：
+  `capture-vdd.ps1 -ResizeWidth 1920 -ResizeHeight 1080` 缩回来才是 1920×1080 的 guest 帧
+  （只传 `-ResizeWidth` 会保持窗口的 1.451 宽高比，得到 1920×1323，不对）。
+  临时再钉一次（不用重装）：在 VM 里 `XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0
+  kscreen-doctor output.Virtual-1.mode.1920x1080@60`，或者 `sudo systemctl restart sddm`。
 - **屏幕全黑的“熄屏”是 GPUI 自己画的**：这台 VM 的 `/sys/class/drm/*/dpms` 只读，
   `kscreen-doctor` 没 dpms 选项，没有 PowerDevil，KWin 也不暴露 dpms。
 - **`loginctl lock-session` 没用**：kiosk 从 `--no-lockscreen` 起步，总线上没有
