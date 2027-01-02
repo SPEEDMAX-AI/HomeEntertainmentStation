@@ -2313,9 +2313,15 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .font_weight(FontWeight::BOLD)
             .child(primary);
-        if focus == 0 {
-            button = button.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
-        }
+        // The main button is a dialog-sized node: the large bracket, popping like a card.
+        button = button.relative().child(focus_ring(
+            "ring:detail:play".to_string(),
+            focus == 0,
+            true,
+            tokens.focus_ring,
+            1.0,
+            u,
+        ));
         column = column
             .child(
                 div()
@@ -2348,9 +2354,15 @@ impl Shell {
                     .bg(rgb(if active { tokens.accent } else { tokens.surface }))
                     .text_color(rgb(if active { tokens.background } else { tokens.text_muted }))
                     .child(season.title.clone());
-                if focused {
-                    tab = tab.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
-                }
+                // A season tab is a choice: the small bracket, which pops from 14 to 8.
+                tab = tab.relative().child(focus_ring(
+                    format!("ring:detail:season:{index}"),
+                    focused,
+                    false,
+                    tokens.focus_ring,
+                    1.0,
+                    u,
+                ));
                 tabs = tabs.child(tab);
             }
             column = column.child(tabs);
@@ -2413,9 +2425,15 @@ impl Shell {
                             .text_color(rgb(tokens.text_muted))
                             .child(resolution)
                     }));
-                if focused {
-                    row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
-                }
+                // A version is a choice in a list: the small bracket like the season tabs.
+                row = row.relative().child(focus_ring(
+                    format!("ring:detail:version:{index}"),
+                    focused,
+                    false,
+                    tokens.focus_ring,
+                    1.0,
+                    u,
+                ));
                 list = list.child(row);
             }
             column = column.child(list);
@@ -2792,9 +2810,15 @@ impl Shell {
                     .bg(rgb(if is_ok { tokens.accent } else { tokens.surface }))
                     .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
                     .child(label);
-                if focused {
-                    cell = cell.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
-                }
+                // A keypad key is a choice: the small bracket.
+                cell = cell.relative().child(focus_ring(
+                    format!("ring:pin:{index}"),
+                    focused,
+                    false,
+                    tokens.focus_ring,
+                    1.0,
+                    u,
+                ));
                 strip = strip.child(cell);
             }
             pad = pad.child(strip);
@@ -2883,9 +2907,15 @@ impl Shell {
                         .text_color(rgb(tokens.text_muted))
                         .child(value.clone()),
                 );
-            if focused {
-                item = item.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
-            }
+            // A settings row is a row: the large bracket.
+            item = item.relative().child(focus_ring(
+                format!("ring:lock-settings:{index}"),
+                focused,
+                true,
+                tokens.focus_ring,
+                1.0,
+                u,
+            ));
             column = column.child(item);
         }
         column.child(
@@ -3533,14 +3563,15 @@ impl Shell {
                     .bg(rgb(if is_ok { tokens.accent } else { tokens.surface }))
                     .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
                     .child(label);
-                if focused {
-                    cell = cell.relative().children(brackets(
-                        u,
-                        tokens.focus_ring,
-                        false,
-                        if cooldown { tokens.focus_weak_alpha } else { 1.0 },
-                    ));
-                }
+                // A keypad key is a choice, and while the pad cools down the ring is the weak one.
+                cell = cell.relative().child(focus_ring(
+                    format!("ring:lock:{index}"),
+                    focused,
+                    false,
+                    tokens.focus_ring,
+                    if cooldown { tokens.focus_weak_alpha } else { 1.0 },
+                    u,
+                ));
                 strip = strip.child(cell);
             }
             pad = pad.child(strip);
@@ -3743,11 +3774,15 @@ impl Shell {
                 )
             })
             .child(entry.label.clone());
-        if focused {
-            chip.relative().children(brackets(u, tokens.focus_ring, false, 1.0))
-        } else {
-            chip
-        }
+        // A tab chip is a choice: the small bracket.
+        chip.relative().child(focus_ring(
+            format!("ring:chip:{:?}", entry.focus),
+            focused,
+            false,
+            tokens.focus_ring,
+            1.0,
+            u,
+        ))
     }
 
     fn render_backend_not_ready(&self, u: U, tokens: appearance::Tokens) -> Div {
@@ -3829,10 +3864,16 @@ impl Shell {
                                 .child(settings::source_subtitle(source)),
                         ),
                 );
-            if focused {
-                // OK really does remove the source, so the full-strength bracket.
-                row = row.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
-            }
+            // OK really does remove the source, so the full-strength bracket, and a source row is
+            // a row: the large one.
+            row = row.relative().child(focus_ring(
+                format!("ring:source:{index}"),
+                focused,
+                true,
+                tokens.focus_ring,
+                1.0,
+                u,
+            ));
             column = column.child(row);
         }
         // The add-folder row: an entry into the candidate list (WIRE §11). Until the hub serves
@@ -3851,10 +3892,15 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .when(!add_editable, |el| el.opacity(0.45))
             .child("Add folder");
-        if add_focused {
-            let alpha = if add_editable { 1.0 } else { tokens.focus_weak_alpha };
-            add = add.relative().children(brackets(u, tokens.focus_ring, true, alpha));
-        }
+        // The add-folder row is a row like the ones above it.
+        add = add.relative().child(focus_ring(
+            "ring:source:add".to_string(),
+            add_focused,
+            true,
+            tokens.focus_ring,
+            if add_editable { 1.0 } else { tokens.focus_weak_alpha },
+            u,
+        ));
         column
             .child(add)
             .child(
@@ -3918,14 +3964,15 @@ impl Shell {
                         .text_color(rgb(tokens.text_muted))
                         .child(subtitle)
                 }));
-            if focused {
-                row = row.relative().children(brackets(
-                    u,
-                    tokens.focus_ring,
-                    true,
-                    if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
-                ));
-            }
+            // A group-page card is a row: the large bracket, weak when it cannot run.
+            row = row.relative().child(focus_ring(
+                format!("ring:children:{index}"),
+                focused,
+                true,
+                tokens.focus_ring,
+                if entry.actionable { 1.0 } else { tokens.focus_weak_alpha },
+                u,
+            ));
             column = column.child(row);
         }
         column
@@ -3967,9 +4014,15 @@ impl Shell {
                         .bg(rgb(tokens.surface))
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
                         .child(settings::candidate_name(candidate));
-                    if index == focus {
-                        row = row.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
-                    }
+                    // A candidate folder is a row: the large bracket.
+                    row = row.relative().child(focus_ring(
+                        format!("ring:candidate:{index}"),
+                        index == focus,
+                        true,
+                        tokens.focus_ring,
+                        1.0,
+                        u,
+                    ));
                     column = column.child(row);
                 }
             }
@@ -4032,11 +4085,15 @@ impl Shell {
                         })
                         .child(value),
                 );
-            if index == focus {
-                // A row with nothing to choose shows the weak bracket (45%).
-                let alpha = if editable { 1.0 } else { tokens.focus_weak_alpha };
-                item = item.relative().children(brackets(u, tokens.focus_ring, true, alpha));
-            }
+            // A row with nothing to choose shows the weak bracket (45%).
+            item = item.relative().child(focus_ring(
+                format!("ring:appearance:{index}"),
+                index == focus,
+                true,
+                tokens.focus_ring,
+                if editable { 1.0 } else { tokens.focus_weak_alpha },
+                u,
+            ));
             column = column.child(item);
         }
         column
@@ -4177,14 +4234,18 @@ impl Shell {
                     .bg(rgb(tokens.surface))
                     .text_size(u.px(metrics::CARD_TITLE_SIZE))
                     .child(action.label.clone());
-                // Only the node the focus is on wears the mark (3b): the others are drawn plain.
-                // It is the weak bracket because OK on a plugin node has nothing to send this
-                // round - the confirm key has no result yet.
-                if action.focusable && focused == Some(action.id.as_str()) {
-                    chip = chip
-                        .relative()
-                        .children(brackets(u, tokens.focus_ring, false, tokens.focus_weak_alpha));
-                }
+                // Only the node the focus is on wears the mark (3b): the others sit at the start
+                // of their spring, invisible. It is the weak bracket because OK on a plugin node
+                // has nothing to send this round - the confirm key has no result yet - and the
+                // node is a chip, so the small one.
+                chip = chip.relative().child(focus_ring(
+                    format!("ring:plugin:{}", action.id),
+                    action.focusable && focused == Some(action.id.as_str()),
+                    false,
+                    tokens.focus_ring,
+                    tokens.focus_weak_alpha,
+                    u,
+                ));
                 chip
             }
         }
@@ -4278,7 +4339,16 @@ impl Shell {
                     .text_color(rgb(tokens.background))
                     .text_size(u.px(24.0))
                     .child(label)
-                    .children(brackets(u, tokens.focus_ring, false, 1.0)),
+                    // `Try again` is the dialog's one focus stop: the small bracket, popping in
+                    // when the dialog comes up.
+                    .child(focus_ring(
+                        "ring:dialog:action".to_string(),
+                        true,
+                        false,
+                        tokens.focus_ring,
+                        1.0,
+                        u,
+                    )),
             );
         }
         div()
@@ -4373,17 +4443,16 @@ impl Shell {
             .bg(rgb(tokens.surface))
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child(label.to_string());
-        if focused {
-            let arm = if small {
-                metrics::BRACKET_ARM
-            } else {
-                metrics::BRACKET_ARM_LG
-            };
-            let _ = arm;
-            base.relative().children(brackets(u, tokens.focus_ring, !small, 1.0))
-        } else {
-            base
-        }
+        // `small` picks the bracket, and with it the pop's inset pair: 14 -> 8 for `Cancel` and
+        // the confirming choice, 8 -> 12 for the rest.
+        base.relative().child(focus_ring(
+            format!("ring:menu:{label}"),
+            focused,
+            !small,
+            tokens.focus_ring,
+            1.0,
+            u,
+        ))
     }
 
     /// 12.0·12: the Settings home. Focus is on the first row when it opens.
@@ -4435,9 +4504,15 @@ impl Shell {
                         ),
                 )
                 .child(div().text_size(u.px(26.0)).child("\u{203a}"));
-            if focused {
-                item = item.relative().children(brackets(u, tokens.focus_ring, true, 1.0));
-            }
+            // A settings row is a row: the large bracket.
+            item = item.relative().child(focus_ring(
+                format!("ring:settings:{index}"),
+                focused,
+                true,
+                tokens.focus_ring,
+                1.0,
+                u,
+            ));
             column = column.child(item);
         }
         let _ = SettingsRow::ContentSources;
@@ -4511,10 +4586,16 @@ impl Shell {
                                 .bg(rgb(tokens.text_primary)),
                         ),
                 );
-            if focused {
-                // Turning the plugin on or off is a real action: the full-strength bracket.
-                row = row.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
-            }
+            // Turning the plugin on or off is a real action: the full-strength bracket, small
+            // like the toggle row's other marks.
+            row = row.relative().child(focus_ring(
+                format!("ring:plugin-row:{index}"),
+                focused,
+                false,
+                tokens.focus_ring,
+                1.0,
+                u,
+            ));
             column = column.child(row);
         }
         column
@@ -4562,15 +4643,15 @@ impl Shell {
                 .bg(rgb(tokens.surface))
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .child(app.name.clone());
-            if focused {
-                // Read-only in v0.1 (WIRE §9): the confirm key starts nothing, so weak.
-                row = row.relative().children(brackets(
-                    u,
-                    tokens.focus_ring,
-                    false,
-                    tokens.focus_weak_alpha,
-                ));
-            }
+            // Read-only in v0.1 (WIRE §9): the confirm key starts nothing, so weak.
+            row = row.relative().child(focus_ring(
+                format!("ring:app:{index}"),
+                focused,
+                false,
+                tokens.focus_ring,
+                tokens.focus_weak_alpha,
+                u,
+            ));
             column = column.child(row);
         }
         column
@@ -4638,8 +4719,16 @@ impl Shell {
                     .rounded(u.px(tokens.surface_radius))
                     .text_size(u.px(24.0))
                     .child("Back")
+                    // Back is the page's one focus stop: the small bracket, popping in.
                     .relative()
-                    .children(brackets(u, tokens.focus_ring, false, 1.0)),
+                    .child(focus_ring(
+                        "ring:error:back".to_string(),
+                        true,
+                        false,
+                        tokens.focus_ring,
+                        1.0,
+                        u,
+                    )),
             )
     }
 
@@ -4702,11 +4791,15 @@ impl Shell {
                                 .text_color(rgb(tokens.text_muted))
                                 .child(kind_label(&item.kind)),
                         );
-                    if focused {
-                        card = card
-                            .relative()
-                            .children(brackets(u, tokens.focus_ring, true, 1.0));
-                    }
+                    // A result card: the large bracket.
+                    card = card.relative().child(focus_ring(
+                        format!("ring:search-result:{index}"),
+                        focused,
+                        true,
+                        tokens.focus_ring,
+                        1.0,
+                        u,
+                    ));
                     result_row = result_row.child(card);
                 }
             }
@@ -4743,12 +4836,19 @@ impl Shell {
                     } else {
                         key.label()
                     });
-                if focused {
-                    cell = cell
-                        .text_color(rgb(tokens.text_primary))
-                        .relative()
-                        .children(brackets(u, tokens.focus_ring, false, 1.0));
-                }
+                // A keyboard key is a choice: the small bracket, and its label takes the ink
+                // colour only while it wears the ring.
+                cell = cell
+                    .when(focused, |el| el.text_color(rgb(tokens.text_primary)))
+                    .relative()
+                    .child(focus_ring(
+                        format!("ring:search-key:{row_index}:{col}"),
+                        focused,
+                        false,
+                        tokens.focus_ring,
+                        1.0,
+                        u,
+                    ));
                 line = line.child(cell);
             }
             grid = grid.child(line);
@@ -4979,35 +5079,20 @@ impl Shell {
                     .child(subtitle.clone()),
             );
         }
-        // MOTION-SOUND.md §2: the corner dots enter on `FOCUS_POP` instead of popping in. The
-        // spring's value goes through `motion::focus_pop`, which clamps it and hands back the dots'
-        // opacity and their inset; the id is per card so the spring is the card's own and does not
-        // restart on every redraw. A backend that never ticks leaves `s` at its target, which is
-        // exactly the static brackets of before.
+        // MOTION-SOUND.md §2: the corner dots enter on `FOCUS_POP` instead of popping in - one
+        // ring for every focus target, with the bracket size of the node it sits on (`large`).
         let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
         let ring = tokens.focus_ring;
-        let id = format!("focusring-{:?}-{}", entry.focus, entry.label);
         // The mark sits in a zero-inset box that covers the card, so the corners keep the same
         // coordinates they had when they were children of the card itself.
-        let mark = div()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .size_full()
-            .with_spring(
-                ElementId::from(id),
-                SpringAnimation::new(SpringConfig::new(
-                    hes_shell::motion::FOCUS_POP_STIFFNESS,
-                    hes_shell::motion::FOCUS_POP_DAMPING,
-                    hes_shell::motion::FOCUS_POP_MASS,
-                ))
-                .to(if focused { 1.0f32 } else { 0.0f32 }),
-                move |el, s: f32| {
-                    let (opacity, inset) = hes_shell::motion::focus_pop(Some(s), true);
-                    el.opacity(opacity)
-                        .children(brackets_at(u, ring, true, focus_alpha, inset))
-                },
-            );
+        let mark = focus_ring(
+            format!("focusring-{:?}-{}", entry.focus, entry.label),
+            focused,
+            true,
+            ring,
+            focus_alpha,
+            u,
+        );
         card = card.relative().child(mark);
         card
     }
@@ -5111,20 +5196,48 @@ fn placeholder_tile(initial: Option<&str>, u: U, tokens: appearance::Tokens) -> 
     div().size_full().flex().items_center().justify_center().child(plate)
 }
 
-/// The focus mark: four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`). `large` is the card /
-/// row / dialog size (32px arms on an 8px grid), the small one (15px arms, 5px grid) is for
-/// buttons and choices. The corner boxes sit *outside* the element by `inset` (12 / 8 px), the
-/// way the CSS writes `tl { left:-8px; top:-8px }`.
+/// The focus ring: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
+///
+/// `large` is the node's own bracket - the large one for cards and rows, the small one for
+/// buttons and choices, the split the mocks draw statically (`BRACKET_ARM_LG` / `BRACKET_ARM`) -
+/// and the pop takes its inset pair from it: a large bracket closes 8 -> 12 and a small one
+/// 14 -> 8, both landing on the static inset they always had. `id` is the node's own, so a redraw
+/// does not restart the spring and a second OK on the same node does not replay it (§2 rule 2),
+/// while a ring that loses the focus runs its spring back to 0 and the dots fade out (rule 3).
+/// A backend that never ticks leaves `s` at its target, which is the static bracket of before.
 ///
 /// `alpha` is 1.0 for anything the confirm key acts on and `focus_weak_alpha` for a target whose
 /// confirm does nothing: a card that cannot run, an appearance row with nothing to choose, an
 /// apps row (read-only in v0.1), and every card while the hub is away (D2).
-fn brackets(u: U, ink: u32, large: bool, alpha: f32) -> Vec<Div> {
-    let inset = if large { metrics::BRACKET_INSET_LG } else { metrics::BRACKET_INSET };
-    brackets_at(u, ink, large, alpha, inset)
+fn focus_ring(id: String, focused: bool, large: bool, ink: u32, alpha: f32, u: U) -> impl IntoElement {
+    // The zero-inset box covers the node, so the corners keep the coordinates they had when they
+    // were children of the node itself.
+    div()
+        .absolute()
+        .top(px(0.0))
+        .left(px(0.0))
+        .size_full()
+        .with_spring(
+            ElementId::from(id),
+            SpringAnimation::new(SpringConfig::new(
+                hes_shell::motion::FOCUS_POP_STIFFNESS,
+                hes_shell::motion::FOCUS_POP_DAMPING,
+                hes_shell::motion::FOCUS_POP_MASS,
+            ))
+            .to(if focused { 1.0f32 } else { 0.0f32 }),
+            move |el, s: f32| {
+                let (opacity, inset) = hes_shell::motion::focus_pop(Some(s), large);
+                el.opacity(opacity)
+                    .children(brackets_at(u, ink, large, alpha, inset))
+            },
+        )
 }
 
-/// The same four corners at an explicit `inset`: the focus pop animates that distance.
+/// The four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`) at an explicit `inset` - the
+/// distance `focus_ring`'s pop animates. `large` is the card / row / dialog size (32px arms on an
+/// 8px grid), the small one (15px arms, 5px grid) is for buttons and choices. The corner boxes sit
+/// *outside* the element by `inset` (12 / 8 px at rest), the way the CSS writes
+/// `tl { left:-8px; top:-8px }`.
 fn brackets_at(u: U, ink: u32, large: bool, alpha: f32, inset: f32) -> Vec<Div> {
     let (arm, grid, radius) = if large {
         (metrics::BRACKET_ARM_LG, metrics::BRACKET_GRID_LG, metrics::BRACKET_DOT_LG)
