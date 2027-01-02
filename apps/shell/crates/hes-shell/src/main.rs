@@ -42,6 +42,14 @@ const SOURCE_WATCH_EVERY: Duration = Duration::from_secs(3);
 /// seconds: the hub's own backoff for a broken source is tens of seconds).
 const SOURCE_WATCH_POLLS: u32 = 10;
 
+/// What a held OK resolves to on the page that is up (`Shell::held_detail_target`): the item to
+/// open, a card that cannot be opened (sounds `edge`), or nothing to do.
+enum DetailHold {
+    Item(String),
+    Edge,
+    None,
+}
+
 /// One thing the user asked for, from the keyboard or the gamepad alike.
 enum Control {
     Nav(Step),
@@ -2202,24 +2210,54 @@ impl Shell {
         self.fire_detail();
     }
 
+    /// R4 #52: which card a held OK opens on the page that is up - one arm per page that keeps a
+    /// card under the ring, each reading **its own** focus. The poster wall keeps `focus` over
+    /// `self.children` and never writes the home model, so reading the home model there found the
+    /// `viewAll` card the wall was entered from and opened nothing (and the hold had latched, so
+    /// the release was swallowed too); with a home card still focused behind the wall the same
+    /// path would have opened that card's detail instead.
+    ///
+    /// R6 #4 (waiting on design/product): whether a card in the search results or in a child list
+    /// also answers a hold is a new arm here - and one more page in `on_key`'s hold branch. Letter
+    /// cells, `Done` and the tabs are not cards and must not become long-pressable (F-29).
+    fn held_detail_target(&self) -> DetailHold {
+        match &self.page {
+            Page::PosterWall { focus, .. } => {
+                match hes_shell::wall::hold_target(&self.children, *focus) {
+                    hes_shell::wall::WallHold::Open(item) => DetailHold::Item(item),
+                    hes_shell::wall::WallHold::Edge => DetailHold::Edge,
+                    hes_shell::wall::WallHold::Nothing => DetailHold::None,
+                }
+            }
+            Page::Home => {
+                let Some(pos) = self.focus_pos else {
+                    return DetailHold::None;
+                };
+                let Some(FocusId::Item { item, .. }) = self.screen.focus_id(pos).cloned() else {
+                    return DetailHold::None;
+                };
+                if matches!(self.screen.confirm(pos), Confirm::Nothing) {
+                    return DetailHold::Edge;
+                }
+                DetailHold::Item(item)
+            }
+            _ => DetailHold::None,
+        }
+    }
+
     /// Designer `OK_LONG_PRESS`: opens the detail of the focused card, or sounds `edge` on a card
     /// that cannot be opened. A held direction is dropped first. The keyboard reaches this
     /// through its own OK timer, the gamepad through the pad thread's `Msg::LongOk`.
     fn fire_detail(&mut self) {
         self.key_repeat.cancel();
-        if !matches!(self.page, Page::Home | Page::PosterWall { .. }) {
-            return;
-        }
-        let Some(pos) = self.focus_pos else {
-            return;
+        let item = match self.held_detail_target() {
+            DetailHold::Item(item) => item,
+            DetailHold::Edge => {
+                self.chime(hes_shell::sound::Sound::Edge);
+                return;
+            }
+            DetailHold::None => return,
         };
-        let Some(FocusId::Item { item, .. }) = self.screen.focus_id(pos).cloned() else {
-            return;
-        };
-        if matches!(self.screen.confirm(pos), Confirm::Nothing) {
-            self.chime(hes_shell::sound::Sound::Edge);
-            return;
-        }
         self.chime(hes_shell::sound::Sound::Ok);
         self.open_detail(&item);
     }
