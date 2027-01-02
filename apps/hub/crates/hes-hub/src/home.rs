@@ -469,12 +469,24 @@ fn all_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
                 // series card is what the wall shows, and the episodes are reached through it.
                 // An episode with **no** parent (a server that has no series entity, e.g. the
                 // Android TV watching feed) has no series card to hide behind, so it stays a
-                // top-level card.
-                && !(entry.item.kind == ItemKind::Episode && entry.item.parent_ref.is_some())
+                // top-level card - but only when it actually has artwork (R4 #51): a feed entry
+                // with no poster, no thumb and no backdrop has nothing to draw on a poster wall
+                // but a letter placeholder (QA's 21 `android-tv` news clips). It stays in the
+                // library - search finds it, `continue` lists it once played, the source keeps
+                // its rows while the device is offline (G5) - and comes back to the wall as
+                // soon as the device supplies art for it.
+                && !(entry.item.kind == ItemKind::Episode
+                    && (entry.item.parent_ref.is_some() || !has_artwork(&entry.item)))
         })
         .collect();
     all.sort_by(|a, b| hes_core::children::by_title(a, b));
     all
+}
+
+/// Does this item carry any image a poster wall can draw? `poster`, `thumb` or `backdrop` -
+/// an entry with none of the three has nothing but a placeholder (R4 #51).
+fn has_artwork(item: &hes_core::Item) -> bool {
+    item.artwork.poster.is_some() || item.artwork.thumb.is_some() || item.artwork.backdrop.is_some()
 }
 
 /// 输入源（`inputs:<deviceId>` 源的 `inputSource` 条目）。无输入声明的设备不产卡，所以
@@ -1105,9 +1117,21 @@ mod tests {
         // What the server sends for an episode: its Primary image is the 16:9 still.
         episode.artwork.poster = Some("remote:primary:ep-1".to_owned());
         episode.artwork.thumb = Some("remote:primary:ep-1".to_owned());
-        let orphan = item("e2", "Orphan Episode", ItemKind::Episode);
+        let mut orphan = item("e2", "Orphan Episode", ItemKind::Episode);
+        orphan.artwork.poster = Some("remote:primary:orphan".to_owned());
+        // R4 #51: an orphan episode with no artwork at all is not a wall card either.
+        let artless = item("e3", "Artless Feed Clip", ItemKind::Episode);
         let movie = item("m1", "Alpha", ItemKind::Movie);
-        let snapshot = build(&[plain(series), plain(episode), plain(orphan), plain(movie)], true);
+        let snapshot = build(
+            &[
+                plain(series),
+                plain(episode),
+                plain(orphan),
+                plain(artless),
+                plain(movie),
+            ],
+            true,
+        );
 
         let all = snapshot
             .rows
@@ -1123,7 +1147,11 @@ mod tests {
         );
         assert!(
             titles.contains(&"Orphan Episode"),
-            "an episode with no series has no card to hide behind: {titles:?}"
+            "an orphan episode with artwork has no series card to hide behind: {titles:?}"
+        );
+        assert!(
+            !titles.contains(&"Artless Feed Clip"),
+            "an episode with no artwork at all is not a poster-wall card (R4 #51): {titles:?}"
         );
         assert!(
             all.items
