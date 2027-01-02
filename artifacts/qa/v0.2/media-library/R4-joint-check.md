@@ -359,8 +359,8 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state |
 |---|---|---|
-| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half `d4c207c` in `待合`; shell half awaited**. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
-| **#63** | hub commit `d7c6b1a` (gated, in `待合` behind #61) | gated on the integrated tree (`apps/hub` 41 + `apps/shell` 21 + 123 green) |
+| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`); shell half awaited**. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
+| **#63** | every plan failure the hub sends is English (`d7c6b1a`) | **merged** (`3a07bf3`), not installed — the `NOT_PLAYABLE` notice in Chinese (`11`) comes from here |
 | **#70** | the remaining Chinese the hub puts on the wire — `hub.rs`, `executor.rs`, `hes-http/media.rs`, `lock_pin.rs`, `plugins.rs`, `supervisor.rs`, the `未分组` group label, connectors' `config_schema` descriptions | hub. **If `未分组` appears as a row name on a live build, or a Chinese wallpaper name in Settings, that is #70 — not a new finding** |
 | **#71** | design — `FAILURE-COPY.md`'s `missing-core` / `missing-bios` bodies | design |
 
@@ -376,14 +376,13 @@ zero-content hub only, not in any frame yet): `Connect a source` ·
 `No content in the connected sources yet` · `Add a movie folder in Settings, or connect this machine's
 Steam library`.
 
-**`dev` state at this writing**: `48a3b69` (architect's docs tip). **Merged and not installed — eight
-commits** on `d6f50e9`: #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56 shell
-`3f1ec59` → `deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` →
-`c54c5e4`, #58 `76c4808` → `3353ca6`, #64 design mocks `d6f50e9` (mock tree only). **`待合` now holds
-two hub commits — #61 `d4c207c` then #63 `d7c6b1a`** (gated on the integrated tree); **#57
-`088a06d` is code-gated but held on design's `pass`**. `vm-qa` stays on `afd8513` and the table
-above is the slate for that build. The manager's plan is **one rebuild after #57/#62 (shell) and
-#61/#63/#60s (hub) land**.
+**`dev` state at this writing**: `a14ba2b` (architect's docs tip). **Merged and not installed — ten
+commits on `3a07bf3`**: nine code — #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56
+shell `3f1ec59` → `deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` →
+`c54c5e4`, #58 `76c4808` → `3353ca6`, **#61 `d4c207c` → `95ae799`**, **#63 `d7c6b1a` → `3a07bf3`** —
+plus #64 design mocks `d6f50e9` (mock tree only). **`待合` is empty**; **#57 `088a06d` is code-gated
+and held on design's `pass`, not merged** — the podcast-detail and scrolled-home re-takes need a
+build that carries it. `vm-qa` stays on `afd8513` and the table above is the slate for that build.
 
 **Expected on the next install, not a new defect**: the photo album will read `actions: ["open"]`
 and `primary {action: "open", label: "Open"}` (hub #61), a single photo `actions: []` with
