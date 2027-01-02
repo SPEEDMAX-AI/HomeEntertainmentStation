@@ -1,0 +1,52 @@
+# Sign-off walk frames on `afd8513` (build unchanged, QA release line)
+
+Build on `vm-qa`: `hub:start t=0 commit=afd8513` / `shell:first_frame … commit=afd8513`.
+Emby `Music` library already dropped on this VM (R4 #55 VM half): `music:albums` 8 → 6.
+
+| frame | screen | read |
+|---|---|---|
+| `01-01-home-top.png` | home, top | — |
+| `02-02-wall.png` | poster wall | — |
+| `03-03-podcast-show.png` | podcast show | Artless children page, card not actionable (#58) |
+| `04-04-artless-detail.png` | artless detail re-take | Veil **drawn**; poster column an empty dark box (#53 not in this build) |
+| `05-05-photo-album.png` | photo album detail (hold) | `album · 1 seasons`, `Episodes` tab, hint `Track choice…` |
+| `06-06-music-album.png` | artist children page | Tap on an artist card → `Page::Children` (not a defect) |
+| `07-07-music-album-children.png` | music album children page | `Page::Children`; a 900 ms hold landed here once, retry opened the detail |
+| `08-08-music-album-detail.png` | music album detail (hold, 1.2 s) | Cover, `Play`, 1 track list; **title clips off the right edge**; `album · 1 seasons` / `Episodes` |
+| `10-10-photo-album-children.png` | photo album children page | List drawn over the bright mosaic (no veil, as `Page::Children`); **row titles overflow their plates** (row 03 past the plate edge) |
+| `11-11-photo-open-notice.png` | tapping a photo row | **NOT_PLAYABLE** 「这个条目没有可以打开的幻灯」 |
+| `12-12-photo-album-detail.png` | photo album detail (hold) | Poster, `Play` focused, 10 rows, `album · 1 seasons` / `Episodes` / `Track choice…` |
+
+## Photo view: unreachable on `afd8513` (defect, two halves)
+
+1. **No action is advertised for a photo album, so the slideshow can never be requested.**
+   - `GET /v1/home` → `photo:albums` row: every item `kind: album`, **`actions: []`**
+   - `GET /v1/items/<albumId>` → `primary: null`, `item.actions: []`
+   - shell `Confirm` on the Detail page: `detail.primary` is none, `detail.item.actions.first()` is none →
+     `action.is_empty()` → **silent return**: the focused `Play` button makes no sound, logs no
+     `shell:action_sent`, sends no request (journal confirmed: nothing after the hold's `ok`).
+   - Yet the hub *would* answer: `POST /v1/action-plans {itemId: <albumId>, action: "open"}` →
+     `steps: [{op: "play", params: {openWith: {how: "slide"}, orderedIds: […10 ids…]}}]`.
+   → The plan builder supports the album slideshow; nothing on the wire offers it.
+2. **A single photo advertises `open` and the plan fails.** `GET /v1/items/<albumId>/children`
+   item 0: `kind: "photo"`, `actions: ["open"]`, `runnable: {ok: false, reasonCode: "unsupported-format"}`.
+   `POST /v1/action-plans {itemId: <photoId>, action: "open"}` →
+   `{"error":{"code":"NOT_PLAYABLE","message":"这个条目没有可以打开的幻灯"}}` — the frame `11` notice.
+
+So the photo *view* screen cannot be captured: blocked by the above. Owner: hub (plan/advertise
+side) + shell (Play's silent no-op on a detail with no action).
+
+## Copy on the children/detail pages (R4 #60 territory)
+
+- music album detail (`08`): `album · 1 seasons`, tab `Episodes`, hint `Track choice happens in the
+  playback menu.`
+- photo album detail (`12`): `album · 1 seasons`, tab `Episodes`, hint `Track choice happens in the
+  playback menu.` — same series copy on a photo album.
+- children pages (`07`, `10`): no group heading and no count at all today; ruled target is
+  `Photos · N photos`, `Albums · N albums`, `Episodes · N episodes` (#60, not yet coded).
+
+## Title clipping
+
+`08-08-music-album-detail.png`: the title `Dune Part Three (Original Motion Picture Soundtrack)`
+**runs off the right edge** of the screen with no wrap and no ellipsis. Candidate defect (long
+title in `Page::Detail`).
