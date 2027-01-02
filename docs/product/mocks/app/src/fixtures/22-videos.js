@@ -5,10 +5,9 @@
 // view is its head plus five list rows with thumb, title, "Added ..." line,
 // unfinished bar and duration.
 //
-// Frozen API (API.md): the `rows` view with `container: 'vlist'` (A3) and the
-// `videos` view components for the rows; `RowHead` takes `title`, `meta`,
-// `specTag`; focus is data on the row that draws it (`focus: true` + `flag`,
-// A1). `items` is the list body key (DEMAND-batch-i.md re-raise 2).
+// Frozen API (API.md): view `videos` (A3; owned by this batch as
+// `src/views/VideoListView.jsx`, API.md §9); `RowHead` takes `title`, `meta`,
+// `specTag`; focus is data on the row that draws it (`focus: { id, flag }`, A1).
 //
 // `progress` is the hub's userState.progress: present only for an unfinished
 // video and drawn as the thin bar - never a percentage, never "time left"
@@ -18,7 +17,7 @@
 export default {
   id: '22-videos',
   documentTitle: 'v0.2 · 12.0 · 14 Videos',
-  view: 'rows',
+  view: 'videos',
   sheets: ['media'],
   caption: {
     tag: 'SPEC',
@@ -48,8 +47,7 @@ export default {
             sub: 'Added 3 May',
             progress: 38,
             duration: '12:41',
-            focus: true,
-            flag: 'Focus',
+            focus: { id: 'videos/lakeside-july', flag: 'Focus' },
           },
           {
             thumb: 'wallpapers/lake.jpg',

@@ -7,7 +7,7 @@
 // Frozen API (API.md): the `rows` view with `container: 'wall'`; the tiles are
 // `Poster`s (2:3, `badge` right, `zoom` / `objectPosition` crop); the head is
 // `RowHead` (`title`, `meta`, `specTag`); focus is data on the tile that draws
-// it (`focus: true` + `flag`, A1).
+// it (`focus: { id, flag }`, A1).
 //
 // `posters` is the one row-body key API.md does not name - it names the Poster
 // component and the `wall` container; see DEMAND-batch-i.md re-raise 1.
@@ -63,8 +63,7 @@ export default {
           {
             src: 'wallpapers/lake.jpg',
             title: 'Still Water',
-            focus: true,
-            flag: 'Focus',
+            focus: { id: 'all/still-water', flag: 'Focus' },
           },
           {
             src: 'wallpapers/original-2.jpg',

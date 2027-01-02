@@ -5,11 +5,12 @@
 // synopsis, the one primary action, the season picker, the episode rows and the
 // read-only Versions rail.
 //
-// Frozen API (API.md): view `item-detail` (A3); the backdrop art goes through
-// the view (`backdrop`), the veil is its CSS - never a fixture colour; the rail
-// is `Rail` + `VersionRow`; the season picker is `Chip`; the action reuses the
-// Dialog action shape (`label`, `focus: true`, `flag`, A1); the poster is
-// `Poster`'s `detail` variant.
+// Frozen API (API.md): view `item-detail` (A3; owned by this batch as
+// `src/views/DetailView.jsx`, API.md §9); the backdrop art goes through the
+// screen's `backdrop` and the veil stays media.css - never a fixture colour;
+// the rail is `Rail` + `VersionRow`; the season picker is `Chip`; the action
+// reuses the Dialog action shape (`label`, `focus: { id, flag }`, A1); the
+// poster is `Poster`'s `detail` variant.
 //
 // The rail is read-only: Versions only. Tracks belong to a playback session and
 // are never listed here (V0.2-WIRE §7); the rail says so in its last note. Its
@@ -45,7 +46,7 @@ export default {
     overview:
       'Twenty years after a fungal outbreak, a hardened survivor is hired to carry a teenager out of a quarantine zone. What starts as a small favour becomes a journey across the country.',
     // the screen's one focus ring sits on the primary action
-    action: { label: 'Continue S01E03', focus: true, flag: 'Focus' },
+    action: { label: 'Continue S01E03', focus: { id: 'action:continue', flag: 'Focus' } },
     // seasons are structure, not items: a picker, then one season's episodes
     seasons: [
       { label: 'Season 1', active: true },
