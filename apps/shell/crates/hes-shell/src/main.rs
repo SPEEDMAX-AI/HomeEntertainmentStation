@@ -5093,6 +5093,20 @@ impl Shell {
         // the library's decision (`hes_shell::poster::tile_art`).
         let artwork = artwork_image(entry, &self.art, u);
         let tile_art = poster::tile_art(entry, artwork.is_some());
+        // P1-9 (visual design review): the focus brackets wrap the **art tile** only - `mock.css`
+        // `.tile { position: relative }` says it in as many words, "the focus brackets wrap the
+        // tile, so the title stays outside them". One ring for every focus target, with the bracket
+        // size of the node it sits on (`large` here: a card).
+        let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
+        let ring = tokens.focus_ring;
+        let mark = focus_ring(
+            format!("focusring-{:?}-{}", entry.focus, entry.label),
+            focused,
+            true,
+            ring,
+            focus_alpha,
+            u,
+        );
         let mut card = div()
             .flex()
             .flex_none()
@@ -5178,7 +5192,10 @@ impl Shell {
                             .text_size(u.px(metrics::BADGE_SIZE))
                             .child(badge.text.clone()),
                     )
-                }),
+                })
+                // The ring is the tile's own box, so it hugs the art and the title below it stays
+                // outside the brackets (P1-9).
+                .child(mark),
         );
         card = card.child(
             div()
@@ -5198,21 +5215,7 @@ impl Shell {
                     .child(subtitle.clone()),
             );
         }
-        // MOTION-SOUND.md §2: the corner dots enter on `FOCUS_POP` instead of popping in - one
-        // ring for every focus target, with the bracket size of the node it sits on (`large`).
-        let focus_alpha = if entry.actionable { 1.0 } else { tokens.focus_weak_alpha };
-        let ring = tokens.focus_ring;
-        // The mark sits in a zero-inset box that covers the card, so the corners keep the same
-        // coordinates they had when they were children of the card itself.
-        let mark = focus_ring(
-            format!("focusring-{:?}-{}", entry.focus, entry.label),
-            focused,
-            true,
-            ring,
-            focus_alpha,
-            u,
-        );
-        card = card.relative().child(mark);
+        // The mark already sits on the art tile (P1-9); the card itself carries no ring.
         card
     }
 }

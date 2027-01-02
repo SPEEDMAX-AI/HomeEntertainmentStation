@@ -227,7 +227,8 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const TAB_ACTIVE_DOT: f32 = 6.0;
     pub const SEARCH_LABEL_SIZE: f32 = 20.0;
     /// 行标题右侧的数字（只写数字，不写单位）。
-    pub const ROW_META_SIZE: f32 = 20.0;    /// 顶栏那颗状态点的直径（speed.css `.ok-dot` / `.off-dot`）。
+    pub const ROW_META_SIZE: f32 = 20.0;
+    /// 顶栏那颗状态点的直径（speed.css `.ok-dot` / `.off-dot`）。
     pub const STATUS_DOT: f32 = 8.0;
 
     // 内容行与卡片
