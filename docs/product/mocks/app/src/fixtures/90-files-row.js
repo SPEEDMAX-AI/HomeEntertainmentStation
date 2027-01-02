@@ -39,7 +39,7 @@ export default {
         meta: 3,
         specTag: 'Folders, not posters · OK opens the folder',
         cards: [
-          { icon: 'folder', title: 'USB drive', focus: true, flag: 'Focus' },
+          { icon: 'folder', title: 'USB drive', focus: { id: 'files/usb-drive', flag: 'Focus' } },
           { icon: 'folder', title: 'Downloads' },
           { icon: 'folder', title: 'Camera card' },
         ],

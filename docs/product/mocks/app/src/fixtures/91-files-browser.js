@@ -5,10 +5,8 @@
 // row that can be opened carries the chevron; the one file this box cannot preview
 // keeps its place, dims and shows the hub's reason instead (state + weak mark).
 //
-// Rows are FileListRow data (API.md sections 4 and 8: `files` view is pass 3):
-// icon, label, go, focus, flag, inert, state, brackets, weak.
-// 91 is a BARE screen - no top bar (the `files` line in API.md section 3 says
-// "top bar"; raised with the design line, see DEMAND-batch-n.md).
+// Rows are FileListRow data (components/files/FileListRow.jsx):
+// icon, label, go, focus { id, flag }, inert, state, brackets, weak.
 export default {
   id: '91-files-browser',
   documentTitle: 'v0.2 · 91 Files browser',
@@ -24,7 +22,7 @@ export default {
     variant: 'bare',
     page: { caps: 'Files', title: 'USB drive' },
     rows: [
-      { icon: 'folder', label: 'Holiday 2024', go: '›', focus: true, flag: 'Focus · OK opens' },
+      { icon: 'folder', label: 'Holiday 2024', go: '›', focus: { id: 'files/holiday-2024', flag: 'Focus · OK opens' } },
       { icon: 'folder', label: 'Old backups', go: '›' },
       { icon: 'file', label: 'beach clip.mp4', go: '›' },
       { icon: 'file', label: 'DSC_0142.JPG', go: '›' },

@@ -43,7 +43,7 @@ export default {
       icon: 'error',
       title: 'Can’t switch to Nintendo Switch',
       body: "This box has no way to change the TV's input, and that is the only reason it cannot switch. Use the TV remote to pick that input.",
-      action: { label: 'Back', focus: true, flag: 'Focus' },
+      action: { label: 'Back', focus: { id: 'dialog/back', flag: 'Focus' } },
     },
   },
 };

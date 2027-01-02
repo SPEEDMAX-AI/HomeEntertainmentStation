@@ -5,8 +5,9 @@
 // device's own label. The one source this box cannot switch to keeps its place,
 // dims, and says why (state + the weak mark).
 //
-// Card props used here: icon (instead of art), title, focus, flag, inert, state,
-// brackets, weak - see API.md sections 2, 4 and 8 (A1).
+// Card props used here: icon (instead of art), title, focus { id, flag }, inert,
+// state, brackets, weak - see API.md A1 and Card's own icon-art prop (shared-file
+// work, landed by the stage-0 writer).
 export default {
   id: '80-input-row',
   documentTitle: 'v0.2 · 80 Input sources row',
@@ -42,7 +43,7 @@ export default {
         meta: 3,
         specTag: 'Devices, not apps · OK switches the input',
         cards: [
-          { icon: 'hdmi-port', title: 'PlayStation 5', focus: true, flag: 'Focus' },
+          { icon: 'hdmi-port', title: 'PlayStation 5', focus: { id: 'inputs/playstation-5', flag: 'Focus' } },
           { icon: 'hdmi-port', title: 'Sky box' },
           { icon: 'hdmi-port', title: 'Nintendo Switch', inert: true, brackets: true, weak: true, state: 'Can’t switch' },
         ],
