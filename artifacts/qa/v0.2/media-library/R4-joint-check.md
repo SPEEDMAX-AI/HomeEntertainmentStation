@@ -391,7 +391,7 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **closed on `5552456`** (§0c: `01-00`, `06-05` — no `查` in frame, row-end tile is the `va` chevron card `All 2` / `All 1` / `All 3`). Was **open on `afd8513`**, with **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
-| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **the architect re-triaged after the 1920×1080 result — no longer held on design's `pass`** (design told to ignore `57-home-scroll-settled.png`). The row waits on **shell** to pick: **(a)** withdraw as an aspect artefact of the wrong display mode and drop `088a06d`, or **(b)** keep as a robustness fix **only with a deterministic reproduction at a stated non-16:9 mode** (a one-test repro). Manager's preference: **(b)** if shell can reproduce it in one test, else **(a)**. Root cause noted when it was code-gated: the wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles 30 units short); the fix uses gpui's `shape_text`. Re-measured at 1920×1080: **does not reproduce** (`recheck-1920/02-01-home-scrolled.png`) |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **closed — ruled (a): not a defect** (architect, 2027-01-03; shell withdrew the repro, `088a06d` is not merged; QA's reading at 1920×1080 agrees — `06-05` in §0c). Chronology: **the architect re-triaged after the 1920×1080 result — no longer held on design's `pass`** (design told to ignore `57-home-scroll-settled.png`). The row waits on **shell** to pick: **(a)** withdraw as an aspect artefact of the wrong display mode and drop `088a06d`, or **(b)** keep as a robustness fix **only with a deterministic reproduction at a stated non-16:9 mode** (a one-test repro). Manager's preference: **(b)** if shell can reproduce it in one test, else **(a)**. Root cause noted when it was code-gated: the wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles 30 units short); the fix uses gpui's `shape_text`. Re-measured at 1920×1080: **does not reproduce** (`recheck-1920/02-01-home-scrolled.png`) |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **closed on `5552456`** (§0c: `04-03` hold → detail with the focus line naming the card; `05-04` short Enter → its 4-row children page). Was **open** — the podcast detail screen could not be captured until it landed |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **closed on `5552456`** (§0c: `06-05` reads `Music · Albums 6`, no `Chopin` `C` placeholder). Was **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **closed on `5552456`** (§0c: `07-06` draws the `A` letter tile in the poster column, empty box gone). Was **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
@@ -481,22 +481,47 @@ frames); **each frame below was opened and read back by QA** on the 1568×882 do
 | **#55** the Emby `Music` library | **closed** | `06-05` reads `Music · Albums 6` with no `Chopin` `C` placeholder; the six are the `qa-library-music` albums |
 | **#61** photo album `open` | **hub half live, shell half gated on code** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5`, held on a VM screenshot plus design's pass |
 | **#73** album children page unreachable from the home card | **open — manager ruled option (b)** | a card with an action opens the plan, not the children (`08-07`). Ruling at `6061fd1e`: the **hub withdraws the photo album's `open` offer until a slideshow view exists** (the lost album children page is a regression against `afd8513`); the slideshow view is new phase-2 work in `V0.3-SCOPE.md` with `57-photo-view` as its mock; #61's shell half stays the right fix either way |
-| **#57** scrolled-home row overlap | **not reproduced** on this build either | `06-05` at 1920×1080 — row heads clear of the cards above. Still waits on shell: withdraw, or keep with a one-test repro at a stated non-16:9 mode |
+| **#57** scrolled-home row overlap | **closed — ruled (a): not a defect** | `06-05` at 1920×1080 — row heads clear of the cards above; shell withdrew the repro (it does not reproduce at 1920×1080 either, `088a06d` is not merged). Architect, 2027-01-03 |
 | **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9` gated on code, in `待合`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed |
 | **#63** plan failures in English · **#70** remaining Chinese on the wire | installed, **not exercised** this round | no failing plan and no Chinese string in these frames |
 | **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is gated on code at `30c0c63f` (text row, held on design's pass) |
 | **#66** display pinned to 1920×1080 | **holds** | `xrandr → current 1920 x 1080` after the install; this round's frames are 1920×1080 |
 
-**Observation, not a row (home-card clamp end mark):** with #43's two-line clamp on, three home card
-titles clip mid-word with **no ellipsis** — `KPop Demon Hunters (Soundtrack from the Netflix`,
-`Margarita, que tu cuento valga la pena (Soundtrack ofi`, `Skeleton Wa` (`06-05`), while the wall's
-one-line tiles do ellipsize (`Aakasamlo Ok…`). The clamp does its job (no overlap); only its end mark
-is missing on the home card. Not filed — the manager / architect can decide defect or polish.
+**Observation → now row #74 (manager ruling, 2027-01-03; opened by the architect).** With #43's
+two-line clamp on, three home card titles clip mid-word with **no ellipsis** — `KPop Demon Hunters
+(Soundtrack from the Netflix`, `Margarita, que tu cuento valga la pena (Soundtrack ofi`, `Skeleton
+Wa` (`06-05`), while the wall's one-line tiles do ellipsize (`Aakasamlo Ok…`). The clamp does its job
+(no overlap); only its end mark is missing on the home card. **Gate:** a full-size shot showing the
+ellipsis on the second line + design `pass`. **Must not delay** #61's shell half / #68 / #69 / #72.
 
 **Not done in this round** (release line's list, accepted): the optional zero-content connect-source
 slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the podcasts row is the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
+
+### After the `5552456` read-back — `origin/dev` `935bc302` (architect, 2027-01-03)
+
+| row | state |
+|---|---|
+| **#57** | **closed** — ruled (a): not a defect. Shell withdrew the repro (`088a06d` not merged); my reading at 1920×1080 agrees (does not reproduce, `06-05`) |
+| **#74** | **opened** — the home-card clamp end mark observed in `06-05`. Sits with shell; gate = full-size shot of the ellipsis on the second line + design `pass`; **must not delay** #61's shell half / #68 / #69 / #72 |
+| **#73** `4fc63f3` → merge `2d67994` | **merged, not installed** — the photo album carries no `open` offer again until a slideshow view exists |
+| **#69** `ee05321` → merge `8516bbe` | **merged, not installed** — a refused poster keeps its placeholder tile |
+| **#68**, **#72**, **#61** shell half | **gated on code, held on design's `pass`** — not installed |
+| **#63**, **#70** | installed on `5552456`, **not exercised**. The cheap closure path on the next build: one failing plan (an item whose file is missing, so `plan` refuses) plus one screen carrying a known plan failure |
+
+**Owed shots on the next install** (architect, 2027-01-03):
+
+1. the **photo album card is a no-action card again** → Confirm must land on the **photo rows children
+   page** (`10-10-photo-album-children.png` state), and the album detail's `primary` is back to `null`
+   (no `Open` button) so `08-07-photo-open-no-view.png` must not recur — **that frame is #73's closure
+   evidence**;
+2. the **`Sintel` poster tile** — the `S` placeholder instead of the blank white card (**#69's closure
+   evidence**);
+3. a **live channel's detail** — guide line + progress bar + `Next …` (**#68**, if it lands);
+4. the **long-title ellipsis card** — a full-size shot of the second line ending in `…` (**#74**, once
+   shell pushes it).
+
 
 ## 1. R4 #44 close condition — read first, before any steam change
 

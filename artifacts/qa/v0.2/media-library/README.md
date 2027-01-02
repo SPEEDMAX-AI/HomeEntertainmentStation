@@ -178,3 +178,8 @@ commits are live: #53 `A` tile in the artless poster column, #56 `va` chevron `A
 `Music` gone (`Music · Albums 6`), #61 hub `Open` on the photo album. Not in it: #61's shell half
 (no slideshow view yet — `Open` sends the plan and nothing happens), #62, #68, #69, #72. Per-frame
 reads and the row-by-row verdicts are in `R4-joint-check.md` §0c.
+
+That round also raised one observation — home card titles clip mid-word with no ellipsis after #43's
+two-line clamp — which the manager ruled a row: **#74** (gate: full-size shot of the ellipsis on the
+second line + design `pass`). `R4-joint-check.md` §0c also records **#57 closed** (ruled (a), not a
+defect), **#73** and **#69** merged but not installed, and the owed shots for the next install.
