@@ -126,10 +126,11 @@ can go ahead: `steam` 4 → 6, the `all` wall 61 → 63.
 
 | # | screen | shot | observed |
 |---|---|---|---|
-| 4 | detail (game, from a **home** card) | `01-04-detail.png` | opens via hold-OK (#47); fixture card has no metadata |
+| 4 | detail (game, from a **home** card) | `01-04-detail.png` | opens via hold-OK (#47); fixture card has no metadata; no overview/genres/year/credits because the card has no appid |
 | 3 | poster wall (`all`, 61) | `02-03-wall-61.png` | `All 61`, 6 columns, ring on `Aakasamlo Oka`; 4 poster-less cards (emby fixture movies, fixture defect); `Blender Shorts S01Exx` cards are Emby **movies** (see above) |
 | 5 | movie detail from the wall | `03-05-movie-detail.png` | **not a detail page** — the wall again: hold-OK on a wall card does nothing (2b) |
-| — | home top · home scrolled · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
+| 5 | movie detail from a **home** card | `04-05-movie-detail.png` | `Caminandes - Llama Drama`, `2013 · Movie`, 2:3 poster left, `Play` focused, `Versions` → `Version 1 1080p` / `Version 2 720p` (multi-version data half visible), top bar `STATION · 全部影片 · Search · Settings · Online · 18:03`. **An Emby fixture movie**: no overview, no genres, no year line beyond `2013` — the QA-library detail with the synopsis is still to come |
+| — | home top · home scrolled · QA-library movie detail · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
 
 ## 5. Still to do on this build / before the final walk
 
