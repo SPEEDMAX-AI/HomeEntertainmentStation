@@ -183,8 +183,11 @@ come from the series layout being applied to every kind:
 
 Harmless for a series, wrong copy for an album: a photo album should read the count (`10 photos`)
 and a photos heading, and the singular/plural needs fixing wherever `seasons` is formatted. Hub +
-shell; design rules the words. Recorded as **R4 #60**; its closing condition includes a screenshot +
-design `pass` — the photo-album frame is **awaiting that build**, not a fresh defect to re-file.
+shell. Recorded as **R4 #60**; **the copy is ruled by the manager (2027-01-03, design line blocked)** —
+series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N
+episodes` · artist `Albums` / `N albums`; `kind_label` title-case English for every kind it can
+print. The photo-album frame therefore stays **awaiting that build** (expected line
+`Album · N photos`), not a fresh defect to re-file.
 
 **The music row moves — say which state a frame records.** #55's VM half (`Music` library
 deleted) is done on `afd8513`: `music:albums` **8 → 6**, `music:artists` 6, `emby` items **132 →
@@ -248,13 +251,24 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state on `afd8513` |
 |---|---|---|
-| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open, visible on the home rows** — shell half `3f1ec59` gated and held on design's pass, hub's unchanged |
+| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
 | **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **open** — opened by the architect from `03-03-podcast-show.png`; it also settles `04-10` on `95e1daf` as a real defect |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
-| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` gated, not installed |
-| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce, and the #53 half stays open |
+| **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
+| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
-| **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind (`album`, `artist`, `track`, `photo`, `podcast`); ruling on shape recorded (series → seasons + episode count · photo album → photo count + photos heading · podcast show → episodes · artist → albums), words are design's. Closing condition includes a screenshot + design `pass`, so the photo-album frame stays **awaiting that build** rather than a fresh defect |
+| **#60** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open, hub + shell** — `season_title(None)` + `ItemDetail.seasons` for any item's children, the shell's `{} seasons` plural, and `kind_label` falling back to the lowercase kind. **Copy ruled by the manager (2027-01-03)**: series `Seasons` / `N seasons` · photo album **`Photos` / `N photos`** · podcast show `Episodes` / `N episodes` · artist `Albums` / `N albums` · `seasons`/`Episodes` for nothing but a series/podcast; `kind_label` title-case English for every kind it can print (`Album, Artist, Track, Photo, Podcast, Podcast episode, Season, Channel, Folder, File, Input, Camera, Device, Scene, App` + the existing five). So the retaken photo-album frame must read **`Album · N photos`** |
+
+**Copy now ruled by the manager, not pending on design** (2027-01-03: the design line is blocked), so
+design's `pass` is no longer a closing condition for #53 and #56's shell half — closing is *installed
++ the architect has the shot*, design confirmation a follow-up. Also ruled for **#59 empty-home** (a
+zero-content hub only, not in any frame yet): `Connect a source` ·
+`No content in the connected sources yet` · `Add a movie folder in Settings, or connect this machine's
+Steam library`.
+
+**`dev` state at this writing**: `3b03ff4b` — #55 `7aa7af1` (`3f3f7df0`), #56 hub `f5af16b`
+(`fee16f88`), #56 shell `3f1ec59` (`deb3426a`), #53 `715a1e7` (`3b03ff4b`) are **merged and not
+installed**; `vm-qa` stays on `afd8513` and the table above is the slate for that build.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
