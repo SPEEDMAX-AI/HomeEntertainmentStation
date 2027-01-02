@@ -214,6 +214,9 @@ pub mod metrics {
     pub const TOP_BAR_CHIP_PAD: f32 = 10.0;
     /// 状态点与它右边文字之间的间距。
     pub const TOP_BAR_STATUS_GAP: f32 = 10.0;
+/// 26 design px between the bar's two named entries `Search` and `Settings` (`mock.css`: "same
+/// icon + label shape, 26 px apart", owner decision 2027-01-01, R4 #6).
+pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     /// 顶栏字符串按字号乘这个比例估宽，是字宽的上界：`STATION` 实测约 0.66 em，其余更窄。
     /// 宽度按 F-37 的算法写死在 `top_bar` 里，不靠文字度量，估宽只会偏大、不会偏小。
     pub const TOP_BAR_ADVANCE: f32 = 0.68;

@@ -1937,6 +1937,9 @@ impl Shell {
                 });
             }
             Confirm::OpenSearch => self.open_search(),
+            // R4 #6: the top bar's `Settings` entry opens the settings home - the same page the
+            // Menu key's quick menu opens, so there is one way in and one page behind it.
+            Confirm::OpenSettings => self.page = Page::Settings { focus: 0 },
             Confirm::OpenSources => self.notice = Some("SETTINGS · SOURCES".to_string()),
             // F-26: a tab or a widget opens its plugin's own view (D6, CONTRACT §1.7).
             Confirm::OpenTab(plugin) => self.open_plugin_view(plugin, hes_client::PluginSurface::Tab),
@@ -3694,18 +3697,23 @@ impl Shell {
         // than a fixed inset, so the clock can never be pushed past the right edge however many
         // tabs the hub sends. The arithmetic is `hes_shell::top_bar`'s, not this function's.
         let clock = self.screen.status.clock.clone().unwrap_or_default();
-        let search = self
-            .screen
-            .top_bar
-            .iter()
-            .find(|entry| entry.focus == FocusId::Search)
-            .map(|entry| entry.label.clone())
-            .unwrap_or_default();
+        let label_of = |focus: &FocusId| {
+            self.screen
+                .top_bar
+                .iter()
+                .find(|entry| &entry.focus == focus)
+                .map(|entry| entry.label.clone())
+                .unwrap_or_default()
+        };
+        // R4 #6: the bar's right-hand cluster holds the two named entries `Search` and `Settings`.
+        let search = label_of(&FocusId::Search);
+        let settings = label_of(&FocusId::Settings);
         let (dot, network) = match self.screen.status.network {
             NetworkMark::Online => (tokens.success, "Online"),
             NetworkMark::Offline => (tokens.danger_ink, "Offline"),
         };
-        let layout = hes_shell::top_bar::top_bar_layout(self.viewport_w, &search, network, &clock);
+        let layout =
+            hes_shell::top_bar::top_bar_layout(self.viewport_w, &search, &settings, network, &clock);
         let mut bar = div()
             .flex()
             .flex_none()
@@ -3749,11 +3757,13 @@ impl Shell {
         // `top_bar_layout` budgeted for it and clips inside its own box, so a long tab list can
         // never push Search, the status or the clock past the right inset.
         let focused_id = self.focus_pos.and_then(|focus| self.screen.focus_id(focus));
+        // The strip holds the enabled plugin tabs only; `Search` and `Settings` are the named
+        // entries of the right-hand cluster and scroll with nothing.
         let tab_entries: Vec<&Entry> = self
             .screen
             .top_bar
             .iter()
-            .filter(|entry| entry.focus != FocusId::Search)
+            .filter(|entry| matches!(entry.focus, FocusId::Tab(_)))
             .collect();
         let focused_tab = tab_entries.iter().position(|entry| focused_id == Some(&entry.focus));
         let labels: Vec<&str> = tab_entries.iter().map(|entry| entry.label.as_str()).collect();
@@ -3788,17 +3798,25 @@ impl Shell {
                 .child(tabs),
         );
 
-        // The right-hand cluster never gives way: Search, then the one non-focusable status (D2,
+        // The right-hand cluster never gives way: the two named entries `Search` and `Settings`
+        // (`TOP_BAR_ENTRY_GAP`, 26 px apart, one shape), then the one non-focusable status (D2,
         // mocks 01-home.html / 01-home-offline.html: a green dot with `Online`, or a red dot
         // (`--status-err-ink`) with `Offline`, natural case, no pill), then the clock.
-        let mut right = div()
+        let mut entries = div()
             .flex()
             .flex_none()
             .items_center()
-            .gap(u.px(layout.gap));
-        if let Some(entry) = self.screen.top_bar.iter().find(|entry| entry.focus == FocusId::Search) {
-            right = right.child(self.render_chip(entry, focused_id == Some(&entry.focus), u));
+            .gap(u.px(metrics::TOP_BAR_ENTRY_GAP));
+        for focus in [FocusId::Search, FocusId::Settings] {
+            if let Some(entry) = self.screen.top_bar.iter().find(|entry| entry.focus == focus) {
+                entries = entries.child(self.render_chip(
+                    entry,
+                    focused_id == Some(&entry.focus),
+                    u,
+                ));
+            }
         }
+        let mut right = div().flex().flex_none().items_center().gap(u.px(layout.gap)).child(entries);
         bar.child(
             right
                 .child(

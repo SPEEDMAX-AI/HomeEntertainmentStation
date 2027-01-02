@@ -5,7 +5,7 @@
 //! ```text
 //! shell:first_frame t=<ms since the shell process started> commit=<short sha|unknown>
 //! shell:action_sent item=<itemId> t=<ms since the shell process started>
-//! shell:focus kind=<item|live|widget|tab|search|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
+//! shell:focus kind=<item|live|widget|tab|search|settings|slot|viewall|plugin|none> row=<rowId|-> item=<itemId|-> t=<ms>
 //! ```
 //!
 //! They go to stdout, one line each, flushed immediately, so a systemd unit or a test harness can
@@ -71,6 +71,7 @@ impl Timeline {
             FocusId::Widget(plugin) => ("widget", format!("widget:{plugin}"), "-".to_string()),
             FocusId::Tab(plugin) => ("tab", "-".to_string(), plugin.clone()),
             FocusId::Search => ("search", "-".to_string(), "-".to_string()),
+            FocusId::Settings => ("settings", "-".to_string(), "-".to_string()),
             FocusId::Slot(slot) => ("slot", "-".to_string(), slot.clone()),
             FocusId::ViewAll { row } => ("viewall", row.clone(), "-".to_string()),
             FocusId::Plugin { plugin, node } => ("plugin", plugin.clone(), node.clone()),
@@ -192,6 +193,9 @@ mod tests {
         assert!(tab.starts_with("shell:focus kind=tab row=- item=notes t="), "got {tab}");
         let search = timeline.focus(&FocusId::Search);
         assert!(search.starts_with("shell:focus kind=search row=- item=- t="), "got {search}");
+        // R4 #6: the bar's other named entry reports its own kind, so QA can tell the two apart.
+        let settings = timeline.focus(&FocusId::Settings);
+        assert!(settings.starts_with("shell:focus kind=settings row=- item=- t="), "got {settings}");
         // 3b: a focus inside a plugin's own screen names the plugin in `row` and the focused node
         // in `item` - the same three fields `focus_of` writes for the other kinds.
         let plugin = timeline.focus(&FocusId::Plugin {
