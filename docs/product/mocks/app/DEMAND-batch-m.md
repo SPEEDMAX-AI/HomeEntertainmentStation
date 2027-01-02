@@ -121,3 +121,47 @@ From live.css, so the `livePlaying` view and `LivePlayer` do not have to re-deri
 3. `52` and `61` place their dialog in `screen.dialog` per A4; the design line's note to
    me said "dialog beside screen is right", which §8 supersedes. Easy one-line move
    either way — I followed §8.
+
+## 6. The `search` family — batch m owns it (frames 11, 11-search-keyboard)
+
+Per API.md §9 the view and everything it draws are new files of mine:
+
+- `src/views/SearchView.jsx` — the `search` view; reads `screen.topBar`, `screen.query`,
+  `screen.row` (shared `Row` props) and `screen.keyGrid`.
+- `src/components/search/QueryBox.jsx` — `{ text, caret }`.
+- `src/components/search/KeyGrid.jsx` — `{ focus: { id, flag } }`; owns the QWERTY
+  alphabet, the `mid` / `low` row stagger and the key spans, because the grid is fixed
+  UI (PRD 14), not per-frame content — the same way the top bar owns its Search and
+  Settings labels. The delete key is the character U+232B, never an icon.
+- `src/components/search/icons.jsx` — `QueryGlyph`, the magnifier in the query box.
+- `src/fixtures/11-search.js`, `src/fixtures/11-search-keyboard.js`.
+
+No new stylesheet: mock.css already owns `.screen.search`, `.query-box`, `.query-box
+.ico`, `.query-box .caret`, `.kb`, `.kb-row` + `mid`/`low`, `.key` + `w2`-`w5` +
+`.focus`, and `.key .flag`. Nothing in the family carries a colour, a font size or a
+radius, so B-E stay token switches.
+
+**One registration for the stage-0 writer:** view name `search` →
+`src/views/SearchView.jsx` in `views/index.js`. If the file-drop glob derives the key
+from the file name, tell me the convention and I rename the file. No `icons.jsx` change
+is requested — the query glyph is a family file, and the top bar's own copies stay
+where they are.
+
+**Measured**, because `views/index.js` upstream does not register `search` yet: I
+rendered from a throwaway sibling copy of the app with only that registration patched
+in (`node scripts/export.mjs 11-search 11-search-keyboard` in the copy, then deleted):
+
+```
+11-search           differing pixels 0 of 2073600, max channel delta 0
+11-search-keyboard  differing pixels 0 of 2073600, max channel delta 0
+2 of 2 frames identical to their reference PNG
+```
+
+Both fixtures were also re-checked against their frame HTML (caption, title, query
+text, caret, two results with art / title / kind, the focus flag, the results head and
+count, the 33 keys).
+
+Also corrected here: `60-retro-row.js` moved its focused card to the §8 A1 object form
+(`focus: { id: 'retro/night-racer', flag: 'Focus · OK says why' }` + `weak: true`). The
+boolean form in my previous commit came from the earlier A1 text. `52` / `61` keep
+`action: { label, focus, flag }` — that is `Dialog`'s own action prop, not card focus.
