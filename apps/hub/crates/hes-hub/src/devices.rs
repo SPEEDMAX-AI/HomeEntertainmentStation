@@ -139,10 +139,6 @@ impl DeviceRegistry {
         Self { devices }
     }
 
-    pub fn all(&self) -> &[Device] {
-        &self.devices
-    }
-
     pub fn get(&self, id: &str) -> Option<&Device> {
         self.devices.iter().find(|device| device.id == id)
     }
