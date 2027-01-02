@@ -5,9 +5,11 @@
 # real gamepad, Steam, AVD) stays on the VM and belongs to acceptance.
 # Owner: environment line (apps/hub/deploy/**). See README.md next to this file.
 #
-# NOTE: this image has not been built yet on the machine that wrote it (no Docker
-# there). Expect to add a package or two on the first build; keep this list as the
-# single source of truth for what the container provides.
+# Built and verified on Windows with Docker Desktop 29.10.2 (Linux containers) on
+# 2027-01-02: the image builds, `cargo build` succeeds in both apps/hub and apps/shell,
+# and hes-shell draws its first frame on Xvfb with software rendering (no GPU). This list
+# stays the single source of truth for what the container provides - when a new dependency
+# appears, add it here rather than installing it inside a running container.
 FROM archlinux:latest
 
 ENV LANG=C.UTF-8
