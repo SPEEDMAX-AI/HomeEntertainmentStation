@@ -194,6 +194,12 @@ the same read is **61 cards: movie 54, series 3, game 4, 0 episodes, 0 duplicate
 (`emby` 57 + `steam` 4). The 107 → 61 difference is exactly the 46 episodes the `all` wall used
 to carry; movies, series and games are unchanged. That is the wall the re-shoot reads.
 
+**From R4 #48 (`bfa7c8a`, hub) on, a fresh `hub.db` is no longer the tool for dropping a source**:
+deleting the `[[sources]]` entry from `hub.toml` and restarting the hub disables it at once, and
+its rows leave `/v1/home` and `/v1/search` (the rows stay in `items` — the contract above). Two
+edges to know: an API-deleted source that is **still declared** in `hub.toml` comes back on the
+next restart, and an **unreachable remote** keeps its rows on purpose.
+
 ## The other types (music, photos, podcasts, IPTV)
 
 | type | generator | layout | metadata source + licence | slot / size |
