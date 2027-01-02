@@ -372,6 +372,10 @@ impl U {
 /// value - `keymap::LONG_PRESS_MS` (500) belongs to Start / Guide and is not reused here.
 const OK_LONG_PRESS_MS: u128 = 600;
 
+/// V0.2-WIRE §2: the playback control bar hides itself 5 s after the last key. F-46 reads its
+/// `OVERLAY_IN` / `OVERLAY_OUT` window off the same number.
+const CONTROL_BAR_VISIBLE_MS: u64 = 5000;
+
 struct Shell {
     focus: FocusHandle,
     timeline: Arc<Timeline>,
@@ -838,7 +842,12 @@ impl Shell {
                     let overlay_moving = !shell.overlay_on.is_empty()
                         && shell.overlay_started.elapsed()
                             < Duration::from_millis(hes_shell::motion::OVERLAY_IN_MS)
-                        || shell.overlay_out.is_some();
+                        || shell.overlay_out.is_some()
+                        // F-46: the control bar's own windows, entering after a key and leaving
+                        // in its last 120 ms before it hides itself.
+                        || shell
+                            .control_bar
+                            .map_or(false, |until| control_bar_motion(until).is_some());
                     if shell.fade_started.elapsed()
                         < Duration::from_millis(hes_shell::motion::PAGE_FADE_MS)
                         || overlay_moving
@@ -2963,7 +2972,7 @@ impl Shell {
 
     fn apply_playback_control(&mut self, control: Control) {
         use std::time::Duration;
-        let hide_at = Instant::now() + Duration::from_secs(5);
+        let hide_at = Instant::now() + Duration::from_millis(CONTROL_BAR_VISIBLE_MS);
         let visible = self.control_bar.is_some();
         match control {
             Control::Nav(Step::Up) => self.control_bar = Some(hide_at),
@@ -3310,9 +3319,9 @@ impl Render for Shell {
             // Designer 53: while a live channel runs the overlay is the LIVE pill and the guide -
             // no progress bar and no pause, since a live stream has neither (V0.2-WIRE §2).
             if let Some((channel, card)) = self.playing_live.clone() {
-                if self.control_bar.filter(|until| Instant::now() < *until).is_none() {
+                let Some(until) = self.control_bar.filter(|until| Instant::now() < *until) else {
                     return playing;
-                }
+                };
                 let now =
                     card.now_title.unwrap_or_else(|| hes_shell::home::LIVE_NO_EPG.to_owned());
                 let mut guide = div()
@@ -3377,10 +3386,20 @@ impl Render for Shell {
                             .text_color(rgb(tokens.text_muted))
                             .child("Back close"),
                     );
+                // F-46: the live guide is the control bar for a channel, so it enters and
+                // leaves on the same `OVERLAY_IN` / `OVERLAY_OUT` windows.
+                let live_bar = overlay_animation(
+                    "control-bar",
+                    control_bar_motion(until),
+                    OverlayPart::BottomBar(metrics::SCREEN_PAD_BOTTOM),
+                    u,
+                    live_bar,
+                );
                 return playing.child(live_bar);
             }
-            // The control bar hides itself 5 s after the last key (V0.2-WIRE §2).
-            let bar = self.control_bar.filter(|until| Instant::now() < *until).map(|_| {
+            // The control bar hides itself 5 s after the last key (V0.2-WIRE §2), and F-46 puts it
+            // on `OVERLAY_IN` / `OVERLAY_OUT` like the quick menu and the dialog.
+            let bar = self.control_bar.filter(|until| Instant::now() < *until).map(|until| {
                 let state = self.playing_state.clone();
                 let position = state.as_ref().and_then(|s| s.position_ms).unwrap_or(0);
                 let duration = state.as_ref().and_then(|s| s.duration_ms).unwrap_or(0);
@@ -3397,7 +3416,7 @@ impl Render for Shell {
                         if paused { "Paused" } else { "Playing" }
                     )
                 };
-                div()
+                let bar = div()
                     .absolute()
                     .left(u.px(metrics::SCREEN_PAD_X))
                     .right(u.px(metrics::SCREEN_PAD_X))
@@ -3418,7 +3437,14 @@ impl Render for Shell {
                             .text_size(u.px(metrics::KIND_SIZE))
                             .text_color(rgb(tokens.text_muted))
                             .child("OK pause   \u{2190} -10s   \u{2192} +30s   Back close"),
-                    )
+                    );
+                overlay_animation(
+                    "control-bar",
+                    control_bar_motion(until),
+                    OverlayPart::BottomBar(metrics::SCREEN_PAD_BOTTOM),
+                    u,
+                    bar,
+                )
             });
             return playing.children(bar);
         }
@@ -5308,6 +5334,10 @@ enum OverlayPart {
     Scrim,
     FloatingPanel,
     Drawer,
+    /// The playback control bar sits on the bottom inset (`left`/`right`/`bottom`), so it rises
+    /// by moving `bottom` up by the offset rather than pulling it out of its anchoring. The value
+    /// is the rest inset.
+    BottomBar(f32),
 }
 
 /// `OVERLAY_IN` / `OVERLAY_OUT` for one part of an overlay (F-44, MOTION-SOUND.md §2): it fades in
@@ -5344,9 +5374,20 @@ fn overlay_animation(id: &str, moving: Option<bool>, part: OverlayPart, u: U, el
                 .opacity(opacity)
                 .top(u.px(rise))
                 .bottom(u.px(-rise)),
+            OverlayPart::BottomBar(bottom) => el.opacity(opacity).bottom(u.px(bottom - rise)),
         }
     })
     .into_any_element()
+}
+
+/// The playback control bar's `OVERLAY_IN` / `OVERLAY_OUT` window (F-46, MOTION-SOUND.md §2): the
+/// bar lives from the last key until `hide_at`, so its motion is read off how much of that is
+/// left - nothing extra to keep.
+fn control_bar_motion(until: Instant) -> Option<bool> {
+    let left_ms = until
+        .checked_duration_since(Instant::now())
+        .map_or(0, |left| left.as_millis() as i64);
+    hes_shell::motion::timed_overlay_motion(left_ms, CONTROL_BAR_VISIBLE_MS)
 }
 
 /// The focus ring: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
