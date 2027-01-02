@@ -1,7 +1,9 @@
 //! `inputs` connector: HDMI / other inputs as cards (v0.2, PRD F-08, V0.2-WIRE §1).
 //!
 //! An input is a card whose confirm switches the device to it: `select_input` with
-//! `params.strategy` limited to `native` or `system_picker` (CONTRACT 1.2). The hub owns the device
+//! `params.strategy` limited to `native` or `system_picker` (CONTRACT 1.2). **The offer's action is
+//! `actuate`, not `open`**: switching to an HDMI input changes the state of a device, which is what
+//! `actuate` means in CONTRACT 1.2 - `open` is for showing content. The hub owns the device
 //! list (`hub.toml`'s `[[devices]]`, or the hub's own box) and passes what the device declared in
 //! its capability document as `options`:
 //!
@@ -50,7 +52,7 @@ impl InputsConnector {
                 kind: ConnectorKind::Device,
                 hosting: Hosting::InProcess,
                 item_types: vec![ItemKind::InputSource],
-                actions: vec![ActionKind::Open],
+                actions: vec![ActionKind::Actuate],
                 refresh: RefreshPolicy {
                     mode: RefreshMode::Poll,
                     // Which inputs exist changes when someone plugs a cable in; the list itself
@@ -160,7 +162,7 @@ impl Connector for InputsConnector {
             });
             candidate.offers.push(Offer {
                 connector_id: ConnectorId::new(CONNECTOR_ID),
-                action: ActionKind::Open,
+                action: ActionKind::Actuate,
                 locator: format!("{SELECT_PREFIX}{payload}"),
                 requires: None,
                 quality: None,

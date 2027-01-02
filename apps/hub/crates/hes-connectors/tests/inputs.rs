@@ -54,7 +54,7 @@ fn declared_inputs_become_cards_with_the_devices_own_strategy() {
     assert_eq!(bluray.subtitle.as_deref(), Some("hdmi"));
     assert_eq!(bluray.native_key, "inputs:tv-living-7f3a:hdmi1");
     assert_eq!(bluray.offers.len(), 1);
-    assert_eq!(bluray.offers[0].action, ActionKind::Open);
+    assert_eq!(bluray.offers[0].action, ActionKind::Actuate);
     assert!(bluray.offers[0].locator.starts_with("select:"));
 
     let hdmi4 = &candidates[1];

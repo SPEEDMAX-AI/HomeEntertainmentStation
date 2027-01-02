@@ -326,10 +326,13 @@ declared in its capability document: `[ { id, label, type?, switch? } ]`.
   `switch` → **no card and no offer**, because CONTRACT 1.2 forbids generating a `select_input`
   step the device cannot perform.
 - The card is `kind: inputSource` carrying `input: { deviceId, label }`; the offer is
-  `action: open` with an opaque `select:<json>` locator (`inputId`, `label`, `strategy`), and
+  **`action: actuate`** with an opaque `select:<json>` locator (`inputId`, `label`, `strategy`), and
   `device_step` turns it into `DeviceStep { op: "select_input", params: { inputId, label,
   strategy }, on_failure: null }`. `device_step` refuses any other strategy, so `none` can never
   reach a plan even through a hand-built locator.
+- **Why `actuate` and not `open`**: switching an input changes the state of a device, which is what
+  `actuate` means in CONTRACT 1.2 - `open` is for showing content. The solver matches an offer's
+  action strictly, and the acceptance criteria for the input row say `action: "actuate"`.
 
 ## Devices (`[[devices]]`, V0.2-WIRE §5)
 
@@ -388,7 +391,8 @@ mapping, token-free artwork keys, opaque offer locators, progress read-out folde
 (duplicates, unknown types and launch-less entries dropped), device-scoped native keys, progress
 read-out, and `device_step` producing the documented `open_intent` step with its step-level
 `onFailure`; and for `inputs`: the `switch` rule (`none` produces neither card nor offer), the
-`select_input` step and its strategy guard, and the store round trip of the input columns
+`actuate` action on the offer, the `select_input` step and its strategy guard, and the store round
+trip of the input columns
 (migration v4); and for local photos/music: one album per directory, the root album, cover art not
 becoming a photo, `takenAt` from mtime, `NN - Title` split, the artist card, and `parent_ref.kind`
 keeping the parent's own kind (album / artist / series); and for the files browser: directories

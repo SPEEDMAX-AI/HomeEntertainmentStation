@@ -43,8 +43,8 @@ fn find<'a>(candidates: &'a [ItemCandidate], title: &str) -> &'a ItemCandidate {
 
 /// A tree with two levels, one previewable and one opaque file, and a hidden entry that must not
 /// show up at all.
-fn tree() -> PathBuf {
-    let root = temp_dir("browse");
+fn tree(name: &str) -> PathBuf {
+    let root = temp_dir(name);
     write(&root.join("Documents/report.pdf"), b"pdf");
     write(&root.join("Documents/scroll.jpg"), b"jpeg");
     write(&root.join("Documents/.hidden"), b"secret");
@@ -55,7 +55,7 @@ fn tree() -> PathBuf {
 
 #[test]
 fn directories_come_before_files_and_only_files_carry_offers() {
-    let root = tree();
+    let root = tree("order");
     let candidates = scan(&root).unwrap();
     let top: Vec<(&str, ItemKind)> = candidates
         .iter()
@@ -81,7 +81,7 @@ fn directories_come_before_files_and_only_files_carry_offers() {
 
 #[test]
 fn previewable_files_open_and_the_rest_are_unsupported_format() {
-    let root = tree();
+    let root = tree("preview");
     let candidates = scan(&root).unwrap();
 
     let photo = find(&candidates, "scroll.jpg");
@@ -112,7 +112,7 @@ fn previewable_files_open_and_the_rest_are_unsupported_format() {
 
 #[test]
 fn nested_entries_point_at_their_folder_and_hidden_entries_are_skipped() {
-    let root = tree();
+    let root = tree("nested");
     let candidates = scan(&root).unwrap();
     let documents = find(&candidates, "Documents");
 
@@ -133,7 +133,7 @@ fn nested_entries_point_at_their_folder_and_hidden_entries_are_skipped() {
 
 #[test]
 fn file_keys_are_relative_so_the_same_tree_has_stable_ids() {
-    let root = tree();
+    let root = tree("keys");
     let first = scan(&root).unwrap();
     let second = scan(&root).unwrap();
     let keys = |list: &[ItemCandidate]| -> Vec<String> {
