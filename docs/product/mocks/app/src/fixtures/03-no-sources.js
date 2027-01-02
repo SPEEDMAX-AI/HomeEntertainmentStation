@@ -8,7 +8,6 @@ export default {
   id: '03-no-sources',
   documentTitle: '12.0 · 3 No sources',
   view: 'rows',
-  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 3',
@@ -28,8 +27,7 @@ export default {
       title: 'Add content',
       body: 'No movie folder is connected yet.',
       hint: 'Press OK to open Settings › Content sources.',
-      focus: true,
-      flag: 'Focus',
+      focus: { id: 'add-content', flag: 'Focus' },
     },
   },
 };

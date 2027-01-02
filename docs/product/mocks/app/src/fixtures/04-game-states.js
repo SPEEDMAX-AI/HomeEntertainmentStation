@@ -9,7 +9,6 @@ export default {
   id: '04-game-states',
   documentTitle: '12.0 · 4 Game states',
   view: 'rows',
-  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 4',
@@ -30,7 +29,7 @@ export default {
         title: 'Recently played',
         meta: 3,
         cards: [
-          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: true, flag: 'Focus' },
+          { art: 'artwork/hdmi-gaming.jpg', title: 'Harbor Run', play: true, focus: { id: 'recently-played/harbor-run', flag: 'Focus' } },
           { art: 'wallpapers/lake.jpg', title: 'Dust Circuit', state: 'Not installed', inert: true, weak: true, brackets: true, inertTag: 'Reachable · OK does nothing' },
           { art: 'wallpapers/city.jpg', title: 'Pale Circuit', state: 'Downloading 42%', download: true, loading: true, weak: true, brackets: true },
         ],

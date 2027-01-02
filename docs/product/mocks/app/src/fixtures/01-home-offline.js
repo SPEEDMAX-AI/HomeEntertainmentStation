@@ -7,7 +7,6 @@ export default {
   id: '01-home-offline',
   documentTitle: '12.0 · 1 Home (offline)',
   view: 'rows',
-  sheets: [],
   caption: {
     tag: 'SPEC',
     num: 'v0.1 · 12.0 · 1',
@@ -27,7 +26,7 @@ export default {
         title: 'Continue watching',
         meta: 5,
         cards: [
-          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32, inert: true, weak: true, focus: true, flag: 'Focus · OK does nothing' },
+          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', progress: 32, inert: true, weak: true, focus: { id: 'continue-watching/dune-part-two', flag: 'Focus · OK does nothing' } },
           { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us', progress: 68, inert: true },
           { art: 'artwork/the-batman.jpg', title: 'The Batman', progress: 61, inert: true },
           { art: 'artwork/interstellar.jpg', title: 'Interstellar', progress: 74, inert: true },
