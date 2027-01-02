@@ -149,8 +149,13 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 | `poster.jpg` | 720×1080 | 78 K | 从 1080p 那版取帧 15 s 裁成 |
 
 **两边行为不同，验收时分开看**：
-- **Emby/Jellyfin**（预期）：一个 item、两个 `MediaSources` → 详情页 `versions[]` 两行、海报墙右上角标。
-  要是这台 Emby 仍认出 2 个 item → 记 `criteria-tbd`（已与架构师、ip tv dev 对齐）。
+- **Emby/Jellyfin**（实测，2027-01-02）：**1 条 item 带 2 个 `MediaSources`**（Emby item **78**，year 2013）：
+  `mediasource_78` `Name: "1080p"` 1920×1080 1 961 501 bps；`mediasource_79` `Name: "720p"` 1280×720 926 711 bps，均 SDR h264。
+  **Emby 4.10 的归组规则**（实测）：同目录 + 去掉 ` - <版本>` 后缀基名完全一致 + 该目录就是该片的电影目录（带年份）。
+  **接口坑**：列表 `GET /Users/{uid}/Items?...&Fields=MediaSources` **只回主源**；要拿全部得读条目详情
+  `GET /Users/{uid}/Items/78?Fields=MediaSources`（连接器已改成逐条读详情）。
+  新版 hub 下应出 **2 条 offer**（`item:<itemId>#mediasource_78` / `#mediasource_79`）、`quality` 一遍 1920×1080 一遍 1280×720
+  → hub 算出的最高分辨率角标是 **`1080p`**（不是 2160p，素材最高 1080p）。
 - **本地 hub 的 folder 连接器**（实测 2027-01-02 `e43902e`）：**两个文件 = 两条 item**（各自 1 条 offer：720p / 1080p），
   **不合并、不出 `versions[]`** —— 架构师裁定这是预期（`V0.2-WIRE §7.2`：本地一文件一条目）。
   两条的 `title` 都是 `Caminandes Llama Drama`，别看标题以为是一条（拿 `GET /v1/items/<id>` 的 `offers[0].locator` 区分）。
