@@ -132,6 +132,19 @@
 
 - 独立连接器 + 独立字节代取 + 单源限流；不进媒体库的扫描/刮削/转码管线。
 
+### D15 开发与验收环境（三档，别混用）
+
+| 用途 | 用哪个 | 谁独占 / 谁能改 |
+| --- | --- | --- |
+| hub / shell 的 feature 开发与自测 | **dev 容器**：`apps/hub/deploy/dev/`（Arch + Xvfb + x11vnc + noVNC + 软件渲染；`run-dev.sh up\|shell\|logs\|status\|down`，`services.sh start\|stop\|restart\|status`） | 每条线一个自己的容器，可随便重启 / 删掉重建 |
+| Android TV 开发 | 宿主 Windows 上的 AVD + `adb`（同一时间只跑一台） | Android TV 线启停 |
+| **整机行为验收** | Arch VM（SDDM 自登录、`hes-shell.service`、PAM 锁屏、休眠唤醒、真手柄、Steam、mpv、AVD-in-VM） | **QA 线在验收窗口独占**；别的线要用先找环境线 / QA 线排时间，不直接 ssh 上去改环境 |
+
+- **feature 开发不上验收 VM**：容器里可以随便重启、删库、重扫；VM 只验「整机才会有的行为」。
+- **testbed 不是 dev 容器**：Jellyfin / Emby 两个测试台跑在验收 VM 上、用**发行版包**（VM 上没有容器运行时，见 `apps/hub/deploy/testbeds/README.md`）。`V0.2-WIRE §4`「测试环境」那句「本地容器」按此更正——**dev 容器给开发用，testbed 给远端库验收用**。
+- **`apps/hub/deploy/**` 与 `apps/desktop/vm/**` 归环境线**（镜像、guest 脚本、testbed 脚本、宿主截图脚本、VM 启动参数）。需要改它们就提需求给环境线，别在自己线里改。
+- **产物/证据不进仓库**（构建产物、截图之外的临时文件、个人数据；`apps/hub/deploy/README.md §4` 那条 `git archive` 时间戳坑也归环境线记着）。
+
 ## C. 待验证（不要拍脑袋写进契约）
 
 1. Podman（netavark）的网络后端会不会像 Docker 那样拦 FORWARD —— 决定盒子能不能当旁路由。
