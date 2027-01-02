@@ -37,6 +37,10 @@ const DEFAULT_HUB: &str = "http://127.0.0.1:8787";
 /// nothing next to the polls the shell already does for home and sessions.
 const SOURCE_WATCH_EVERY: Duration = Duration::from_secs(3);
 
+/// How many times a watched source is asked about before the loop gives up (ten turns of three
+/// seconds: the hub's own backoff for a broken source is tens of seconds).
+const SOURCE_WATCH_POLLS: u32 = 10;
+
 /// One thing the user asked for, from the keyboard or the gamepad alike.
 enum Control {
     Nav(Step),
@@ -147,9 +151,11 @@ enum Msg {
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
     AppearanceOptions(hes_client::AppearanceOptions),
-    /// O-12: the source the 52 dialog is about answered `GET /v1/sources` without `state ==
-    /// "error"` again - the hub's own backoff brought it back without anyone pressing anything.
-    SourceRecovered(String),
+    /// O-12 / O-17: a fresh `GET /v1/sources` from a watcher or a home update. It refreshes the 07
+    /// rows (`Error` <-> `N items`) and closes the 52 dialog when the source it is about is back -
+    /// but it never *raises* the dialog, or 07 would pop it up again every few seconds while the
+    /// source stays down.
+    SourceRefresh(hes_client::SourcesResponse),
     /// F-39: `POST /v1/action-plans` refused. Carries the error so 12.0·6 can show the hub's own
     /// message (`NOT_PLAYABLE`, `SESSION_CONFLICT`, an unknown `offerId`) instead of the generic
     /// "this file's format" sentence.
@@ -849,6 +855,10 @@ impl Shell {
                 // ask for it as soon as the home is up - not only when screen 07 is opened.
                 if !self.sources_loaded {
                     self.load_sources();
+                } else {
+                    // O-17: every home update re-reads the source list quietly, so 07's rows keep
+                    // up with the hub (`Error` -> `N items`) without leaving the page.
+                    self.reload_sources();
                 }
                 // A new home snapshot after a play plan means the session ended.
                 self.playing = None;
@@ -955,20 +965,25 @@ impl Shell {
                     self.raise_source_error();
                 }
             }
-            Msg::SourceRecovered(id) => {
-                // O-12: only the dialog that is actually about this source closes - a newer one
-                // for another source is left alone, and the focus never moved in the first place.
-                let about_this_source = self
+            Msg::SourceRefresh(sources) => {
+                // O-17: the rows on 07 read what the hub says now - a source that came back stops
+                // saying `Error` without leaving the page and coming back in.
+                let failing: Vec<String> = sources
+                    .sources
+                    .iter()
+                    .filter(|source| source.state == hes_client::SourceState::Error)
+                    .map(|source| source.id.clone())
+                    .collect();
+                self.sources = hes_shell::settings::listed_sources(&sources.sources);
+                self.sources_loaded = true;
+                // O-12: the dialog closes itself the moment its source is no longer in error.
+                let recovered = self
                     .source_error
                     .as_ref()
-                    .map(|(failing, _)| *failing == id)
+                    .map(|(id, _)| !failing.iter().any(|still| still == id))
                     .unwrap_or(false);
-                if about_this_source {
+                if recovered {
                     self.close_source_error();
-                }
-                // The row on 07 should stop reading `Error` as well.
-                if matches!(self.page, Page::Sources { .. }) {
-                    self.load_sources();
                 }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
@@ -1974,7 +1989,7 @@ impl Shell {
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         std::thread::spawn(move || {
-            while flag.load(Ordering::Relaxed) {
+            for _ in 0..SOURCE_WATCH_POLLS {
                 std::thread::sleep(SOURCE_WATCH_EVERY);
                 if !flag.load(Ordering::Relaxed) {
                     return;
@@ -1983,10 +1998,24 @@ impl Shell {
                 let still_failing = sources.sources.iter().any(|source| {
                     source.id == id && source.state == hes_client::SourceState::Error
                 });
+                // O-17: every answer goes to the screen, so 07's row turns from `Error` back to
+                // `N items` (and the 52 dialog closes) the moment the source is really back.
+                push(&inbox, Msg::SourceRefresh(sources));
                 if !still_failing {
-                    push(&inbox, Msg::SourceRecovered(id));
                     return;
                 }
+            }
+        });
+    }
+
+    /// O-17: re-read the source list after a home update. Quiet - it goes through
+    /// `Msg::SourceRefresh`, which updates the rows and closes a stale dialog but never opens one.
+    fn reload_sources(&mut self) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || {
+            if let Ok(sources) = client.sources() {
+                push(&inbox, Msg::SourceRefresh(sources));
             }
         });
     }
@@ -2044,6 +2073,9 @@ impl Shell {
     /// `POST /v1/sources/<id>/refresh`: the hub answers `202` and re-pulls the playlist; when that
     /// finishes it invalidates `home`, which brings a fresh `GET /v1/sources` with it.
     fn refresh_source(&mut self, id: String) {
+        // O-17: `Try again` is followed by a short watch of that source, so the row on 07 turns
+        // from `Error` to `N items` (and a stale dialog closes) when the hub has it back.
+        self.watch_source_recovery(id.clone());
         let client = self.client.clone();
         let inbox = self.inbox.clone();
         std::thread::spawn(move || match client.refresh_source(&id) {

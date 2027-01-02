@@ -116,7 +116,14 @@ pub struct HubClient {
     base: String,
     cache: SnapshotStore,
     agent: ureq::Agent,
+    /// The agent the poller uses (`health`, `sessions`, `sources`): short timeouts, so a hub that
+    /// accepts the socket and then never answers cannot freeze the poller (F-40).
+    poll_agent: ureq::Agent,
 }
+
+/// How long a polling call may take before the shell counts the hub as not answering. The poller
+/// is one thread asking one question at a time, so this also bounds how stale `Online` can be.
+const POLL_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1200);
 
 impl HubClient {
     /// `base` is the hub's origin, e.g. `http://127.0.0.1:8787`. `cache_path` is where the D2
@@ -132,6 +139,10 @@ impl HubClient {
                 // the offline first frame is not held up behind a dead socket (acceptance 1).
                 .timeout_connect(std::time::Duration::from_millis(800))
                 .timeout(std::time::Duration::from_secs(10))
+                .build(),
+            poll_agent: ureq::AgentBuilder::new()
+                .timeout_connect(std::time::Duration::from_millis(400))
+                .timeout(POLL_TIMEOUT)
                 .build(),
         }
     }
@@ -163,7 +174,7 @@ impl HubClient {
 
     /// `GET /v1/health`. The revision is what the poll fallback compares (CONTRACT §1.5).
     pub fn health(&self) -> Result<Health, ClientError> {
-        self.get_json(endpoints::HEALTH)
+        self.poll_json(endpoints::HEALTH)
     }
 
     /// `GET /v1/appearance` (D10: has its own revision, outside `HomeSnapshot.revision`).
@@ -333,7 +344,7 @@ impl HubClient {
 
     /// `GET /v1/sources` (WIRE §7): the sources the hub scans right now.
     pub fn sources(&self) -> Result<SourcesResponse, ClientError> {
-        self.get_json(endpoints::SOURCES)
+        self.poll_json(endpoints::SOURCES)
     }
 
     /// `GET /v1/source-candidates` (WIRE §11). A hub without it answers 404; the caller then
@@ -401,7 +412,7 @@ impl HubClient {
     /// `GET /v1/sessions` -> the sessions running now (WIRE §5). A tracked session that left the
     /// list has ended; its revision is separate from `HomeSnapshot.revision`.
     pub fn sessions(&self) -> Result<SessionsResponse, ClientError> {
-        self.get_json(endpoints::SESSIONS)
+        self.poll_json(endpoints::SESSIONS)
     }
 
     /// Opens the SSE invalidation stream. The caller owns the returned reader and reads events
@@ -476,9 +487,24 @@ impl HubClient {
     }
 
     fn get_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ClientError> {
-        let response = self
-            .agent
-            .get(&self.url(path))
+        Self::read_json(&self.agent, &self.url(path))
+    }
+
+    /// A call made on the poller's own clock (health, sessions, sources). A hub that is wedged -
+    /// one stuck in an mpv IPC connect still accepts the socket and simply never answers (F-40) -
+    /// must not hold the poller for the ten seconds a normal call is allowed: the shell would sit
+    /// on `Online` and stop noticing anything. `poll_agent` gives up after `POLL_TIMEOUT`, so a
+    /// wedged hub turns into `Offline` within about a second instead.
+    fn poll_json<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ClientError> {
+        Self::read_json(&self.poll_agent, &self.url(path))
+    }
+
+    fn read_json<T: serde::de::DeserializeOwned>(
+        agent: &ureq::Agent,
+        url: &str,
+    ) -> Result<T, ClientError> {
+        let response = agent
+            .get(url)
             .call()
             .map_err(|error| ClientError::Http(error.to_string()))?;
         let text = response
