@@ -111,7 +111,28 @@ fallbacks were checked and rejected: `libraryfolders.vdf`'s `apps` map holds ins
 `appcache/librarycache/*.json` is a stale store-page cache, `userdata/*/config/localconfig.vdf`
 lists only games that have been launched, and `appinfo.vdf` is a binary with no ownership data.
 So acceptance 4/5 are verified with fixtures (`StateFlags=6` for a downloading game,
-`StateFlags=1` for an uninstalled one), and the `not-installed` list is a v0.2 topic.
+`StateFlags=1` for an uninstalled one).
+
+**Since v0.2 the missing half is there** - the old launcher's "All games" page had two rows, and
+so does this connector:
+
+- **installed** comes from the local manifests (above) and always works;
+- **owned but never installed** comes from `IPlayerService/GetOwnedGames`
+  (`include_appinfo=1&include_played_free_games=1`, the same call `apps/desktop/server.js` made).
+  Those cards are `runnable = { ok: false, reasonCode: "not-installed" }` with **no offer** (a
+  `steam://rungameid/<appid>` would only start the download), `data = { appId, owned: true,
+  playtimeForever }`, `GameInfo::last_played_at` from `rtime_last_played`, and the CDN artwork
+  (`/steam/apps/<appid>/library_600x900_2x.jpg` as the poster, `/header.jpg` as the backdrop - the
+  same two the old launcher used; a missing image is the shell's placeholder, never a failed scan).
+  `appId` already seen among the manifests is skipped, and the same non-game filter applies.
+- **Credentials**: `options.apiKey` + `options.steamId`, else the `STEAM_API_KEY` / `STEAM_ID`
+  environment variables of the hub process. `apiKey` is declared in `secrets` so the hub keeps it
+  out of `GET /v1/sources`. **No key, no SteamID, or an API that does not answer is not an error**:
+  the scan simply returns the installed half. The key travels in the request URL, so the connector
+  never logs one.
+- **No 18-item cap** (the old shell showed only the first 18 uninstalled games): every owned game
+  is catalogued and the hub's row limits decide what is shown. The connector's own order is stable
+  - by title (case-insensitive), then by native key - which is all the hub needs to sort rows.
 
 `live` (v0.2, IPTV): the source `location` is an M3U/M3U8 playlist URL; `options.epgUrl` overrides
 the guide the playlist header advertises (`x-tvg-url` / `url-tvg`). Ported from the old launcher's
