@@ -258,6 +258,163 @@ fn an_unreachable_or_nonsense_api_answer_only_costs_the_owned_half() {
 }
 
 #[test]
+fn libraryfolders_points_at_two_roots_and_a_missing_one_does_not_break_the_scan() {
+    // Two libraries on real disks (a second drive, or a `steamapps` on another partition), plus a
+    // third entry whose directory is gone - an unplugged drive must cost only its own games.
+    let first = steam_root("two-roots-a");
+    let second = temp_dir("two-roots-b");
+    write_manifest(&second, "620", "Portal 2", 4);
+    let gone = temp_dir("two-roots-gone");
+    fs::remove_dir_all(&gone).unwrap();
+    fs::write(
+        first.join("steamapps").join("libraryfolders.vdf"),
+        format!(
+            "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n\t\"2\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+            first.to_string_lossy().replace('\\', "\\\\"),
+            second.to_string_lossy().replace('\\', "\\\\"),
+            gone.to_string_lossy().replace('\\', "\\\\")
+        ),
+    )
+    .unwrap();
+
+    if std::env::var_os("STEAM_API_KEY").is_some() && std::env::var_os("STEAM_ID").is_some() {
+        return;
+    }
+    let connector = steam::SteamConnector::new();
+    let candidates = scan(&connector, &first, serde_json::Value::Null);
+    let keys: Vec<&str> = candidates
+        .iter()
+        .map(|candidate| candidate.native_key.as_str())
+        .collect();
+    assert!(
+        keys.contains(&"steam:730") && keys.contains(&"steam:620"),
+        "games from both libraries are listed: {keys:?}"
+    );
+    let _ = fs::remove_dir_all(&first);
+    let _ = fs::remove_dir_all(&second);
+}
+
+#[test]
+fn steam_root_in_options_overrides_a_stale_location() {
+    let root = steam_root("override");
+    let mut source = SourceConfig::new(
+        "src-steam",
+        steam::CONNECTOR_ID,
+        "steam",
+        // The old location points at nothing; the option is what the operator actually set.
+        "/no/such/steam/directory",
+    );
+    source.options = serde_json::json!({ "steamRoot": root.to_string_lossy() });
+    let connector = steam::SteamConnector::new();
+    let candidates = connector
+        .refresh(&ScanContext::new(source))
+        .expect("the option is used instead of the stale location");
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0].native_key, "steam:730");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_steam_root_that_does_not_exist_is_a_configuration_error() {
+    let missing = std::env::temp_dir().join("hes-steam-does-not-exist-at-all");
+    let _ = fs::remove_dir_all(&missing);
+    let connector = steam::SteamConnector::new();
+    let mut source = SourceConfig::new(
+        "src-steam",
+        steam::CONNECTOR_ID,
+        "steam",
+        missing.to_string_lossy(),
+    );
+    source.options = serde_json::Value::Null;
+    let error = connector.refresh(&ScanContext::new(source)).unwrap_err();
+    assert!(matches!(error, ConnectorError::Config(_)), "got {error:?}");
+}
+
+#[test]
+fn installed_games_carry_the_manifest_details_and_the_public_cdn_artwork() {
+    let root = temp_dir("details");
+    // `StateFlags` 6 = 4 (installed) | 2 (update required): the game is on disk but Steam is about
+    // to touch it. It stays in the catalogue as not-ready and with no offer.
+    write_manifest(&root, "730", "Counter-Strike 2", 4);
+    write_manifest(&root, "400", "Downloading Game", 6);
+    let steamapps = root.join("steamapps");
+    let manifest = fs::read_to_string(steamapps.join("appmanifest_730.acf")).unwrap();
+    fs::write(
+        steamapps.join("appmanifest_730.acf"),
+        manifest.replace(
+            "\t\"StateFlags\"\t\t\"4\"\n",
+            "\t\"StateFlags\"\t\t\"4\"\n\t\"LastUpdated\"\t\t\"1700000000\"\n\t\"SizeOnDisk\"\t\t\"42000000000\"\n\t\"installdir\"\t\t\"Counter-Strike 2\"\n",
+        ),
+    )
+    .unwrap();
+
+    let connector = steam::SteamConnector::new();
+    let candidates = scan(&connector, &root, serde_json::Value::Null);
+    let game = candidates
+        .iter()
+        .find(|candidate| candidate.native_key == "steam:730")
+        .expect("the installed game");
+    assert_eq!(game.data.get("appId").and_then(|v| v.as_str()), Some("730"));
+    assert_eq!(
+        game.data.get("stateFlags").and_then(|v| v.as_u64()),
+        Some(4)
+    );
+    assert_eq!(
+        game.data.get("sizeOnDisk").and_then(|v| v.as_u64()),
+        Some(42_000_000_000)
+    );
+    assert_eq!(
+        game.data.get("lastUpdated").and_then(|v| v.as_i64()),
+        Some(1_700_000_000)
+    );
+    assert_eq!(
+        game.data.get("installDir").and_then(|v| v.as_str()),
+        Some("Counter-Strike 2")
+    );
+    // Public CDN artwork, the same two images the old launcher used - no key involved.
+    assert_eq!(
+        game.artwork.poster.as_deref(),
+        Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/library_600x900_2x.jpg")
+    );
+    assert_eq!(
+        game.artwork.backdrop.as_deref(),
+        Some("https://cdn.cloudflare.steamstatic.com/steam/apps/730/header.jpg")
+    );
+    // The half-downloaded one is catalogued as not-ready with no offer, never as playable.
+    let downloading = candidates
+        .iter()
+        .find(|candidate| candidate.native_key == "steam:400")
+        .expect("the downloading game is still listed");
+    assert_eq!(
+        downloading.game.as_ref().unwrap().runnable,
+        RunnableState::NotReady
+    );
+    assert!(downloading.offers.is_empty());
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_manifest_path_and_install_dir_survive_a_scan_without_a_steam_client() {
+    // A fake `steamapps` tree is a complete Steam library for this connector: nothing here needs
+    // Steam to be installed or running (the acceptance bench ships one of these).
+    let root = steam_root("fake-tree");
+    let connector = steam::SteamConnector::new();
+    let candidates = scan(&connector, &root, serde_json::Value::Null);
+    let game = &candidates[0];
+    let manifest_path = game
+        .data
+        .get("manifestPath")
+        .and_then(|value| value.as_str())
+        .expect("the manifest path is kept for diagnostics");
+    assert!(
+        manifest_path.ends_with("appmanifest_730.acf"),
+        "{manifest_path}"
+    );
+    assert_eq!(game.title, "Counter-Strike 2");
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
 fn the_api_key_is_declared_a_secret_and_only_the_configured_options_are_used() {
     let connector = steam::SteamConnector::new();
     let manifest = connector.manifest();

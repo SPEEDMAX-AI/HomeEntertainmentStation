@@ -143,43 +143,50 @@ not left to Jellyfin/Emby):
   A series also looks one level up, because `Show/Season 01/` keeps the poster next to the seasons -
   but never at the source root, which is no individual show's cover.
 
-`steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf`. `StateFlags == 4` is fully installed;
+`steam`: parses `libraryfolders.vdf` and `appmanifest_*.acf` from the local Steam libraries.
+**Local files only - no account, no network, no API key** (owner's ruling, 2027-01-01): what
+Steam has installed on this machine is what the row shows. `StateFlags == 4` is fully installed;
 any other value with a manifest is `not-ready` (downloading / updating) and **gets no play offer**,
 so `steam://rungameid/<appid>` can never be handed out for it. A manifest carrying `StateFlags & 1`
 is `not-installed` (also no offer). Tools, servers, soundtracks and appid `228980` are filtered
-out. `LastPlayed` is carried on `GameInfo::last_played_at`.
+out. `LastPlayed` is carried on `GameInfo::last_played_at`; `data` keeps `appId`, `stateFlags`,
+`sizeOnDisk`, `installDir`, `lastUpdated` and `manifestPath`.
 
-**v0.1 limitation (F-08): a game that was never installed on this machine does not appear at
-all.** Steam only writes an `appmanifest_*.acf` for games it has installed or is installing, so the
-connector has nothing to enumerate for "owned but never installed". The only authoritative
-source is the Steam Web API (`IPlayerService/GetOwnedGames`), which needs the user's own key and
-a network call - out of scope for v0.1 (PRD §12.3 forbids accounts and cloud services). Local
-fallbacks were checked and rejected: `libraryfolders.vdf`'s `apps` map holds installed games only,
-`appcache/librarycache/*.json` is a stale store-page cache, `userdata/*/config/localconfig.vdf`
-lists only games that have been launched, and `appinfo.vdf` is a binary with no ownership data.
-So acceptance 4/5 are verified with fixtures (`StateFlags=6` for a downloading game,
-`StateFlags=1` for an uninstalled one).
+- **Where the libraries are**: `options.steamRoot` wins (a Steam root, a `steamapps` directory or a
+  `libraryfolders.vdf` file, `~` expanded); otherwise a non-empty `location`; otherwise the
+  platform's usual Steam directories, first one that exists - `~/.steam/steam`,
+  `~/.local/share/Steam`, `~/.var/app/com.valvesoftware.Steam/data/Steam` on Linux/macOS and
+  `C:\Program Files (x86)\Steam` / `C:\Program Files\Steam` on Windows. Nothing found at all is a
+  `Config` error that says to set `options.steamRoot`. A `libraryfolders.vdf` listing several
+  libraries is followed; a library whose directory is gone (an unplugged drive) costs only its own
+  games.
+- **In `hub.toml`** (steam sources are not created through `POST /v1/sources`):
+  ```toml
+  [[sources]]
+  id = "steam"
+  connector = "steam"
+  location = "~/.steam/steam"          # optional - the platform default is used when empty
+  options = { steamRoot = "~/.steam/steam" }   # optional - overrides location
+  ```
+- **Artwork** is Steam's public CDN - `/steam/apps/<appid>/library_600x900_2x.jpg` as the poster
+  and `/steam/apps/<appid>/header.jpg` as the backdrop, the same two images the old launcher used
+  (`apps/desktop/server.js`). No key is involved, nothing is downloaded or checked here, and an
+  unreachable image has to be the shell's placeholder (the shell skips a failed download), never a
+  failed scan.
+- **A fake `steamapps` tree is a complete library** for this connector: a few `appmanifest_*.acf`
+  plus a `libraryfolders.vdf` is all it reads, so the acceptance bench needs no Steam install.
 
-**Since v0.2 the missing half is there** - the old launcher's "All games" page had two rows, and
-so does this connector:
-
-- **installed** comes from the local manifests (above) and always works;
-- **owned but never installed** comes from `IPlayerService/GetOwnedGames`
-  (`include_appinfo=1&include_played_free_games=1`, the same call `apps/desktop/server.js` made).
-  Those cards are `runnable = { ok: false, reasonCode: "not-installed" }` with **no offer** (a
-  `steam://rungameid/<appid>` would only start the download), `data = { appId, owned: true,
-  playtimeForever }`, `GameInfo::last_played_at` from `rtime_last_played`, and the CDN artwork
-  (`/steam/apps/<appid>/library_600x900_2x.jpg` as the poster, `/header.jpg` as the backdrop - the
-  same two the old launcher used; a missing image is the shell's placeholder, never a failed scan).
-  `appId` already seen among the manifests is skipped, and the same non-game filter applies.
-- **Credentials**: `options.apiKey` + `options.steamId`, else the `STEAM_API_KEY` / `STEAM_ID`
-  environment variables of the hub process. `apiKey` is declared in `secrets` so the hub keeps it
-  out of `GET /v1/sources`. **No key, no SteamID, or an API that does not answer is not an error**:
-  the scan simply returns the installed half. The key travels in the request URL, so the connector
-  never logs one.
-- **No 18-item cap** (the old shell showed only the first 18 uninstalled games): every owned game
-  is catalogued and the hub's row limits decide what is shown. The connector's own order is stable
-  - by title (case-insensitive), then by native key - which is all the hub needs to sort rows.
+**Owned-but-not-installed is a follow-up, not a v0.2 requirement.** The old launcher's "All games"
+page had a second row of games the account owns but never installed; that needs the Steam Web API
+(`IPlayerService/GetOwnedGames`) and a key, so it is out of v0.2. **The connector still supports it
+when a key is configured** - `options.apiKey` + `options.steamId`, else `STEAM_API_KEY` / `STEAM_ID`
+in the hub's environment - and then adds those games as `runnable = { ok: false, reasonCode:
+"not-installed" }` cards with no offer, `data = { appId, owned: true, playtimeForever }` and
+`last_played_at` from `rtime_last_played`. `apiKey` is in `secrets`, so the hub keeps it out of
+`GET /v1/sources`, and no request URL is ever logged. **No key, no SteamID, or an API that does not
+answer is not an error**: the scan simply returns the installed half. There is no 18-item cap (the
+old shell showed only the first 18), and the candidate order is stable - by title
+(case-insensitive), then by native key.
 
 `live` (v0.2, IPTV): the source `location` is an M3U/M3U8 playlist URL; `options.epgUrl` overrides
 the guide the playlist header advertises (`x-tvg-url` / `url-tvg`). Ported from the old launcher's
