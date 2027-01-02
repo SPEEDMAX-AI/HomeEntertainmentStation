@@ -53,6 +53,13 @@
 - 装完后验收线要跑：**L3–L5（整段播到 42 s 之后不再停：60 s 里 `time-pos` 持续推进、0 条 `bad rendering 24`、`op=stop` 正常退）+ 原有回归**；真机 / 真 GPU 仍列待验。
 - **窗口模式（管理器口径， 2027-01-02）**：QA 窗口开着时**只留 QA 线在动**——发版线在已装的 `3ffd4bc` 上跑整机项（**AVD-in-VM 由发版线自己在 `vm-qa` 里起**，环境线只交起法与注意项的说明、不 ssh 进去）+ Linux VM 线在窗口里做 F-42 的 60 s 复验。**窗口结束前不入新 R 单、不重装、不打新包**；暂缓的两笔已在下方表里记好，窗口一关就改列正式条目。
 
+**F-42 复验结果（Linux VM 线，装件 `3ffd4bc`，`Blender Shorts S01E04`，hub 驱动）—— 三条全过**：
+1. **位置持续推进过 42 s**：7.7 → 13.7 → … → 67.9 s，11 个采样点无冻结；mpv argv 确认带 `--vo=gpu`。
+2. **`bad rendering 24` = 0 条**（会话日志 23 行，只有 ALSA 与 1 条 `couldn't open play stream`）。
+3. **`op=stop` 正常退**：204 / 13 ms、`/v1/sessions` 立刻 `[]`、mpv 1→0、journal 依次 `session control … op=stop` → `playback ended … reason=Quit` → `playback ended via control stop`。
+4. **显式 `--vo=gpu-next` 对照已补（从「待补」升级为「已测」）**：同 VM/同文件/同参数下 `--vo=gpu-next` 在 ~35.7 s 后 socket 无应答、日志 **23 条 `expect bad rendering 24`** → 确实复现冻结；`--vo=gpu` 不复现。
+5. **仍待验**：**真机 / 真 GPU**（VM 的 Mesa virgl 不代表真机）；**`LIBGL_ALWAYS_SOFTWARE=1` 不进产品代码/unit**（环境侧兜底另开）。代码注释里那句「显式 `--vo=gpu-next` 对照待补」是出笔时写的，不改历史提交，以本记录为准。
+
 ## 格式（以后每一轮照此）
 
 - **R*n* — 标题**：基线 sha、表（# / 分支 / sha / 改了什么 / 守门）、绿门结果、还欠什么。
