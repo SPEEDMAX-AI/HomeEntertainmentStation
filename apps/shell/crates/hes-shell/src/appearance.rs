@@ -396,6 +396,18 @@ pub fn wallpaper_scrim(wallpaper: u32, theme: &Theme) -> f32 {
     scrim_alpha(wallpaper, 0x000000, theme.tokens.text_primary, TEXT_CONTRAST)
 }
 
+/// P2-23: which picture the root element paints. The design system's factory default is Mosaic in
+/// both versions (`docs/product/mocks/README.md` appearance rule 7, `VISUAL-REVIEW-RESPONSE`
+/// P2-23), so a shell the hub has served no wallpaper bytes for - a v0.1 hub has no appearance
+/// asset at all - still sits on Mosaic rather than a flat colour. Bytes the hub served for the
+/// current appearance always win.
+pub fn wallpaper_or_default<'a>(
+    served: Option<&'a std::path::Path>,
+    mosaic: &'a std::path::Path,
+) -> &'a std::path::Path {
+    served.unwrap_or(mosaic)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -474,6 +486,16 @@ mod tests {
                 "wallpaper {wallpaper:06x} alpha {alpha} did not reach the target"
             );
         }
+    }
+
+    #[test]
+    fn the_root_paints_mosaic_until_the_hub_serves_a_wallpaper() {
+        let mosaic = std::path::Path::new("/art/wallpaper-mosaic.png");
+        let served = std::path::Path::new("/art/wallpaper-9f2c41ab.img");
+        // No bytes from the hub: the Mosaic default, never "nothing".
+        assert_eq!(wallpaper_or_default(None, mosaic), mosaic);
+        // Bytes from the hub take priority, whatever the appearance names.
+        assert_eq!(wallpaper_or_default(Some(served), mosaic), served);
     }
 
     #[test]

@@ -155,7 +155,7 @@ enum Msg {
     /// itself (so the direction repeat can never leak into it) and the shell opens the detail.
     LongOk,
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
-    /// screen stays on the flat theme background.
+    /// root paints the design system's Mosaic default (P2-23) instead.
     Wallpaper(Option<PathBuf>),
     AppearanceOptions(hes_client::AppearanceOptions),
     /// O-12 / O-17: a fresh `GET /v1/sources` from a watcher or a home update. It refreshes the 07
@@ -518,13 +518,17 @@ struct Shell {
     /// endpoint leaves it `None` and the Wallpaper / Icons rows read as not changeable.
     appearance_options: Option<hes_client::AppearanceOptions>,
     /// The wallpaper bytes the hub served for the current appearance (`GET /v1/assets/appearance/
-    /// wallpaper`), written next to the artwork cache. `None` = no wallpaper, flat background.
+    /// wallpaper`), written next to the artwork cache. `None` = the hub has none, so the root paints
+    /// the embedded Mosaic default instead.
     wallpaper_path: Option<PathBuf>,
     /// The appearance revision / choice the cached wallpaper belongs to, so it is fetched once
     /// per change instead of every frame.
     wallpaper_for: Option<String>,
     /// Where the embedded logo sample was written for `img()` to read.
     logo: PathBuf,
+    /// P2-23: where the embedded Mosaic default wallpaper was written for `img()` to read. It is
+    /// what the root paints while `wallpaper_path` is `None`.
+    mosaic: PathBuf,
 }
 
 impl Shell {
@@ -539,6 +543,7 @@ impl Shell {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let logo = write_logo(&art_dir);
+        let mosaic = write_mosaic(&art_dir);
         let mut shell = Self {
             focus,
             timeline,
@@ -621,6 +626,7 @@ impl Shell {
             wallpaper_path: None,
             wallpaper_for: None,
             logo,
+            mosaic,
         };
         // The lock fetch is NOT started here: `Shell::new` still carries its own inbox, and the
         // caller swaps in the shared one right after (`shell.inbox = inbox.clone()`). A message
@@ -1580,7 +1586,7 @@ impl Shell {
 
     /// The wallpaper (v0.2): the hub serves the bytes of whatever `appearance.wallpaper` names -
     /// a built-in like `mosaic` as well as the user's own image. A 404 or no answer leaves the
-    /// flat theme background, which is what v0.1 always had.
+    /// embedded Mosaic default on screen (P2-23), which is the design system's factory default.
     fn load_wallpaper(&mut self) {
         let key = format!(
             "{}:{}:{}",
@@ -3276,22 +3282,24 @@ impl Render for Shell {
             .flex()
             .flex_col()
             .text_color(rgb(tokens.text_primary));
-        // The wallpaper sits under everything; without bytes the theme colour is the backdrop.
-        // Neither is painted while playing, or the surface would stop being see-through.
+        // The wallpaper sits under everything, over the theme colour. P2-23: with no bytes from the
+        // hub the picture is the design system's Mosaic default, so a page is never a flat fill;
+        // bytes the hub served for the current appearance take priority. Not painted while playing,
+        // or the surface would stop being see-through.
         let root = if playing_now {
             root
         } else {
-            match &self.wallpaper_path {
-                Some(path) => root.bg(rgb(tokens.background)).child(
-                    gpui::img(path.clone())
-                        .absolute()
-                        .top(px(0.0))
-                        .left(px(0.0))
-                        .size_full()
-                        .object_fit(gpui::ObjectFit::Cover),
-                ),
-                None => root.bg(rgb(tokens.background)),
-            }
+            root.bg(rgb(tokens.background)).child(
+                gpui::img(
+                    appearance::wallpaper_or_default(self.wallpaper_path.as_deref(), &self.mosaic)
+                        .to_path_buf(),
+                )
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .size_full()
+                .object_fit(gpui::ObjectFit::Cover),
+            )
         };
         // Designer `100`–`103`: the lock screen lays a dark veil over the wallpaper, above the
         // picture and below every piece of text. It hangs off the root (which is `size_full`), so
@@ -5515,6 +5523,25 @@ fn write_logo(dir: &std::path::Path) -> PathBuf {
     if !already {
         let _ = std::fs::create_dir_all(dir);
         let _ = std::fs::write(&path, LOGO_PNG);
+    }
+    path
+}
+
+/// P2-23: the design system's factory default wallpaper, Mosaic - the same bytes the mock and the
+/// hub carry, embedded the way the logo is so the shell keeps no second copy of the asset. It is
+/// what the root paints when the hub has served no wallpaper bytes.
+const MOSAIC_PNG: &[u8] = include_bytes!(
+    "../../../../web-launcher-mock/design-system/assets/wallpapers/wallpaper-mosaic.png"
+);
+
+fn write_mosaic(dir: &std::path::Path) -> PathBuf {
+    let path = dir.join("wallpaper-mosaic.png");
+    let already = std::fs::read(&path)
+        .map(|existing| existing == MOSAIC_PNG)
+        .unwrap_or(false);
+    if !already {
+        let _ = std::fs::create_dir_all(dir);
+        let _ = std::fs::write(&path, MOSAIC_PNG);
     }
     path
 }
