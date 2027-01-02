@@ -421,6 +421,9 @@ struct Shell {
     detail: Option<hes_client::ItemDetail>,
     /// The page the detail was opened from, so Back returns there.
     detail_from: Option<Box<Page>>,
+    /// Designer `21`: which season of the detail page is showing. Switching it only redraws the
+    /// episode list; the focus stays on the season row.
+    detail_season: usize,
     /// The PIN entry of `112` / `113`: the same keypad state machine the lock screen uses.
     pin: hes_shell::lock::LockScreen,
     /// The PIN from `112`, waiting for `113` to match it.
@@ -513,6 +516,7 @@ impl Shell {
             ok_latched: false,
             detail: None,
             detail_from: None,
+            detail_season: 0,
             pin: hes_shell::lock::LockScreen::new(),
             pin_first: String::new(),
             pin_then_enable: false,
@@ -877,6 +881,7 @@ impl Shell {
             Msg::Detail(detail) => {
                 self.detail_from = Some(Box::new(self.page.clone()));
                 self.detail = Some(*detail);
+                self.detail_season = 0;
                 self.page = Page::Detail { focus: 0 };
             }
             Msg::Wallpaper(path) => self.wallpaper_path = path.map(Some).unwrap_or(None),
@@ -1865,12 +1870,27 @@ impl Shell {
         self.open_detail(&item);
     }
 
-    /// Designer `21`: `focus` 0 is the main button, then one entry per version. Back returns to
-    /// the page the detail was opened from.
+    /// Designer `21`: `focus` 0 is the main button, then one tab per season, then one entry per
+    /// version. Left/Right on a season tab switches the season (only the episode list redraws);
+    /// the episode list itself is never focusable. Back returns to the page the detail came from.
     fn apply_detail_control(&mut self, focus: usize, control: Control) {
+        let seasons = self.detail.as_ref().map(|detail| detail.seasons.len()).unwrap_or(0);
         let versions = self.detail.as_ref().map(|detail| detail.versions.len()).unwrap_or(0);
-        let last = versions;
+        let season_base = 1;
+        let version_base = season_base + seasons;
+        let last = seasons + versions;
+        let on_season_tab = focus >= season_base && focus < version_base;
         match control {
+            Control::Nav(Step::Right) | Control::Nav(Step::Down) if on_season_tab => {
+                let tab = (focus - season_base + 1).min(seasons.saturating_sub(1));
+                self.detail_season = tab;
+                self.page = Page::Detail { focus: season_base + tab };
+            }
+            Control::Nav(Step::Left) | Control::Nav(Step::Up) if on_season_tab => {
+                let tab = (focus - season_base).saturating_sub(1);
+                self.detail_season = tab;
+                self.page = Page::Detail { focus: season_base + tab };
+            }
             Control::Nav(Step::Down) | Control::Nav(Step::Right) => {
                 self.page = Page::Detail { focus: (focus + 1).min(last) };
             }
@@ -1901,13 +1921,13 @@ impl Shell {
                     .map(|primary| primary.item_id.clone())
                     .filter(|item| !item.is_empty())
                     .unwrap_or_else(|| detail.item.id.clone());
-                let offer = if focus == 0 {
-                    None
-                } else {
+                let offer = if focus >= version_base {
                     detail
                         .versions
-                        .get(focus - 1)
+                        .get(focus - version_base)
                         .map(|version| version.offer_id.clone())
+                } else {
+                    None
                 };
                 if action.is_empty() || item.is_empty() {
                     return;
@@ -2000,6 +2020,63 @@ impl Shell {
                     .child(line),
             )
             .child(button);
+        // Designer `21`: the seasons come first - the hub's own titles, never built from an index -
+        // and the episode list under them. The list is read-only: nobody can focus into it, and the
+        // episode being watched carries its progress bar. A film has no seasons at all, so the
+        // whole block is skipped rather than leaving an empty heading.
+        let season_base = 1usize;
+        let version_base = season_base + detail.seasons.len();
+        if !detail.seasons.is_empty() {
+            let mut tabs = div().flex().gap(u.px(12.0));
+            for (index, season) in detail.seasons.iter().enumerate() {
+                let focused = focus == season_base + index;
+                let active = index == self.detail_season;
+                let mut tab = div()
+                    .px(u.px(16.0))
+                    .py(u.px(10.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(if active { tokens.accent } else { tokens.surface }))
+                    .text_color(rgb(if active { tokens.background } else { tokens.text_muted }))
+                    .child(season.title.clone());
+                if focused {
+                    tab = tab.relative().children(brackets(u, tokens.focus_ring, false, 1.0));
+                }
+                tabs = tabs.child(tab);
+            }
+            column = column.child(tabs);
+            let mut episodes = div().flex().flex_col().gap(u.px(8.0));
+            if let Some(season) = detail.seasons.get(self.detail_season) {
+                for episode in &season.episodes {
+                    let mut row = div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .h(u.px(52.0))
+                        .px(u.px(18.0))
+                        .rounded(u.px(tokens.surface_radius))
+                        .bg(rgb(tokens.surface))
+                        .child(episode.title.clone());
+                    if let Some(progress) = episode.progress {
+                        row = row.child(
+                            div()
+                                .w(u.px(160.0))
+                                .h(u.px(metrics::PROGRESS_H))
+                                .rounded(u.px(metrics::PROGRESS_H))
+                                .bg(rgba(0xffffff47))
+                                .child(
+                                    div()
+                                        .h(u.px(metrics::PROGRESS_H))
+                                        .w(gpui::relative(progress.fraction()))
+                                        .rounded(u.px(metrics::PROGRESS_H))
+                                        .bg(rgb(tokens.accent)),
+                                ),
+                        );
+                    }
+                    episodes = episodes.child(row);
+                }
+            }
+            column = column.child(episodes);
+        }
         // `Versions` is a real choice now: the focus walks onto a row and OK plays that version
         // with its own `offerId` (PRD §13.2).
         if !detail.versions.is_empty() {
@@ -2010,7 +2087,7 @@ impl Shell {
                     .child("Versions"),
             );
             for (index, version) in detail.versions.iter().enumerate() {
-                let focused = focus == index + 1;
+                let focused = focus == version_base + index;
                 let mut row = div()
                     .flex()
                     .items_center()
