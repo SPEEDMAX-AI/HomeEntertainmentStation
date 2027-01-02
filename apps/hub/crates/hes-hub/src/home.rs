@@ -235,6 +235,9 @@ pub fn row_entries(
 fn continue_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
     let mut entries: Vec<&ItemWithUserState> = items
         .iter()
+        // 直播频道永远不进「继续观看」（QA O-13）：频道没有「看到哪」这回事。现在不再给
+        // 频道写位置了，但老库里可能还留着一条，这里一并挡住。
+        .filter(|entry| !entry.item.is_live_channel())
         .filter(|entry| {
             entry
                 .user_state
@@ -587,6 +590,40 @@ mod tests {
         let runnable = card.runnable.as_ref().expect("runnable must be present");
         assert!(!runnable.ok);
         assert_eq!(runnable.reason_code.as_deref(), Some("not-ready"));
+    }
+
+    #[test]
+    fn a_live_channel_is_never_continue_watching_even_with_a_legacy_position() {
+        // QA O-13：频道没有「看到哪」。新进度不再写位置（2026 年这轮），但老库里可能还
+        // 留着一条（21.4 s、没时长）——它也不能把频道拉进「继续观看」。
+        let mut channel = item("c1", "CCTV-1", ItemKind::Channel);
+        channel.live = Some(hes_core::LiveInfo {
+            channel_id: "cctv1".to_owned(),
+            number: Some(1),
+            group: None,
+            stream: hes_core::LiveStreamKind::External,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        });
+        let legacy = watched(21_417, 0, 10);
+        let movie = entry(
+            item("m1", "Alpha", ItemKind::Movie),
+            watched(300_000, 1_000_000, 30),
+        );
+        let snapshot = build(&[entry(channel, legacy), movie], true);
+        let continue_row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_CONTINUE)
+            .expect("the movie keeps the row");
+        assert_eq!(continue_row.total, 1);
+        assert!(continue_row.items.iter().all(|card| card.id != "c1"));
+        // 频道照旧在直播行里（它的「看过」只给 live:recent 用）。
+        assert!(snapshot
+            .rows
+            .iter()
+            .filter(|row| row.kind == RowKind::Live)
+            .any(|row| row.items.iter().any(|card| card.id == "c1")));
     }
 
     #[test]

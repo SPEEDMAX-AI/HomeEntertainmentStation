@@ -171,16 +171,33 @@ impl Hub {
     }
 
     /// 落一次进度（store）；`bump_home` 只在需要重算首页时置真。
+    ///
+    /// **直播频道只记「看过」，不记「看到哪」**（QA O-13）：位置与时长恒写 0。于是
+    /// ① 下一次 `play` 不会带 `--start` 从半截开始（`solve_play` 也直接忽略频道的位置，
+    /// 免得老库里已有的那几行还算数）；② `live:recent` 那一行靠 `lastWatchedAt` 照旧有内容；
+    /// ③ 频道不会跑进「继续观看」（那一条的条件是 `positionMs > 0`）。电影/剧集/歌曲照旧。
     fn persist_progress(
         &self,
         update: &ProgressUpdate,
         bump_home: bool,
     ) -> Result<(), hes_store::StoreError> {
+        // 频道种类以库里的条目为准（会话账本只记 itemId，不记 kind）。条目已经不在了就照旧写。
+        let live = self
+            .reader
+            .item(&update.item_id)
+            .ok()
+            .flatten()
+            .is_some_and(|item| item.is_live_channel());
+        let (position_ms, duration_ms) = if live {
+            (0, 0)
+        } else {
+            (update.position_ms, update.duration_ms)
+        };
         self.writer.set_progress(
             update.profile_id.clone(),
             update.item_id.clone(),
-            update.position_ms,
-            update.duration_ms,
+            position_ms,
+            duration_ms,
         )?;
         if bump_home {
             self.rebuild_home();
@@ -1712,6 +1729,225 @@ mod source_options_tests {
         let existing = json!({ "epgUrl": "http://x/epg.xml" });
         assert_eq!(source_options(&config, Some(&existing)), existing);
         assert_eq!(source_options(&config, None), serde_json::Value::Null);
+    }
+}
+
+#[cfg(test)]
+mod live_progress_tests {
+    //! QA O-13：直播频道不续播，也不写可续播进度；同一份库里的电影照旧续播。
+
+    use super::Hub;
+    use hes_actions::plan::ActionRequest;
+    use hes_core::{
+        ActionKind, Availability, ConnectorId, ItemCandidate, ItemKind, LiveInfo, LiveStreamKind,
+        Offer, RunnableState, SourceId,
+    };
+    use hes_http::HubApi;
+    use hes_proto::ProgressReport;
+    use std::sync::Arc;
+
+    fn test_hub(name: &str) -> Arc<Hub> {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        let dir = std::env::temp_dir().join(format!("hes-hub-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            // 测试不该真起播放器：这个名字不存在，`hes_media::start` 立刻报「没这个可执行文件」。
+            mpv: std::path::PathBuf::from("hes-test-no-such-mpv"),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        Hub::open(config, store, registry, Arc::new(Bus::new())).unwrap()
+    }
+
+    fn channel() -> ItemCandidate {
+        let mut candidate = ItemCandidate::new("live:test:cctv1", ItemKind::Channel, "CCTV-1");
+        candidate.live = Some(LiveInfo {
+            channel_id: "cctv1".to_owned(),
+            number: Some(1),
+            group: Some("News".to_owned()),
+            stream: LiveStreamKind::Hub,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        });
+        candidate.offers.push(Offer {
+            connector_id: ConnectorId::new("live"),
+            action: ActionKind::Play,
+            locator: "http://provider.example/cctv1.m3u8".to_owned(),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
+        candidate
+    }
+
+    fn movie(locator: &str) -> ItemCandidate {
+        let mut candidate = ItemCandidate::new("movie:test:sintel", ItemKind::Movie, "Sintel");
+        candidate.offers.push(Offer {
+            connector_id: ConnectorId::new("folder"),
+            action: ActionKind::Play,
+            locator: locator.to_owned(),
+            requires: None,
+            quality: None,
+            availability: Availability::Ready,
+        });
+        candidate
+    }
+
+    /// 一个启用的源记录：首页的 `hasSources` 看它，没有源就不出任何行。
+    fn source(id: &str, connector: &str) -> hes_store::SourceRecord {
+        hes_store::SourceRecord {
+            id: SourceId::new(id),
+            connector_id: ConnectorId::new(connector),
+            kind: connector.to_owned(),
+            location: "/media/test".to_owned(),
+            library_kind: None,
+            options: serde_json::Value::Null,
+            enabled: true,
+            state: hes_core::SourceState::Ready,
+            last_error: None,
+            last_attempt_at: None,
+            last_success_at: None,
+            item_count: 0,
+        }
+    }
+
+    #[test]
+    fn a_live_channel_never_resumes_while_a_movie_in_the_same_store_still_does() {
+        let hub = test_hub("live-no-resume");
+        // 电影要一个真存在的文件（plan 期的 probe 会看）。
+        let file = std::env::temp_dir().join("hes-hub-live-no-resume-clip.mp4");
+        std::fs::write(&file, b"fake movie bytes").unwrap();
+        let movie_locator = file.to_string_lossy().into_owned();
+
+        hub.writer().upsert_source(source("iptv", "live")).unwrap();
+        hub.writer().upsert_source(source("movies", "folder")).unwrap();
+        hub.writer()
+            .apply_scan(ConnectorId::new("live"), SourceId::new("iptv"), vec![channel()])
+            .unwrap();
+        hub.writer()
+            .apply_scan(
+                ConnectorId::new("folder"),
+                SourceId::new("movies"),
+                vec![movie(&movie_locator)],
+            )
+            .unwrap();
+
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        let channel_id = library
+            .iter()
+            .find(|entry| entry.item.is_live_channel())
+            .expect("channel")
+            .item_id
+            .clone();
+        let movie_id = library
+            .iter()
+            .find(|entry| entry.item.kind == ItemKind::Movie)
+            .expect("movie")
+            .item_id
+            .clone();
+
+        // 第一次按频道：从 0 开始。
+        let first = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest {
+                item_id: channel_id.clone(),
+                action: None,
+                offer_id: None,
+            },
+        )
+        .expect("live plan");
+        assert_eq!(first.steps[0].params["startPositionMs"], 0);
+
+        // 播了 21.4 s（QA 实测第二次 plan 拿到的是 21417）：频道只记「看过」，位置不落盘。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport {
+                item_id: channel_id.as_str().to_owned(),
+                position_ms: 21_417,
+                duration_ms: 0,
+            },
+        )
+        .unwrap();
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        let channel_state = library
+            .iter()
+            .find(|entry| entry.item_id == channel_id)
+            .expect("channel")
+            .user_state
+            .clone();
+        assert!(
+            channel_state.progress.is_none(),
+            "a channel has no resumable position: {:?}",
+            channel_state.progress
+        );
+        assert!(
+            channel_state.last_watched_at.is_some(),
+            "it still counts as watched, which is what live:recent sorts on"
+        );
+
+        // 第二次按同一个频道：还是 0，不是 21417。
+        let second = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest {
+                item_id: channel_id.clone(),
+                action: None,
+                offer_id: None,
+            },
+        )
+        .expect("live plan");
+        assert_eq!(second.steps[0].params["startPositionMs"], 0);
+
+        // 同一份库里电影照旧：报 3_120_000 / 8_160_000，下一次 plan 从那儿接着放。
+        HubApi::report_progress(
+            hub.as_ref(),
+            ProgressReport {
+                item_id: movie_id.as_str().to_owned(),
+                position_ms: 3_120_000,
+                duration_ms: 8_160_000,
+            },
+        )
+        .unwrap();
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        assert_eq!(
+            library
+                .iter()
+                .find(|entry| entry.item_id == movie_id)
+                .unwrap()
+                .user_state
+                .progress
+                .expect("progress")
+                .position_ms,
+            3_120_000
+        );
+
+        // 频道不因为那条「看过」跑进「继续观看」；电影在那一行里。
+        let home = HubApi::home(hub.as_ref());
+        let continue_row = home
+            .rows
+            .iter()
+            .find(|row| row.id == "continue")
+            .expect("continue row");
+        assert!(
+            continue_row.items.iter().all(|item| item.id != channel_id.as_str()),
+            "a live channel must never be continue-watching"
+        );
+        assert!(continue_row.items.iter().any(|item| item.id == movie_id.as_str()));
+
+        let movie_plan = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest {
+                item_id: movie_id.clone(),
+                action: None,
+                offer_id: None,
+            },
+        )
+        .expect("movie plan");
+        assert_eq!(movie_plan.steps[0].params["startPositionMs"], 3_120_000);
     }
 }
 
