@@ -22,7 +22,7 @@ import { Row } from '../components/Row.jsx';
 //
 // A frame that needs a different shape (a dialog over a row, a settings page, a
 // keypad) gets its own view; it does not bend this one.
-export function RowsView({ frame }) {
+export default function RowsView({ frame }) {
   const { screen } = frame;
   return (
     <Frame caption={frame.caption}>

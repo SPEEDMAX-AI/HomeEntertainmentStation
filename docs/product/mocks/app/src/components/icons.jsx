@@ -2,8 +2,14 @@
 // (`stroke-width`, `viewBox`, path data) - these are the mock set's glyphs, not
 // an icon package, so an icon here draws exactly what the frame drew.
 //
-// Additive: a frame that needs a glyph the mock set has not drawn yet copies
-// its <svg> from the frame file in here, once, and reuses it.
+// This file holds the shared base glyphs. A family adds its own in
+// components/<family>/icons.jsx (`export const ICONS = { name: Glyph }`) and they
+// are merged in below, so a glyph registers by file and needs no shared edit
+// (API §9). A family icons.jsx declares only its own glyphs - it imports nothing
+// from here.
+//
+// A fixture carries the name (`icon: 'tv'`), never an element (API §8 A4); views
+// resolve it with `icon(name)`.
 //
 // SearchIcon / SettingsIcon size themselves in the top bar (.tv-ic is 40 px);
 // ErrorIcon is the 46 px red circled ! of the cannot-play dialog (.err-ico).
@@ -34,4 +40,23 @@ export function ErrorIcon() {
       <circle cx="8" cy="11.2" r="0.85" fill="currentColor" />
     </svg>
   );
+}
+
+export const ICONS = {
+  search: SearchIcon,
+  settings: SettingsIcon,
+  error: ErrorIcon,
+};
+
+const familyGlyphs = import.meta.glob('./*/icons.jsx', { eager: true });
+for (const module of Object.values(familyGlyphs)) Object.assign(ICONS, module.ICONS ?? {});
+
+// An unknown name warns and draws nothing, rather than taking a frame down.
+export function icon(name) {
+  const Glyph = ICONS[name];
+  if (!Glyph) {
+    console.warn(`icons.jsx: no glyph named "${name}"`);
+    return null;
+  }
+  return <Glyph />;
 }

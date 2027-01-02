@@ -1,14 +1,12 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
-// mock.css is the frames' only shared sheet and the app's only stylesheet: it
-// @imports the Speed Design System (apps/web-launcher-mock/design-system) and
-// links that url() out to the wallpaper. Imported here rather than copied, so a
-// visual rule change is still one edit in docs/product/mocks/mock.css.
-import '../../mock.css';
-// Per-family stylesheets: src/css/<family>.css is picked up by dropping the file
-// in - no shared import list (API.md section 9, step 1).
-import.meta.glob('./css/*.css', { eager: true });
+// Two modules, in this order, on purpose: the CSS order in the bundle follows
+// module evaluation order, and Vite hoists a glob's imports above a module's own
+// imports. base.css runs first (mock.css), then families.css (src/css/*.css) - so
+// a family sheet can override a shared rule and still needs no shared edit.
+import './base.css.js';
+import './families.css.js';
 
 // The frames' faces, at the weights the frames use. They are awaited before the
 // first paint, so a still frame can never be shot in the fallback serif or sans
