@@ -72,13 +72,21 @@ export function TopBar({
 }
 
 function Clock({ time }) {
-  const [hours, minutes] = time.split(':');
-  return (
-    <span className="tv-clock dot-txt">{hours}<span className="dcolon"><i /><i /></span>{minutes}</span>
-  );
+  return <DotClock time={time} />;
 }
 
 function LiveClock() {
   const { time } = useClock();
-  return <Clock time={time} />;
+  return <DotClock time={time} />;
+}
+
+// DotClock - the dot-matrix clock with the design system's two-dot colon
+// (`.dcolon`). Exported because the lock screen draws the same clock in its own
+// header: `<DotClock time="21:15" className="lock-clock dot-txt" />` (API §9).
+// `time` is 'HH:MM'.
+export function DotClock({ time, className = 'tv-clock dot-txt' }) {
+  const [hours, minutes] = time.split(':');
+  return (
+    <span className={className}>{hours}<span className="dcolon"><i /><i /></span>{minutes}</span>
+  );
 }

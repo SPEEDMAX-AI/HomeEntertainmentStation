@@ -15,6 +15,14 @@
   --row-surface: var(--surface);
   --row-border: var(--border);
   --row-radius: 14px;
+
+  /* The launcher layer behind a dialog or a quick menu (API §2, §8 A2). The
+     whole subtree dims, so a panel's backdrop-filter samples dimmed pixels;
+     never a scrim div, never opacity. A fixture says `dimmed: true` (a boolean,
+     never a number); the value lives here, for `.behind` and a dimmed `.screen`
+     alike. */
+  --layer-dim: brightness(0.42);
+
   /* The shell computes the scrim from the wallpaper's own brightness (D10); on this bright
      red/orange collage that lands around 80 %, which is what the frames show. Colour is the
      design system's scrim colour (--scrim is rgba(11,12,12,.16)); only the alpha is higher. */
@@ -84,6 +92,11 @@ html, body {
 
 /* settings pages carry no top bar, so they start higher */
 .screen.bare { padding-top: 88px; }
+
+/* a screen that is itself the layer behind an overlay (API §8 A2): the frames
+   that wrap the launcher in `.behind` get the same dim from that class, and
+   where the whole screen is the layer, this is it - one value, --layer-dim */
+.screen.dimmed { filter: var(--layer-dim); }
 
 /* ---------- top bar ---------- */
 .tv-brand.plain { border-right: 0; padding-right: 0; margin-right: 0; }
@@ -343,7 +356,7 @@ html, body {
   background-image: var(--mock-veil), var(--frame-wallpaper);
   background-size: cover;
   background-position: center;
-  filter: brightness(0.42);
+  filter: var(--layer-dim);
 }
 
 .dialog {

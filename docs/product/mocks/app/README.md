@@ -100,7 +100,9 @@ app/
   register by file name, so a family adds a frame shape, a component, a glyph or
   a stylesheet without touching a shared file:
   - a view is `src/views/<view>.jsx`, default-exporting one component that takes
-    `{ frame }`; the fixture names it `view: '<view>'` —
+    `{ frame }`; the fixture names it `view: '<view>'`. A file named
+    `<Name>View.jsx` also registers as `<name>` (`LiveGroupView.jsx` → `liveGroup`), so
+    the component keeps the house name and the fixture keeps the view word —
   - a family's components and glyphs live in `src/components/<family>/`, and its
     stylesheet in `src/css/<family>.css` (imported eagerly, after `mock.css`);
   - a fixture is `src/fixtures/<frame>.js`, the frame id is its file name.
@@ -110,7 +112,8 @@ app/
 - **Icons** are named, never inlined in a fixture. `components/icons.jsx` holds
   the shared base glyphs; a family adds its own to
   `components/<family>/icons.jsx`, which the shared file globs in. `icon('tv')`
-  resolves a name to the frame's own SVG.
+  resolves a name to the frame's own SVG. Note the two TV glyphs: `tv` is the
+  `.row-ico` device glyph (12a, 70), `live-tv` the `.lv-ico` channel glyph (50).
 
 ## State
 
