@@ -7,6 +7,7 @@
 //! - 相册（照片）→ `data.takenAt`（ISO 8601 UTC），再看标题；没时间的排最后；
 //! - 专辑（音乐）→ `data.track`（曲目号），再看标题、id；没曲目号的排最后；
 //! - 歌手 → 专辑按标题；
+//! - 播客节目 → 分集按 `data.episode`（集号），再看标题；没集号的排最后；
 //! - 文件夹（文件浏览）→ 文件夹在前、文件在后，各自按标题（designer `91`）；
 //! - 剧集 → 季号、集号，再看标题。
 
@@ -68,7 +69,15 @@ pub fn ordered_ids(parent: &Item, items: &[ItemWithUserState]) -> Vec<String> {
 
 /// 一组同级子项按父条目的规则排序（就地）。
 pub fn sort_children(parent: &Item, children: &mut [&ItemWithUserState]) {
-    match parent.kind {
+    sort_children_for(parent.kind, children);
+}
+
+/// 同 [`sort_children`]，但只需要父条目的**种类**。
+///
+/// 详情页的分集列表（`ItemDetail.seasons`）与 `GET /v1/items/<id>/children` 必须用同一份顺序
+/// ——播客的分集只有这一条排序规则，两个地方不要各写一遍。
+pub fn sort_children_for(kind: ItemKind, children: &mut [&ItemWithUserState]) {
+    match kind {
         ItemKind::Album => {
             // 一个 album 要么装曲目（音乐专辑）要么装照片（相册），由子项自己说。
             if children.iter().any(|child| child.item.kind == ItemKind::Track) {
@@ -90,6 +99,13 @@ pub fn sort_children(parent: &Item, children: &mut [&ItemWithUserState]) {
         ItemKind::Series => children.sort_by(|a, b| {
             season_episode(a)
                 .cmp(&season_episode(b))
+                .then_with(|| by_title(a, b))
+        }),
+        // 播客节目 → 分集：按 `data.episode`（文件名前面的集号，连接器写），没集号的排最后，
+        // 同号按标题、id。与曲目的 `data.track` 同一条规则。
+        ItemKind::Podcast => children.sort_by(|a, b| {
+            episode_key(a)
+                .cmp(&episode_key(b))
                 .then_with(|| by_title(a, b))
         }),
         _ => children.sort_by(|a, b| by_title(a, b)),
@@ -128,6 +144,14 @@ pub fn taken_key(entry: &ItemWithUserState) -> (bool, &str) {
 fn track_key(entry: &ItemWithUserState) -> (bool, u64) {
     match entry.item.data.get("track").and_then(|value| value.as_u64()) {
         Some(track) => (false, track),
+        None => (true, 0),
+    }
+}
+
+/// 播客分集按 `data.episode`（文件名里的集号）；没集号的排最后。
+fn episode_key(entry: &ItemWithUserState) -> (bool, u64) {
+    match entry.item.data.get("episode").and_then(|value| value.as_u64()) {
+        Some(episode) => (false, episode),
         None => (true, 0),
     }
 }
@@ -243,6 +267,47 @@ mod tests {
         assert_eq!(
             ids(&ordered_children(&folder.item, &items)),
             vec!["a-folder", "b-folder", "z-file"]
+        );
+    }
+
+    /// v0.3 podcast contract: a show lists its episodes by `data.episode` (a file name number the
+    /// connector writes), then title; an unnumbered episode sorts after the numbered ones.
+    #[test]
+    fn a_podcast_show_lists_its_episodes_in_episode_order() {
+        let show = album("p1", ItemKind::Podcast);
+        let items = vec![
+            entry(
+                "e-loose",
+                ItemKind::PodcastEpisode,
+                "Bonus",
+                Some("p1"),
+                serde_json::Value::Null,
+            ),
+            entry(
+                "e3",
+                ItemKind::PodcastEpisode,
+                "Third",
+                Some("p1"),
+                serde_json::json!({ "episode": 3 }),
+            ),
+            entry(
+                "e1",
+                ItemKind::PodcastEpisode,
+                "Pilot",
+                Some("p1"),
+                serde_json::json!({ "episode": 1 }),
+            ),
+            entry(
+                "e2",
+                ItemKind::PodcastEpisode,
+                "Second",
+                Some("p1"),
+                serde_json::json!({ "episode": 2 }),
+            ),
+        ];
+        assert_eq!(
+            ids(&ordered_children(&show.item, &items)),
+            vec!["e1", "e2", "e3", "e-loose"]
         );
     }
 

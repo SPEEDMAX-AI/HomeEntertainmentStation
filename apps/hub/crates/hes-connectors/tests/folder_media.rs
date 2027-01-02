@@ -280,3 +280,69 @@ fn a_series_container_is_identified_by_its_directory_not_by_the_source_root() {
     prints.dedup();
     assert_eq!(prints.len(), 4, "four files, four fingerprints");
 }
+
+/// v0.3 podcast contract (Option A): a `podcast` library is one show per direct subdirectory,
+/// its audio files are the show's `podcastEpisode` children. This is the layout QA's library and
+/// design's frames use (`<root>/<Show>/NN - Title.mp3`, optional `show.nfo`, `<stem>.nfo`,
+/// `cover.jpg`).
+#[test]
+fn a_podcast_library_is_one_show_per_directory_with_episodes_under_it() {
+    let root = temp_dir("podcasts");
+    write(&root.join("Show A/01 - Pilot.mp3"), b"audio");
+    write(&root.join("Show A/02 - Second.mp3"), b"audio");
+    write(&root.join("Show A/cover.jpg"), b"jpeg");
+    write(
+        &root.join("Show A/show.nfo"),
+        b"<title>Show A</title><plot>A show about shows.</plot><year>2024</year><genre>Tech</genre>",
+    );
+    write(
+        &root.join("Show A/02 - Second.nfo"),
+        b"<title>Second Episode</title><plot>About two.</plot>",
+    );
+    write(&root.join("Show A/notes.txt"), b"not audio");
+    // An empty directory is not a show, and a loose audio file in the root has no show to
+    // belong to.
+    write(&root.join("Empty Show/readme.txt"), b"no audio here");
+    write(&root.join("loose.mp3"), b"audio");
+
+    let candidates = scan(&root, "podcast").unwrap();
+    let kinds: Vec<(&str, ItemKind)> = candidates
+        .iter()
+        .map(|candidate| (candidate.title.as_str(), candidate.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            ("Show A", ItemKind::Podcast),
+            ("Pilot", ItemKind::PodcastEpisode),
+            ("Second Episode", ItemKind::PodcastEpisode),
+        ],
+        "no card for the empty directory or the loose file"
+    );
+
+    // The show: metadata from `show.nfo`, cover from the directory.
+    let show = find(&candidates, "Show A");
+    assert_eq!(show.native_key, "podcast:show a");
+    assert_eq!(show.overview.as_deref(), Some("A show about shows."));
+    assert_eq!(show.release_year, Some(2024));
+    assert_eq!(show.genres, vec!["Tech".to_owned()]);
+    let cover = root.join("Show A").join("cover.jpg").to_string_lossy().into_owned();
+    assert_eq!(show.artwork.poster.as_deref(), Some(cover.as_str()));
+
+    // Episodes: children of the show, numbered from the file name, `item:<stem>.nfo` wins for
+    // the title, cover inherited, playable from their own path.
+    let pilot = find(&candidates, "Pilot");
+    assert_eq!(pilot.parent_native_key.as_deref(), Some("podcast:show a"));
+    assert_eq!(pilot.data.get("episode"), Some(&serde_json::json!(1)));
+    assert_eq!(pilot.offers[0].action, ActionKind::Play);
+    assert_eq!(
+        pilot.offers[0].locator,
+        root.join("Show A").join("01 - Pilot.mp3").to_string_lossy()
+    );
+    assert_eq!(pilot.artwork.poster.as_deref(), Some(cover.as_str()));
+
+    let second = find(&candidates, "Second Episode");
+    assert_eq!(second.parent_native_key.as_deref(), Some("podcast:show a"));
+    assert_eq!(second.data.get("episode"), Some(&serde_json::json!(2)));
+    assert_eq!(second.overview.as_deref(), Some("About two."));
+}

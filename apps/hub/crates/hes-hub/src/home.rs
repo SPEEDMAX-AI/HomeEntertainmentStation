@@ -40,6 +40,8 @@ pub const ROW_RETRO: &str = "retro:games";
 pub const ROW_PHOTO: &str = "photo:albums";
 pub const ROW_MUSIC_ARTISTS: &str = "music:artists";
 pub const ROW_MUSIC: &str = "music:albums";
+/// 播客节目行（v0.3 契约，Option A）：一本卡 = 一个 `podcast` 节目，分集在它的 children 里。
+pub const ROW_PODCAST: &str = "podcast:shows";
 pub const ROW_FILES: &str = "files:root";
 /// “去接入内容”卡片的 id（验收 2）。
 pub const SLOT_CONNECT_SOURCE: &str = "connect-source";
@@ -68,6 +70,7 @@ fn area_label(kind: RowKind) -> &'static str {
         RowKind::Input => "Inputs",
         RowKind::Retro => "Retro games",
         RowKind::Photo => "Photo albums",
+        RowKind::Podcast => "Podcasts",
         RowKind::Music => "Music",
         RowKind::MusicArtist => "Music",
         RowKind::Files => "Files",
@@ -212,6 +215,16 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         rows.push(row);
     }
     if let Some(row) = make_row(
+        ROW_PODCAST,
+        RowKind::Podcast,
+        None,
+        CardShape::Poster,
+        &podcast_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
+    }
+    if let Some(row) = make_row(
         ROW_FILES,
         RowKind::Files,
         None,
@@ -280,6 +293,8 @@ pub fn row_entries(
         music_artist_entries(items)
     } else if row_id == ROW_MUSIC {
         music_album_entries(items, &hes_core::children::by_parent(items))
+    } else if row_id == ROW_PODCAST {
+        podcast_entries(items)
     } else if row_id == ROW_FILES {
         files_entries(items)
     } else if row_id == ROW_ALL {
@@ -395,6 +410,16 @@ fn music_album_entries<'a>(
     albums
 }
 
+/// 播客节目行：`podcast` 条目（节目），分集是它的子项，不进这一行。
+fn podcast_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut shows: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| entry.item.kind == ItemKind::Podcast)
+        .collect();
+    shows.sort_by(|a, b| hes_core::children::by_title(a, b));
+    shows
+}
+
 fn music_artist_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
     let mut artists: Vec<&ItemWithUserState> = items
         .iter()
@@ -430,6 +455,9 @@ fn all_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
                         | ItemKind::Album
                         | ItemKind::Artist
                         | ItemKind::Track
+                        // 播客有自己那一行（ROW_PODCAST）；节目与分集都不进「全部」。
+                        | ItemKind::Podcast
+                        | ItemKind::PodcastEpisode
                         | ItemKind::Folder
                         | ItemKind::File
                         // 输入源有自己那一行（ROW_INPUT）；「全部」是影视与游戏。
@@ -1051,6 +1079,33 @@ mod tests {
         // The Steam game never lands in the retro row (`all` still lists games, as in v0.1).
         let all = snapshot.rows.iter().find(|row| row.id == ROW_ALL).unwrap();
         assert!(all.items.iter().any(|item| item.title == "INSIDE"));
+    }
+
+    #[test]
+    fn a_podcast_show_gets_its_own_row_and_episodes_stay_out_of_all() {
+        // v0.3 podcast contract: `podcast` shows get a Podcasts row; episodes are their children,
+        // so neither the show nor its episodes fall into the poster wall.
+        let show = item("p1", "Show A", ItemKind::Podcast);
+        let episode = child("pe1", "Pilot", ItemKind::PodcastEpisode, "p1", serde_json::json!({ "episode": 1 }));
+        let movie = item("m1", "Alpha", ItemKind::Movie);
+        let snapshot = build(&[plain(show), plain(episode), plain(movie)], true);
+
+        let podcasts = snapshot
+            .rows
+            .iter()
+            .find(|row| row.kind == RowKind::Podcast)
+            .expect("podcast row");
+        assert_eq!(podcasts.id, ROW_PODCAST);
+        assert_eq!(podcasts.title, "Podcasts");
+        assert_eq!(
+            podcasts.items.iter().map(|card| card.id.as_str()).collect::<Vec<_>>(),
+            vec!["p1"],
+            "the row holds shows, not episodes"
+        );
+
+        let all = snapshot.rows.iter().find(|row| row.id == ROW_ALL).expect("all row");
+        let all_titles: Vec<&str> = all.items.iter().map(|card| card.title.as_str()).collect();
+        assert_eq!(all_titles, vec!["Alpha"], "podcast show and episodes are not in All");
     }
 
     #[test]

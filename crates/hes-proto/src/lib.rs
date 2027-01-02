@@ -81,6 +81,8 @@ pub enum RowKind {
     Live,
     /// Photo albums (V0.2-WIRE §1).
     Photo,
+    /// Podcast shows (v0.3 contract, Option A): one card per `podcast` item, episodes behind it.
+    Podcast,
     /// Music albums (V0.2-WIRE §1).
     Music,
     /// Artists (V0.2-WIRE §1).
