@@ -1,0 +1,21 @@
+/* The files family's own sheet. What a folder page and a .fl-row look like is
+   already in docs/product/mocks/v02.css - the frames' own sheet, linked by the
+   fixture's `sheets` - so this file only carries the two rules API.md assigns to
+   the family. No colour, type size or radius literal: the deferred v0.3 looks
+   stay tokens (API.md section 5). */
+
+/* C: list-row framing reads the --row-* tokens (docs/product/mocks/mock.css), so
+   the v0.3 unframing is one token edit there. Same values today as v02.css's
+   .fl-row, and the extra class wins whatever order the sheets load in. */
+.files-body .fl-row {
+  background: var(--row-surface);
+  border: 1px solid var(--row-border);
+  border-radius: var(--row-radius);
+}
+
+/* 92's folder page sits behind the dialog inside `.behind`, which pads 148 px
+   where `.screen.bare` pads 88 px. The frame offsets the caps by that difference
+   so the page behind the dialog lands on 91's line. */
+.behind .files-body .caps {
+  padding-top: 60px;
+}

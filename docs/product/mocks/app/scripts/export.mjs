@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readPng, comparePng } from './png.mjs';
@@ -27,6 +27,28 @@ const frames = framesFromArgs(process.argv.slice(2));
 const missing = frames.filter((id) => !ported.includes(id));
 if (missing.length) fail(`no fixture src/fixtures/<frame>.js for: ${missing.join(', ')}\nPorted frames: ${ported.join(', ')}`);
 if (!frames.length) frames.push(...ported);
+
+// A fixture that names a view nothing in views/ registers renders an empty
+// frame - a whole-canvas diff that reads like a component regression. Such a
+// frame fails without a render and says so in its own line (API §9: a view
+// registers by file name, and a <Name>View.jsx file also answers to <name>).
+const missingViews = new Map();
+for (const frame of frames) {
+  const view = viewOf(frame);
+  if (view && !viewNames().includes(view)) missingViews.set(frame, view);
+}
+
+function viewOf(frame) {
+  const source = readFileSync(join(fixtureDir, `${frame}.js`), 'utf8');
+  return (source.match(/^\s*view:\s*['"]([^'"]+)['"]/m) ?? [])[1];
+}
+
+function viewNames() {
+  const files = readdirSync(join(app, 'src', 'views')).filter((name) => name.endsWith('.jsx'));
+  return files
+    .map((name) => name.slice(0, -4))
+    .flatMap((file) => (file.endsWith('View') && file.length > 4 ? [file, file.slice(0, -4).charAt(0).toLowerCase() + file.slice(1, -4)] : [file]));
+}
 
 // `--frame a b c`, `--frame a --frame b` and a bare list name the same frames:
 // every argument that is not an option is a frame id.
@@ -70,6 +92,56 @@ const page = pathToFileURL(join(app, 'dist', 'index.html')).href;
 const results = [];
 for (const frame of frames) {
   const shot = join(outDir, `${frame}.png`);
+
+  // A frame that differs is rendered again before it is called a regression.
+  // The documented Chrome command occasionally shoots a poster art box a couple
+  // of units off (<= 4/255 on a hundred-odd pixels, roughly one render in five
+  // on one worker's machine; it moves between frames and boxes). A design
+  // change is deterministic and differs on every attempt, so:
+  //   - a diff whose largest channel delta is above FLAKE_DELTA is real and
+  //     fails at once - no retry, no wasted renders;
+  //   - a diff at or below it is retried, up to ATTEMPTS renders, and a clean
+  //     render is reported as what it is rather than swallowed.
+  // Nothing is ever accepted as identical: the gate passes only on a render that
+  // matches the reference PNG exactly, pixel for pixel.
+  const ATTEMPTS = 5;
+  const FLAKE_DELTA = 4;
+
+  // A frame whose fixture names a view nothing registers cannot be rendered into
+  // anything but an empty canvas: fail it here, with the reason in its own line.
+  if (missingViews.has(frame)) {
+    results.push({
+      frame,
+      differs: true,
+      attempts: 0,
+      line: `${frame}  names view '${missingViews.get(frame)}', which no file in src/views registers (views: ${viewNames().join(', ')})`,
+    });
+    continue;
+  }
+
+  let result;
+  let attempts = 0;
+  for (attempts = 1; attempts <= ATTEMPTS; attempts += 1) {
+    render(chrome, frame, shot, page);
+    result = compare(frame, shot);
+    if (!result.differs || result.maxDelta > FLAKE_DELTA) break;
+  }
+  results.push({ ...result, attempts });
+}
+
+step('diff');
+for (const result of results) {
+  console.log(result.line);
+  if (!result.differs && result.attempts > 1) {
+    console.log(`  ${result.frame}: clean on render ${result.attempts} - render 1 differed, an intermittent rasteriser diff rather than a regression`);
+  }
+}
+
+const failed = results.filter((result) => result.differs);
+console.log(`\n${results.length - failed.length} of ${results.length} frames identical to their reference PNG`);
+if (failed.length) fail(`${failed.map((result) => result.frame).join(', ')} differ from the reference PNG`);
+
+function render(chrome, frame, shot, page) {
   const url = `${page}?frame=${encodeURIComponent(frame)}`;
 
   // The documented render command, unchanged: same flags, same 1920x1080 window,
@@ -87,15 +159,7 @@ for (const frame of frames) {
   ];
   console.log(`\n${chrome} ${args.map((arg) => (arg.includes(' ') ? `"${arg}"` : arg)).join(' ')}`);
   run(chrome, args, app, true);
-  results.push(compare(frame, shot));
 }
-
-step('diff');
-for (const result of results) console.log(result.line);
-
-const failed = results.filter((result) => result.differs);
-console.log(`\n${results.length - failed.length} of ${results.length} frames identical to their reference PNG`);
-if (failed.length) fail(`${failed.map((result) => result.frame).join(', ')} differ from the reference PNG`);
 
 function compare(frame, shot) {
   const reference = join(mocks, `${frame}.png`);

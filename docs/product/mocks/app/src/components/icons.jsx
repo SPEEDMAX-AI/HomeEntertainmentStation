@@ -215,8 +215,50 @@ function SwitchIcon() {
   );
 }
 
+// Input and folder cards (80, 81, 82, 90): `.art.in-art` + `.ico`, stroke 1.7 in
+// the frames' own attributes rather than the 1.8 mock.css `.ico` gives the
+// smart-home glyphs. The HDMI port is the input source; the folder is the files
+// row's entry - 1.7 here, where the settings row's `folder` is a 1.8 `.row-ico`.
+function HdmiPortIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3.5 9.5h17v5a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5z" />
+      <path d="M7.5 9.5V6.5M12 9.5V6.5M16.5 9.5V6.5" />
+    </svg>
+  );
+}
+
+function CardFolderIcon() {
+  return (
+    <svg className="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7h7l2 3h9v9H3z" />
+    </svg>
+  );
+}
+
 const familyGlyphs = import.meta.glob('./*/icons.jsx', { eager: true });
 for (const module of Object.values(familyGlyphs)) Object.assign(ICONS, module.ICONS ?? {});
+
+// Card-art glyphs: the ones an art box draws instead of artwork (`.ico` at
+// 62 px, `.lv-ico`, `.va-ico`). Kept apart from ICONS because two names exist in
+// both worlds with different geometry and stroke width - `folder` is a 1.8
+// `.row-ico` in a settings row and a 1.7 `.ico` on a files card (90) - so the
+// host component picks the map: a list row calls icon(), a Card calls cardIcon().
+export const CARD_ICONS = {
+  'hdmi-port': HdmiPortIcon,
+  folder: CardFolderIcon,
+};
+
+// A Card's glyph: the card-art map first, then the shared one (live-tv, the
+// chevron, and the smart-home glyphs live in ICONS).
+export function cardIcon(name) {
+  const Glyph = CARD_ICONS[name] ?? ICONS[name];
+  if (!Glyph) {
+    console.warn(`icons.jsx: no glyph named "${name}"`);
+    return null;
+  }
+  return <Glyph />;
+}
 
 // An unknown name warns and draws nothing, rather than taking a frame down.
 export function icon(name) {

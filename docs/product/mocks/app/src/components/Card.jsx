@@ -1,6 +1,6 @@
 import { FocusRing } from './FocusRing.jsx';
 import { ProgressBar } from './ProgressBar.jsx';
-import { icon as glyph } from './icons.jsx';
+import { cardIcon } from './icons.jsx';
 import { asset } from '../assets.js';
 
 // Card - one entry in a content row: the art box, the lines under it, and the
@@ -9,10 +9,14 @@ import { asset } from '../assets.js';
 // Props (all optional except title; everything is data, no markup)
 //   art        asset path tail from assets.js: 'artwork/dune-part-two.jpg',
 //              'wallpapers/city.jpg'
+//   objectPosition  crop of a placeholder sheet inside the art box, e.g. 'left'
+//              (the 2x2 wallpaper stand-ins in 20/22) - artwork data, set inline
+//              as the frames do; `zoom` is part of artVariant
 //   icon       glyph name for an art box that draws an icon instead of artwork
-//              (live TV: 'live-tv'; smart home: 'scene' | 'home' | 'light' |
-//              'thermostat' | 'fan' | 'cover' | 'switch'): the frame's own SVG,
-//              resolved through icons.jsx. A glyph carries its own class
+//              (live TV: 'live-tv'; inputs and folders: 'hdmi-port', 'folder',
+//              'file'; smart home: 'scene' | 'home' | 'light' | 'thermostat' |
+//              'fan' | 'cover' | 'switch'): the frame's own SVG, resolved through
+//              icons.jsx. A glyph carries its own class
 //   number     the live channel number, drawn in the art box top-left (.lv-num)
 //   artVariant extra art class, when the art box class is not implied by `icon`
 //              or `variant`; the mapping is below
@@ -51,8 +55,18 @@ import { asset } from '../assets.js';
 //
 //   live channel   variant 'lv'  + icon 'live-tv'  -> .art.lv-art  .lv-ico
 //   viewAll tile   variant 'va'  + no icon         -> .art.va-art  .va-ico chevron
+//   input / folder icon 'hdmi-port' | 'folder' | 'file' -> .art.in-art  .ico
 //   smart-home     icon 'scene' | 'home' | ...     -> .art.sh-art  .ico
 //
+// The in-art and sh-art glyphs are both `.ico`; they differ in glyph geometry and
+// stroke width, which is why the two art boxes are told apart by glyph name.
+const IN_ART_GLYPHS = new Set(['hdmi-port', 'folder', 'file']);
+
+function artClassFor(icon) {
+  if (icon === 'live-tv') return 'lv-art';
+  return IN_ART_GLYPHS.has(icon) ? 'in-art' : 'sh-art';
+}
+
 // Two rules the frames keep everywhere, so this component keeps them too:
 //   - `.flag` is the focus flag: in the whole mock set its text is 'Focus' or
 //     'Focus · OK does nothing', and it sits on the focused element only. There
@@ -61,6 +75,7 @@ import { asset } from '../assets.js';
 //     the title stays outside the corners.
 export function Card({
   art,
+  objectPosition,
   icon,
   number,
   artVariant,
@@ -85,7 +100,7 @@ export function Card({
   variant,
 }) {
   const isViewAll = /(^|\s)va(\s|$)/.test(variant ?? '');
-  const artClass = artVariant ?? (isViewAll ? 'va-art' : icon === 'live-tv' ? 'lv-art' : icon ? 'sh-art' : null);
+  const artClass = artVariant ?? (isViewAll ? 'va-art' : icon ? artClassFor(icon) : null);
   const glyphName = icon ?? (isViewAll ? 'chevron-right' : null);
 
   const ring = Boolean(focus) || brackets;
@@ -107,7 +122,7 @@ export function Card({
   const artBox = (
     <div className={artClass ? `art ${artClass}` : 'art'}>
       {number != null ? <span className="lv-num">{number}</span> : null}
-      {art ? <img src={asset(art)} alt="" /> : glyphName ? glyph(glyphName) : null}
+      {art ? <img src={asset(art)} alt="" style={objectPosition ? { objectPosition } : undefined} /> : glyphName ? cardIcon(glyphName) : null}
       {progress != null ? <ProgressBar value={progress} /> : null}
       {download ? <ProgressBar kind="download" /> : null}
       {play ? <span className="play" /> : null}
