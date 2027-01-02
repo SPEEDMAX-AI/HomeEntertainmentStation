@@ -51,6 +51,21 @@ fn push_action(action: &ActionNode, out: &mut Vec<FocusNode>) {
     out.push(FocusNode { id: action.id.clone(), label: action.label.clone() });
 }
 
+/// Where the focus lands when the view arrives: the first node the plugin marked focusable. `None`
+/// when the host cannot draw the view at all, or when the plugin marked nothing focusable - then
+/// the screen has no focus to report and prints no `shell:focus` line for it.
+pub fn initial_focus(view: &PluginView) -> Option<usize> {
+    if !usable(view) {
+        return None;
+    }
+    let order = focus_order(view.root.as_ref()?);
+    if order.is_empty() {
+        None
+    } else {
+        Some(0)
+    }
+}
+
 /// Moves the focus index inside a plugin view: clamped at both ends, `None` when there is nothing
 /// focusable to move between.
 pub fn step_focus(order: &[FocusNode], current: Option<usize>, delta: i32) -> Option<usize> {
@@ -145,6 +160,29 @@ mod tests {
         let order = focus_order(&root);
         assert_eq!(order.iter().map(|node| node.id.as_str()).collect::<Vec<_>>(), vec!["a", "c"]);
         assert_eq!(order[0].label, "label-a");
+    }
+
+    #[test]
+    fn the_focus_lands_on_the_first_focusable_node_when_the_view_arrives() {
+        let root = PluginNode::Column(ContainerNode {
+            gap: None,
+            children: vec![
+                PluginNode::Text(TextNode { text: "全部影片".into(), style: Default::default() }),
+                action("a", true),
+                action("b", true),
+            ],
+        });
+        assert_eq!(initial_focus(&view(Some(root), None)), Some(0));
+
+        // Nothing focusable: the screen shows no focus mark and reports no focus at all.
+        let nothing = PluginNode::Column(ContainerNode {
+            gap: None,
+            children: vec![PluginNode::Text(TextNode::default()), action("a", false)],
+        });
+        assert_eq!(initial_focus(&view(Some(nothing), None)), None);
+        // A view the hub could not render has no focus either.
+        assert_eq!(initial_focus(&view(None, Some("manifest is not valid"))), None);
+        assert_eq!(initial_focus(&view(None, None)), None);
     }
 
     #[test]
