@@ -255,8 +255,9 @@ fn continue_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
     let mut entries: Vec<&ItemWithUserState> = items
         .iter()
         // 直播频道永远不进「继续观看」（QA O-13）：频道没有「看到哪」这回事。现在不再给
-        // 频道写位置了，但老库里可能还留着一条，这里一并挡住。
-        .filter(|entry| !entry.item.is_live_channel())
+        // 频道写位置了，但老库里可能还留着一条，这里一并挡住。照片也没有「看到哪」、也放
+        // 不了（没有播放器），老库里那条进度行不能让照片回到那一行里。
+        .filter(|entry| !entry.item.is_live_channel() && entry.item.kind != ItemKind::Photo)
         .filter(|entry| {
             entry
                 .user_state
@@ -763,6 +764,35 @@ mod tests {
             .iter()
             .filter(|row| row.kind == RowKind::Live)
             .any(|row| row.items.iter().any(|card| card.id == "c1")));
+    }
+
+    #[test]
+    fn a_photo_never_shows_up_in_continue_watching_and_never_looks_playable() {
+        // QA VM 复测：照片没有播放器（壳还没有图片查看页）。修之前老的进度行可能还在库里，
+        // 它不能把照片拉进「继续观看」——那里按下去什么都做不了；卡片自己也说「放不了」。
+        let mut photo_item = item("p1", "camden-market", ItemKind::Photo);
+        // 照片库给的是 `open`（不是 `play`）：测试用的 `item()` 助手默认给 `play`，改回来。
+        photo_item.actions = BTreeSet::from([ActionKind::Open]);
+        let photo_state = watched(21_417, 0, 5);
+        let movie = entry(
+            item("m1", "Alpha", ItemKind::Movie),
+            watched(300_000, 1_000_000, 30),
+        );
+        let snapshot = build(&[entry(photo_item.clone(), photo_state.clone()), movie], true);
+        let continue_row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_CONTINUE)
+            .expect("the movie keeps the row");
+        assert_eq!(continue_row.total, 1);
+        assert!(continue_row.items.iter().all(|card| card.id != "p1"));
+
+        // 卡片自己（不论在哪一行）：`runnable` 说这里放不了，动作里也没有 `play`。
+        let card = hes_core::item_ref(&photo_item, &photo_state);
+        let runnable = card.runnable.expect("a photo carries a runnable state");
+        assert!(!runnable.ok);
+        assert_eq!(runnable.reason_code.as_deref(), Some("unsupported-format"));
+        assert!(!card.actions.iter().any(|action| action == "play"));
     }
 
     #[test]

@@ -278,7 +278,17 @@ fn a_token_lists_items_and_maps_every_kind() {
         Some("remote:backdrop:movie-1")
     );
 
-    // The offer locator is opaque; the hub appends the api_key when it builds the stream URL.
+    // Photos get **no** play offer (QA VM 复测: the shell has no image viewer, so a
+    // photo has no player and must not offer `play`). Every other kind still gets one.
+    for title in ["Beach", "A Photo With No Album"] {
+        let photo = candidates.iter().find(|c| c.title == title).unwrap();
+        assert_eq!(photo.kind, ItemKind::Photo);
+        assert!(
+            photo.offers.is_empty(),
+            "a photo must not carry a play offer: {:?}",
+            photo.offers
+        );
+    }
     assert_eq!(movie.offers.len(), 1);
     assert_eq!(movie.offers[0].locator, "item:movie-1");
     assert!(!movie.offers[0].locator.contains("token"));

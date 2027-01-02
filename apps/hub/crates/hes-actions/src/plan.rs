@@ -285,6 +285,18 @@ fn hint_for(step: &DeviceStep) -> Option<String> {
 
 fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPlan, ActionError> {
     let item = req.item;
+    // 照片没有可用的播放器（壳还没有图片查看页）：不得解出 `play`——否则只会起一个放不了的
+    // mpv，然后 `PLAYBACK_FAILED`（QA VM 复测）。连接器本来就不该给照片 `play` offer，这里
+    // 再挡一次，老库里的 offer、手写的 offer 也不例外。相册的 `open`（幻灯）走 `solve_open`。
+    if item.kind == hes_core::ItemKind::Photo {
+        let state = hes_core::RunnableState::UnsupportedFormat;
+        return Err(ActionError::NotPlayable {
+            reason_code: state.reason_code().unwrap_or("unknown"),
+            reason: hes_core::reason_text(state)
+                .unwrap_or("这个盒子还不能显示照片")
+                .to_owned(),
+        });
+    }
     let offer = chosen_offer(item, hes_core::ActionKind::Play, req.offer_id)?;
 
     // 还没落到本地的字节（网盘、远端库）v0.1 播不了：先取回再说，别让用户点了干等。
@@ -984,6 +996,40 @@ mod tests {
             PlanEffect::StartPlayback { start_at_ms, .. } => assert_eq!(start_at_ms, 21_417),
             other => panic!("unexpected effect: {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_photo_is_never_played() {
+        // QA VM 复测：照片没有可用的播放器（壳还没有图片查看页），不得解出 `play`——
+        // 否则只会起一个放不了的 mpv、然后 PLAYBACK_FAILED。
+        let probe = ExtensionProbe;
+        let ctx = context(&probe, None);
+        let state = user_state(0, 0);
+
+        // 即使库里那条老条目还带着一个 `play` offer（修之前扫进来的），也不解。
+        let mut photo = movie_item("/media/photos/Holiday/beach.jpg");
+        photo.kind = ItemKind::Photo;
+        photo.title = "beach".into();
+        let err = solve(
+            &ctx,
+            &SolveRequest { item: &photo, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+        assert_eq!(err.reason_code(), Some("unsupported-format"));
+        assert!(err.to_string().contains("cannot be played"), "{err}");
+
+        // 连接器本来也只给照片 `open`（folder 照片库）：一样没有 plan。
+        let mut photo = movie_item("/media/photos/Holiday/beach.jpg");
+        photo.kind = ItemKind::Photo;
+        photo.actions = BTreeSet::from([hes_core::ActionKind::Open]);
+        photo.offers[0].action = hes_core::ActionKind::Open;
+        let err = solve(
+            &ctx,
+            &SolveRequest { item: &photo, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None, offer_id: None, library: &[] },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
     }
 
     #[test]

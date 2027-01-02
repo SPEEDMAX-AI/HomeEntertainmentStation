@@ -59,6 +59,28 @@ fn game(runnable: RunnableState) -> Item {
 }
 
 #[test]
+fn a_photo_projects_to_not_runnable_because_this_box_has_no_viewer() {
+    // QA VM 复测：照片没有播放器（壳还没有图片查看页）。它就得说「这里放不了」，
+    // 不能看起来能按、更不能 `play`。
+    let mut photo = movie();
+    photo.kind = ItemKind::Photo;
+    photo.title = "camden-market".to_owned();
+    photo.offers.clear();
+    photo.actions = BTreeSet::from([ActionKind::Open]);
+    assert!(!photo.is_runnable());
+    assert_eq!(
+        photo.runnable_state(),
+        Some(RunnableState::UnsupportedFormat)
+    );
+
+    let card = item_ref(&photo, &UserState::empty(ProfileId::default_profile()));
+    let runnable = card.runnable.expect("photos carry a runnable state");
+    assert!(!runnable.ok);
+    assert_eq!(runnable.reason_code.as_deref(), Some("unsupported-format"));
+    assert!(runnable.reason.is_some(), "the shell shows the code, the log wants the sentence");
+}
+
+#[test]
 fn movie_projects_to_a_runnable_card_with_play() {
     let mut state = UserState::empty(ProfileId::default_profile());
     state.progress = Some(Progress::new(600_000, 3_000_000));

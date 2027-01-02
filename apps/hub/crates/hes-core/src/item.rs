@@ -158,7 +158,16 @@ impl Item {
 
     /// The item's declared runnable state, whatever field it came from. `None` means the item does
     /// not declare one and its offers decide.
+    ///
+    /// **Photos are never runnable** (QA VM rerun): the shell has no image viewer yet, so a photo
+    /// has no player and must not be `play`ed (that only started mpv to fail with
+    /// `PLAYBACK_FAILED`). They report [`RunnableState::UnsupportedFormat`] (`unsupported-format`,
+    /// the shell's `Can’t play this file`) - a photo album's slideshow is an `open` on the album
+    /// (`V0.2-WIRE` §1, `04` §2.4.3(1)), which never goes through this.
     pub fn runnable_state(&self) -> Option<RunnableState> {
+        if self.kind == ItemKind::Photo {
+            return Some(RunnableState::UnsupportedFormat);
+        }
         match (&self.game, &self.live, self.runnable) {
             (Some(game), _, _) => Some(game.runnable),
             (None, Some(live), _) => Some(live.runnable),

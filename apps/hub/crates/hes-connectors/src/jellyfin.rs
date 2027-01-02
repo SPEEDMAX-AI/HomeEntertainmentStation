@@ -627,8 +627,11 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
     }
 
     // One play path per version: the hub turns `item:<id>` into the direct stream URL with the key
-    // appended.
-    candidate.offers = play_offers(item, &id, connector_id);
+    // appended. **Photos get none** (QA VM rerun): the shell has no image viewer, so a photo has
+    // no player and must not offer `play`.
+    if kind != ItemKind::Photo {
+        candidate.offers = play_offers(item, &id, connector_id);
+    }
     Some(candidate)
 }
 
