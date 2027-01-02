@@ -79,9 +79,12 @@ if (-not $Gui) {
 
 # QEMU's GTK build is only "system DPI aware": on the 200%-scaled VM display it
 # draws at the primary monitor's 1.5x and the compositor stretches the result by
-# 4/3, so the guest sees 1817x1251 instead of the panel's 2420x1668. GDK_SCALE
-# cannot fix that (GTK takes whole-number scales; 2 gives 908x626), so the shell
-# layout has to cope with the aspect the guest actually gets.
+# 4/3, so the guest's preferred mode is 1817x1251 instead of the panel's
+# 2420x1668, and QEMU then fills the 2420x1668 window by stretching whatever the
+# guest framebuffer is. The guest does not live with that aspect: the kiosk pins
+# its output to 1920x1080 (guest/tvui-session.sh, R4 #66) and the host screenshot
+# is resized to 1920x1080 (capture-vdd.ps1 -ResizeWidth 1920 -ResizeHeight 1080).
+# GDK_SCALE cannot change this (GTK takes whole-number scales; 2 gives 908x626).
 $proc = Start-Process -FilePath $qemu -ArgumentList $qemuArgs -PassThru
 if (-not $Windowed) {
   # Put the window on the dedicated VM monitor as a borderless fullscreen window
