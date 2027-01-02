@@ -26,7 +26,7 @@ mod unix {
 
     use chrono::{DateTime, SecondsFormat, Utc};
     use hes_actions::session::{AdoptedSession, PlaybackSignal, SessionState};
-    use hes_core::{DeviceId, ItemId, ProfileId, SessionId};
+    use hes_core::{DeviceId, ItemId, ProfileId, QueueEntry, SessionId};
     use hes_media::{EndReason, MediaEvent, MpvConnection, PlayRequest};
     use serde::{Deserialize, Serialize};
 
@@ -44,6 +44,9 @@ mod unix {
         started_at: String,
         #[serde(default)]
         return_to: Option<String>,
+        /// 播放队列（V0.2）：重启后认回来的会话也要带着它，不然曲目表就没了。
+        #[serde(default)]
+        queue: Vec<QueueEntry>,
     }
 
     /// 起播放器时把接管档案写到 socket 旁边；播放器结束（观察线程收工）时删掉。
@@ -57,6 +60,7 @@ mod unix {
             profile_id: session.profile_id.as_str().to_owned(),
             started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
             return_to: session.return_to.clone(),
+            queue: session.queue.clone(),
         };
         match serde_json::to_string(&file) {
             Ok(text) => match std::fs::write(&path, text) {
@@ -190,6 +194,7 @@ mod unix {
                 duration_ms,
                 started_at,
                 return_to: file.return_to.clone(),
+                queue: file.queue.clone(),
             };
             hub.adopt_session(session);
             tracing::info!(

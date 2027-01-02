@@ -79,6 +79,16 @@ pub enum RowKind {
     Input,
     /// One row per live group (V0.2-WIRE §1).
     Live,
+    /// Photo albums (V0.2-WIRE §1).
+    Photo,
+    /// Music albums (V0.2-WIRE §1).
+    Music,
+    /// Artists (V0.2-WIRE §1).
+    MusicArtist,
+    /// Retro games, the `retro` connector's `game` items (V0.2-WIRE §1).
+    Retro,
+    /// The file browser's top level (V0.2-WIRE §1).
+    Files,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -199,8 +199,8 @@ impl Hub {
     }
 
     /// One session as the wire shows it: the v0.1 fields plus the v0.2 playback fields
-    /// (`positionMs`, `durationMs`, `paused`, `tracks`). `queue` stays empty until a play queue
-    /// exists - v0.2 plays one item at a time.
+    /// (`positionMs`, `durationMs`, `paused`, `tracks`, `queue`). `queue` is only present when the
+    /// session has one - a song played from an album carries the album's tracks (PRD §13.2).
     fn session_summary(&self, session: &hes_actions::session::Session) -> SessionSummary {
         SessionSummary {
             session_id: session.id.as_str().to_owned(),
@@ -214,7 +214,7 @@ impl Hub {
             position_ms: Some(session.position_ms),
             duration_ms: Some(session.duration_ms),
             paused: session.state == hes_actions::session::SessionState::Paused,
-            queue: None,
+            queue: (!session.queue.is_empty()).then(|| session.queue.clone()),
             tracks: executor::player_tracks(self, session.id.as_str()),
         }
     }
@@ -297,6 +297,14 @@ impl Hub {
             .and_then(|step| step.params.get("durationMs"))
             .and_then(|value| value.as_u64())
             .unwrap_or(0);
+        // 从专辑里播的歌：整个专辑进队列（`solve_play` 写在 step params 里）。
+        let queue = plan
+            .steps
+            .first()
+            .and_then(|step| step.params.get("queue"))
+            .cloned()
+            .and_then(|value| serde_json::from_value::<Vec<hes_proto::QueueEntry>>(value).ok())
+            .unwrap_or_default();
         Some(PlanOpen {
             plan_id: PlanId::new(plan.plan_id.clone()),
             expires_at,
@@ -310,6 +318,7 @@ impl Hub {
             ),
             return_to: session.return_to.clone(),
             duration_ms,
+            queue,
         })
     }
 }
@@ -519,37 +528,31 @@ impl HubApi for Hub {
         }
     }
 
-    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): a LIVE row's channels (the row id is the
-    /// group id, or a real channel id for a single-item request). Folders/albums arrive with
-    /// their connectors; until then an item with no children answers an empty list.
+    /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): either a **row id** (every home row: live
+    /// groups, retro, photo albums, music, files, `all` - the page `viewAll` opens) or a **real item
+    /// id** (an album's tracks or photos, an artist's albums, a folder's entries). An item with no
+    /// children answers an empty list; an id nothing knows is 404.
     fn children(&self, id: &str) -> Result<hes_proto::ItemsResponse, hes_http::ApiError> {
         let items = self.items_for_home();
         let now = Utc::now();
-        if id.starts_with(crate::live_rows::GROUP_PREFIX) {
-            let Some(group) = crate::live_rows::groups(&items)
-                .into_iter()
-                .find(|group| group.id == id)
-            else {
-                return Err(hes_http::ApiError::new(
-                    ErrorCode::NotFound,
-                    format!("没有这个直播分组：{id}"),
-                ));
-            };
-            return Ok(hes_proto::ItemsResponse {
-                items: group
-                    .entries
-                    .iter()
-                    .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
-                    .collect(),
-            });
+        // 行 id 那一支：成员与顺序和首页那一行完全一致（`home::row_entries`），只是不截断到 12
+        // 张（V0.2-WIRE §7.1：壳拿行的 `viewAll.route` 就是这个 id）。
+        if let Some(entries) = crate::home::row_entries(id, &items, now) {
+            return Ok(hes_proto::ItemsResponse { items: entries });
         }
-        // A real item id: it exists (404 otherwise) but has no children in v0.1 data.
-        if items.iter().any(|entry| entry.item_id.as_str() == id) {
-            return Ok(hes_proto::ItemsResponse::default());
+        // A real item id: its children are the items whose `parent_ref` names it, in the hub's
+        // order (`hes_core::children`). The same order is what a photo album's `orderedIds`
+        // carries, so the slideshow and the grid never disagree.
+        if let Some(parent) = items.iter().find(|entry| entry.item_id.as_str() == id) {
+            let children = hes_core::children::ordered_children(&parent.item, &items)
+                .into_iter()
+                .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
+                .collect();
+            return Ok(hes_proto::ItemsResponse { items: children });
         }
         Err(hes_http::ApiError::new(
             ErrorCode::NotFound,
-            format!("条目不存在：{id}"),
+            format!("条目或行不存在：{id}"),
         ))
     }
 
@@ -716,17 +719,16 @@ impl HubApi for Hub {
                 )
             })?;
 
-        // 用户状态（进度）只在拼 plan 时看一次：继续观看的起点就是它。
-        let user_state = self
-            .reader
-            .items_for_home(&self.profile)
-            .ok()
-            .and_then(|entries| {
-                entries
-                    .into_iter()
-                    .find(|entry| entry.item_id == request.item_id)
-            })
-            .map(|entry| entry.user_state)
+        // 用户状态（进度）只在拼 plan 时看一次：继续观看的起点就是它。整库也一并带上——
+        // 相册幻灯的 `orderedIds` 和专辑的 `queue` 都从父子关系里算，不另查一次库。
+        let library = self.reader.items_for_home(&self.profile).unwrap_or_else(|error| {
+            tracing::error!(%error, "items_for_home failed; solving without the library");
+            Vec::new()
+        });
+        let user_state = library
+            .iter()
+            .find(|entry| entry.item_id == request.item_id)
+            .map(|entry| entry.user_state.clone())
             .unwrap_or_else(|| hes_core::UserState::empty(self.profile.clone()));
 
         let active_session = self
@@ -755,6 +757,7 @@ impl HubApi for Hub {
                 user_state: &user_state,
                 action: request.action,
                 device_target: device_target.as_ref(),
+                library: &library,
             },
         )
         .map_err(api_error)?;
@@ -794,6 +797,8 @@ impl HubApi for Hub {
             PlanEffect::ExecuteOnDevice { device_id, step } => {
                 crate::devices::execute(self, device_id, step, &item.title)?;
             }
+            // 相册幻灯：壳自己画图，hub 什么都不起（也没有会话）。
+            PlanEffect::Nothing => {}
         }
 
         // 新会话落账后会话列表变了（WIRE §5：只 bump sessions revision）。
