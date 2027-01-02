@@ -127,8 +127,8 @@ shell:first_frame t=186 commit=afd8513   (backup ~/hes-backup/afd8513-20270102-1
 
 It carries **#43** (card-title clamp) on top of **#51** and **#52**. The `95e1daf` slate is
 superseded from here; the release line remains the operator (it can keep taking turns), QA verifies
-and writes up, and the report says per screen who drove it and on which build. Shots go to
-`shots-joint-afd8513/`.
+and writes up, and the report says per screen who drove it and on which build. Shots are in
+`shots-signoff-afd8513/` (the release line's folder name; not `shots-joint-afd8513/`).
 
 What the sign-off walk has to cover (each on `afd8513`):
 
@@ -148,6 +148,14 @@ What the sign-off walk has to cover (each on `afd8513`):
 - the podcast detail is only reachable from a **podcast card**, not the row's view-all card (the
   hold on the view-all card opens the wall) — two attempts landed on the view-all card, so the
   shot should carry a `shell:focus` line naming a podcast card.
+
+### Per-screen status for the sign-off build `afd8513` (walk in progress)
+
+| screen | shot in `shots-signoff-afd8513/` | read |
+|---|---|---|
+| cheap facts (no shot) | — | `/v1/plugins` = `[]` and `~/.local/share/hes/plugins` has 0 entries (both example plugins gone); `/v1/items/all/children` = **63 cards — movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles** |
+| home top | `01-01-home-top.png` | **clean** — top bar `STATION · Search · Settings · ● Online · 18:22` (no `全部影片`, no `提醒`), `Continue watching 1` (`Sintel`, red progress bar, focus ring), `Recently played 2` with real **Steam** covers (`Balatro`, `Split Fiction` — the R4 #49 shelf on screen), `Live TV · Animation 1` (channel `21`, `Anime x HIDIVE`, programme `Farming Life in Another World` — EPG on the live card), `Live TV · Classic 1` (channel `40`), `查看全部` cards at the row ends. All titles one line and clear of the row heads in this settled frame. |
+| wall · settled home scrolled · podcast detail · photos ×2 · music album · live + EPG · games row · search · settings · lock · continue-watching · movie detail · series detail · top bar | pending | not looked at on `afd8513` yet |
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
