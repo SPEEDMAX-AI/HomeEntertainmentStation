@@ -238,10 +238,13 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state on `afd8513` |
 |---|---|---|
-| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open, visible on the home rows** |
+| **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open, visible on the home rows** — shell half `3f1ec59` gated and held on design's pass, hub's unchanged |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **open** — opened by the architect from `03-03-podcast-show.png`; it also settles `04-10` on `95e1daf` as a real defect |
+| **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` gated, not installed |
-| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — that screen still fails on `afd8513`; its own re-take belongs to the build that carries #53 |
+| **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not in this build** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce, and the #53 half stays open |
 | **#54** | example-plugin strings in English (hub half gated, needs an install) | not in this build — the plugins themselves are gone from the VM, so nothing shows |
+| **new, unnamed** | photo album detail wears the series copy (`album · 1 seasons`, `Episodes` chip) | **open** — hub `season_title(None)`/`ItemDetail.seasons` + shell `{} seasons` for any kind with children; row number to be assigned |
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
