@@ -714,6 +714,8 @@ mod tests {
         assert_eq!(row_scroll(0.0, 3, w, gap, viewport, 2), 0.0);
         assert_eq!(row_scroll(0.0, 0, w, gap, viewport, 0), 0.0);
     }
+    use crate::appearance::metrics;
+    use crate::timeline::Timeline;
     use hes_client::{HomeRow, HomeTab, HomeWidget, ItemRef, Role, RowKind, Runnable, SourceSlot, ViewTarget};
 
     fn item(id: &str, title: &str) -> ItemRef {
@@ -1149,5 +1151,145 @@ mod tests {
         stale.stale = true;
         let screen = Screen::build(Some(&snapshot(vec![stale])), true);
         assert_eq!(screen.rows[0].meta, "12 · STALE");
+    }
+
+    /// F-36 (home half): the row the focus sits on is inside the viewport wherever the focus goes,
+    /// the list never scrolls past either end, and a frame that already shows the row leaves the
+    /// offset alone. Rows of unequal height, the shape `home_row_heights` hands over.
+    #[test]
+    fn every_focused_row_is_on_screen_and_the_list_never_scrolls_past_its_ends() {
+        let heights = [260.0, 340.0, 300.0, 300.0, 380.0, 300.0, 300.0, 300.0, 320.0];
+        let viewport = 1000.0;
+        let max: f32 = heights.iter().sum::<f32>() - viewport;
+        for focus_row in 0..heights.len() {
+            let offset = scroll_to(0.0, &heights, viewport, focus_row);
+            let top: f32 = heights.iter().take(focus_row).sum();
+            let bottom = top + heights[focus_row];
+            assert!(
+                (0.0..=max).contains(&offset),
+                "row {focus_row}: offset {offset} outside 0..={max}"
+            );
+            assert!(
+                top >= offset - 0.01,
+                "row {focus_row} starts at {top}, above the top {offset}"
+            );
+            assert!(
+                bottom <= offset + viewport + 0.01,
+                "row {focus_row} ends at {bottom}, under the bottom {}",
+                offset + viewport
+            );
+            // The next frame sees the row already on screen and does not move the list again.
+            assert_eq!(
+                scroll_to(offset, &heights, viewport, focus_row),
+                offset,
+                "row {focus_row} moved a list that already showed it"
+            );
+        }
+    }
+
+    /// F-36: what a D-pad sweep does, frame after frame - down the list the offset only grows and
+    /// the focused row stays on screen, up again it only shrinks, and the first row brings the list
+    /// back to the top with no empty band left above it.
+    #[test]
+    fn walking_the_home_list_down_and_up_keeps_the_focus_on_screen_without_going_backwards() {
+        let heights = [300.0; 9];
+        let viewport = 1000.0;
+        let mut offset = 0.0_f32;
+        for focus_row in 0..heights.len() {
+            let next = scroll_to(offset, &heights, viewport, focus_row);
+            let top: f32 = heights.iter().take(focus_row).sum();
+            assert!(next >= offset - 0.01, "row {focus_row}: {offset} -> {next} moved back");
+            assert!(
+                top >= next - 0.01 && top + heights[focus_row] <= next + viewport + 0.01,
+                "row {focus_row} off screen at offset {next}"
+            );
+            offset = next;
+        }
+        for focus_row in (0..heights.len()).rev() {
+            let next = scroll_to(offset, &heights, viewport, focus_row);
+            let top: f32 = heights.iter().take(focus_row).sum();
+            assert!(next <= offset + 0.01, "row {focus_row}: {offset} -> {next} moved on");
+            assert!(
+                top >= next - 0.01 && top + heights[focus_row] <= next + viewport + 0.01,
+                "row {focus_row} off screen at offset {next}"
+            );
+            offset = next;
+        }
+        assert_eq!(offset, 0.0, "the first row puts the list back at the top");
+    }
+
+    /// F-37 ②: the same sweep sideways, with the numbers the shell really passes (`main.rs`: the
+    /// row's card count, `CARD_W`, `CARD_GAP`, and the content width inside the screen padding minus
+    /// the focus brackets' inset). Every card the focus lands on is fully inside the visible width,
+    /// and a row the focus is not on (`usize::MAX`) keeps whatever offset it had.
+    #[test]
+    fn every_focused_card_of_a_long_row_is_fully_on_screen() {
+        let (card_w, gap) = (metrics::CARD_W, metrics::CARD_GAP);
+        let viewport =
+            metrics::DESIGN_H * 16.0 / 9.0 - 2.0 * metrics::SCREEN_PAD_X - metrics::BRACKET_INSET_LG;
+        for count in [1usize, 3, 8, 20] {
+            let row_len: f32 =
+                count as f32 * card_w + (count as f32 - 1.0).max(0.0) * gap;
+            let max = (row_len - viewport).max(0.0);
+            for focus in 0..count {
+                let offset = row_scroll(0.0, count, card_w, gap, viewport, focus);
+                let left = focus as f32 * (card_w + gap);
+                assert!(
+                    (0.0..=max + 0.01).contains(&offset),
+                    "{count} cards, card {focus}: offset {offset} outside 0..={max}"
+                );
+                assert!(
+                    left >= offset - 0.01,
+                    "{count} cards, card {focus} starts at {left}, left of {offset}"
+                );
+                assert!(
+                    left + card_w <= offset + viewport + 0.01,
+                    "{count} cards, card {focus} ends at {}, right of {}",
+                    left + card_w,
+                    offset + viewport
+                );
+                assert_eq!(
+                    row_scroll(offset, count, card_w, gap, viewport, focus),
+                    offset,
+                    "{count} cards, card {focus} moved a row that already showed it"
+                );
+            }
+            assert_eq!(
+                row_scroll(0.0, count, card_w, gap, viewport, usize::MAX),
+                0.0,
+                "{count} cards: a row the focus is not on keeps its offset"
+            );
+        }
+    }
+
+    /// F-36 (wall half): the poster wall's focus is a `FocusId::Item` carrying the wall's own row
+    /// id, so the line QA greps is `shell:focus kind=item row=<rowId> item=<itemId>` - the wall moved
+    /// with only a `move` sound and no line until F-36. The wall's cards are not one of the screen's
+    /// rows, so `focus_kind` has no special token for them and the plain `kind=item` line stands.
+    #[test]
+    fn the_poster_wall_reports_the_poster_it_is_on_under_the_walls_own_row_id() {
+        let items: Vec<ItemRef> =
+            (0..14).map(|i| item(&format!("m-{i}"), &format!("Film {i}"))).collect();
+        let wall = entries_for_items("all", &items, true);
+        assert_eq!(wall.len(), 14);
+        // Six across: index 6 is the first poster of the second row, the card Down lands on.
+        for index in [0usize, 5, 6, 13] {
+            let focus = wall[index].focus.clone();
+            assert_eq!(
+                focus,
+                FocusId::Item { row: "all".into(), item: format!("m-{index}") },
+                "poster {index} carries the wall's row id"
+            );
+            assert_eq!(
+                focus_kind(&Screen::default(), &focus),
+                None,
+                "poster {index}: the wall's cards are not home rows, so no special kind token"
+            );
+            let line = Timeline::start().focus(&focus);
+            assert!(
+                line.starts_with(&format!("shell:focus kind=item row=all item=m-{index} t=")),
+                "poster {index}: {line}"
+            );
+        }
     }
 }
