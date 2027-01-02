@@ -272,8 +272,6 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const WALL_GAP_X: f32 = 64.0;
     pub const WALL_GAP_Y: f32 = 26.0;
     pub const WALL_TOP: f32 = 22.0;
-    /// The title line under a wall poster: 23 px like a card title plus its 12 px top margin.
-    pub const WALL_TITLE_H: f32 = 36.0;
     /// `aspect-ratio: 2 / 3` (`media.css .wall .art.poster`).
     pub const POSTER_ASPECT: f32 = 1.5;
     pub const CARD_GAP: f32 = 40.0;
@@ -282,6 +280,10 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const SCROLLER_PAD_TOP_DENSE: f32 = 16.0;
     pub const CARD_TITLE_SIZE: f32 = 23.0;
     pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
+    /// R4 #43 (UI gate, QA `shots-v2`): a card's title is clamped to **two** lines and the
+    /// subtitle is pushed below whatever the title took. One line keeps the 30 px box a
+    /// single-line title always had (`CARD_TITLE_H`), so a single-line card does not move.
+    pub const CARD_TITLE_LINES: usize = 2;
     pub const CARD_SUB_SIZE: f32 = 19.0;
     /// P1-8: the size of the monogram a card without artwork centres in its tile, and the dot that
     /// stands in when the label has no letter or digit to show. The tile is the art box itself now
@@ -423,6 +425,14 @@ pub fn card_sub_h(live: bool) -> f32 {
     } else {
         metrics::CARD_SUB_H
     }
+}
+
+/// R4 #43: the box a card's title takes for the number of lines it measured at its card width,
+/// clamped to `CARD_TITLE_LINES`. A one-line title keeps `CARD_TITLE_H` (30) - the box it had
+/// before the clamp - and a two-line one takes the second line's worth on top of it, which is what
+/// pushes the subtitle down instead of letting the second line draw over it.
+pub fn card_title_h(lines: usize) -> f32 {
+    metrics::CARD_TITLE_H * lines.clamp(1, metrics::CARD_TITLE_LINES) as f32
 }
 
 /// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots on a
@@ -708,6 +718,19 @@ mod tests {
         // Row heads are Instrument Sans 500 at 28 px, the count beside them 20 px and no smaller.
         assert_eq!(metrics::ROW_TITLE_SIZE, 28.0);
         assert!(metrics::ROW_META_SIZE >= 20.0, "count got {}", metrics::ROW_META_SIZE);
+    }
+
+    #[test]
+    fn a_card_title_box_is_one_line_for_one_line_and_two_lines_for_a_wrap() {
+        // R4 #43 (UI gate): one title line keeps the 30 px box a single-line card always had, so a
+        // single-line card does not move; a title that wraps takes the second line's worth, which
+        // is what pushes the subtitle down instead of letting the second line draw over it.
+        assert_eq!(metrics::CARD_TITLE_LINES, 2);
+        assert_eq!(card_title_h(1), metrics::CARD_TITLE_H);
+        assert_eq!(card_title_h(2), metrics::CARD_TITLE_H * 2.0);
+        // The clamp holds: no fourth line, and no zero-line box.
+        assert_eq!(card_title_h(4), card_title_h(2));
+        assert_eq!(card_title_h(0), card_title_h(1));
     }
 
     #[test]

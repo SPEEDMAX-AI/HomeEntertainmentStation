@@ -2679,14 +2679,23 @@ impl Shell {
         // could check.
         let gap_x = metrics::WALL_GAP_X;
         let (column_w, art_h) = hes_shell::wall::card_size(self.viewport_w);
-        let size = CardSize { w: column_w, h: art_h };
-        let row_h = hes_shell::wall::row_height(self.viewport_w);
-        let visible_rows = hes_shell::wall::visible_rows(self.viewport_w);
+        let size = CardSize { w: column_w, h: art_h, title_lines: 1, sub: false };
         let total_rows = (self.children.len() + metrics::WALL_COLUMNS - 1) / metrics::WALL_COLUMNS;
+        // R4 #43: a row is as tall as its tallest tile - the art plus that tile's text block, the
+        // clamped title and the sub - and the wall draws only the rows those heights leave room
+        // for. Before the clamp the text was drawn outside this box and landed on the next row.
+        let row_text: Vec<f32> = (0..total_rows)
+            .map(|_| hes_shell::wall::tile_text_h(1, false))
+            .collect();
+        let visible_rows = hes_shell::wall::rows_that_fit(self.viewport_w, &row_text);
         let first_row = focus / metrics::WALL_COLUMNS;
         let start_row = first_row.min(total_rows.saturating_sub(visible_rows));
         for row_index in start_row..(start_row + visible_rows).min(total_rows) {
             let start = row_index * metrics::WALL_COLUMNS;
+            let row_h = hes_shell::wall::row_height(
+                self.viewport_w,
+                row_text.get(row_index).copied().unwrap_or(0.0),
+            );
             let mut strip = div()
                 .flex()
                 .flex_none()
@@ -3287,11 +3296,17 @@ impl Render for Shell {
         let viewport = window.viewport_size();
         self.ui_scale = (viewport.height.as_f32() / metrics::DESIGN_H).max(0.4);
         self.viewport_w = viewport.width.as_f32() / self.ui_scale;
+        let u = U(self.ui_scale);
+        // R4 #43 (UI gate): a card's title is clamped to two lines and the row heights have to
+        // know how many lines each title measured at its card width - otherwise the block would
+        // clip the subtitle off. The window's own text system does that shaping, the same one the
+        // text element uses, so what is measured and what is drawn cannot disagree.
+        let measure = TitleMeasure::new(window, u);
 
         // F-37: the home list scrolls to keep the focused row on screen. The list gets everything
         // under the top bar minus the inset its first row's focus brackets need.
         if matches!(self.page, Page::Home) {
-            let heights = self.home_row_heights();
+            let heights = self.home_row_heights(&measure, u);
             let viewport_h = metrics::DESIGN_H
                 - metrics::TOP_BAR_H
                 - metrics::LIST_INSET_TOP
@@ -3333,7 +3348,6 @@ impl Render for Shell {
         // The clock is the shell's own, refreshed every frame; it is status, never a focus target.
         self.screen.set_clock(clock_label());
         let tokens = self.theme.tokens;
-        let u = U(self.ui_scale);
 
         // V0.2-WIRE §2: while a session runs the shell owns the keys, so mpv cannot own the
         // window; the picture comes from mpv that sits *under* us, which only works if our
@@ -3585,7 +3599,7 @@ impl Render for Shell {
                     if !self.screen.backend_ready {
                         self.render_backend_not_ready(u, tokens)
                     } else {
-                        self.render_rows(u)
+                        self.render_rows(u, &measure)
                     }
                 }
             }
@@ -5150,7 +5164,7 @@ impl Shell {
         column.child(grid)
     }
 
-    fn render_rows(&self, u: U) -> Div {
+    fn render_rows(&self, u: U, measure: &TitleMeasure) -> Div {
         let tokens = self.theme.tokens;
         // F-37: the list is taller than the screen, so it is shifted by the scroll offset the last
         // frame worked out (see `home_row_heights` / `home::scroll_to`) inside a clipped viewport.
@@ -5167,7 +5181,7 @@ impl Shell {
             .right(px(0.0))
             .flex()
             .flex_col();
-        let heights = self.home_row_heights();
+        let heights = self.home_row_heights(measure, u);
         for (row_index, row) in self.screen.rows.iter().enumerate() {
             let row_h = heights.get(row_index).copied().unwrap_or(0.0);
             // The block is given its arithmetic height: the scroll offset is computed from the
@@ -5228,8 +5242,10 @@ impl Shell {
     }
 
     /// F-37: the height of each home row block in design units, from the same numbers
-    /// `render_rows` lays out with - the row block is given exactly this height.
-    fn home_row_heights(&self) -> Vec<f32> {
+    /// `render_rows` lays out with - the row block is given exactly this height. R4 #43: the
+    /// title part is the box the measured title really takes (one line for a title that fits,
+    /// two for the ones that wrap), so the block is never shorter than what its cards draw.
+    fn home_row_heights(&self, measure: &TitleMeasure, u: U) -> Vec<f32> {
         self.screen
             .rows
             .iter()
@@ -5248,9 +5264,21 @@ impl Shell {
                     .filter(|entry| entry.subtitle.is_some())
                     .map(|entry| appearance::card_sub_h(entry.live.is_some()))
                     .fold(0.0_f32, f32::max);
+                // R4 #43: the same clamp the card draws with - the tallest title in the row.
+                let title_h = row
+                    .entries
+                    .iter()
+                    .map(|entry| {
+                        appearance::card_title_h(measure.lines(
+                            &entry.label,
+                            u.px(metrics::CARD_W),
+                            metrics::CARD_TITLE_LINES,
+                        ))
+                    })
+                    .fold(0.0_f32, f32::max);
                 let card = metrics::CARD_ART_H
                     + metrics::CARD_TEXT_GAP
-                    + metrics::CARD_TITLE_H
+                    + title_h
                     + sub_h;
                 head + metrics::SCROLLER_PAD_TOP * 0.6 + card + metrics::SCROLLER_PAD_BOTTOM * 0.6
             })
@@ -5358,15 +5386,27 @@ impl Shell {
                 .child(mark),
         );
         card = card.child(
+            // R4 #43 (UI gate, QA `shots-v2`): the title is clamped to two lines, then elided, and
+            // the box grows to the lines it really took - so the second line never draws over the
+            // subtitle and a one-line title keeps the 30 px box it always had. `line_height` is one
+            // title line's box (`CARD_TITLE_H`), which is what makes the text element measure
+            // exactly `card_title_h(lines)` tall.
             div()
                 .mt(u.px(metrics::CARD_TEXT_GAP))
-                .h(u.px(metrics::CARD_TITLE_H))
+                .w_full()
+                .line_clamp(size.title_lines)
+                // The wall's single line takes the ellipsis (the mock's `text-overflow`), and at one
+                // line `truncate()` has no conflict with the clamp. The home card's two lines do not
+                // - `truncate()` with a clamp widens the budget to `width * lines` and lays the text
+                // out on one line, which is the #43 overflow - so it keeps the plain cut.
+                .when(size.title_lines == 1, |el| el.truncate())
+                .line_height(u.px(metrics::CARD_TITLE_H))
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(if entry.dimmed { tokens.text_idle } else { tokens.text_primary }))
                 .child(entry.label.clone()),
         );
-        if let Some(subtitle) = &entry.subtitle {
+        if let Some(subtitle) = entry.subtitle.as_ref().filter(|_| size.sub) {
             // P1-13: a live card's second line is the programme on now, or "No programme info" -
             // the review's tiny and faint line. It gets the design's 21 px (`live.css
             // .card.lv .sub`) and the readable ink pair, never the muted one; every other card
@@ -5392,6 +5432,46 @@ impl Shell {
     }
 }
 
+/// R4 #43 (UI gate): how many lines a card title wraps to at the card's width. gpui measures the
+/// wrap itself but does not hand the count out, so the wrap is done over the width of one
+/// character at a time (`hes_shell::text_fit`) in the title's own family, weight and size. The
+/// clamp is `CARD_TITLE_LINES`, the same one the text element clips at, so the row height and what
+/// is drawn cannot disagree.
+struct TitleMeasure {
+    text_system: std::rc::Rc<gpui::WindowTextSystem>,
+    font_id: gpui::FontId,
+    size: gpui::Pixels,
+}
+
+impl TitleMeasure {
+    fn new(window: &Window, u: U) -> Self {
+        let font = gpui::Font {
+            family: metrics::FAMILY_TITLE.into(),
+            weight: FontWeight::SEMIBOLD,
+            ..Default::default()
+        };
+        let text_system = window.text_system().clone();
+        Self {
+            font_id: text_system.resolve_font(&font),
+            text_system,
+            size: u.px(metrics::CARD_TITLE_SIZE),
+        }
+    }
+
+    fn lines(&self, text: &str, width: gpui::Pixels, max_lines: usize) -> usize {
+        let width_of = |run: &str| -> f32 {
+            run.chars()
+                .map(|ch| {
+                    self.text_system
+                        .layout_width(self.font_id, self.size, ch)
+                        .as_f32()
+                })
+                .sum()
+        };
+        hes_shell::text_fit::wrapped_lines(text, width.as_f32(), &width_of).clamp(1, max_lines.max(1))
+    }
+}
+
 /// The size of one card's artwork in design units. Home rows always use the 300-wide 16:9 card
 /// (`mock.css .card` / `.art`); a poster wall card takes its column width and is 2:3 of it
 /// (`media.css .wall .card { width: auto }` + `.art.poster { aspect-ratio: 2/3 }`).
@@ -5399,12 +5479,25 @@ impl Shell {
 struct CardSize {
     w: f32,
     h: f32,
+    /// How many lines the title may take: the home card's two-line clamp, or the poster wall's
+    /// one line with an ellipsis (R4 #43 follow-up: the manager's ruling of 2027-01-03, from
+    /// `mock.css:193-202` `.title { white-space: nowrap; text-overflow: ellipsis }`, which
+    /// `.wall .card` inherits - the mock's wall shows twelve at 1080p).
+    title_lines: usize,
+    /// Whether the card draws its second line. The mock's `wallTile` passes no `sub` - a wall
+    /// tile is a poster and its title - and that is also what lets two rows of six fit again.
+    sub: bool,
 }
 
 impl CardSize {
     /// A card in a home row: 300 wide, 16:9 art - the same for every row shape, the way
-    /// `01-home.html` crops a poster into the same 156 px box.
-    const HOME: CardSize = CardSize { w: metrics::CARD_W, h: metrics::CARD_ART_H };
+    /// `01-home.html` crops a poster into the same 156 px box. Two title lines, and the sub.
+    const HOME: CardSize = CardSize {
+        w: metrics::CARD_W,
+        h: metrics::CARD_ART_H,
+        title_lines: metrics::CARD_TITLE_LINES,
+        sub: true,
+    };
 }
 
 /// Artwork for the detail page's poster: the same cached copy the cards use, at the poster size.
