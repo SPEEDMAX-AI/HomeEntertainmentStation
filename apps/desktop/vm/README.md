@@ -64,6 +64,27 @@ C:\Users\xjttt\vms\arch\run-vm.ps1 -Name vm-dev -Reset -Gui -Windowed
 golden 不要直接动：要给它装东西就在一台 overlay 里装好、关机，然后 `qemu-img commit` 把那个
 overlay 合回 golden（只写变化的簇，不拷 35 GB），再删掉 overlay 让各 VM 重建。
 
+### 开机后、报「已就绪」之前：读一次状态（只读）
+
+报「`vm-qa` 起来了、状态干净」之前先登进去读一眼，别只凭 SSH banner 和上一手的说明推断。
+2027-01-02 06:43 那次就是这么漏掉一个别人留下的 `lock.json` 的：VM 起来时停在 PIN 屏上，
+回报却写着「上一手交回来的干净状态」。规则 10 仍然有效——**只读，不驱动、不改配置、不发按键**：
+
+```bash
+ssh -p 2222 arch@127.0.0.1 '
+  curl -s localhost:8787/v1/lock; echo
+  ls -l ~/.local/share/hes/lock.json 2>&1
+  curl -s localhost:8787/v1/sessions; echo
+  pgrep -c mpv
+  journalctl --user -u hes-hub   --no-pager | grep "hub:start" | tail -1
+  journalctl --user -u hes-shell --no-pager | grep "shell:first_frame" | tail -1
+'
+```
+
+把这些照实写进回报：`/v1/lock` 原样、`lock.json` 在不在（在且 `pinSet:true` 就是别人留下的 PIN，
+不能说「干净」）、`sessions` 空不空、mpv 几个、两条 `commit=` 是哪个 build。实际状态和上一手
+说明对不上就直接写「有别人留下的 X」，别替它圆。
+
 宿主内存：31.1 GB 总，VM 全关时可用 ~16 GB，Docker Desktop 的 WSL 上限还是默认 16 GB
 （`.wslconfig` 还不存在）。**所以现在只开 vm-dev 一台**，别同时开 vm-qa；等 `.wslconfig`
 的 `memory=8GB` 批下来再谈同时开两台。实测 vm-dev（6144 MB）在宿主的 working set ~6.1 GB，
