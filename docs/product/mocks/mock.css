@@ -125,17 +125,22 @@ html, body {
 
 /* ---------- content rows ---------- */
 .row-head { display: flex; align-items: baseline; gap: 16px; }
-/* Row titles keep the earlier frames' dot-matrix voice. The design system allows Doto for the
-   one or two loud moments per screen (.dot-txt / --hero-font); these titles are that moment,
-   and it stays uppercase dot type - never the uppercase serif titles the design system retired. */
+/* Row heads are quiet type (visual review 2027-01-01, P0-5). The earlier rule put every row
+   head in uppercase Doto as "the one or two loud moments a screen gets" - written for a page
+   with one row; every home page here carries 3-4 rows, so the accent became the screen's voice
+   and failed "about 90 % quiet". The rule now: row heads are Instrument Sans 500, sentence
+   case, 28 px, --ink. Doto keeps three jobs only - the STATION wordmark (34 px), the clock
+   (26 px) and at most ONE hero per screen (item detail title, now-playing name). The `dot-txt`
+   class stays in the frames' markup but the more specific `.row h2` rule wins, so no frame was
+   hand-edited. */
 .row h2, .widget h2 {
-  font-family: var(--font-dot);
-  font-variation-settings: 'ROND' 20;
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1.15;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-title);
+  font-variation-settings: normal;
+  font-weight: 500;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-transform: none;
   color: var(--ink);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.55);
 }
@@ -145,7 +150,7 @@ html, body {
   font-family: var(--font-label);
   font-size: 20px;
   font-weight: 450;
-  color: var(--ink-3);
+  color: var(--ink-2);
   text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
 }
 .meta .stale { color: var(--status-warn); margin-left: 8px; }
