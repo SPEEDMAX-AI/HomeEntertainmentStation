@@ -2364,7 +2364,7 @@ impl Shell {
             .font_weight(FontWeight::BOLD)
             .child(primary);
         // The main button is a dialog-sized node: the large bracket, popping like a card.
-        button = button.relative().child(focus_ring(
+        button = button.relative().child(self.focus_ring(
             "ring:detail:play".to_string(),
             focus == 0,
             true,
@@ -2405,7 +2405,7 @@ impl Shell {
                     .text_color(rgb(if active { tokens.background } else { tokens.text_muted }))
                     .child(season.title.clone());
                 // A season tab is a choice: the small bracket, which pops from 14 to 8.
-                tab = tab.relative().child(focus_ring(
+                tab = tab.relative().child(self.focus_ring(
                     format!("ring:detail:season:{index}"),
                     focused,
                     false,
@@ -2476,7 +2476,7 @@ impl Shell {
                             .child(resolution)
                     }));
                 // A version is a choice in a list: the small bracket like the season tabs.
-                row = row.relative().child(focus_ring(
+                row = row.relative().child(self.focus_ring(
                     format!("ring:detail:version:{index}"),
                     focused,
                     false,
@@ -2846,7 +2846,7 @@ impl Shell {
                     .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
                     .child(label);
                 // A keypad key is a choice: the small bracket.
-                cell = cell.relative().child(focus_ring(
+                cell = cell.relative().child(self.focus_ring(
                     format!("ring:pin:{index}"),
                     focused,
                     false,
@@ -2943,7 +2943,7 @@ impl Shell {
                         .child(value.clone()),
                 );
             // A settings row is a row: the large bracket.
-            item = item.relative().child(focus_ring(
+            item = item.relative().child(self.focus_ring(
                 format!("ring:lock-settings:{index}"),
                 focused,
                 true,
@@ -3681,7 +3681,7 @@ impl Shell {
                     .text_color(rgb(ink))
                     .child(label);
                 // A keypad key is a choice, and while the pad cools down the ring is the weak one.
-                cell = cell.relative().child(focus_ring(
+                cell = cell.relative().child(self.focus_ring(
                     format!("ring:lock:{index}"),
                     focused,
                     false,
@@ -3914,7 +3914,7 @@ impl Shell {
             })
             .child(entry.label.clone());
         // A tab chip is a choice: the small bracket.
-        chip.relative().child(focus_ring(
+        chip.relative().child(self.focus_ring(
             format!("ring:chip:{:?}", entry.focus),
             focused,
             false,
@@ -4005,7 +4005,7 @@ impl Shell {
                 );
             // OK really does remove the source, so the full-strength bracket, and a source row is
             // a row: the large one.
-            row = row.relative().child(focus_ring(
+            row = row.relative().child(self.focus_ring(
                 format!("ring:source:{index}"),
                 focused,
                 true,
@@ -4032,7 +4032,7 @@ impl Shell {
             .when(!add_editable, |el| el.opacity(0.45))
             .child("Add folder");
         // The add-folder row is a row like the ones above it.
-        add = add.relative().child(focus_ring(
+        add = add.relative().child(self.focus_ring(
             "ring:source:add".to_string(),
             add_focused,
             true,
@@ -4104,7 +4104,7 @@ impl Shell {
                         .child(subtitle)
                 }));
             // A group-page card is a row: the large bracket, weak when it cannot run.
-            row = row.relative().child(focus_ring(
+            row = row.relative().child(self.focus_ring(
                 format!("ring:children:{index}"),
                 focused,
                 true,
@@ -4154,7 +4154,7 @@ impl Shell {
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
                         .child(settings::candidate_name(candidate));
                     // A candidate folder is a row: the large bracket.
-                    row = row.relative().child(focus_ring(
+                    row = row.relative().child(self.focus_ring(
                         format!("ring:candidate:{index}"),
                         index == focus,
                         true,
@@ -4228,7 +4228,7 @@ impl Shell {
                         .child(value),
                 );
             // A row with nothing to choose shows the weak bracket (45%).
-            item = item.relative().child(focus_ring(
+            item = item.relative().child(self.focus_ring(
                 format!("ring:appearance:{index}"),
                 index == focus,
                 true,
@@ -4380,7 +4380,7 @@ impl Shell {
                 // of their spring, invisible. It is the weak bracket because OK on a plugin node
                 // has nothing to send this round - the confirm key has no result yet - and the
                 // node is a chip, so the small one.
-                chip = chip.relative().child(focus_ring(
+                chip = chip.relative().child(self.focus_ring(
                     format!("ring:plugin:{}", action.id),
                     action.focusable && focused == Some(action.id.as_str()),
                     false,
@@ -4483,8 +4483,9 @@ impl Shell {
                     .text_size(u.px(24.0))
                     .child(label)
                     // `Try again` is the dialog's one focus stop: the small bracket, popping in
-                    // when the dialog comes up.
-                    .child(focus_ring(
+                    // when the dialog comes up. It uses the overlay ring: P0-3 suppresses the page
+                    // behind the dialog, never the dialog's own mark.
+                    .child(self.overlay_focus_ring(
                         "ring:dialog:action".to_string(),
                         true,
                         false,
@@ -4595,8 +4596,9 @@ impl Shell {
             .text_size(u.px(metrics::CARD_TITLE_SIZE))
             .child(label.to_string());
         // `small` picks the bracket, and with it the pop's inset pair: 14 -> 8 for `Cancel` and
-        // the confirming choice, 8 -> 12 for the rest.
-        base.relative().child(focus_ring(
+        // the confirming choice, 8 -> 12 for the rest. An overlay ring: the quick menu is the one
+        // focus the screen gets while it is open (P0-3).
+        base.relative().child(self.overlay_focus_ring(
             format!("ring:menu:{label}"),
             focused,
             !small,
@@ -4656,7 +4658,7 @@ impl Shell {
                 )
                 .child(div().text_size(u.px(26.0)).child("\u{203a}"));
             // A settings row is a row: the large bracket.
-            item = item.relative().child(focus_ring(
+            item = item.relative().child(self.focus_ring(
                 format!("ring:settings:{index}"),
                 focused,
                 true,
@@ -4739,7 +4741,7 @@ impl Shell {
                 );
             // Turning the plugin on or off is a real action: the full-strength bracket, small
             // like the toggle row's other marks.
-            row = row.relative().child(focus_ring(
+            row = row.relative().child(self.focus_ring(
                 format!("ring:plugin-row:{index}"),
                 focused,
                 false,
@@ -4795,7 +4797,7 @@ impl Shell {
                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
                 .child(app.name.clone());
             // Read-only in v0.1 (WIRE §9): the confirm key starts nothing, so weak.
-            row = row.relative().child(focus_ring(
+            row = row.relative().child(self.focus_ring(
                 format!("ring:app:{index}"),
                 focused,
                 false,
@@ -4872,7 +4874,7 @@ impl Shell {
                     .child("Back")
                     // Back is the page's one focus stop: the small bracket, popping in.
                     .relative()
-                    .child(focus_ring(
+                    .child(self.focus_ring(
                         "ring:error:back".to_string(),
                         true,
                         false,
@@ -4939,7 +4941,7 @@ impl Shell {
                                 .child(kind_label(&item.kind)),
                         );
                     // A result card: the large bracket.
-                    card = card.relative().child(focus_ring(
+                    card = card.relative().child(self.focus_ring(
                         format!("ring:search-result:{index}"),
                         focused,
                         true,
@@ -4998,7 +5000,7 @@ impl Shell {
                             .text_color(rgb(tokens.pill_active_ink))
                     })
                     .relative()
-                    .child(focus_ring(
+                    .child(self.focus_ring(
                         format!("ring:search-key:{row_index}:{col}"),
                         focused,
                         false,
@@ -5228,7 +5230,7 @@ impl Shell {
         let ring = tokens.focus_ring;
         // The mark sits in a zero-inset box that covers the card, so the corners keep the same
         // coordinates they had when they were children of the card itself.
-        let mark = focus_ring(
+        let mark = self.focus_ring(
             format!("focusring-{:?}-{}", entry.focus, entry.label),
             focused,
             true,
@@ -5518,7 +5520,8 @@ fn row_head(title: String, meta: String, u: U, tokens: appearance::Tokens) -> Di
     head
 }
 
-/// The focus ring: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
+/// The focus ring itself: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).
+/// Callers go through `Shell::focus_ring`, which adds the one-focus-per-screen gate (P0-3).
 ///
 /// `large` is the node's own bracket - the large one for cards and rows, the small one for
 /// buttons and choices, the split the mocks draw statically (`BRACKET_ARM_LG` / `BRACKET_ARM`) -
@@ -5531,7 +5534,7 @@ fn row_head(title: String, meta: String, u: U, tokens: appearance::Tokens) -> Di
 /// `alpha` is 1.0 for anything the confirm key acts on and `focus_weak_alpha` for a target whose
 /// confirm does nothing: a card that cannot run, an appearance row with nothing to choose, an
 /// apps row (read-only in v0.1), and every card while the hub is away (D2).
-fn focus_ring(id: String, focused: bool, large: bool, ink: u32, alpha: f32, u: U) -> impl IntoElement {
+fn ring(id: String, focused: bool, large: bool, ink: u32, alpha: f32, u: U) -> impl IntoElement {
     // The zero-inset box covers the node, so the corners keep the coordinates they had when they
     // were children of the node itself.
     div()
@@ -5553,6 +5556,47 @@ fn focus_ring(id: String, focused: bool, large: bool, ink: u32, alpha: f32, u: U
                     .children(brackets_at(u, ink, large, alpha, inset))
             },
         )
+}
+
+impl Shell {
+    /// An overlay is up: the quick menu (12.0·15) or the 52 source-error dialog. P0-3 hangs the
+    /// page's ring off this and nothing else.
+    fn overlay_open(&self) -> bool {
+        self.menu.is_some() || self.source_error.is_some()
+    }
+
+    /// P0-3 (visual design review, 2027-01-01): **one focus per screen**. While the quick menu or
+    /// the 52 dialog is up, that overlay owns the focus mark, so the page underneath draws no ring
+    /// at all - its cards, rows and chips keep their text and art, just without their brackets.
+    /// The rule itself is `hes_shell::focus::ring_visible`; the 20 page call sites go through here.
+    fn focus_ring(
+        &self,
+        id: String,
+        focused: bool,
+        large: bool,
+        ink: u32,
+        alpha: f32,
+        u: U,
+    ) -> impl IntoElement {
+        let on_screen = hes_shell::focus::ring_visible(focused, self.overlay_open(), false);
+        ring(id, on_screen, large, ink, alpha, u)
+    }
+
+    /// The ring **inside** an overlay - the quick menu's focused row and the 52 dialog's
+    /// `Try again`. P0-3 suppresses the page's ring while an overlay is up; it never suppresses the
+    /// overlay's own, or the screen would have no focus mark at all.
+    fn overlay_focus_ring(
+        &self,
+        id: String,
+        focused: bool,
+        large: bool,
+        ink: u32,
+        alpha: f32,
+        u: U,
+    ) -> impl IntoElement {
+        let on_screen = hes_shell::focus::ring_visible(focused, self.overlay_open(), true);
+        ring(id, on_screen, large, ink, alpha, u)
+    }
 }
 
 /// The four dot-matrix corners (`speed.css` `.bk` / `.bk-lg`) at an explicit `inset` - the
