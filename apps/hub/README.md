@@ -104,13 +104,16 @@ not left to Jellyfin/Emby):
   artwork, not
   photos. No EXIF decoding: the file's mtime becomes `data.takenAt` (ISO 8601 UTC) and its year
   `release_year`, which is what a timeline sorts on. The album takes `data.photoCount` and its
-  poster from the cover file (falling back to the first image). **The album carries the `open`
-  offer** (R4 #61): that is the slideshow - `/v1/home`'s `photo:albums` card says
-  `actions: ["open"]`, the detail page's primary button is `open`, and `POST /v1/action-plans`
-  solves it into `openWith: { how: "slide" }` + `orderedIds` for the shell. Before #61 the
-  offer sat on the wrong item: the album had none (so the primary button could never take its
-  `open` branch) while every photo advertised an `open` the planner can only refuse with
-  `NOT_PLAYABLE`. **A photo advertises nothing and is never playable** (QA VM rerun): the shell
+  poster from the cover file (falling back to the first image) and **advertises no action**
+  (R4 #73): `/v1/home`'s `photo:albums` card is `actions: []` and `/v1/items/<album>` has
+  `primary: null`, so the card's Confirm falls back to the album's **children page** (its photo
+  rows), which is what `afd8513` did. #61 had put the slideshow's `open` offer on the album -
+  `POST /v1/action-plans { action: "open" }` does solve into `openWith: { how: "slide" }` +
+  `orderedIds` (`hes_actions::solve_open` is unchanged and still tested) - but the shell has no
+  slideshow view, so the action could only land in `NOT_PLAYABLE` and it took the album's
+  children page out of reach; the same rule as a photo's fake `open`: an action the box cannot
+  run is not advertised. The `open` offer comes back with the slideshow view (`57-photo-view`,
+  v0.3). **A photo advertises nothing and is never playable** (QA VM rerun): the shell
   has no image viewer yet (single-photo view is v0.3), so neither `folder` nor the media-server
   connectors give a `photo` any offer, `hes_actions::solve_play` refuses one outright with
   `unsupported-format` even if an old database row still carries a `play` offer, and the card
@@ -709,9 +712,10 @@ children group titled `Photos` (never `Episodes`) with a music album's `Tracks`,
 sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
 with the whole row; and for the v0.2 media slices: `hes_core::children` ordering (tracks by
 `data.track`, photos by `data.takenAt`, folders before files), the photo/music/files/retro rows,
-the album slideshow plan's `orderedIds`, the album's `open` offer reaching that plan (its
-`photo:albums` card says `actions: ["open"]` and the detail page's primary is `open`) while a
-single photo advertises no action and still reports `unsupported-format`, the album `queue` on
+the album slideshow plan's `orderedIds` (still buildable; nothing advertises it), a photo album and
+a single photo both advertising no action - the album's `photo:albums` card is `actions: []`, its
+detail page has no primary and its children still resolve, and the photo reports
+`unsupported-format` -, the album `queue` on
 the session, the remote/browse source lookup by connector or instance id, hub-relayed live
 channels (`stream: "hub"` getting the hub stream URL, `external` keeping its own, the relay
 headers) and the next programme boundary.

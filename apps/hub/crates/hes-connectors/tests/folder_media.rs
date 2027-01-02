@@ -102,24 +102,15 @@ fn photos_become_an_album_per_directory_with_a_parent_link() {
     let loose = find(&candidates, "Loose");
     assert_eq!(loose.parent_native_key.as_deref(), Some("album:photo:"));
 
-    // The album covers itself with folder.jpg and carries the slideshow's `open` - the
-    // action that reaches `solve_open`'s `openWith: { how:"slide" }` plan. It is *not* a `play`
-    // offer: an album is never played as one item.
+    // The album covers itself with folder.jpg and advertises **nothing** (R4 #73): the shell has
+    // no slideshow view yet, so an `open` here would be an action the box cannot run. With no
+    // action, the card's Confirm goes to the album's children page - the photos - which is the
+    // `afd8513` behaviour. The `open` offer comes back with the slideshow view (frame 57).
     let holiday = find(&candidates, "Holiday");
     assert_eq!(holiday.kind, ItemKind::Album);
-    assert_eq!(
-        holiday
-            .offers
-            .iter()
-            .map(|offer| offer.action)
-            .collect::<Vec<_>>(),
-        vec![ActionKind::Open],
-        "a photo album is opened (a slideshow), not played as one item"
-    );
-    assert_eq!(
-        holiday.offers[0].locator,
-        root.join("Holiday").to_string_lossy(),
-        "the offer points at the album's directory; solve_open does not read it"
+    assert!(
+        holiday.offers.is_empty(),
+        "a photo album advertises no action until the slideshow view exists"
     );
     assert_eq!(
         holiday.artwork.poster.as_deref(),

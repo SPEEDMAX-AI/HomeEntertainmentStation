@@ -500,20 +500,13 @@ fn scan_photos(root: &Path, ctx: &ScanContext) -> Result<Vec<ItemCandidate>, Con
             thumb: cover.or(first_image),
         };
         album.data = serde_json::json!({ "photoCount": dir.files.len() });
-        // R4 #61: **相册的 `open` 就是幻灯**（04 §2.4.3(1)）。`hes-actions::solve_open` 早
-        // 就能解出 `openWith: { how: "slide" }` + `orderedIds`，但相册自己没有 offer，于是
-        // `Item::actions` 里没有 `open`、详情页的主按钮永远拿不到 `open`（QA 的
-        // `05-05-photo-album.png`：相册那张卡按下去没反应）。locator 是相册目录：
-        // `solve_open` 不看 offer 的 locator（幻灯顺序来自 `hes_core::children`），它只是让
-        // `actions` 和 `primary` 有一个真 offer 可指。
-        album.offers.push(Offer {
-            connector_id: ConnectorId::new(CONNECTOR_ID),
-            action: ActionKind::Open,
-            locator: dir_path.to_string_lossy().to_string(),
-            requires: None,
-            quality: None,
-            availability: Availability::Ready,
-        });
+        // R4 #73（管理者裁定，2027-01-03）：**相册重新不发 `open` offer**。R4 #61 给它挂上
+        // 过一个 `open`（幻灯，`solve_open` 早就能解出 `openWith: { how: "slide" }` +
+        // `orderedIds`），但壳还没有幻灯页，那个动作按下去只能落进 `NOT_PLAYABLE`；而相册没
+        // 有动作时，确认键走的是它的**子项页**（照片行，QA 的
+        // `10-10-photo-album-children.png`，也就是 `afd8513` 上的行为）。按 #61 自己的规则
+        // （这个盒子执行不了的动作不得广告），`open` 先收回去，**等壳有了幻灯页再回来**
+        // （phase-2，设计帧 `57-photo-view`）。单张照片不发动作那条不变（下面）。
         candidates.push(album);
 
         for relative in dir.files {
