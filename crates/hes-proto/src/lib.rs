@@ -739,8 +739,11 @@ pub struct SearchResponse {
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetail {
     pub item: ItemRef,
-    /// A series' episodes grouped by season (season and episode numbers ascending). Absent for
-    /// anything that is not a series.
+    /// The item's children as groups (V0.2-WIRE §7.2, R4 #60): a series' episodes by season
+    /// (`Season 1`…, episode numbers ascending), and one group for the other kinds that have
+    /// children - a podcast show's `Episodes`, a photo album's `Photos`, a music album's
+    /// `Tracks`, an artist's `Albums`, a folder's `Files`. The group title is the hub's word
+    /// for the kind; absent for anything without children.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub seasons: Vec<Season>,
     /// The versions of the same work - only when there is more than one (`Offer.quality` is

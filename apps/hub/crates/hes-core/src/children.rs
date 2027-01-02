@@ -67,6 +67,14 @@ pub fn ordered_ids(parent: &Item, items: &[ItemWithUserState]) -> Vec<String> {
         .collect()
 }
 
+/// 一个 `Album` 要么装曲目（音乐专辑）要么装照片（相册）——**由子项自己说**。
+///
+/// 排序（[`sort_children_for`]）和详情页的组名（`hes-hub::detail`，R4 #60）用的是同一条
+/// 判据，不要各写一份。
+pub fn album_holds_tracks(children: &[&ItemWithUserState]) -> bool {
+    children.iter().any(|child| child.item.kind == ItemKind::Track)
+}
+
 /// 一组同级子项按父条目的规则排序（就地）。
 pub fn sort_children(parent: &Item, children: &mut [&ItemWithUserState]) {
     sort_children_for(parent.kind, children);
@@ -80,7 +88,7 @@ pub fn sort_children_for(kind: ItemKind, children: &mut [&ItemWithUserState]) {
     match kind {
         ItemKind::Album => {
             // 一个 album 要么装曲目（音乐专辑）要么装照片（相册），由子项自己说。
-            if children.iter().any(|child| child.item.kind == ItemKind::Track) {
+            if album_holds_tracks(children) {
                 children.sort_by(|a, b| {
                     track_key(a)
                         .cmp(&track_key(b))
