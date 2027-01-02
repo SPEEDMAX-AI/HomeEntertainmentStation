@@ -334,6 +334,9 @@ pub enum Confirm {
     OpenChildren { item: String },
     /// The top bar's search entry: opens search (D5).
     OpenSearch,
+    /// The top bar's `Settings` entry: the settings home, the same page the Menu key's quick menu
+    /// opens (R4 #6).
+    OpenSettings,
     /// Nothing to do: offline (D2), not runnable (PRD rule 7), or an empty slot.
     Nothing,
 }
@@ -373,8 +376,9 @@ impl Screen {
                 kind: "tab".to_string(),
             })
             .collect();
-        // The top bar holds the enabled plugin tabs and the search entry - and nothing else
-        // (WIRE-V0.1 §4.1: settings are not in the top bar, the Menu key opens them).
+        // The top bar holds the enabled plugin tabs and the two named entries, `Search` then
+        // `Settings` - the bar's one order (README, owner decision 2027-01-01, R4 #6). No source
+        // tabs: a plugin tab appears only while that plugin is enabled.
         top_bar.push(Entry {
             focus: FocusId::Search,
             label: "Search".to_string(),
@@ -388,6 +392,20 @@ impl Screen {
             live: None,
             actions: Vec::new(),
             kind: "search".to_string(),
+        });
+        top_bar.push(Entry {
+            focus: FocusId::Settings,
+            label: "Settings".to_string(),
+            subtitle: None,
+            artwork: None,
+            badges: Vec::new(),
+            progress: None,
+            dimmed: false,
+            actionable: true,
+            route: None,
+            live: None,
+            actions: Vec::new(),
+            kind: "settings".to_string(),
         });
 
         let mut rows: Vec<VisibleRow> = Vec::new();
@@ -615,6 +633,7 @@ impl Screen {
             FocusId::Slot(_) => Confirm::OpenSources,
             FocusId::ViewAll { row } => Confirm::OpenViewAll { row: row.clone(), route: entry.route.clone() },
             FocusId::Search => Confirm::OpenSearch,
+            FocusId::Settings => Confirm::OpenSettings,
             FocusId::Plugin { .. } => Confirm::Nothing,
         }
     }
@@ -1032,7 +1051,10 @@ mod tests {
     }
 
     #[test]
-    fn the_top_bar_holds_tabs_and_search_and_never_settings() {
+    fn the_top_bar_holds_the_tabs_then_search_and_settings() {
+        // R4 #6 (owner decision 2027-01-01): the bar is the enabled plugin tab(s), then the two
+        // named entries `Search` and `Settings`, and nothing else - no source tabs. Startup focus
+        // stays on the first content card; the bar is one explicit Up away.
         let mut snapshot = snapshot(vec![row(
             "continue",
             RowKind::Continue,
@@ -1042,14 +1064,16 @@ mod tests {
         )]);
         snapshot.tabs = vec![HomeTab { plugin_id: "notes".into(), title: "Notes".into() }];
         let screen = Screen::build(Some(&snapshot), true);
-        // WIRE-V0.1 §4.1: one tab plus the search entry - settings are not in the top bar.
-        assert_eq!(screen.top_bar.len(), 2);
+        assert_eq!(screen.top_bar.len(), 3);
         assert_eq!(screen.top_bar[0].focus, FocusId::Tab("notes".into()));
         assert_eq!(screen.top_bar[1].focus, FocusId::Search);
         assert_eq!(screen.top_bar[1].label, "Search", "natural case, as the design system writes it");
+        assert_eq!(screen.top_bar[2].focus, FocusId::Settings);
+        assert_eq!(screen.top_bar[2].label, "Settings");
+        assert!(screen.top_bar.iter().all(|entry| entry.focus.in_top_bar()));
 
         let initial = screen.initial_focus().unwrap();
-        assert_eq!(initial, Focus::Row { row: 0, col: 0 });
+        assert_eq!(initial, Focus::Row { row: 0, col: 0 }, "the default focus path is unchanged");
         // Up reaches the bar, Down comes back to the first card.
         let up = screen.step(initial, Step::Up);
         assert_eq!(up, Focus::TopBar(0));
@@ -1057,15 +1081,22 @@ mod tests {
         let right = screen.step(up, Step::Right);
         assert_eq!(screen.focus_id(right), Some(&FocusId::Search));
         assert_eq!(screen.confirm(right), Confirm::OpenSearch);
+        // OK on `Settings` opens the settings home - the same page the Menu quick menu opens.
+        let settings = screen.step(right, Step::Right);
+        assert_eq!(screen.focus_id(settings), Some(&FocusId::Settings));
+        assert_eq!(screen.confirm(settings), Confirm::OpenSettings);
+        // And it is the last stop: another Right stays on it.
+        assert_eq!(screen.step(settings, Step::Right), settings);
         let back = screen.step(up, Step::Down);
         assert_eq!(back, Focus::Row { row: 0, col: 0 });
 
-        // With no plugin tabs the bar is just search.
+        // With no plugin tabs the bar is just the two named entries, Search first.
         let mut plain = snapshot.clone();
         plain.tabs = Vec::new();
         let screen = Screen::build(Some(&plain), true);
-        assert_eq!(screen.top_bar.len(), 1);
+        assert_eq!(screen.top_bar.len(), 2);
         assert_eq!(screen.top_bar[0].focus, FocusId::Search);
+        assert_eq!(screen.top_bar[1].focus, FocusId::Settings);
     }
 
     #[test]
@@ -1138,7 +1169,7 @@ mod tests {
             );
         }
         // The bar itself holds only tabs and Search - no status entry slipped in.
-        assert!(offline.top_bar.iter().all(|entry| matches!(entry.focus, FocusId::Tab(_) | FocusId::Search)));
+        assert!(offline.top_bar.iter().all(|entry| matches!(entry.focus, FocusId::Tab(_) | FocusId::Search | FocusId::Settings)));
         // No snapshot at all: still a status line, nothing to focus.
         let cold = Screen::build(None, false);
         assert_eq!(cold.status.network, NetworkMark::Offline);

@@ -11,10 +11,13 @@ pub enum FocusId {
     Widget(String),
     /// `FocusId.Tab(pluginId)` - a plugin tab in the top bar.
     Tab(String),
-    /// The top bar's search entry. The one top-bar focus target the shell owns (WIRE-V0.1 §4.1):
-    /// settings are **not** in the top bar and not on the home focus path - the Menu key opens
-    /// them (D5, CONTRACT A23), and the empty-state "connect a source" card is the exception.
+    /// The top bar's search entry. One of the bar's two named entries (WIRE-V0.1 §4.1).
     Search,
+    /// The top bar's settings entry, the other named one (owner decision 2027-01-01, R4 #6):
+    /// every settings page is one D-pad Up and OK away. It is not on the *default* focus path -
+    /// the default is still the first content card - and the Menu key still opens the quick
+    /// menu.
+    Settings,
     /// The "connect a source" card shown while a fresh install has no source yet (01 §1.10).
     Slot(String),
     /// The "view all" card at the end of a row; `viewAll` is data, not something the shell infers.
@@ -27,6 +30,6 @@ impl FocusId {
     /// `true` when this target sits in the top bar; focus may reach it with Up but never starts on
     /// it (D5: the initial focus is always the first card of the first content row).
     pub fn in_top_bar(&self) -> bool {
-        matches!(self, FocusId::Tab(_) | FocusId::Search)
+        matches!(self, FocusId::Tab(_) | FocusId::Search | FocusId::Settings)
     }
 }
