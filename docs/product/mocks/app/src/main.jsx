@@ -6,6 +6,9 @@ import App from './App.jsx';
 // links that url() out to the wallpaper. Imported here rather than copied, so a
 // visual rule change is still one edit in docs/product/mocks/mock.css.
 import '../../mock.css';
+// Per-family stylesheets: src/css/<family>.css is picked up by dropping the file
+// in - no shared import list (API.md section 9, step 1).
+import.meta.glob('./css/*.css', { eager: true });
 
 // The frames' faces, at the weights the frames use. They are awaited before the
 // first paint, so a still frame can never be shot in the fallback serif or sans
