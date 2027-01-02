@@ -5466,7 +5466,7 @@ impl Shell {
                     (false, true) => tokens.text_secondary,
                     (false, false) => tokens.text_primary,
                 }))
-                // R4 #75: a two-line title that does not fit is cut here, ending its second line
+                // R4 #74: a two-line title that does not fit is cut here, ending its second line
                 // with `…` (the manager's ruling: the missing ellipsis is no longer accepted).
                 // `truncate()` cannot be used with a two-line clamp - it widens the budget to
                 // `width * lines` and lays the text out on one line, which was the #43 overflow -
@@ -5502,7 +5502,7 @@ impl Shell {
     }
 }
 
-/// R4 #43 (UI gate) / R4 #57 / R4 #75: how many lines a card title wraps to at the card's width,
+/// R4 #43 (UI gate) / R4 #57 / R4 #74: how many lines a card title wraps to at the card's width,
 /// and the title to draw when it does not fit its clamp.
 ///
 /// Both come from the same `shape_text` call the text element makes - same font, same size, same
