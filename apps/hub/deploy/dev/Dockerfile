@@ -20,6 +20,9 @@ ENV LANG=C.UTF-8
 # virtual display stack (Xvfb + x11vnc + noVNC). `libxkbcommon-x11` is what
 # gpui_platform's x11 backend links; `noto-fonts-cjk` keeps Chinese UI text from
 # rendering as tofu boxes (the first build reached the link step without either).
+# `mpv` + `ffmpeg`: the player the hub spawns (and what QA's fixture scripts clip
+# with), so mpv_args, the session lifecycle and `cfg(unix)` tests can run here - see
+# README for what that is and is not evidence of (dzn Vulkan + null ALSA).
 RUN pacman -Sy --noconfirm archlinux-keyring \
  && pacman -Syu --noconfirm --needed \
       base-devel git curl rust pkgconf clang llvm python python-pip \
@@ -28,6 +31,7 @@ RUN pacman -Sy --noconfirm archlinux-keyring \
       libxkbcommon libxkbcommon-x11 wayland wayland-protocols libxcb \
       fontconfig freetype2 noto-fonts noto-fonts-cjk \
       alsa-lib systemd-libs \
+      mpv ffmpeg \
       xorg-server-xvfb x11vnc \
  && pacman -Scc --noconfirm
 

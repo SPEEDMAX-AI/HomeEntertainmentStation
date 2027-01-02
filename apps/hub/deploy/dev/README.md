@@ -28,6 +28,7 @@ run containers side by side; override with `HES_DEV_VNC_PORT`.
 | Viewer | `x11vnc` + noVNC/websockify on container port 6080 |
 | Rendering | Host GPU through Vulkan over D3D12 (`vulkan-dzn`, needs `--device /dev/dxg` + `-v /usr/lib/wsl:/usr/lib/wsl`); without it, software Vulkan (lavapipe) and llvmpipe. `HES_DEV_GPU=0` forces software |
 | Sound | null ALSA device in `/etc/asound.conf`, so `cpal` opens a stream and drops it |
+| Player | `mpv` + `ffmpeg` from the Arch repos (mpv 0.42, ffmpeg 9.1), so the hub can spawn the real player here (`mpv_args`, IPC, session start/stop, `cfg(unix)` tests) and `qa/v02/fetch-media.sh` can clip fixtures. Measured image growth **+565 MB** (5054 -> 5619 MB). **Read the caveat below before trusting a playback result** |
 | Hub config | `/work/apps/hub/deploy/hub.toml.example` copied to `~/.config/hes/hub.toml` on first start |
 | Data | `~/.local/share/hes`, inside the container |
 | Crate cache | named volume `hes-cargo-registry`; `target/` stays in your checkout |
@@ -56,10 +57,15 @@ Desktop, so mount `/usr/lib/wsl` rather than relying on it.
 ## What it cannot verify (stay on the VM)
 
 The container is not a session: there is no systemd, no SDDM autologin, no `hes-shell.service`,
-no PAM lock screen, no suspend/wake, no XInput gamepad path, no Steam, no mpv flatpak and no
-AVD inside the machine. Even with the GPU, the picture is not evidence for 4K/150% scaling or
-hardware video decode (the shell decodes nothing itself; mpv does, on the VM). Acceptance on
-the Arch VM covers those; see `qa/`.
+no PAM lock screen, no suspend/wake, no XInput gamepad path, no Steam and no AVD inside the
+machine. Acceptance on the Arch VM covers those; see `qa/`.
+
+**`mpv` in the container is functional evidence only.** The container's Vulkan is d3d12/dzn
+over the Windows GPU (or llvmpipe), never virgl, and ALSA is the null device - so a film that
+plays or stutters here says nothing about F-42 (the virgl freeze), hardware video decode,
+4K/150% scaling or performance. Use the container for argument and lifecycle questions (does
+`mpv_args` do what we think, does the session start and stop, does the Linux code path
+compile and run); a real-hardware playback verdict stays with the VM and real hardware.
 
 ## Status
 
