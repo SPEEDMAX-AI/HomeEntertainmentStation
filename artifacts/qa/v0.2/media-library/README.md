@@ -70,6 +70,23 @@ Still wrong, and reported rather than worked around:
   it as R4 #40 (hub line).
 - The `all` wall also still carries old fixture items (e.g. photos), so a few placeholder cards in
   the screenshot are fixture items, not the new library.
+- **`All 337` in `shots-v2/02-02-wall.png` is not a product number.** One media library is
+  registered three times over the same directory (`emby`, `jellyfin`, `qa-library-movies` /
+  `-shows`), so the same film or episode is one card per source on the `all` wall — the count reads
+  `library items × sources`, not a number the product ships. The per-card ledger for the letter
+  placeholders (R4 #45) and the duplicate sources (R4 #46) is `R4-45-46-ledger.md` next to this
+  file.
+
+### Update after the `a4c8e2c` install
+
+The two folder-route findings above were fixed in `dev` and read back on the `a4c8e2c` install
+(post-`a4c8e2c` rescan, `completeness.py`): `qa-library-shows` now reports **3 series** (one per
+show) with **3/3 overview, poster and year** — per-`Season NN` splitting (R4 #40) and the missing
+`tvshow.nfo` read (R4 #42) are both gone. `qa-library-podcasts` scans to **3 podcast + 10
+podcastEpisode**, 3/3 and 10/10 poster + overview (the podcast contract landed in `dev` as R6 #1).
+The numbers in the tables above are the earlier pass; the DB kept moving after this snapshot (the
+one-source-per-type cleanup removed Jellyfin's `QA Movies`/`QA Shows` and the two folder
+sources), so a re-read will differ in totals, not in the 100 % completion of the library.
 
 
 ## Third pass — music, photos, podcasts, IPTV
