@@ -31,8 +31,7 @@ export default {
       {
         number: 1,
         name: 'News 24',
-        focus: true,
-        flag: 'Focus · OK plays',
+        focus: { id: 'news/ch-1', flag: 'Focus · OK plays' },
         now: { title: 'News at nine', timeRange: '22:00–22:30', progress: 55 },
         next: { label: 'Next', title: 'Weather', at: '22:30' },
       },

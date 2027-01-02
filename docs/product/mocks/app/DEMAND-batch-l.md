@@ -1,10 +1,19 @@
 # Batch `l` — demand list against the frozen API (frames 40, 42, 50, 51, 53)
 
-**Status (API.md §9, family ownership).** Batch l owns `liveGroup` (51) and
-`livePlaying` (53): both are ported in this branch and export at **0 differing
-pixels**. 40 and 50 stay on `rows` and wait for the stage-0 writer's `Card`
-icon-art variant (§4 below is the request); 42 is `rows` + `PageHead` + `Hint`
-and ships with pass 2.
+**Status (API.md §9, family ownership).** All five frames batch l is responsible
+for export at **0 differing pixels** on `design/mocks-react` @ `ec748bf` (writer's
+registration-by-file + shared backlog). Batch l owns `liveGroup` (51) and
+`livePlaying` (53); 40, 42 and 50 ride on the writer's `Card` icon-art variant,
+`rows` `page` / `hint` and `Hint` / `PageTitle`, and needed no shared edit.
+
+```
+node scripts/export.mjs 40-smart-home 42-nas-library 50-live-rows 51-live-channels 53-live-playing
+40-smart-home    differing pixels 0 of 2073600, max channel delta 0
+42-nas-library   differing pixels 0 of 2073600, max channel delta 0
+50-live-rows     differing pixels 0 of 2073600, max channel delta 0
+51-live-channels differing pixels 0 of 2073600, max channel delta 0
+53-live-playing  differing pixels 0 of 2073600, max channel delta 0
+```
 
 | what batch l ships | file |
 | --- | --- |
@@ -12,29 +21,32 @@ and ships with pass 2.
 | `livePlaying` view | `src/views/LivePlayingView.jsx` |
 | `ChannelRow` (51) | `src/components/live/ChannelRow.jsx` |
 | `LivePlayer` (53) | `src/components/live/LivePlayer.jsx` |
-| fixtures | `src/fixtures/51-live-channels.js`, `src/fixtures/53-live-playing.js` |
+| fixtures | `src/fixtures/40,42,50,51,53-*.js` |
 
-No new stylesheet: both frames link `live.css` from `sheets`, which already owns
-`.lv-ch` / `.lv-bar` / `.lv-shade` / `.lv-on-air` / `.lv-strip`, and no glyph is
-needed by either — so nothing is requested for `src/css/` or `components/*/icons.jsx`.
+No new stylesheet and no glyph of its own: both live frames link `live.css` from
+`sheets`, which already owns `.lv-ch` / `.lv-bar` / `.lv-shade` / `.lv-on-air` /
+`.lv-strip`. `LiveGroupView` reuses the shared `PageTitle` and `Hint`; `ChannelRow`
+and `Card` take focus the same way, `focus: { id, flag }` (API §2 as landed in
+`01-home.js` and `Card.jsx`).
 
-**Two things still owed by the stage-0 writer** (sent to him directly as well):
-
-1. **Register the two views** — `liveGroup` → `LiveGroupView`, `livePlaying` →
-   `LivePlayingView`, in `views/index.js` (or land the §9 step-1 glob of
-   `./views/*.jsx`, which registers them by file). Each view file exports both a
-   named and a default export, so either convention works.
-2. **`Card` icon-art variant** for 40 and 50 — §4 below.
+**One open naming question for the design line:** API §8 A1 withdrew the object form of
+`focus` in favour of `focus: true` plus a sibling `flag`, but the landed `Card.jsx`
+(and `01-home.js`, and the batch-a fixtures) read `focus?.flag` only — a sibling
+`flag` is not in `Card`'s destructuring, so a fixture written to A1 renders brackets
+with no pill. Batch l's fixtures follow the landed code. Either A1 is reworded to
+match, or `Card` takes the sibling `flag` and all four of my row fixtures switch in
+one line each.
 
 ---
 
-Base: `origin/design/screens-2` @ `d8f40cf`. Fixtures on the frozen contract:
+Base: `design/mocks-react` @ `ec748bf` (the stage-0 writer's registration-by-file +
+shared backlog). Fixtures on the frozen contract:
 
 | frame | fixture | `view` | `sheets` | screen variant | owner / state |
 | --- | --- | --- | --- | --- | --- |
-| 40 smart home row | `src/fixtures/40-smart-home.js` | `rows` | `smart-home` | — | waits on `Card` |
-| 42 NAS library | `src/fixtures/42-nas-library.js` | `rows` + `screen.page` + `screen.hint` | `smart-home` | — | pass 2 (`PageHead`, `Hint`) |
-| 50 live rows | `src/fixtures/50-live-rows.js` | `rows` | `live` | `live-home` | waits on `Card` |
+| 40 smart home row | `src/fixtures/40-smart-home.js` | `rows` | `smart-home` | — | 0 diff |
+| 42 NAS library | `src/fixtures/42-nas-library.js` | `rows` + `screen.page` + `screen.hint` | `smart-home` | — | 0 diff |
+| 50 live rows | `src/fixtures/50-live-rows.js` | `rows` | `live` | `live-home` | 0 diff |
 | 51 live group channels | `src/fixtures/51-live-channels.js` | `liveGroup` | `live` | `bare` | **batch l — 0 diff** |
 | 53 live playing | `src/fixtures/53-live-playing.js` | `livePlaying` | `live` | — | **batch l — 0 diff** |
 
@@ -79,7 +91,7 @@ size is CSS (`.sh-art .ico`, `.lv-ico` 62 px; `.va-art .va-ico` 54 px), so no gl
 | `fan` | 40 | `<svg class="ico" viewBox="0 0 24 24"><g transform="translate(12 12)"><circle r="2"/><path d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(120)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/><path transform="rotate(240)" d="M0-2.4C.9-4.2 2.6-7.2 4.6-6.4 6.2-5.8 5.6-3.4 3.2-2.4 2.2-2 .9-2.1 0-2.4Z"/></g></svg>` |
 | `cover` | 40 | `<svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="14" rx="2"/><path d="M4 8.6h16M4 12.5h16M4 16.4h16"/></svg>` |
 | `switch` | 40 | `<svg class="ico" viewBox="0 0 24 24"><rect x="3" y="8.2" width="18" height="7.6" rx="3.8"/><circle class="knob" cx="15.6" cy="12" r="2.1"/></svg>` |
-| `tv` | 50 ×11 | `<svg class="lv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 17v3"/></svg>` |
+| `live-tv` | 50 ×11 | `<svg class="lv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 17v3"/></svg>` |
 | `chevron-right` | 50 ×3 (viewAll) | `<svg class="va-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5l7 7-7 7"/></svg>` |
 
 Two glyphs (`thermostat`, `switch`) carry a classed `<circle class="knob">` which
@@ -105,30 +117,35 @@ must agree on, recorded here so the pass-3 implementation is checkable:
 | `channelrow` (51) | `.lv-ch`, `.n`, `.name`, `.lv-now` (`.t`, `.at`, `.lv-bar`), `.lv-next` (`.lbl`, `.t-can`, `.at`), `.lv-none` |
 | `ProgressBar` in the now column (51) | `.lv-bar` + `<i style="width: 55%">` |
 
-## 4. Still open against `API.md`
+## 4. Settled on `ec748bf` — and what is left
 
-1. **40's offline / unavailable readback.** `§4 Card` lists the icon-art variant, `number` and
-   `sub` but not how a smart-home card says the hub's `Offline` / `Unavailable`. My fixture
-   passes `dim: 'offline' | 'unavailable'` (mapped to `.card.offline` / `.card.unavail`, §3).
-   A2's `dimmed: true` is the overlay layer, so it does not cover this. Confirm the prop name, or
-   tell me which of Card's existing props to use (`inert`? — the frame does not use `.card.inert`).
-2. **50's no-EPG switch.** `LiveChannelCard` is new in §4 but the API is silent on how a card
-   says the hub sent no programme. My fixture passes `sub: 'No programme info'` + `noEpg: true`
-   and omits `progress`. Confirm or rename.
-3. **Family token on 40's three scenes.** In the frame markup the scenes carry **no** card class
-   at all (only devices carry `sh-dev`), so `icon` is the only family hint on a scene, and the
-   art box's `.sh-art` has to come from the component. If the writer wants an explicit token on
-   every icon card (`variant: 'smart-home'` on all 8), say so and I add it in one line.
-4. **The viewAll chevron.** §4 says the `viewAll` variant draws the dashed outline, no art and a
-   big chevron, so the fixture carries `{ variant: 'va', title: 'All 5' }` with no `icon` — the
-   `chevron-right` glyph is listed in §2 for `icons.jsx` / the variant, not passed per card.
-5. **`RowHead`'s prop name.** Fixtures now use `specTag` (§4); `RowHead.jsx` at `eda0614` still
-   takes `pill`. The single writer's pass covers it — flagging it so it is not read as a typo.
-6. **42 was offered pass 2 by the design line.** 42 needs nothing from pass 3: `rows` + `PageHead`
-   (h1, tag beside it, summary line) + `Hint`. Yes, please ship 42 in pass 2 if the `rows` view
-   gets `screen.page` / `screen.hint` there; 40 is likewise `rows`-shaped and needs only the
-   `Card` icon-art variant + `dim`, so if those land in pass 2 it can ride along. 50 and 51 stay
-   in pass 3 (`LiveChannelCard`, `ChannelRow`, `viewAll`).
+All six items raised at the freeze are answered by the landed code, and every one of
+my five frames exports at 0 diff:
+
+1. **40's offline / unavailable readback** — `dim: 'offline' | 'unavailable'` →
+   `.card.offline` / `.card.unavail` (not `inert`, which stays the cached-card class).
+2. **50's no-EPG switch** — `noEpg: true` → `.no-epg`, no `.prog`, `--ink-3` second line.
+3. **Family token on 40's scenes** — not needed: `icon` alone picks `.art.sh-art` + `.ico`.
+4. **viewAll chevron** — drawn by the variant; the fixture passes no `icon`.
+5. **`RowHead`'s `specTag`** — landed since `a606ea5`.
+6. **42's pass** — it is `rows` + `screen.page` + `screen.hint` on this base and exports
+   at 0 diff through `PageTitle` / `Hint`, so it ships with the rows view.
+
+Two things batch l still has open:
+
+- **`ProgressBar` `kind: 'live'`** (API §4) is not landed; `ChannelRow` draws the
+  `.lv-bar` markup itself, which is why 51 is at 0 diff today. Asked the writer to
+  add it so the deferred B look (the bar's fill) has one owner; when it lands the
+  change here is one line in `ChannelRow.jsx`. Not blocking.
+- **`focus` shape — A1 against the landed code.** API §8 A1 withdrew the object form,
+  but `Card.jsx`, `rows.jsx` and `01-home.js` all read `focus: { id, flag }`, and
+  `Card` does not destructure a sibling `flag`. My fixtures (40, 42, 50, 51) use the
+  object form the code implements; if A1 is meant to win, `Card` needs the sibling
+  `flag` and the four fixtures change in one line each.
+
+Also worth recording: the live channel glyph id is **`live-tv`**, not `tv` — `tv` is
+the device row glyph the settings frames use and the two SVGs differ (stroke-width 1.6
+vs 1.8, rect 3/5/18/12 vs 2.5/5/19/12.5). 50's fixture uses `live-tv`.
 
 ## 5. Per-frame component matrix
 
@@ -150,16 +167,24 @@ must agree on, recorded here so the pass-3 implementation is checkable:
 
 ## 6. What was checked on this branch
 
-- `node scripts/export.mjs 51-live-channels 53-live-playing`, with the two views
-temporarily mapped in `views/index.js` for the run and that file reverted afterwards
-(no diff to the shared file):
-  `51-live-channels differing pixels 0 of 2073600, max channel delta 0` and
-  `53-live-playing differing pixels 0 of 2073600, max channel delta 0`.
-- `node scripts/export.mjs 01-home` still prints 0 differing pixels, so the new view
-and component files change nothing for a frame that does not use them.
-- Every caption string, row title, `meta`, spec tag, card title / sub, channel number, time
-  range and progress value in `40/42/50/51/53-*.html` is present in its fixture; card counts
-  per row match (4/4/8, 5/3, 5/4/5, 5).
-- `id` equals the file base name; every `art` resolves in `assets.js`; no hex colour, `px` or
-  `rem` in any fixture, and no colour / size / radius in either view or component —
-  `ChannelRow` and `LivePlayer` only emit class names `live.css` already owns.
+- On `ec748bf`, with no shared edit and no temporary patch (the views register by
+  file, so `LiveGroupView.jsx` / `LivePlayingView.jsx` need nothing from anyone):
+
+  ```
+  node scripts/export.mjs 40-smart-home 42-nas-library 50-live-rows 51-live-channels 53-live-playing
+  40-smart-home     differing pixels 0 of 2073600, max channel delta 0
+  42-nas-library    differing pixels 0 of 2073600, max channel delta 0
+  50-live-rows      differing pixels 0 of 2073600, max channel delta 0
+  51-live-channels  differing pixels 0 of 2073600, max channel delta 0
+  53-live-playing   differing pixels 0 of 2073600, max channel delta 0
+  ```
+
+- Every caption string, row title, `meta`, spec tag, card title / sub, channel number,
+  time range and progress value in `40/42/50/51/53-*.html` is present in its fixture;
+  card counts per row match (4/4/8, 5/3, 5/4/5, 5).
+- `id` equals the file base name; every `art` resolves in `assets.js`; no hex colour,
+  `px` or `rem` in any fixture, and no colour / size / radius in either view or
+  component — `ChannelRow` and `LivePlayer` only emit class names `live.css` already
+  owns, and `LiveGroupView` reuses the shared `PageTitle` and `Hint`.
+- `git diff ec748bf..HEAD` touches only batch l's own files: the five fixtures, the two
+  view files, `components/live/` and this document.

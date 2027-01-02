@@ -56,7 +56,7 @@ export default {
           // Scenes. `Home` (house glyph, no status line) is drawn exactly like the
           // two scenes; whether it is a scene, a room or a shortcut is a product
           // question - the frame gives it no readback.
-          { icon: 'scene', title: 'Movie night', focus: true, flag: 'Focus' },
+          { icon: 'scene', title: 'Movie night', focus: { id: 'smart-home/movie-night', flag: 'Focus' } },
           { icon: 'scene', title: 'Lights out' },
           { icon: 'home', title: 'Home' },
           // Devices: `icon` names the smart-home domain, `sub` is the hub's readback,

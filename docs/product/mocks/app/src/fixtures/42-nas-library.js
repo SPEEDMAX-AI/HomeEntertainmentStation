@@ -5,8 +5,8 @@
 // page is the source's own name, one review tag beside it and one summary line
 // under it; each row's source path is a review tag, never a row title.
 //
-// `view: 'rows'` with `screen.page` (the h1, its spec tag and the summary line) and
-// `screen.hint`, per API.md A3.
+// `view: 'rows'` with `screen.page` (the h1, its spec tag and the summary line
+// under it) and `screen.hint`, per API.md A3 and the landed `rows` view.
 export default {
   id: '42-nas-library',
   documentTitle: '12.0 · 18 NAS library',
@@ -29,7 +29,10 @@ export default {
     page: {
       title: 'nas-01',
       specTag: 'Source, not a file browser',
-      sub: 'SMB share · 2 folders connected · the files stay on the share',
+      summary: {
+        text: 'SMB share · 2 folders connected · the files stay on the share',
+        variant: 'sh-src',
+      },
     },
     rows: [
       {
@@ -37,7 +40,7 @@ export default {
         meta: 128,
         specTag: 'nas-01 › media › movies',
         cards: [
-          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', focus: true, flag: 'Focus' },
+          { art: 'artwork/dune-part-two.jpg', title: 'Dune: Part Two', focus: { id: 'nas-01-media-movies/dune-part-two', flag: 'Focus' } },
           { art: 'artwork/the-last-of-us.jpg', title: 'The Last of Us' },
           { art: 'artwork/the-batman.jpg', title: 'The Batman' },
           { art: 'artwork/interstellar.jpg', title: 'Interstellar' },

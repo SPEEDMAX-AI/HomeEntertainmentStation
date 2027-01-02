@@ -12,19 +12,20 @@ import { FocusRing } from '../FocusRing.jsx';
 //            hub sent no programme, and the row says so instead of a hole
 //   next     { label, title, at } - the programme after this one; null leaves
 //            that column empty rather than drawing one nobody sent
-//   focus    true: brackets around the whole row
-//   flag     the focus pill, e.g. 'Focus · OK plays'; live.css places it above
-//            the row so it clears the number
+//   focus    { id, flag } - this row is the focused one: brackets around the
+//            whole row and the light pill whose text is `flag`, e.g.
+//            'Focus · OK plays'. Same shape as Card's `focus` (API.md §2); live.css
+//            places the pill above the row so it clears the number
 //
 // The four columns, the row's box, each column's type and the bar are live.css
 // `.lv-ch` … `.lv-bar`; nothing here decides a size, a colour or a radius.
-export function ChannelRow({ number, name, now, next, focus = false, flag }) {
+export function ChannelRow({ number, name, now, next, focus }) {
   const programme = now?.title ? now : null;
 
   return (
-    <div className={focus ? 'lv-ch focus' : 'lv-ch'}>
+    <div className={focus ? 'lv-ch focus' : 'lv-ch'} data-focus-id={focus?.id}>
       {focus ? <FocusRing size="lg" /> : null}
-      {focus && flag ? <span className="flag">{flag}</span> : null}
+      {focus?.flag ? <span className="flag">{focus.flag}</span> : null}
       <span className="n">{number}</span>
       <div className="name">{name}</div>
       <div className="lv-now">
