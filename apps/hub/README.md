@@ -506,8 +506,9 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   the takeover file does too, so a restarted hub keeps playing 1080p), and `/v1/media/<session>/stream`
   resolves that offer's locator - which is how `item:<id>#<MediaSourceId>` reaches the stream URL.
 - **`GET /v1/items/<id>/children`** takes either a **row id** or an **item id**. Row ids: every
-  home row (`continue`, `recent-games`, `all` for the poster wall's `viewAll` grid, `retro:games`,
-  `photo:albums`, `music:artists`, `music:albums`, `files:root`) and every `live:*` group. Item ids:
+  home row (`continue`, `recent-games`, `all` for the poster wall's `viewAll` grid, `inputs`,
+  `retro:games`, `photo:albums`, `music:artists`, `music:albums`, `files:root`) and every `live:*`
+  group. Item ids:
   an album's songs or photos, an artist's albums, a folder's entries, a series' episodes. Both
   answer the whole row/parent (not the 12 cards of the home snapshot), one page, no cursor, in the
   hub's order (`hes_core::children` for items, the home builder's own functions for rows), and every
@@ -520,6 +521,14 @@ album play `queue` all use it, so the grid, the slideshow and the queue can neve
   `play.params.queue` (`[{ id, title, durationMs }]`), which the hub stores on the session:
   `GET /v1/sessions` shows it as `queue` (also after a hub restart, via the takeover file). A single
   song with no album has no queue.
+- **The `INPUT` row** (V0.2-WIRE §1, QA I1): row id `inputs`, `kind: "INPUT"`, title `输入源`, a
+  landscape row of the `inputSource` cards the `inputs:<deviceId>` sources produce - each card
+  carries `input: { deviceId, label }` and offers `actuate`, which solves to the `select_input`
+  device step (native) or with a `ui.hint` (system picker). Cards are ordered by title then id like
+  every other row, the whole row is `GET /v1/items/inputs/children` (`viewAll`), and **no
+  `[[devices]].inputs` means no row** - an empty row is never sent. It sits after the live rows and
+  before `retro:games`; `inputSource` cards no longer appear in the `all` row, which is films and
+  games.
 
 ## Tests
 

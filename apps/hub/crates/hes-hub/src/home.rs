@@ -5,6 +5,7 @@
 //! - `continue`——看过没看完，按最近看排（F-02）；看完（>=95%）或刚开头（<15s）的不算。
 //! - `recent-games`——玩过的游戏，按最近玩排。
 //! - `live:<group>`——直播频道一组一行（V0.2-WIRE §1）。
+//! - `inputs`——设备输入源（HDMI 之类，V0.2-WIRE §1）：`[[devices]]` 里没声明 `inputs` 就没有这行。
 //! - `retro:games`——复古连接器的游戏（行 id 带 `retro`，壳按它报 `kind=retro`）。
 //! - `photo:albums` / `music:artists` / `music:albums`——相册、歌手、音乐专辑（V0.2-WIRE §1）。
 //! - `files:root`——文件浏览的顶层（文件夹在前，designer `91`）。
@@ -30,6 +31,9 @@ use hes_proto::{
 pub const ROW_CONTINUE: &str = "continue";
 pub const ROW_RECENT_GAMES: &str = "recent-games";
 pub const ROW_ALL: &str = "all";
+/// 输入源行（V0.2-WIRE §1，F-08）：条目是 `inputs:<deviceId>` 源的 `inputSource` 卡，确认走
+/// `select_input`。行 id 取 `inputs`（和连接器同名，`GET /v1/items/inputs/children` 就是整行）。
+pub const ROW_INPUT: &str = "inputs";
 /// 复古游戏行（V0.2-WIRE §1）：**行 id 必须含 `retro`**——壳用它把 `kind=game` 的卡报成
 /// `shell:focus kind=retro`（`hes-shell::home::focus_kind`）。
 pub const ROW_RETRO: &str = "retro:games";
@@ -107,6 +111,19 @@ pub fn build_home(input: HomeInput<'_>) -> HomeSnapshot {
         ) {
             rows.push(row);
         }
+    }
+
+    // 输入源（V0.2-WIRE §1）：HDMI 之类的设备输入当卡，确认就切。`[[devices]]` 里没声明
+    // `inputs` 就没这行（空行不发，PRD 12.2 规则 4）。位置：在直播行之后、复古行之前。
+    if let Some(row) = make_row(
+        ROW_INPUT,
+        RowKind::Input,
+        "输入源",
+        CardShape::Landscape,
+        &input_entries(input.items),
+        now,
+    ) {
+        rows.push(row);
     }
 
     // 其余内容行（V0.2-WIRE §1）：复古、相册、歌手、专辑、文件。空行不出现，所以没内容的源
@@ -210,6 +227,8 @@ pub fn row_entries(
         continue_entries(items)
     } else if row_id == ROW_RECENT_GAMES {
         recent_game_entries(items)
+    } else if row_id == ROW_INPUT {
+        input_entries(items)
     } else if row_id == ROW_RETRO {
         retro_entries(items)
     } else if row_id == ROW_PHOTO {
@@ -369,11 +388,25 @@ fn all_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
                         | ItemKind::Track
                         | ItemKind::Folder
                         | ItemKind::File
+                        // 输入源有自己那一行（ROW_INPUT）；「全部」是影视与游戏。
+                        | ItemKind::InputSource
                 )
         })
         .collect();
     all.sort_by(|a, b| hes_core::children::by_title(a, b));
     all
+}
+
+/// 输入源（`inputs:<deviceId>` 源的 `inputSource` 条目）。无输入声明的设备不产卡，所以
+/// 没有 `[[devices]]` 声明 `inputs` 时这里就是空的（那一行不出现）。顺序按标题+id，和别的行
+/// 一样稳定（验收 8：重启后焦点位置不变）。
+fn input_entries(items: &[ItemWithUserState]) -> Vec<&ItemWithUserState> {
+    let mut entries: Vec<&ItemWithUserState> = items
+        .iter()
+        .filter(|entry| entry.item.kind == ItemKind::InputSource)
+        .collect();
+    entries.sort_by(|a, b| hes_core::children::by_title(a, b));
+    entries
 }
 
 fn has_child_of_kind(children: &ChildIndex<'_>, parent: &ItemWithUserState, kind: ItemKind) -> bool {
@@ -488,6 +521,23 @@ mod tests {
         state
     }
 
+    /// 一个设备输入源（`inputs:<deviceId>` 源的卡，V0.2-WIRE §1）。
+    fn input_item(id: &str, device: &str, label: &str, input_id: &str) -> Item {
+        let mut item = item(id, label, ItemKind::InputSource);
+        item.actions = BTreeSet::from([ActionKind::Actuate]);
+        item.input = Some(hes_core::InputInfo {
+            device_id: device.to_owned(),
+            input_id: input_id.to_owned(),
+            label: label.to_owned(),
+            strategy: hes_core::InputStrategy::Native,
+        });
+        item
+    }
+
+    fn empty_state() -> UserState {
+        UserState::empty(ProfileId::default_profile())
+    }
+
     fn game(app_id: &str, title: &str, runnable: RunnableState, played_ago: Option<i64>) -> Item {
         let mut item = item(app_id, title, ItemKind::Game);
         item.game = Some(GameInfo {
@@ -518,6 +568,95 @@ mod tests {
         assert_eq!(snapshot.slots[0].id, SLOT_CONNECT_SOURCE);
         assert_eq!(snapshot.slots[0].title, "去接入内容");
         assert_eq!(snapshot.revision, 7);
+    }
+
+    #[test]
+    fn the_input_row_lists_device_inputs_and_only_exists_when_there_are_some() {
+        // V0.2-WIRE §1（QA I1）：`kind = INPUT` 的一行，卡带 `input{deviceId,label}`，动作是
+        // `actuate`（确认走 `select_input`，solver 已认）。
+        let bluray = entry(
+            input_item("i1", "tv-living", "Blu-ray", "hdmi1"),
+            empty_state(),
+        );
+        let tv = entry(
+            input_item("i2", "tv-living", "TV", "hdmi2"),
+            empty_state(),
+        );
+        let movie = entry(item("m1", "Alpha", ItemKind::Movie), empty_state());
+        let snapshot = build(&[bluray, tv, movie], true);
+
+        let row = snapshot
+            .rows
+            .iter()
+            .find(|row| row.id == ROW_INPUT)
+            .expect("input row");
+        assert_eq!(row.kind, RowKind::Input);
+        assert_eq!(row.card_shape, CardShape::Landscape);
+        assert_eq!(row.total, 2);
+        assert_eq!(
+            row.items.iter().map(|card| card.title.as_str()).collect::<Vec<_>>(),
+            vec!["Blu-ray", "TV"],
+            "stable order (title, then id)"
+        );
+        let card = &row.items[0];
+        assert_eq!(card.kind, "inputSource");
+        let input = card.input.as_ref().expect("input ref");
+        assert_eq!(input.device_id, "tv-living");
+        assert_eq!(input.label, "Blu-ray");
+        assert_eq!(card.actions, vec!["actuate".to_owned()]);
+        assert!(
+            card.runnable.is_none(),
+            "an input declares no runnable state - it is not a broken card"
+        );
+        // 「全部」是影视与游戏：输入源有自己那一行，不再混进去。
+        let all = snapshot.rows.iter().find(|row| row.id == ROW_ALL).expect("all row");
+        assert!(all.items.iter().all(|card| card.kind != "inputSource"));
+
+        // 空行不出现：没有 `[[devices]].inputs` 就没有这一行。
+        let snapshot = build(&[entry(item("m1", "Alpha", ItemKind::Movie), empty_state())], true);
+        assert!(snapshot.rows.iter().all(|row| row.kind != RowKind::Input));
+
+        // 「查看全部」拿整行：`GET /v1/items/inputs/children` 走的是同一份成员。
+        let items = vec![
+            entry(input_item("i1", "tv-living", "Blu-ray", "hdmi1"), empty_state()),
+            entry(input_item("i2", "tv-living", "TV", "hdmi2"), empty_state()),
+        ];
+        let entries = row_entries(ROW_INPUT, &items, Utc::now()).expect("the row has entries");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].title, "Blu-ray");
+    }
+
+    #[test]
+    fn the_input_row_sits_between_the_live_rows_and_the_retro_row() {
+        // 位置：直播之后、复古之前（README 写了，QA 按这个找）。
+        let mut channel = item("c1", "CCTV-1", ItemKind::Channel);
+        channel.live = Some(hes_core::LiveInfo {
+            channel_id: "cctv1".to_owned(),
+            number: Some(1),
+            group: Some("News".to_owned()),
+            stream: hes_core::LiveStreamKind::External,
+            programmes: Vec::new(),
+            runnable: RunnableState::Ready,
+        });
+        let mut retro = item("g1", "Sonic", ItemKind::Game);
+        retro.retro = Some(RetroInfo {
+            core: Some("genesis_plus_gx".to_owned()),
+            core_state: RetroState::Ready,
+            bios_state: RetroState::Ready,
+        });
+        let snapshot = build(
+            &[
+                entry(channel, empty_state()),
+                entry(input_item("i1", "tv-living", "HDMI 1", "hdmi1"), empty_state()),
+                entry(retro, empty_state()),
+            ],
+            true,
+        );
+        let ids: Vec<&str> = snapshot.rows.iter().map(|row| row.id.as_str()).collect();
+        let live = ids.iter().position(|id| id.starts_with("live:")).expect("live row");
+        let input = ids.iter().position(|id| *id == ROW_INPUT).expect("input row");
+        let retro = ids.iter().position(|id| *id == ROW_RETRO).expect("retro row");
+        assert!(live < input && input < retro, "{ids:?}");
     }
 
     #[test]
