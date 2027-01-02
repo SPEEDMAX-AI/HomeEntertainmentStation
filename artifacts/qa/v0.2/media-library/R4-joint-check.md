@@ -391,7 +391,7 @@ these tiles are on it** — the sign-off line has to say so.
 | row | what | state on `afd8513` |
 |---|---|---|
 | **#56** | the `查` view-all tile (hardcoded `VIEW_ALL_LABEL` + letter-placeholder draw) | **open on `afd8513`**, but **both halves merged into `dev`** (hub `f5af16b` → `fee16f88`, shell `3f1ec59` → `deb3426a`): label ruled **`All {total}`** (row total), tile is the `va` chevron card. Closing condition now **installed + architect has the shot** — design confirmation is a follow-up, not a re-open |
-| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **code-gated `088a06d`, held on design's `pass`** — root cause: the title's wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles came out 30 units short); the fix uses gpui's `shape_text`. **Re-measured at 1920×1080: does NOT reproduce** — the settled scrolled home (`recheck-1920/02-01-home-scrolled.png`) has every head clear of the cards; the overlap in `13`/`22` is tied to the 1.453 aspect. The gate stays design's `pass` on the code fix |
+| **#57** | scrolled-home row placement overlaps (heads over the previous row's cards) | **the architect re-triaged after the 1920×1080 result — no longer held on design's `pass`** (design told to ignore `57-home-scroll-settled.png`). The row waits on **shell** to pick: **(a)** withdraw as an aspect artefact of the wrong display mode and drop `088a06d`, or **(b)** keep as a robustness fix **only with a deterministic reproduction at a stated non-16:9 mode** (a one-test repro). Manager's preference: **(b)** if shell can reproduce it in one test, else **(a)**. Root cause noted when it was code-gated: the wrap was measured by a shell-side character walk that disagreed with the painted text on Linux (two-line titles 30 units short); the fix uses gpui's `shape_text`. Re-measured at 1920×1080: **does not reproduce** (`recheck-1920/02-01-home-scrolled.png`) |
 | **#58** | podcast cards dead — not actionable (`Confirm::Nothing`: `fire_detail` chimes `edge`, and a tap is dead too) | **open** — the podcast detail screen cannot be captured until it lands |
 | **#55** | drop the Emby `Music` library (env script tuple + VM delete-by-`Id`, R4 #55) | **VM half done on `afd8513`** — `POST /Library/VirtualFolders/Delete {"Id":"5"}` → 204, refresh 204, hub `emby` refresh 202 → `music:albums` **8 → 6** (the six `qa-library-music` albums only), `music:artists` 6, `emby` items **132 → 115**, `all` still 63. The two `Chopin` `C` placeholders are **gone from here on**; the frames taken before it (`03-10` on `95e1daf`, `03-03` here) were with the fixture albums still present. Script half `7aa7af1` **merged** (`3f3f7df0`), not installed |
 | **#53** | artless detail — veil + placeholder poster column (design's `01-04-detail` **fail**) | **not on `afd8513`** — the `04-04-artless-detail.png` re-take shows the veil **is** drawn and the poster column is the empty box; the “no veil” half of `01-04` does not reproduce. `715a1e7` **merged** into `dev` (`3b03ff4b`); closing condition **installed + architect has the shot** |
@@ -431,8 +431,12 @@ commits**, the ten on `3a07bf3` (#55, #56 hub, #56 shell, #53, #60b, #59, #58, #
 `3a07bf3`, #64 mocks) **plus #66 `0db9456` → `a3d166a`** (only `apps/desktop/vm/**` +
 `apps/hub/deploy/README.md`, no product code — hence no install). **`待合`: #62 `dedd6c9` gated on
 code** (detail title wraps, children rows one line + ellipsis via `min_w(0)`/`truncate`).
-**#57 `088a06d` is code-gated and held on design's `pass`, not merged** — the podcast-detail and
-scrolled-home re-takes need a build that carries it. **#67 is withdrawn** (architect's `48498990`).
+**#57 `088a06d` is no longer held on design's `pass`** — re-triaged after the 1920×1080 result, it waits on
+**shell** to withdraw it as an aspect artefact (option a: drop `088a06d`) or to keep it as a robustness
+fix with a deterministic reproduction at a stated non-16:9 mode (option b; manager prefers it if a
+one-test repro exists). **The only row held on design now is #62.** The podcast-detail and
+scrolled-home re-takes need a build that carries whatever shell decides. **#67 is withdrawn**
+(architect's `48498990`).
 `vm-qa` stays on `afd8513` and the table above is the slate for that build.
 
 **Expected on the next install, not a new defect**: the photo album will read `actions: ["open"]`
