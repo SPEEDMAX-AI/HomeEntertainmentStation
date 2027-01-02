@@ -212,9 +212,13 @@ are byte-identical copies of the podcast-episode dialog, `15-14`/`16-15` are pod
 `06-05` is a plugin tab view and `07-06` is a movie detail — so the poster wall, series detail +
 episodes, podcast episode list, photo album detail, photo rows, live + EPG, games row and settings
 need a re-shoot on this build — and the rule recorded is that a sign-off line may only claim frames
-that exist and are what their name says; earlier-build frames do not carry over. **#78** was opened
-from the `09-08` observation (an action-less detail draws no focus ring — shell lands focus on the
-next real control; hub is asked whether a music album should advertise `play`). `origin/dev`
-`97d609ed`: **R6 #3’s design frame half `5e01529` is in `待合`** (new frame `64-films-series-rows` with
-no `viewAll`, `50-live-rows` cap, `ROW-TITLES.md`; `export.mjs` 68/68 identical — **the frame count is
-now 68**); hub’s half of R6 #3 is awaited, no device change yet.
+that exist and are what their name say; earlier-build frames do not carry over. **The re-shoot is in
+`recheck2-c580cc5/`** (eight frames, distinct hashes, each opened): games row, live + EPG detail,
+series detail + episode list, poster wall, podcast episode list, photo album detail, photo rows,
+settings — the eight mislabelled files were removed from `signoff-c580cc5/`. The complete per-screen
+line is `R4-joint-check.md` §0f: 15 screens clean, `#61` closed on `02-01`/`03-02`, open on the build
+= **#76** caption scrim, **#77** photo year, **#78** no focus ring on an action-less detail, the
+phase-2 **photo view**, and **#75** unit-verified only. `origin/dev` `e79d5dee`: R6 #3’s design frame
+half `5e01529` **merged** (frame count **68**; hub’s half awaited), **#76 shell half `dce356f` gated
+on code and held on design’s pass**, **#78 fix `bd99266f`** out with design to rule on a ringed `Back`
+chip.
