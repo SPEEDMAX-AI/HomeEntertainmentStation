@@ -26,9 +26,10 @@ The parent QA thread keeps the criteria set, the evidence and the §0 table.
 | remote-library scripts | `qa/v02/r/{r1_check.py, r2_play.py, r4_progress.py, r5_r4_jellyfin.py, seed-remote-source.sh}` |
 | SSH / keys / screenshots | `qa/v01/vmssh.py` (`HES_VM_HOST/PORT/USER/PASSWORD`), `qa/v01/uiwalk.py --out <dir> shot:<name> key:<code>:<sec> …` |
 | VM facts | Arch VM, `127.0.0.1:2222`, user `arch`; binaries `~/.local/bin/hes-hub`,`hes-shell`; config `~/.config/hes/hub.toml`; data `~/.local/share/hes/{hub.db,lock.json,appearance.json,plugins/}`; user units `hes-hub.service`,`hes-shell.service` |
-| testbeds | Emby 4.10 `:8096` (`emby-server.service`), Jellyfin 12.4 `:8097` (`jellyfin.service`), both scan `~/hes-fixtures/media` — `apps/hub/deploy/testbeds/README.md` |
+| testbeds | Emby 4.10 `:8096` (`emby-server.service`), Jellyfin 12.4 `:8097` (`jellyfin.service`), both scan `~/hes-fixtures/media` — `apps/hub/deploy/testbeds/README.md`; **maintaining them is the release line's job now** (it left the environment line) |
 | credentials for testbeds | `~/.config/hes-testbeds.env` + systemd drop-in `~/.config/systemd/user/hes-hub.service.d/10-testbeds-env.conf` (`hub.toml` references `${VAR}` only) |
 | GTV AVD | `emulator` on the VM + `adb -s emulator-5554 forward tcp:8788 tcp:8787`; token = `adb -s emulator-5554 shell settings get global watching_api_token`; `hub.toml` gets `[[devices]] id="tv-avd" kind="android-tv" url="http://127.0.0.1:8788" token="${HES_TV_AVD_TOKEN}"` |
+| thread names → ids | **always read `docs/architecture/LINE-OWNERS.md`** — do not copy an id out of an old message (one that circulated on 2027-01-02 was rejected as a thread that does not exist) |
 
 ## 2. The pipeline, per round
 
@@ -41,16 +42,25 @@ The parent QA thread keeps the criteria set, the evidence and the §0 table.
    otherwise cargo reuses stale rlibs and stamps the new `HES_COMMIT` on a binary that was not
    built from those sources (`apps/hub/deploy/README.md` §4, commit `8f390e1`).
 3. **Back up the hub state** before touching it: stop `hes-hub`, keep
-   `~/.local/share/hes/hub.db` as `~/hub.db.before-<tag>` (plus `lock.json`, `appearance.json` if
-   this round touches lock or appearance— at `~/.local/share/hes/`). Keep `hub.toml` untouched.
+   `~/.local/share/hes/hub.db` as `~/hub.db.before-<short-sha-of-what-was-installed>` (plus
+   `lock.json`, `appearance.json` if this round touches lock or appearance — at
+   `~/.local/share/hes/`). Keep `hub.toml` untouched. Note on disk (2027-01-02):
+   `~/.local/share/hes/hub.db.bak-e43902e` (+`-shm`/`-wal`) and `~/hub.db.before-o13-restore` exist,
+   **there is no `before-9dde30e`** — the `e43902e` round wrote its backup in a different place.
+   Use the `~/hub.db.before-<sha>` form from now on so the rollback point is where the next
+   round looks for it.
 4. **Install + restart**: `install -Dm755 <bin> ~/.local/bin/hes-hub|hes-shell`,
    `systemctl --user restart hes-hub.service hes-shell.service`.
 5. **Read back the two `commit=` lines and report them** (that is the round's stamp):
-   `journalctl --user -u hes-hub -n 20 | grep '^hub:start'` → `hub:start t=0 commit=<sha>`;
-   `journalctl --user -u hes-shell -n 50 | grep '^shell:first_frame'` → `shell:first_frame … commit=<sha>`.
+   `journalctl --user -u hes-hub -n 20 | grep -F 'hub:start'` → `hub:start t=0 commit=<sha>`;
+   `journalctl --user -u hes-shell -n 50 | grep -F 'shell:first_frame'` → `shell:first_frame … commit=<sha>`.
+   **Do not anchor with `^`**: journalctl prefixes every line with `Jan 02 04:04:33 archlinux
+   hes-hub[511]: `, so `grep '^hub:start'` matches nothing and looks like a missing stamp.
    No line = `blocked` for every criterion in that round (`build-commits` precondition).
-6. **Run the criteria**: the headless set first (`python3 qa/v02/api/run.py` — no VM needed, already
-   merged in `dev`), then the VM window (`qa/v02/api/VM-ONLY.md` lists what only the VM can judge).
+6. **Run the criteria**: the headless set first (`python3 qa/v02/api/run.py` — no VM needed, but it
+   must be on the branch you build from: it currently lives only on **`qa/v0.2-acceptance`** and
+   needs an approved merge into `dev` before a clean `dev` tip has it), then the VM window
+   (`qa/v02/api/VM-ONLY.md` lists what only the VM can judge).
    Evidence + verdicts go to `artifacts/qa/v0.2/<ID>/` and into `docs/qa/v0.2-acceptance.md` §0.
 7. **Leave the VM clean**: no mpv, `/v1/sessions` empty, no stray `live`/`emby-dead` sources, `Sample`
    progress where the run left it (write what you left in the README), `~/hes-fixtures/media/.cache`
@@ -58,34 +68,49 @@ The parent QA thread keeps the criteria set, the evidence and the §0 table.
 
 ## 3. Lock baseline (K group)
 
-- K1 expects a fresh state: `~/.local/share/hes/lock.json` **absent** (or `enabled:false`), hub restarted
-  after deleting it. Record whether you deleted it — K2/K3/K5 then start from there.
+- K1 expects a fresh state: `~/.local/share/hes/lock.json` **absent** (or `enabled:false` **and**
+  `pinSet:false`), hub restarted after deleting it. Record whether you deleted it — K2/K3/K5 then
+  start from there. On 2027-01-02 the file existed with `enabled:false, pinSet:true`.
 - Never leave a PIN set and the lock enabled when you hand the VM back: the next round's shell would come
   up behind a PIN screen. If you set one, delete `lock.json` and restart the hub at the end.
 
-## 4. State on the VM when this page was written (2027-01-02, last touch by the parent QA thread)
+## 4. State on the VM (re-checked 2027-01-02 by the release line — this supersedes the parent's first pass)
 
-- Build installed **then**: hub `e43902e` + shell `e43902e` (both lines read from the journal).
-  `dev` is far ahead of that; treat the numbers above as history, not as the current state.
-- Sources at last check: **`movies` only** (other sources created during a run were `DELETE`d), plus the
-  devices `inputs:self` / `android-tv:tv-avd` when the AVD was up. `~/hes-fixtures/media/live` is
-  seeded only while the L group runs.
-- `/v1/home` at last check: `continue` 1, `all` total 13 (6 films + `series Blender Shorts` + 4 episodes
-  + `Sample`); no mpv, no sessions; `.cache` removed (~8.5 GB free on `/home`).
-- Still open from the last round: **K1–K8** (lock group; rebuild needed), **L3/L4/L5** (need the shell +
-  the live row), **R group** against Emby `:8096` (Emby is up and scans the fixtures; `series`/`episode`
-  in Emby is `criteria-tbd`, use the local `library_kind=series` source instead — that is W5), **G group**
-  (needs `[[devices]]` + the AVD forward), **W1–W5** (poster wall / detail page).
-- **`vm-qa` is currently shut down** (`LINE-OWNERS.md` D15). Start it from the golden overlay before a window;
-  `run-vm.ps1` parameters belong to the environment line.
+- Installed: **hub `9dde30e` + shell `9dde30e`** (`hub:start t=0 commit=9dde30e` at 04:04:33Z,
+  `shell:first_frame t=2317 commit=9dde30e` at 04:04:40Z), not `e43902e` as an earlier version of
+  this page said. Both units active; `/v1/health` `{ok:true, revision:62}`, `/v1/sessions` empty,
+  no mpv. `9dde30e..fe0d495` touches only `apps/hub/deploy/dev/**` + docs/artifacts — the installed
+  product code already matches the `dev` tip, which is why nothing had to be reinstalled.
+- Unmerged into `dev` at that moment: `gpui-shell-v01` @ `2d271eb` (F-41 + O-17, `apps/shell/**`)
+  and `qa/v0.2-acceptance` @ `6b0462e` (this criteria set + handover, docs only).
+- Sources: **8**, not “movies only” — `movies` 13, two `live` sources (`src_05a184e1` 25,
+  `src_c1e6a460` 2), `emby` **error** 43, `jellyfin` **error** 43, `inputs:self` 2,
+  `android-tv:tv-avd` **error** 11, `steam` 4. Clean them up before a round that needs a quiet
+  home screen.
+- **Testbeds are down** (no `emby-server`/`jellyfin` user units; 8096/8097 refused) — that is why
+  `emby`/`jellyfin` are in `error`. Maintaining them is now the release line's job (it used to be
+  the environment line's).
+- **AVD is down** (no `emulator` on PATH, `adb devices` empty, 8788 refused). AVD definitions
+  `google_tv_1080p` and `gtv2` exist.
+- **`lock.json` exists with `pinSet:true, enabled:false`** → not the fresh state `K1` expects.
+  Delete it and restart the hub before the K group (§3).
+- **Disk is tight**: `/home` 34 G used, **6.0 G free (85 %)** — a release build of hub + shell needs
+  watching (and the old `~/hes-fixtures/media/.cache` when a fetch runs).
+- Not a defect: `~/media` is a **symlink** to `~/hes-fixtures/media`, so `hub.toml`'s
+  `/home/arch/media/...` root is the same one tree (`find -type f` does not descend a symlink root —
+  that is find, not the VM).
+- Still open: **K1–K8** (lock group, see `lock.json` above), **L3/L4/L5**, **R group** (start the
+  testbeds first; `series`/`episode` inside Emby is `criteria-tbd` — use the local
+  `library_kind=series` source, that is W5), **G group** (AVD-in-VM + `[[devices]]` + forward),
+  **W1–W5**.
 
 **Three commands to re-establish reality before you believe any of the above**:
 
 ```sh
-python qa/v01/vmssh.py -   # then paste:
-# journalctl --user -u hes-hub -n 40 | grep -E '^hub:(start|ready)'
-# journalctl --user -u hes-shell -n 80 | grep -E '^shell:first_frame'
-# curl -s 127.0.0.1:8787/v1/health; curl -s 127.0.0.1:8787/v1/sources; curl -s 127.0.0.1:8787/v1/home | head -c 400
+python qa/v01/vmssh.py -   # then paste (no `^` anchors: journalctl prefixes every line):
+# journalctl --user -u hes-hub -n 40   | grep -F 'hub:start'
+# journalctl --user -u hes-shell -n 80 | grep -F 'shell:first_frame'
+# curl -s 127.0.0.1:8787/v1/health; curl -s 127.0.0.1:8787/v1/sources | head -c 800
 ```
 
 ## 5. Coming from the environment line (do not rediscover it)
@@ -100,6 +125,11 @@ What is already known from them, in `apps/hub/deploy/`:
 - `systemd/hes-hub.service`, `systemd/hes-shell.service` (`Environment=DISPLAY=:1`, `WAYLAND_DISPLAY=wayland-0`,
   `KillMode=process` on the hub so a playing film survives a restart);
 - host-side VM lifecycle (`run-vm.ps1` and friends) is theirs; ask them for a window/open-and-rollback.
+
+Since `fe0d495` the environment line keeps **only** the VM pool (golden/overlay, start/stop, rollback),
+capacity and the dev container image: starting `vm-qa` is still theirs, but **installing into it,
+AVD-in-VM and the Emby/Jellyfin testbeds are the release line's** — do not expect them to fix a
+testbed or an AVD any more.
 
 ## 6. Rules that repeatedly cost time
 
