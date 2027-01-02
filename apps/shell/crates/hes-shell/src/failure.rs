@@ -6,7 +6,24 @@
 //! the hub's own words go on screen; the generic sentence is only for a failure that carried no
 //! message at all (the hub being unreachable, or a 5xx).
 
-use hes_client::{ClientError, HubApiError};
+use hes_client::{ClientError, HubApiError, ItemRef};
+
+/// R4 #61: a single photo is a detail page whose confirm has nothing to send - the hub offered no
+/// action and marked the item `runnable: {ok: false, reasonCode: "unsupported-format"}`. That is
+/// the same dialog the 409 path draws (FAILURE-COPY.md), in the shell because there is no request
+/// to make; the item's title goes in the body the way the hub words a refusal.
+pub fn unsupported_format_copy(item: &ItemRef) -> Option<(String, String)> {
+    let runnable = item.runnable.as_ref()?;
+    if runnable.ok || runnable.reason_code.as_deref() != Some(hes_client::reason::UNSUPPORTED_FORMAT) {
+        return None;
+    }
+    let title = item.title.trim();
+    let title = if title.is_empty() { "this item" } else { title };
+    Some((
+        "Can’t play this file".to_string(),
+        format!("{title} uses a format this box can’t play."),
+    ))
+}
 
 /// Codes whose `message` is a sentence written **for the screen** (FAILURE-COPY.md: the shell shows
 /// the hub's words and never writes its own for a code the table does not name).
@@ -62,6 +79,56 @@ mod tests {
             title: title.map(str::to_string),
             body: body.map(str::to_string),
         })
+    }
+
+    fn item(title: &str, runnable: Option<hes_client::Runnable>) -> ItemRef {
+        ItemRef {
+            id: "item-1".into(),
+            kind: "photo".into(),
+            title: title.into(),
+            source_id: "folder".into(),
+            subtitle: None,
+            canonical_id: None,
+            related_ids: Vec::new(),
+            artwork: None,
+            badges: Vec::new(),
+            progress: None,
+            runnable,
+            actions: Vec::new(),
+            live: None,
+            retro: None,
+            input: None,
+            meta: None,
+        }
+    }
+
+    #[test]
+    fn an_unsupported_format_item_shows_the_format_dialog_and_nothing_else_does() {
+        // R4 #61: a single photo has no action and keeps `runnable.unsupported-format`, so the
+        // detail page's confirm has nothing to send - it now shows the F-39 dialog the 409 path
+        // draws instead of returning in silence.
+        let unsupported = hes_client::Runnable {
+            ok: false,
+            reason_code: Some(hes_client::reason::UNSUPPORTED_FORMAT.into()),
+            reason: Some("image/jpeg is not playable".into()),
+        };
+        assert_eq!(
+            unsupported_format_copy(&item("Night market", Some(unsupported))),
+            Some((
+                "Can’t play this file".to_string(),
+                "Night market uses a format this box can’t play.".to_string()
+            ))
+        );
+        // A runnable item, another reason token, or no `runnable` at all is not this dialog.
+        let runnable = hes_client::Runnable { ok: true, reason_code: None, reason: None };
+        assert_eq!(unsupported_format_copy(&item("Night market", Some(runnable))), None);
+        let offline = hes_client::Runnable {
+            ok: false,
+            reason_code: Some(hes_client::reason::OFFLINE.into()),
+            reason: None,
+        };
+        assert_eq!(unsupported_format_copy(&item("Night market", Some(offline))), None);
+        assert_eq!(unsupported_format_copy(&item("Night market", None)), None);
     }
 
     #[test]
