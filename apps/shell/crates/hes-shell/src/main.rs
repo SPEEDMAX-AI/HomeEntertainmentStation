@@ -18,7 +18,7 @@ use gpui::{
     Animation, AnimationExt, AnyElement, App, AppContext, Context, Div, ElementId, FontWeight,
     FocusHandle, KeyDownEvent, KeyUpEvent, Render, SpringAnimation, SpringConfig, Window,
     WindowBackgroundAppearance, WindowBounds,
-    WindowOptions, div, prelude::*, px, rgb, rgba, size,
+    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
 
@@ -2342,7 +2342,7 @@ impl Shell {
             .flex_1()
             .flex()
             .flex_col()
-            .gap(u.px(16.0))
+            .gap(u.px(metrics::DETAIL_COLUMN_GAP))
             .px(u.px(metrics::SCREEN_PAD_X));
         // The main button first, wearing the focus when `focus == 0`.
         let primary = detail
@@ -2436,8 +2436,10 @@ impl Shell {
         }
         // P0-2: the Play button is the compact inline `.btn` of the mock - a flex column
         // stretches its children, which is what drew the full-width red bar. It sits in a
-        // plain row of its own and keeps its content width.
-        column = column.child(div().flex().child(button));
+        // plain row of its own and keeps its content width. R4 #38: the row carries the rest of
+        // the mock's `.actions { margin-top: 24px }`, which is also what lifts the button's 12 px
+        // focus bracket clear of the line above.
+        column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
         // Designer `21`: the seasons come first - the hub's own titles, never built from an index -
         // and the episode list under them. The list is read-only: nobody can focus into it, and the
         // episode being watched carries its progress bar. A film has no seasons at all, so the
@@ -3354,6 +3356,28 @@ impl Render for Shell {
                     .size_full()
                     .bg(rgba(
                         0x000000u32 | ((appearance::LOCK_VEIL_ALPHA * 255.0) as u32),
+                    )),
+            )
+        } else {
+            root
+        };
+        // R4 #38: the detail page carries its own veil, the way mock `media.css .screen.backdrop`
+        // does - a vertical gradient of the theme's `--bg` over the artwork, 58 % at the top to
+        // 94 % at the bottom. Without it the synopsis, the meta line and the hint are written
+        // straight on the wallpaper, which over the bright default Mosaic is unreadable. Only the
+        // detail page gets it: it is what the mock puts on that one screen.
+        let root = if self.lock.is_none() && matches!(self.page, Page::Detail { .. }) {
+            let veil = |alpha: f32| rgba((tokens.background << 8) | ((alpha * 255.0) as u32));
+            root.child(
+                div()
+                    .absolute()
+                    .top(px(0.0))
+                    .left(px(0.0))
+                    .size_full()
+                    .bg(linear_gradient(
+                        180.0,
+                        linear_color_stop(veil(appearance::DETAIL_VEIL_TOP_ALPHA), 0.0),
+                        linear_color_stop(veil(appearance::DETAIL_VEIL_BOTTOM_ALPHA), 1.0),
                     )),
             )
         } else {

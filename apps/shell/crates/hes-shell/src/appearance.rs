@@ -28,6 +28,14 @@ pub const LOCK_VEIL_ALPHA: f32 = 0.92;
 /// over a bright wallpaper too.
 pub const TOP_BAR_VEIL_ALPHA: f32 = 0.80;
 
+/// R4 #38: `media.css .screen.backdrop` veils the detail page's artwork with a gradient of
+/// `--bg` - `color-mix(--bg 58%, transparent)` at the top, 76 % at 46 %, 94 % at the bottom.
+/// `linear_gradient` takes two stops, and interpolating the two ends puts that middle stop at
+/// 74.6 %, within 1.5 % of the CSS - which is why the shell writes the veil as its two ends and
+/// not as the CSS's three stops.
+pub const DETAIL_VEIL_TOP_ALPHA: f32 = 0.58;
+pub const DETAIL_VEIL_BOTTOM_ALPHA: f32 = 0.94;
+
 /// Theme-dependent tokens: colours as `0xRRGGBB` with an alpha field where the design system
 /// makes a colour translucent, radii and box geometry in 1080p design units.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -334,6 +342,13 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const KIND_SIZE: f32 = 18.0;
 
     // 详情页的简介（`media.css` `.detail-overview`）
+    /// The detail column's own gap between title, meta line, synopsis, Play row and seasons.
+    pub const DETAIL_COLUMN_GAP: f32 = 16.0;
+    /// The mock's `.actions { margin-top: 24px }`; the detail column already gaps
+    /// `DETAIL_COLUMN_GAP` between its children, so the Play row carries the other 8. It is also
+    /// what keeps the 12 px focus bracket (`BRACKET_INSET_LG`) of the Play button off the line
+    /// above it.
+    pub const DETAIL_PLAY_MT: f32 = 8.0;
     /// R4 #37: 26 px, `line-height: 1.5` (39), `max-width: 860px`, `--ink-2`. The row's prose said
     /// "condensed serif, line-height 24 px"; `media.css` is what that prose was reading from, and
     /// the CSS says 26 px on a 1.5 line - so 39 is the line box, not 24.
@@ -705,5 +720,23 @@ mod tests {
             metrics::DETAIL_OVERVIEW_SIZE * 1.5
         );
         assert_eq!(metrics::DETAIL_OVERVIEW_MAX_W, 860.0);
+    }
+
+    #[test]
+    fn the_detail_veil_runs_from_media_css_58_to_94_and_clears_the_play_bracket() {
+        // R4 #38: `.screen.backdrop`'s veil is `--bg` 58 % at the top and 94 % at the bottom, and
+        // its middle stop (76 % at 46 %) is what a two-stop gpui gradient interpolates to.
+        assert_eq!(DETAIL_VEIL_TOP_ALPHA, 0.58);
+        assert_eq!(DETAIL_VEIL_BOTTOM_ALPHA, 0.94);
+        let middle = DETAIL_VEIL_TOP_ALPHA + (DETAIL_VEIL_BOTTOM_ALPHA - DETAIL_VEIL_TOP_ALPHA) * 0.46;
+        assert!((middle - 0.76).abs() < 0.02, "middle stop is {middle}, CSS says 0.76");
+        // The Play row carries `.actions { margin-top: 24px }` over the column's own gap, and the
+        // 12 px bracket must land above the line that precedes it, not on it.
+        let mock_actions_mt = 24.0;
+        assert_eq!(metrics::DETAIL_PLAY_MT + metrics::DETAIL_COLUMN_GAP, mock_actions_mt);
+        assert!(
+            mock_actions_mt > metrics::BRACKET_INSET_LG,
+            "the Play bracket would land on the line above"
+        );
     }
 }
