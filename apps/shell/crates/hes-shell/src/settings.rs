@@ -225,6 +225,7 @@ mod tests {
             state,
             last_scan_at: None,
             item_count: count,
+            error: None,
         }
     }
 
