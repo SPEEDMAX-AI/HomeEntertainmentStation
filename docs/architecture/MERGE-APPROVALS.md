@@ -106,6 +106,16 @@
 - **W1 / W3 / W4 的 `viewAll` 重测不进 VM**（管理器口径，2027-01-02）：它们是 UI/API 层检查（卡片几何、`shell:focus`、`viewAll` 入口、行滚动），dev 容器有 Xvfb 1920×1080 + 宿主 GPU + 截图；**发版线在 dev 容器里构出六笔 R3 build 并在那里重测**（F-36/F-37 靠这次重测收口，不靠分支）。**重测记录必须带两样东西：页面标识（截图或 `shell:focus kind=` 证明在墙页而不是 `plugin`）+ 容器所跑 build 的 sha**；缺任一项就记 `unproven`，不记 `pass`。**`3ffd4bc` 的 W1 `fail` 保留，容器读数是第二份读数、不覆盖它；两份读数互不引用为对方的覆盖**。**下一束 VM 窗口只剩整机项**（L5 + 整机类；`vm-qa` 规则 10 照旧）。
 - **分区（首窗 3b 已完成）**：**A = R3 修复项（下窗：装 R3 build + QA 在真海报墙上经 `viewAll` 重测 W1/W3/W4）** → **B = L5 / S4 / S5（must-run；L5 已在 3b pass）** → **C = G3–G5 壳侧半（G4 壳半已 pass）**；**S2 照原记录**。**L5 夹具由 Linux VM 线交给 QA 线（只一份）**。
 
+## R4 — v0.2 之后的第一批（bug-fix mode 照旧；不挡 v0.2 收口）
+
+**基线**：`origin/dev` = `f0c227e`（+ `ec5b5ac` 合并后的 tip）。每条一个缺陷一个 commit，发版线按表内顺序合。
+
+| # | 分支 | sha | 改了什么 | 守门 |
+| --- | --- | --- | --- | --- |
+| 1 | `origin/fix/dev-image-xdotool-commit-stamp`（**环境线**） | **`8f2a7d3`** | dev 容器两件事：① 镜像加 **`xdotool`**（容器重测要的键注入/windowminimize；镜像 5618.9 → 5619.3 MiB，+0.4 MiB）；② **`HES_COMMIT` 带进 `run-dev.sh up/shell/check/logs`**（`up` 打印 `commit: …`，**dirty tree 大声警告**），`check.sh` 打印 commit 并回显 hub 自己的 `hub:start` 行；附带修：`check.sh` 不再因 debug 二进制存在就跳过 `cargo build -p hes-hub`（之前因此留着 `commit=unknown`；`build.rs` 有 `rerun-if-env-changed=HES_COMMIT`） | 单笔、只 `apps/hub/deploy/dev/{Dockerfile,run-dev.sh,check.sh,README.md}`（+39/-7）；试合无冲突；**不动 Rust**；环境线实测：重建镜像后 `commit: 8fbf0d9` + `hub:start t=0 commit=8fbf0d9` + hub/shell 测试 + `run.py` **25/25** exit 0（`--skip-cargo` 复跑同样带 commit）；**不用重装 `vm-qa`** |
+
+**由来**：fork 那次读数 `commit=unknown`（见 1e 的 caveat）与容器缺 `xdotool` 就是这两条的例子；**它们不挡 v0.2 收口**。环境线另有进行中的 `feat/deploy-fast-install`（容器引导/部署提速），属它自己的独立工作流，未到可审状态。
+
 ## 格式（以后每一轮照此）
 
 - **R*n* — 标题**：基线 sha、表（# / 分支 / sha / 改了什么 / 守门）、绿门结果、还欠什么。
