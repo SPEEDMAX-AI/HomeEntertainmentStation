@@ -1,0 +1,8 @@
+== /v1/apps: {"apps": []}
+   any icon: False
+== /v1/home item kinds: ['album', 'episode', 'live', 'movie', 'photo', 'series']
+   has INPUT row: False
+== input: HDMI 1 | actions: ['actuate'] | input: {"deviceId": "self", "label": "HDMI 1"}
+   plan: 200 {"target": "self", "op": "select_input", "params": {"inputId": "hdmi1", "label": "HDMI 1", "strategy": "native"}} | session: None | ui: {"hint": null, "focus": null}
+== input: HDMI 2 | actions: ['actuate'] | input: {"deviceId": "self", "label": "HDMI 2"}
+   plan: 200 {"target": "self", "op": "select_input", "params": {"inputId": "hdmi2", "label": "HDMI 2", "strategy": "system_picker"}} | session: None | ui: {"hint": "Pick the input on the TV.", "focus": null}
