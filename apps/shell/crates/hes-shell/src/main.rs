@@ -243,7 +243,6 @@ fn spawn_poller(client: Arc<HubClient>, inbox: Arc<Mutex<Vec<Msg>>>, dirty: Arc<
 /// on press; Start and Guide wait, so a long press becomes Home instead of firing Menu first
 /// (D5: Start short = Menu, Start/Guide long = Home).
 fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
-    use gilrs::EventType;
     std::thread::spawn(move || {
         let Ok(mut gilrs) = gilrs::Gilrs::new() else {
             return;
@@ -253,42 +252,44 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
         // V0.2-MERGE: holding a direction repeats it (320 ms, then every 200 ms).
         let origin = Instant::now();
         let mut repeat = keymap::Repeat::new();
+        // The D-pad of a pad that reports it as a hat axis (`ABS_HAT0X`/`ABS_HAT0Y`); the edge
+        // state lives here so a position turns into the same press / release a button gives.
+        let mut hat = keymap::Hat::default();
         let now_ms = |origin: Instant| origin.elapsed().as_millis() as u32;
         loop {
             while let Some(event) = gilrs.next_event() {
-                let button = match event.event {
-                    EventType::ButtonPressed(button, _) => Some((button, true)),
-                    EventType::ButtonReleased(button, _) => Some((button, false)),
-                    _ => None,
-                };
-                let Some((button, pressed)) = button else { continue };
-                let Some(key) = map_button(button) else { continue };
-                if pressed {
-                    let waits = matches!(key, PadKey::Start | PadKey::Guide);
-                    held.push((key, Instant::now(), false));
-                    if !waits {
-                        if let Some(PadCommand::Nav(step)) = keymap::pad_command(key, 0) {
-                            repeat.press(key, now_ms(origin));
-                            push(&inbox, Msg::Input(Control::Nav(step)));
-                        } else if key == PadKey::Confirm {
-                            // Designer `OK_LONG_PRESS = 600 ms`: like the keyboard's OK, the pad's A
-                            // decides on release - held past the threshold it is the detail page.
-                        } else if key == PadKey::Back {
-                            push(&inbox, Msg::Input(Control::Back));
+                // One gilrs event can be several edges (a hat rolling from left to right), and a
+                // hat axis arrives as an axis event, not as a button - `pad_edges` accepts both.
+                for (key, pressed) in keymap::pad_edges(event.event, &mut hat) {
+                    if pressed {
+                        let waits = matches!(key, PadKey::Start | PadKey::Guide);
+                        held.push((key, Instant::now(), false));
+                        if !waits {
+                            if let Some(PadCommand::Nav(step)) = keymap::pad_command(key, 0) {
+                                repeat.press(key, now_ms(origin));
+                                push(&inbox, Msg::Input(Control::Nav(step)));
+                            } else if key == PadKey::Confirm {
+                                // Designer `OK_LONG_PRESS = 600 ms`: like the keyboard's OK, the pad's A
+                                // decides on release - held past the threshold it is the detail page.
+                            } else if key == PadKey::Back {
+                                push(&inbox, Msg::Input(Control::Back));
+                            }
                         }
-                    }
-                } else if let Some(position) = held.iter().position(|(held_key, _, _)| *held_key == key) {
-                    let (_, since, fired) = held.remove(position);
-                    repeat.release(key);
-                    let hold_ms = since.elapsed().as_millis() as u32;
-                    if !fired {
-                        if key == PadKey::Confirm {
-                            // Let go before the threshold: the ordinary confirm, exactly as before.
-                            push(&inbox, Msg::Input(Control::Confirm));
-                        } else if let Some(PadCommand::Global(command)) =
-                            keymap::pad_command(key, hold_ms)
-                        {
-                            push(&inbox, Msg::Input(control_for(command)));
+                    } else if let Some(position) =
+                        held.iter().position(|(held_key, _, _)| *held_key == key)
+                    {
+                        let (_, since, fired) = held.remove(position);
+                        repeat.release(key);
+                        let hold_ms = since.elapsed().as_millis() as u32;
+                        if !fired {
+                            if key == PadKey::Confirm {
+                                // Let go before the threshold: the ordinary confirm, exactly as before.
+                                push(&inbox, Msg::Input(Control::Confirm));
+                            } else if let Some(PadCommand::Global(command)) =
+                                keymap::pad_command(key, hold_ms)
+                            {
+                                push(&inbox, Msg::Input(control_for(command)));
+                            }
                         }
                     }
                 }
@@ -321,22 +322,6 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
             std::thread::sleep(Duration::from_millis(16));
         }
     });
-}
-
-fn map_button(button: gilrs::Button) -> Option<PadKey> {
-    use gilrs::Button;
-    match button {
-        Button::DPadUp => Some(PadKey::Up),
-        Button::DPadDown => Some(PadKey::Down),
-        Button::DPadLeft => Some(PadKey::Left),
-        Button::DPadRight => Some(PadKey::Right),
-        Button::South => Some(PadKey::Confirm),
-        Button::East => Some(PadKey::Back),
-        Button::Start => Some(PadKey::Start),
-        // gilrs names the Guide / home button `Mode`.
-        Button::Mode => Some(PadKey::Guide),
-        _ => None,
-    }
 }
 
 fn control_for(command: Command) -> Control {
@@ -411,6 +396,10 @@ struct Shell {
     /// 12.0·15: the quick menu overlay. `None` = closed; the home's focus is untouched while it
     /// is open, so closing it returns the user where they were.
     menu: Option<hes_shell::menu::QuickMenu>,
+    /// Designer `52` / V0.2-WIRE §4: the live source that stopped answering, as the hub worded it
+    /// (source id + `title` / `body` / `action`). `None` = no dialog. It is an overlay over the
+    /// live surface being opened, so the page underneath and the focus stay where they were.
+    live_error: Option<(String, hes_client::SourceError)>,
     /// V0.2: the control bar over playback. `None` = hidden; `Some(until)` also expires 5 s after
     /// the last key (V0.2-WIRE §2).
     control_bar: Option<Instant>,
@@ -533,6 +522,7 @@ impl Shell {
             search_results: None,
             search_pending: false,
             menu: None,
+        live_error: None,
             control_bar: None,
             edge_muted: false,
             lock: None,
@@ -821,6 +811,11 @@ impl Shell {
                 self.snapshot = Some(snapshot);
                 self.online = true;
                 self.decided = true;
+                // Designer `52`: the dialog reads the live source's state from `GET /v1/sources`, so
+                // ask for it as soon as the home is up - not only when screen 07 is opened.
+                if !self.sources_loaded {
+                    self.load_sources();
+                }
                 // A new home snapshot after a play plan means the session ended.
                 self.playing = None;
                 self.request_artwork();
@@ -912,6 +907,11 @@ impl Shell {
                 // v0.1 has no "off" state: a removed source is not in the list (WIRE §7).
                 self.sources = hes_shell::settings::listed_sources(&sources.sources);
                 self.sources_loaded = true;
+                // The answer may be the first word that the live source is down, so re-check
+                // whenever a live surface is what the user is looking at.
+                if self.on_live_surface() {
+                    self.raise_live_error();
+                }
             }
             Msg::Candidates(candidates) => self.candidates = Some(candidates.candidates),
             Msg::PluginView(view) => self.plugin_view = Some(view),
@@ -1078,6 +1078,12 @@ impl Shell {
         // V0.2 playback: while a session is running the controls belong to the control bar.
         if self.playing.is_some() {
             self.apply_playback_control(control);
+            return;
+        }
+        // Designer `52` / V0.2-WIRE §4: the dialog takes the keys while it is up. `OK` tries the
+        // source again, `Back` closes it; the page underneath never moves.
+        if self.live_error.is_some() {
+            self.apply_live_error_control(control);
             return;
         }
         // 12.0·15: the quick menu is an overlay - it takes everything while it is open and leaves
@@ -1804,6 +1810,9 @@ impl Shell {
                     return;
                 }
                 self.playing_live = self.live_channel(&item);
+                if self.playing_live.is_some() {
+                    self.raise_live_error();
+                }
                 timeline::emit(&self.timeline.action_sent(&item));
                 let client = self.client.clone();
                 let inbox = self.inbox.clone();
@@ -1874,7 +1883,69 @@ impl Shell {
             visible.map(|visible| visible.kind),
             Some(hes_client::RowKind::Discovery)
         );
+        // Designer `52`: opening a live row's channels is one of the three moments the dialog is
+        // due (the other two are opening the group page from playback). Channels from the last
+        // scan stay playable, so the page still loads underneath.
+        if matches!(visible.map(|visible| visible.kind), Some(hes_client::RowKind::Live)) {
+            self.raise_live_error();
+        }
         self.load_children(row, title, meta, wall);
+    }
+
+    /// Designer `52` / V0.2-WIRE §4: a live source in `state == "error"` raises the dialog when the
+    /// user opens a live surface. Only once per error - a dialog the user closed stays closed
+    /// until the next live surface is opened.
+    fn raise_live_error(&mut self) {
+        if self.live_error.is_none() {
+            self.live_error = hes_shell::settings::live_source_error(&self.sources);
+        }
+    }
+
+    /// Whether what the user is looking at is fed by a live source: playing a live channel, or a
+    /// `LIVE` row's channel page. Only those raise `52`; home, Settings and a folder's channel page
+    /// never do.
+    fn on_live_surface(&self) -> bool {
+        if self.playing_live.is_some() {
+            return true;
+        }
+        match &self.page {
+            Page::Children { row, .. } => self
+                .screen
+                .rows
+                .iter()
+                .any(|visible| visible.key == *row && visible.kind == hes_client::RowKind::Live),
+            _ => false,
+        }
+    }
+
+    /// Designer `52`: `OK` sends `POST /v1/sources/<id>/refresh` (V0.2-WIRE §7) and closes the
+    /// dialog; `Back` just closes it. A source whose error carries no `action` has no button, so
+    /// there `OK` does nothing either - it must not look like a retry that never happens.
+    fn apply_live_error_control(&mut self, control: Control) {
+        match control {
+            Control::Confirm => {
+                let Some((id, error)) = self.live_error.clone() else {
+                    return;
+                };
+                if error.action.is_some() {
+                    self.live_error = None;
+                    self.refresh_source(id);
+                }
+            }
+            Control::Back | Control::Home | Control::Menu => self.live_error = None,
+            _ => {}
+        }
+    }
+
+    /// `POST /v1/sources/<id>/refresh`: the hub answers `202` and re-pulls the playlist; when that
+    /// finishes it invalidates `home`, which brings a fresh `GET /v1/sources` with it.
+    fn refresh_source(&mut self, id: String) {
+        let client = self.client.clone();
+        let inbox = self.inbox.clone();
+        std::thread::spawn(move || match client.refresh_source(&id) {
+            Ok(()) => {}
+            Err(error) => push(&inbox, Msg::Notice(format!("REFRESH: {error}"))),
+        });
     }
 
     /// `GET /v1/items/<id>/children` (V0.2-WIRE §2): the one endpoint behind `viewAll` and behind an
@@ -3089,6 +3160,11 @@ impl Render for Shell {
             .child(body)
             .children(notice)
             .children(self.menu.map(|menu| self.render_quick_menu(menu, u, tokens)))
+            .children(
+                self.live_error
+                    .clone()
+                    .map(|(_, error)| self.render_live_error(error, u, tokens)),
+            )
     }
 }
 
@@ -3747,6 +3823,87 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Designer `52` / V0.2-WIRE §4: the source-failure dialog over the dimmed page. Every word is
+    /// the hub's (`error.title`, `error.body`, the button label `error.action`); the shell adds
+    /// only the red `!`. `Try again` is the one focus stop, so an accidental OK is the retry the
+    /// screen is asking for; `Back` closes the dialog.
+    fn render_live_error(
+        &self,
+        error: hes_client::SourceError,
+        u: U,
+        tokens: appearance::Tokens,
+    ) -> Div {
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .max_w(u.px(880.0))
+            .gap(u.px(18.0))
+            .px(u.px(40.0))
+            .py(u.px(36.0))
+            .rounded(u.px(tokens.surface_radius))
+            .bg(rgb(tokens.surface))
+            .border_1()
+            .border_color(rgb(tokens.panel_border))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(u.px(18.0))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(u.px(44.0))
+                            .rounded_full()
+                            .border_2()
+                            .border_color(rgb(tokens.danger_ink))
+                            .text_size(u.px(26.0))
+                            .text_color(rgb(tokens.danger_ink))
+                            .child("!"),
+                    )
+                    .child(
+                        div()
+                            .text_size(u.px(metrics::PAGE_TITLE_SIZE))
+                            .child(error.title),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(u.px(metrics::DIALOG_BODY_SIZE))
+                    .text_color(rgb(tokens.text_secondary))
+                    .child(error.body),
+            );
+        if let Some(label) = error.action {
+            panel = panel.child(
+                div()
+                    .relative()
+                    .flex()
+                    .items_center()
+                    .h(u.px(64.0))
+                    .px(u.px(28.0))
+                    .rounded(u.px(tokens.surface_radius))
+                    .bg(rgb(tokens.accent))
+                    .text_color(rgb(tokens.background))
+                    .text_size(u.px(24.0))
+                    .child(label)
+                    .children(brackets(u, tokens.focus_ring, false, 1.0)),
+            );
+        }
+        div()
+            .absolute()
+            .top(u.px(0.0))
+            .left(u.px(0.0))
+            .right(u.px(0.0))
+            .bottom(u.px(0.0))
+            .bg(rgba(0x000000a8))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(panel)
     }
 
     /// 12.0·15: the quick menu over the dimmed home. Four rows or, while asking, the question,

@@ -153,9 +153,188 @@ impl Repeat {
     }
 }
 
+/// How far off centre a D-pad hat axis has to be before it counts as pressed. Pads that report
+/// their D-pad as `ABS_HAT0X` / `ABS_HAT0Y` send -1 / 0 / 1; the half-way threshold also swallows
+/// the jitter an analogue stick-hat sends.
+pub const HAT_THRESHOLD: f32 = 0.5;
+
+/// Which way a hat axis points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HatAxis {
+    X,
+    Y,
+}
+
+/// The D-pad of a pad that reports it as a **hat axis** rather than as buttons.
+///
+/// This is the half of the problem that made linux dev's virtual pad look dead: evdev
+/// `ABS_HAT0X` / `ABS_HAT0Y` reach gilrs as `AxisChanged(Axis::DPadX / DPadY)`, and gilrs only
+/// turns those into `Button::DPad*` events when its optional `axis_dpad_to_button` filter is
+/// installed - the shell installs no filters. Turning the position into the same press / release
+/// edges a button gives means `held`, `Repeat` and the long-press clocks need no change at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Hat {
+    left: bool,
+    right: bool,
+    up: bool,
+    down: bool,
+}
+
+impl Hat {
+    /// Feeds one axis position and returns the edges it caused: `(key, pressed)`. `ABS_HAT0Y` is
+    /// negative up and positive down, as evdev defines it.
+    pub fn axis(&mut self, axis: HatAxis, value: f32) -> Vec<(PadKey, bool)> {
+        let (low, high, low_key, high_key) = match axis {
+            HatAxis::X => (&mut self.left, &mut self.right, PadKey::Left, PadKey::Right),
+            HatAxis::Y => (&mut self.up, &mut self.down, PadKey::Up, PadKey::Down),
+        };
+        let want_low = value <= -HAT_THRESHOLD;
+        let want_high = value >= HAT_THRESHOLD;
+        let mut edges = Vec::new();
+        // Presses before releases, so a hat rolling from left to right moves in one go.
+        if want_low && !*low {
+            edges.push((low_key, true));
+        }
+        if want_high && !*high {
+            edges.push((high_key, true));
+        }
+        if !want_low && *low {
+            edges.push((low_key, false));
+        }
+        if !want_high && *high {
+            edges.push((high_key, false));
+        }
+        *low = want_low;
+        *high = want_high;
+        edges
+    }
+}
+
+/// One gilrs event -> the pad keys it presses or releases. Both ways a D-pad is reported are
+/// accepted: **buttons** (`Button::DPad*`, and a raw evdev `BTN_DPAD_*` on a pad gilrs could not
+/// name) and the **hat axis** above. Everything the shell does not use returns nothing.
+pub fn pad_edges(event: gilrs::EventType, hat: &mut Hat) -> Vec<(PadKey, bool)> {
+    use gilrs::{Axis, EventType};
+    match event {
+        EventType::ButtonPressed(button, code) => {
+            pad_button(button, code).map(|key| (key, true)).into_iter().collect()
+        }
+        EventType::ButtonReleased(button, code) => {
+            pad_button(button, code).map(|key| (key, false)).into_iter().collect()
+        }
+        EventType::AxisChanged(Axis::DPadX, value, _) => hat.axis(HatAxis::X, value),
+        EventType::AxisChanged(Axis::DPadY, value, _) => hat.axis(HatAxis::Y, value),
+        _ => Vec::new(),
+    }
+}
+
+/// `gilrs::Button` -> [`PadKey`], plus a raw `BTN_DPAD_*` on a pad gilrs could not map: an
+/// unmapped device reports those buttons as `Button::Unknown`, and the direction would be lost.
+/// The four names are matched by comparing the code against what gilrs itself packs for
+/// `Button::DPad*` (`to_nec`), so nothing here hardcodes an evdev number.
+fn pad_button(button: gilrs::Button, code: gilrs::ev::Code) -> Option<PadKey> {
+    use gilrs::Button;
+    if button != Button::Unknown {
+        return named_button(button);
+    }
+    [Button::DPadUp, Button::DPadDown, Button::DPadLeft, Button::DPadRight]
+        .into_iter()
+        .find(|candidate| candidate.to_nec().map(|nec| nec.into_u32()) == Some(code.into_u32()))
+        .and_then(named_button)
+}
+
+/// The pad buttons the shell knows by name.
+fn named_button(button: gilrs::Button) -> Option<PadKey> {
+    use gilrs::Button;
+    match button {
+        Button::DPadUp => Some(PadKey::Up),
+        Button::DPadDown => Some(PadKey::Down),
+        Button::DPadLeft => Some(PadKey::Left),
+        Button::DPadRight => Some(PadKey::Right),
+        Button::South => Some(PadKey::Confirm),
+        Button::East => Some(PadKey::Back),
+        Button::Start => Some(PadKey::Start),
+        // gilrs names the Guide / home button `Mode`.
+        Button::Mode => Some(PadKey::Guide),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dpad_reported_as_buttons_and_one_reported_as_a_hat_both_move_the_focus() {
+        use gilrs::{Axis, Button, EventType};
+        use crate::home::Step;
+        let code = Button::DPadUp.to_nec().expect("a d-pad button has an evdev code");
+
+        // Form 1: real buttons (Xbox / DS4 / an evdev `BTN_DPAD_*` that gilrs could name).
+        let mut hat = Hat::default();
+        assert_eq!(
+            pad_edges(EventType::ButtonPressed(Button::DPadRight, code), &mut hat),
+            vec![(PadKey::Right, true)]
+        );
+        assert_eq!(
+            pad_edges(EventType::ButtonReleased(Button::DPadRight, code), &mut hat),
+            vec![(PadKey::Right, false)]
+        );
+        assert_eq!(pad_command(PadKey::Right, 0), Some(PadCommand::Nav(Step::Right)));
+
+        // Form 2: `ABS_HAT0X` / `ABS_HAT0Y`. gilrs hands them over as `AxisChanged`, never as a
+        // button, so a pad that only reports the hat used to move nothing at all.
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadX, 1.0, code), &mut hat),
+            vec![(PadKey::Right, true)]
+        );
+        // A held hat sends the same position again: no second edge, so no double move.
+        assert!(pad_edges(EventType::AxisChanged(Axis::DPadX, 1.0, code), &mut hat).is_empty());
+        // Rolling straight from right to left releases right before pressing left.
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadX, -1.0, code), &mut hat),
+            vec![(PadKey::Left, true), (PadKey::Right, false)]
+        );
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadX, 0.0, code), &mut hat),
+            vec![(PadKey::Left, false)]
+        );
+        // `ABS_HAT0Y` is negative up and positive down, as evdev defines it.
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadY, -1.0, code), &mut hat),
+            vec![(PadKey::Up, true)]
+        );
+        assert_eq!(
+            pad_edges(EventType::AxisChanged(Axis::DPadY, 1.0, code), &mut hat),
+            vec![(PadKey::Down, true), (PadKey::Up, false)]
+        );
+        // A wobble inside the dead zone is not a press.
+        let mut still = Hat::default();
+        assert!(pad_edges(EventType::AxisChanged(Axis::DPadX, 0.3, code), &mut still).is_empty());
+
+        // Form 3: a `BTN_DPAD_*` on a pad gilrs could not map arrives as `Button::Unknown`; the
+        // evdev code still says which way it points.
+        assert_eq!(
+            pad_edges(EventType::ButtonPressed(Button::Unknown, code), &mut hat),
+            vec![(PadKey::Up, true)]
+        );
+
+        // A hat press that is then let go leaves nothing held, so `Repeat` stops exactly as a
+        // button release does.
+        let mut hat = Hat::default();
+        let mut repeat = Repeat::new();
+        for (key, pressed) in pad_edges(EventType::AxisChanged(Axis::DPadX, 1.0, code), &mut hat) {
+            assert!(pressed);
+            repeat.press(key, 0);
+        }
+        assert_eq!(repeat.held(), Some(PadKey::Right));
+        for (key, pressed) in pad_edges(EventType::AxisChanged(Axis::DPadX, 0.0, code), &mut hat) {
+            assert!(!pressed);
+            repeat.release(key);
+        }
+        assert_eq!(repeat.held(), None);
+        assert!(repeat.tick(REPEAT_DELAY_MS + 1).is_none());
+    }
 
     #[test]
     fn the_pad_moves_and_confirms() {

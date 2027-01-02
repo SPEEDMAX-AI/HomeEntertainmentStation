@@ -4,8 +4,8 @@
 //! row says, and what "toggle the theme / restore defaults" does to an `Appearance`.
 
 use hes_client::{
-    Appearance, AppearanceChoice, AppearanceOptions, Icons, SourceEntry, SourceState, Wallpaper,
-    WallpaperSource,
+    Appearance, AppearanceChoice, AppearanceOptions, Icons, SourceEntry, SourceError, SourceState,
+    Wallpaper, WallpaperSource,
 };
 
 /// The four rows of the Appearance page, in order.
@@ -133,6 +133,19 @@ pub const SOURCES_NOTE: &str = "Removing stops scanning. Files are not deleted, 
 
 /// What the candidate list says when the hub can see no folder to add (WIRE §11).
 pub const NO_CANDIDATES: &str = "No folders to add yet.";
+
+/// V0.2-WIRE §4/§7 and designer `52`: the live source the error dialog is about. The shell draws
+/// `title`, `body` and the button label straight from the hub - it never assembles that copy
+/// itself - together with the id `Try again` sends back to `POST /v1/sources/<id>/refresh`.
+/// Only a `live` source qualifies: a folder or store that failed has its own row on screen 07.
+pub fn live_source_error(sources: &[SourceEntry]) -> Option<(String, SourceError)> {
+    sources
+        .iter()
+        .find(|source| {
+            source.kind == "live" && source.state == SourceState::Error && source.error.is_some()
+        })
+        .and_then(|source| source.error.clone().map(|error| (source.id.clone(), error)))
+}
 
 /// Whether the "Add folder" row is a real entry right now.
 ///
@@ -328,6 +341,38 @@ mod tests {
         assert_eq!(listed_sources(&list).len(), 1);
         assert_eq!(source_subtitle(&source(SourceState::Disabled, Some(2))), "");
         assert!(listed_sources(&list).iter().all(|s| s.state != SourceState::Disabled));
+    }
+
+    #[test]
+    fn only_a_failed_live_source_raises_screen_52() {
+        let live_error = SourceError {
+            title: "Live source is not answering".to_string(),
+            body: "The channels from the last scan still play.".to_string(),
+            action: Some("Try again".to_string()),
+        };
+        let mut live = source(SourceState::Error, None);
+        live.id = "live1".to_string();
+        live.kind = "live".to_string();
+        live.error = Some(live_error.clone());
+
+        // The live source in error: the hub's own copy and the id `Try again` sends back.
+        let (id, error) = live_source_error(&[live.clone()]).expect("the dialog is due");
+        assert_eq!(id, "live1");
+        assert_eq!(error.title, "Live source is not answering");
+        assert_eq!(error.action.as_deref(), Some("Try again"));
+
+        // A folder in error has its own row on screen 07; it never raises 52.
+        let mut folder = source(SourceState::Error, None);
+        folder.error = Some(live_error.clone());
+        assert!(live_source_error(&[folder]).is_none());
+
+        // A healthy live source, or one with no `error` object, raises nothing.
+        let mut healthy = live.clone();
+        healthy.state = SourceState::Active;
+        assert!(live_source_error(&[healthy]).is_none());
+        let mut bare = live.clone();
+        bare.error = None;
+        assert!(live_source_error(&[bare]).is_none());
     }
 
     #[test]

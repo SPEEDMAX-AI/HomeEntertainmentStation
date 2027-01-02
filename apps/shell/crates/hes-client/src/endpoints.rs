@@ -51,6 +51,12 @@ pub const SOURCE_CANDIDATES: &str = "/v1/source-candidates";
 /// WIRE §7: the scanned folders and Steam libraries.
 pub const SOURCES: &str = "/v1/sources";
 
+/// V0.2-WIRE §7: asks the hub to pull one source again. This is what the `Try again` button of
+/// screen 52 sends; the hub answers `202` and invalidates `home` when the scan finishes.
+pub fn source_refresh(id: &str) -> String {
+    format!("/v1/sources/{id}/refresh")
+}
+
 /// WIRE §9: the hub's configured app list (names only, read-only in v0.1).
 pub const APPS: &str = "/v1/apps";
 /// `GET /v1/sessions` -> `{ revision, sessions }` (WIRE §5).
