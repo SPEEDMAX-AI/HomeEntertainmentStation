@@ -23,6 +23,9 @@ Emby `Music` library already dropped on this VM (R4 #55 VM half): `music:albums`
 | `17-17-search-query-dune.png` | search with `dune` typed | query typed via `ydotool type` (not the on-screen cells); **no results shown**; the `Done` submit cell is the one that is clipped |
 | `18-18-settings.png` | settings | `Content sources`, `Appearance`, `Plugins`, `Apps`, `Lock screen (Off)`, focus on `Content sources`, clean top bar |
 | `19-19-movie-detail.png` | movie detail re-shot (hold on the `Sintel` card) | Poster, `Sintel`, `2010 · Movie`, tagline `Sintel open movie project`, `Play` focused, veil drawn, top bar clean |
+| `20-20-live-detail.png` | live channel detail (hold, `live:comedy_series`, channel 19) | `Anger Management Channel (1080p)`, empty dark poster box (#53 not in this build), `Play` focused; **no EPG drawn** although `/v1/items/<id>` carries `live.now`/`live.next`; wallpaper is **bright** here while frame `04` (another artless live detail) shows it dimmed and the title at ~1/2 the size |
+| `21-21-series-detail.png` | series detail re-shot (`all` row → `Bad Monkey`) | Poster, `2024 · Series · 2 seasons · Comedy, Crime`, synopsis, `Continue S01E01` focused, `Season 1`/`Season 2` tabs, 8 episode rows, veil drawn |
+| `22-22-home-card-two-line-subtitle.png` | home cards with a real subtitle (focus on the row's `查` tile) | Two-line subtitle renders: `Anime x HIDIVE` / `Farming Life in Another World`; `Beverly Hillbillies` / `The Beverly Hillbillies`; EPG progress bars present; **#57 overlap is severe** (every row head over the cards below), `查` tiles stale (#56) |
 
 ## Photo view: unreachable on `afd8513` (defect, two halves)
 
@@ -58,6 +61,28 @@ side) + shell (Play's silent no-op on a detail with no action).
 The frames are 1568×1079 = that screen scaled by 0.863. Anything that appears to overflow to the
 right (the on-screen keyboard's last column, `Done`; long titles) sits on a screen 18 % wider
 than 16:9 — worth confirming on a 1920×1080 display before it becomes a row.
+
+## Live + EPG
+
+The EPG is on the **card**, as L6 describes: `live:animation` shows `Anime x HIDIVE` / `Farming Life in
+Another World` (`22`), `live:classic` shows `Beverly Hillbillies` / `The Beverly Hillbillies`, both
+with a progress bar. The **detail page** (`20`) draws no programme info at all, though
+`GET /v1/items/25a313ba…` returns
+`live: {channelId: "AngerManagementChannel.us@SD", number: 19, group: "Comedy;Series", now: {title: "Anger Management", startsAt 10:36:13Z, endsAt 11:01:17Z, progressMs: 688943}, next: {…}}`.
+Whether the detail is meant to show it is a design question (L6 speaks of the card only).
+
+## Artless detail: two renders
+
+`04` (`Acapulco Shore US`) and `20` (`Anger Management Channel (1080p)`) are the same page shape
+(artless live detail) but differ: `04` has the **wallpaper dimmed** and the title at ~44 px; `20`
+has the **mosaic at full brightness** and a title ~1.7× larger. Both are stable (a retake of `20`
+is byte-identical). Either a fade that does not settle or a layout difference by title length —
+worth a look with `#62` (bounded width) when shell takes it.
+
+## Still not shot on `afd8513`
+
+- **lock** screen: not taken on this build (would need a PIN set + lock enabled, then
+  `lock.json` deleted and the hub restarted — the K-group procedure, not done on this walk).
 
 ## Games row: 2 played, 6 Steam items
 
