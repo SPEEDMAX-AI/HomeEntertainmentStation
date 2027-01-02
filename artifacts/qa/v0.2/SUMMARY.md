@@ -49,7 +49,7 @@
 | K4 | 锁屏期间无 `action_sent` / `focus` | **pass** | 锁开着的那段：`action_sent` 0 行、`focus` 0 行、`shell:lock` 1 行 | gpui dev |
 | K5 | 对 PIN → `locked=false` | **pass** | 壳侧：键盘输 PIN → `POST /v1/lock/unlock` 204 → `shell:lock state=unlocked` → 回首页；headless `K5` 也 pass | linux dev + gpui dev |
 | K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
-| K7 | 休眠唤醒不重新上锁 | `blocked` | VM 无唤醒源（同 v0.1 验收 13） | linux dev + gpui dev |
+| K7 | 休眠唤醒不重新上锁 | `deferred (hardware round)` | 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（VM 无唤醒源；v0.1 验收 13 同改记） | linux dev + gpui dev |
 | K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
 | W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** → 转 v0.3 | 卡片 ≈315×590 px（1568 宽下scale）≈ **1:1.87** 非 2:3（**F-35**）；墙内无 `shell:focus`（**F-36**）；**本版新现象：顶栏 tab 进墙后焦点进不了网格**（四向全 `edge`）；`viewAll` 卡 ENTER 不开墙。`window-3ffd4bc/w1-poster/` | hub 侧 + gpui dev |
 | W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
@@ -64,7 +64,8 @@
 | `pass`（整条） | 29 | **27** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
 | `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
 | `fail` | 1 | 0 | **W1**（F-35 / F-36；见下“W1 认定”） |
-| `blocked` | 1 | 1 | K7（VM 无唤醒源） |
+| `blocked` | 1 | 1 | —（空） |
+| `deferred (hardware round)` | 1 | 1 | **K7**（休眠唤醒不锁；VM 无唤醒源）—— **老板 2027-01-02 定：本轮跳过，v0.2 收口不等它**（v0.1 验收 13 同改记此值） |
 | `criteria-tbd` | 1 | 1 | S2（`/v1/apps` 空） |
 | `unrun` | 2 | 2 | S4 S5（另：G3/G5 壳侧本窗未重跑，行本身 `pass`） |
 | **转 v0.3** | **5** | — | **W1–W5** |
@@ -170,7 +171,7 @@ clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安�
 - **W 组（W1–W5）未过、转 v0.3**：W1 `fail`（F-35 / F-36），W3/W4 的 UI 半被 F-37 挡；W2/W5 观察到的好结果**不转成 v0.2 通过**。
 - 本窗未跑完的整机项（以本文件计数器为准）：**L4 L5 S4 S5**；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
 - **F-41 与 O-17 未验**（已合但未验的缺陷修复）；**R1/R2/R4/R5 本版未重验真服务器**；**G3/G4/G5 壳侧 52** 本窗没重跑（数据/API 半在 headless 里）。
-- K7 / v0.1 验收 13：VM 无唤醒源，`blocked`。
+- K7 / v0.1 验收 13：VM 无唤醒源，**记 `deferred (hardware round)`**（原 `blocked`，老板 2027-01-02 定；v0.2 收口不等它）。
 - **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
 
 ## 怎么重跑
