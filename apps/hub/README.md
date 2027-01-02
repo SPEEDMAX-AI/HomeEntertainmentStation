@@ -40,10 +40,19 @@ never used because it loses committed rows that are still in the WAL.
 
 * Writers: `store.writer()` is a cloneable handle; every call blocks until the writer thread has
   applied it. Methods: `upsert_source`, `set_source_state`, `apply_scan`, `remove_source`,
-  `set_progress`, `set_favorite`, `backup`.
+  `set_progress`, `set_favorite`, `set_home_revision`, `backup`.
 * Readers: `store.reader()` is a read-only pool (WAL, so reads never block the writer). Methods:
-  `default_profile`, `sources`, `item`, `items_for_home`, `search`.
+  `default_profile`, `sources`, `item`, `items_for_home`, `search`, `home_revision`.
 * `hes-store` has no tokio dependency: call it from `spawn_blocking`.
+
+**The home revision outlives the process** (QA O-16): every `rebuild_home` bumps it *and* stores
+it in the `meta` table (`home_revision`, no new migration); `Hub::open` seeds the bus from that
+value, so a restarted hub continues counting instead of starting at 1. The shell's poll only asks
+"is this number different from the one I am showing" (`hes_client::RevisionPoll::observe`), so a
+restart used to land on a number the shell already had and `/v1/home` was never refetched.
+`/v1/health.revision` and `HomeSnapshot.revision` are the same counter (`bus.home_revision()`).
+The sessions and sources revisions are still in-memory only - the shell reads them from
+`/v1/sessions` and `/v1/sources` rather than the health poll.
 
 `apply_scan` is one transaction: it upserts items and offers, maintains `item_identity` and deletes
 items that disappeared from that source. If a scan comes back empty for a source that already had

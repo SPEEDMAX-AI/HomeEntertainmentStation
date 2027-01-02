@@ -71,6 +71,15 @@ impl Hub {
         let appearance = load_appearance(&config.data_dir);
         let plugins = PluginHost::scan(&config.plugins_dir(), &config.data_dir);
 
+        // QA O-16：首页 revision 跨重启单调。壳只判「跟上次不一样」，重启后从 0 重数会
+        // 撞上壳手里的旧值（重启前也是 2），`/v1/home` 就不重拉了。库里存着上次的值，
+        // 启动时接着往上走。
+        let persisted_revision = reader.home_revision().unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not read the stored home revision");
+            0
+        });
+        bus.resume_home_revision(persisted_revision);
+
         let lock = crate::lock_pin::LockStore::load(&config.data_dir);
         let player = PlayerConfig {
             bin: config.mpv.clone(),
@@ -167,7 +176,12 @@ impl Hub {
         });
         self.proxy_remote_artwork(&mut snapshot);
         *self.snapshot.write().unwrap() = Arc::new(snapshot);
-        self.bus.publish_home()
+        let revision = self.bus.publish_home();
+        // 落盘给下一次启动用（QA O-16）。写不进去只丢跨重启的单调，不影响本次。
+        if let Err(error) = self.writer.set_home_revision(revision) {
+            tracing::warn!(%error, revision, "could not persist the home revision");
+        }
+        revision
     }
 
     /// 落一次进度（store）；`bump_home` 只在需要重算首页时置真。
@@ -1930,6 +1944,68 @@ mod source_entry_tests {
         );
         assert!(pick_source(&records, "emby").is_none(), "a disabled source serves nothing");
         assert!(pick_source(&records, "nope").is_none());
+    }
+}
+
+#[cfg(test)]
+mod revision_tests {
+    //! QA O-16：首页 revision 跨 hub 重启单调。
+    //!
+    //! 壳的轮询只判「跟上次看到的不一样」（`hes-client::RevisionPoll::observe`）：hub 重启后
+    //! 从 0 重新数，数到上次那个数（比如 2）就撞上了 → 壳不重拉 `/v1/home`，重启前新扫到的
+    //! 条目一直不上屏。计数器跟库走，重启接着往上走。
+
+    use super::Hub;
+    use crate::config::HubConfig;
+    use hes_http::HubApi;
+    use std::sync::Arc;
+
+    fn open(data_dir: &std::path::Path) -> Arc<Hub> {
+        let config = HubConfig {
+            data_dir: data_dir.to_path_buf(),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry =
+            hes_connector_api::ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        Hub::open(config, store, registry, Arc::new(crate::bus::Bus::new())).unwrap()
+    }
+
+    #[test]
+    fn the_home_revision_never_goes_backwards_across_a_restart() {
+        let dir = std::env::temp_dir().join(format!("hes-hub-revision-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let first = open(&dir);
+        let started = first.home().revision;
+        assert_eq!(
+            first.revision(),
+            started,
+            "/v1/health and the snapshot report the same number"
+        );
+        first.rebuild_home();
+        let bumped = first.home().revision;
+        assert_eq!(bumped, started + 1);
+        assert_eq!(first.revision(), bumped);
+        assert_eq!(
+            first.reader().home_revision().unwrap(),
+            bumped,
+            "the bump is written down for the next start"
+        );
+        drop(first);
+
+        // 重启：同一份库，revision 接着往上走——不回退、不重复。
+        let second = open(&dir);
+        let after_restart = second.home().revision;
+        assert!(
+            after_restart > bumped,
+            "revision repeated or went backwards across a restart: {bumped} -> {after_restart}"
+        );
+        assert_eq!(second.revision(), after_restart);
+        second.rebuild_home();
+        assert_eq!(second.home().revision, after_restart + 1);
+        assert_eq!(second.rebuild_home(), after_restart + 2);
     }
 }
 

@@ -42,6 +42,15 @@ impl Bus {
         }
     }
 
+    /// 接着上次的首页 revision 数（QA O-16）：启动时把库里落盘的那个值当底线。
+    ///
+    /// 壳的轮询只判「跟上次看到的不一样」（`hes-client::RevisionPoll::observe`），所以
+    /// hub 重启后从 0 重数会与壳手里的旧数字撞上，`/v1/home` 就不重拉了。只往上抬，
+    /// 不会把已经数过的值改小。
+    pub fn resume_home_revision(&self, persisted: u64) {
+        self.home_revision.fetch_max(persisted, Ordering::SeqCst);
+    }
+
     pub fn home_revision(&self) -> u64 {
         self.home_revision.load(Ordering::SeqCst)
     }

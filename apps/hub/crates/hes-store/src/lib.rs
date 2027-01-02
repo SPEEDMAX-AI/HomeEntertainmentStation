@@ -129,6 +129,10 @@ enum WriteCommand {
         target: PathBuf,
         reply: SyncSender<Result<(), StoreError>>,
     },
+    SetHomeRevision {
+        revision: u64,
+        reply: SyncSender<Result<(), StoreError>>,
+    },
 }
 
 fn handle_write(conn: &mut Connection, command: WriteCommand) {
@@ -192,6 +196,9 @@ fn handle_write(conn: &mut Connection, command: WriteCommand) {
         }
         WriteCommand::Backup { target, reply } => {
             let _ = reply.send(schema::backup_to(conn, &target));
+        }
+        WriteCommand::SetHomeRevision { revision, reply } => {
+            let _ = reply.send(repo::set_home_revision(conn, revision));
         }
     }
 }
@@ -293,6 +300,12 @@ impl Writer {
         let target = target.into();
         self.send(|reply| WriteCommand::Backup { target, reply })
     }
+
+    /// 把首页 revision 记下来（QA O-16）：hub 重启后接着上次的值往上走，不从 0 重数，
+    /// 否则壳手里的旧 revision 与新的撞上就不会重拉 `/v1/home`。
+    pub fn set_home_revision(&self, revision: u64) -> Result<(), StoreError> {
+        self.send(|reply| WriteCommand::SetHomeRevision { revision, reply })
+    }
 }
 
 /// Read-only connection pool. Connections are opened lazily and returned after use.
@@ -357,6 +370,13 @@ impl Reader {
     pub fn default_profile(&self) -> Result<Profile, StoreError> {
         let conn = self.connection()?;
         repo::default_profile(&conn)
+    }
+
+    /// 上次的首页 revision（0 = 还没存过）。hub 启动时拿它当底线，让 revision 跨重启单调
+    /// （QA O-16）——壳靠它判「首页要不要重拉」。
+    pub fn home_revision(&self) -> Result<u64, StoreError> {
+        let conn = self.connection()?;
+        repo::home_revision(&conn)
     }
 
     pub fn sources(&self) -> Result<Vec<SourceRecord>, StoreError> {

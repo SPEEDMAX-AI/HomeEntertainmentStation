@@ -952,3 +952,35 @@ pub fn set_favorite(
     )?;
     Ok(())
 }
+
+/// meta 表里存首页 revision 的键（表早就有，只存 `schema_version`；不要为它加 migration）。
+const HOME_REVISION_KEY: &str = "home_revision";
+
+/// 上次落盘的首页 revision（0 = 还没存过）。
+///
+/// 壳的轮询只判「跟上次看到的不一样」：hub 重启后从 0 重数，数到上次那个数就会撞上，
+/// `/v1/home` 就不重拉了（QA O-16）。所以这个计数器跟库走、不跟进程走。
+pub fn home_revision(conn: &Connection) -> Result<u64, StoreError> {
+    let value: Option<String> = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key = ?1",
+            params![HOME_REVISION_KEY],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(value.and_then(|text| text.parse().ok()).unwrap_or(0))
+}
+
+/// 只往前写：退回去的 revision 比不写更糟（壳会以为是同一个）。
+pub fn set_home_revision(conn: &Connection, revision: u64) -> Result<(), StoreError> {
+    let stored = home_revision(conn)?;
+    if revision <= stored {
+        return Ok(());
+    }
+    conn.execute(
+        "INSERT INTO meta (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![HOME_REVISION_KEY, revision.to_string()],
+    )?;
+    Ok(())
+}
