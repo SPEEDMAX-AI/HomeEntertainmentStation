@@ -99,18 +99,24 @@ music albums with a track list - and **local music plays with no network**, whic
 not left to Jellyfin/Emby):
 
 - `library_kind = "photo"`: **one album per directory** (`kind: album`), one `photo` per image
-  (`action: open`, not play). Loose images in the source root get an album titled `Photos`. Cover
-  art files (`poster.jpg`, `folder.jpg`, `cover.png`, `fantart.*`, `*-poster.*`) are artwork, not
+  (**no offer at all**, see below). Loose images in the source root get an album titled `Photos`.
+  Cover art files (`poster.jpg`, `folder.jpg`, `cover.png`, `fantart.*`, `*-poster.*`) are
+  artwork, not
   photos. No EXIF decoding: the file's mtime becomes `data.takenAt` (ISO 8601 UTC) and its year
   `release_year`, which is what a timeline sorts on. The album takes `data.photoCount` and its
-  poster from the cover file (falling back to the first image) and carries no offer of its own -
-  it is opened through its children. **A photo is never playable** (QA VM rerun): the shell has no
-  image viewer yet, so a photo has no player - neither `folder` nor the media-server connectors
-  give a `photo` a `play` offer, `hes_actions::solve_play` refuses one outright with
-  `unsupported-format` even if an old database row still carries such an offer, and the card
+  poster from the cover file (falling back to the first image). **The album carries the `open`
+  offer** (R4 #61): that is the slideshow - `/v1/home`'s `photo:albums` card says
+  `actions: ["open"]`, the detail page's primary button is `open`, and `POST /v1/action-plans`
+  solves it into `openWith: { how: "slide" }` + `orderedIds` for the shell. Before #61 the
+  offer sat on the wrong item: the album had none (so the primary button could never take its
+  `open` branch) while every photo advertised an `open` the planner can only refuse with
+  `NOT_PLAYABLE`. **A photo advertises nothing and is never playable** (QA VM rerun): the shell
+  has no image viewer yet (single-photo view is v0.3), so neither `folder` nor the media-server
+  connectors give a `photo` any offer, `hes_actions::solve_play` refuses one outright with
+  `unsupported-format` even if an old database row still carries a `play` offer, and the card
   reports `runnable: { ok: false, reasonCode: "unsupported-format" }` (`Item::runnable_state` -
-  the shell's `Can’t play this file`). A photo album's slideshow stays an `open` on the album
-  (`orderedIds`), which never goes through that path; photos also stay out of continue-watching.
+  the shell's `Can’t play this file`), which says so instead of offering a dead button. Photos
+  also stay out of continue-watching.
 - `library_kind = "music"`: **one album per directory**, one `song` per audio file,
   `Artist - Album` directory names also produce an `artist` card (no separator → no artist).
   `01 - Ballade no. 1 - Op. 23.mp3` splits on the **first** ` - ` only: track 1, title
@@ -690,6 +696,9 @@ children group titled `Photos` (never `Episodes`) with a music album's `Tracks`,
 sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
 with the whole row; and for the v0.2 media slices: `hes_core::children` ordering (tracks by
 `data.track`, photos by `data.takenAt`, folders before files), the photo/music/files/retro rows,
-the album slideshow plan's `orderedIds`, the album `queue` on the session, the remote/browse
-source lookup by connector or instance id, hub-relayed live channels (`stream: "hub"` getting the
-hub stream URL, `external` keeping its own, the relay headers) and the next programme boundary.
+the album slideshow plan's `orderedIds`, the album's `open` offer reaching that plan (its
+`photo:albums` card says `actions: ["open"]` and the detail page's primary is `open`) while a
+single photo advertises no action and still reports `unsupported-format`, the album `queue` on
+the session, the remote/browse source lookup by connector or instance id, hub-relayed live
+channels (`stream: "hub"` getting the hub stream URL, `external` keeping its own, the relay
+headers) and the next programme boundary.
