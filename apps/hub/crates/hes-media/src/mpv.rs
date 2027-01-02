@@ -67,6 +67,11 @@ pub fn mpv_args(config: &PlayerConfig, req: &PlayRequest, socket: &Path) -> Vec<
         // 没有声卡/HDMI 拔掉时别把整部片子弄挂：音频出不去就退到 null 输出继续放画面
         // （HUB-RUNTIME / PRD：播不了要有画面和原因码，不是黑屏）。
         "--audio-fallback-to-null=yes".into(),
+        // F-42：mpv v0.42 的默认 `--vo=gpu-next` 在 virgl（验收 VM 的软件 GL）下播到 ~40 秒画面
+        // 定住、IPC 无应答，内核日志报 `got error from kernel - expect bad rendering 24`
+        // （upstream mpv #19018）；`--vo=gpu` 同样 50 秒片段连续推进、零报错。显式写死成 gpu，
+        // 不吃 mpv 默认值的变动。真机 / 真 GPU 待验（VM 的软件 GL 不能替代真硬件结论）。
+        "--vo=gpu".into(),
         // 有声音有画面才有意义；没有字节就报错退出，不要停在黑窗口上。
         "--force-window=yes".into(),
         "--keep-open=no".into(),
@@ -535,6 +540,8 @@ mod tests {
         // 不读用户配置、不自己续播（进度是 hub 的唯一一份）。
         assert!(args.contains(&"--no-config".to_string()));
         assert!(args.contains(&"--resume-playback=no".to_string()));
+        // F-42: gpu-next freezes under virgl, so the video output is pinned explicitly.
+        assert!(args.contains(&"--vo=gpu".to_string()));
         // v0.2 (V0.2-WIRE §2): the player takes no keys at all - the shell does, and the hub
         // executes the ops over the IPC socket. No `--input-conf` any more.
         for flag in [
