@@ -7,7 +7,7 @@ start over whenever you like.
 ## Use
 
 ```sh
-apps/hub/deploy/dev/run-dev.sh up       # builds the image the first time, prints the noVNC URL
+apps/hub/deploy/dev/run-dev.sh up       # builds this checkout's image, prints the noVNC URL
 # open the printed URL, then inside the container:
 docker exec -it hes-dev-<id> bash
   cd apps/hub   && cargo build
@@ -18,9 +18,21 @@ docker exec -it hes-dev-<id> bash
 `run-dev.sh shell` opens the same shell, `run-dev.sh logs` tails `/tmp/hes-hub.log` and
 `/tmp/hes-shell.log`, `run-dev.sh down` removes the container (the checkout is untouched).
 The noVNC port is derived from the checkout path (`7900 + cksum % 90`) so several threads can
-run containers side by side; override with `HES_DEV_VNC_PORT`. `run-dev.sh up` rebuilds the
-image when the Dockerfile changed (cached layers, ~1 s), so a package added there reaches an
-existing container on its next `up`.
+run containers side by side; override with `HES_DEV_VNC_PORT`.
+
+**The image follows the Dockerfile of *this* checkout.** Its tag carries the Dockerfile
+content hash - `hes-dev:local-<sha12>` - so two branches that differ in the Dockerfile keep
+their own image instead of replacing each other, and an existing tag means "already built
+from this Dockerfile". `run-dev.sh up` prints what it did (`image: … (up to date)` or
+`(building from <dir>)`), recreates the container when it was running on another image, and
+lets a failed build through with `docker build`'s own error instead of swallowing it.
+`HES_DEV_IMAGE` overrides the tag.
+
+Consequence: `up` from a branch whose `apps/hub/deploy/dev/Dockerfile` is behind `origin/dev`
+builds that branch's image (a checkout on an older branch once produced a container without
+`mpv`). To use `origin/dev`'s Dockerfile while working on another branch, run `up` from an
+`origin/dev` worktree, or build once by hand:
+`docker build -t hes-dev:local-<sha12> -f <origin/dev checkout>/apps/hub/deploy/dev/Dockerfile <same dir>`.
 
 ## Headless checks (no VM)
 
