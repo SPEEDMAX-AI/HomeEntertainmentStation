@@ -91,3 +91,41 @@ Side observation from the same window: the `emby` source on this VM is in `state
 (`{"title":"Emby is not answering","body":"... The 43 items from the last scan are still listed,
 but they cannot play until it is back.","action":"Try again"}`) - the `SourceEntry.error` contract
 working against a real failing source.
+
+## 2027-01-02 00:38 — K7 (wake while locked) on the VM: **cannot be tested here**
+
+Setup, all measured on hub/shell `2d1e0eb`:
+
+```sh
+curl -XPUT localhost:8787/v1/lock/pin -d '{"pin":"1234"}'   # 204
+curl -XPUT localhost:8787/v1/lock -d '{"enabled":true}'     # 204
+systemctl --user restart hes-shell                          # 1 line: shell:lock state=locked t=428
+curl -s localhost:8787/v1/lock                              # {"enabled":true,"pinSet":true,"locked":true}
+# start something playing, then try to sleep:
+sudo rtcwake -m mem -s 20        # S3:  the ssh connection drops, QEMU exits
+sudo rtcwake -m freeze -s 15     # s2idle: the same
+```
+
+What happened, in both cases:
+
+- the **guest journal for that boot ends at the `sudo rtcwake` line** — there is no
+  `PM: suspend entry`, no `Freezing user space processes`, no `ACPI: Waking` (checked with
+  `journalctl -b -1` after the reboot): the guest never got as far as reporting a suspend;
+- on the host the **QEMU process is gone** (`Get-Process qemu-system-x86_64` → nothing) and
+  `127.0.0.1:2222` answers `Connection refused`, so nothing comes back to wake;
+- the VM had to be started again with `run-vm.ps1 -Gui`; the guest then boots normally and
+  `lock.json` survives (`{"enabled":true,"pinSet":true,"locked":true}` right after the reboot,
+  the shell comes up on the lock screen — that part, "a restarted shell is locked", is K2 and
+  already passes).
+
+So **S3 and s2idle both take the VM down** under this QEMU setup (`-accel whpx -machine q35`),
+and K7's "sleep, wake, still locked" cannot be exercised on it. What would make it testable:
+
+- the same run on real hardware (the Deck or the TV box) — `rtcwake -m mem -s 20` needs no
+  special tooling there, or use the suspend entry in the shell; or
+- a QEMU launch without WHPX (`-accel tcg`, very slow boot) or a different machine type, to see
+  whether the crash is the accelerator rather than the guest.
+
+Cleanup done: `PUT /v1/lock {"enabled":false}` → 204 (`{"enabled":false,"pinSet":true,"locked":false}`)
+and `systemctl --user restart hes-shell`, so the VM is not sitting on a lock screen behind a PIN
+(`pinSet` stays `true`: no API clears a PIN, same caveat as M8).
