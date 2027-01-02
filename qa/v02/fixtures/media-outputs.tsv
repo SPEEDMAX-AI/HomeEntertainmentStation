@@ -16,10 +16,18 @@ cama3	movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4	c
 -	movies/Caminandes - Llama Drama (2013)/poster.jpg	posterfrom:15:movies/Caminandes - Llama Drama (2013)/Caminandes - Llama Drama (2013) - 1080p.mp4
 -	movies/Caminandes 3 - Llamigos (2016)/poster.jpg	posterfrom:20:movies/Caminandes 3 - Llamigos (2016)/Caminandes 3 - Llamigos (2016).mp4
 # ---- personal videos (4 short clips, 30-40 s) --------------------------------
-bbb	videos/Backyard Friends.mp4	clip:20:30
-sintel	videos/Mountain Crossing.mp4	clip:5:40
-tos	videos/Rooftop Lab.mp4	clip:310:35
-cosmos	videos/The Island.mp4	clip:210:40
+# One folder per clip with its own `poster.jpg`, like the movies above: Emby/Jellyfin read a
+# poster.jpg inside a one-film folder for a Movie, and ignore a flat `<name>-poster.jpg` they
+# file as a Photo (measured, see MEDIA.md §2). Flat clips therefore sat on the poster wall as
+# letter-placeholder cards (R4 joint check on 9d8b2df: 4 poster-less cards).
+bbb	videos/Backyard Friends/Backyard Friends.mp4	clip:20:30
+sintel	videos/Mountain Crossing/Mountain Crossing.mp4	clip:5:40
+tos	videos/Rooftop Lab/Rooftop Lab.mp4	clip:310:35
+cosmos	videos/The Island/The Island.mp4	clip:210:40
+-	videos/Backyard Friends/poster.jpg	posterfrom:12:videos/Backyard Friends/Backyard Friends.mp4
+-	videos/Mountain Crossing/poster.jpg	posterfrom:15:videos/Mountain Crossing/Mountain Crossing.mp4
+-	videos/Rooftop Lab/poster.jpg	posterfrom:12:videos/Rooftop Lab/Rooftop Lab.mp4
+-	videos/The Island/poster.jpg	posterfrom:15:videos/The Island/The Island.mp4
 # ---- photo album (12 CC0 / CC-BY / PD photos) -------------------------------
 p01	photos/sunset-lake.jpg	copy
 p02	photos/lake-baikal-sunset.jpg	copy
@@ -72,7 +80,7 @@ p06	music/Chopin - Ballades and Impromptus/folder.jpg	copy
 # ---- files browser fixture (library_kind = "files"): two levels, mixed types ----
 #   .jpg/.mp4 are previewable -> open ; .txt/.pdf -> no offer + unsupported-format
 p04	files/Holiday 2027/beach.jpg	copy
--	files/Holiday 2027/clip.mp4	clipfrom:4:15:videos/Mountain Crossing.mp4
+-	files/Holiday 2027/clip.mp4	clipfrom:4:15:videos/Mountain Crossing/Mountain Crossing.mp4
 -	files/Holiday 2027/pack list.txt	text:packlist
 -	files/Read me first.txt	text:notes
 -	files/Manual.pdf	pdf
