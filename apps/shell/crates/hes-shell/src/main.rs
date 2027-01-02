@@ -4191,13 +4191,16 @@ impl Shell {
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
                         .child(row.label()),
                 )
+                // A value is plain text and reads in the secondary ink (`--ink-2`). Red is "this
+                // is it" - the active dot, the primary action - and never marks a value; a row
+                // with nothing to choose keeps the muted ink under the row's own dimming (P1-12).
                 .child(
                     div()
                         .flex_none()
                         .mr(u.px(28.0))
                         .text_size(u.px(metrics::CARD_SUB_SIZE))
                         .text_color(if editable {
-                            rgb(tokens.accent)
+                            rgb(tokens.text_secondary)
                         } else {
                             rgb(tokens.text_muted)
                         })
