@@ -1,0 +1,95 @@
+/* The EPG family's own sheet (frame 63): the channels × time guide.
+
+   Every rule is scoped to .epg-* so nothing else moves: this sheet loads eagerly
+   for every frame (families.css.js). The frame links the live sheet too (its
+   `sheets: ['live']`) because the now bar inside a cell is the shared
+   ProgressBar `kind: 'live'` - live.css `.lv-bar`. */
+
+/* the page title's review pill: the rule smart-home.css owns for 42 is not
+   loaded here, so this page places its own (scoped to .epg-head, never
+   .page-title alone, so 42 keeps its own pill) */
+.epg-head { position: relative; }
+.epg-head .page-title { position: relative; display: inline-block; }
+.epg-head .spec-tag { left: 100%; right: auto; top: 50%; transform: translateY(-50%); margin-left: 22px; }
+
+/* one grid for the whole guide: the channel column and then the slots. The slot
+   count is the fixture's (`--epg-slots`), the channel column and the gaps are
+   geometry this sheet owns. */
+.epg { --epg-ch: 240px; --epg-gap: 12px; margin-top: 22px; }
+.epg-row {
+  display: grid;
+  grid-template-columns: var(--epg-ch) repeat(var(--epg-slots, 4), 1fr);
+  column-gap: var(--epg-gap);
+  align-items: stretch;
+}
+.epg-row + .epg-row { margin-top: 10px; }
+
+/* the time axis: its labels sit at the top of the band, which leaves the room the
+   focused cell's pill needs above its own row */
+.epg-axis { align-items: start; min-height: 54px; }
+.epg-tick {
+  font-family: var(--font-label);
+  font-size: 20px;
+  font-weight: 450;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the channel column: the number the hub sends over the name, as on 51's rows but
+   stacked, because the column is narrow */
+.epg-ch { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.epg-ch .n {
+  font-family: var(--font-label);
+  font-size: 20px;
+  font-weight: 450;
+  color: var(--ink-3);
+}
+.epg-ch .name {
+  margin-top: 2px;
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 26px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* one programme: the frameless box a row cell shares with 51's list rows */
+.epg-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  height: 118px;
+  padding: 0 22px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+/* the focused programme sits above its neighbours so its brackets stay whole */
+.epg-cell.focus { z-index: 5; border-color: var(--border-strong); }
+/* a text cell cannot take the pill inside it without hiding the title, so it goes
+   above the cell - the position 42 and 51 use for the same mark */
+.epg-cell .flag { left: 0; right: auto; top: -34px; }
+.epg-cell .t {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 25px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.epg-cell .at { margin-top: 6px; font-size: 19px; color: var(--ink-3); }
+/* the programme on now carries the hub's progress, the same bar as 51's now row */
+.epg-cell .lv-bar { margin-top: 12px; }
+/* a channel with no programme info keeps its row: the words replace the cells.
+   The class is `no-epg`, the spelling 50/51 use for the same state - never a bare
+   `empty`, which mock.css already owns for the centred empty-state block. */
+.epg-cell.no-epg .t { font-weight: 450; font-size: 24px; color: var(--ink-3); }
+
+.epg-hint { margin-top: 18px; }

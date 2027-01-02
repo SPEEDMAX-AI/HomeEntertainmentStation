@@ -1,0 +1,58 @@
+/* Photo view - frame 57, the full-screen state behind 30's grid.
+   Layout only: colour, type, radii and the brackets are speed.css / mock.css
+   tokens. The screen is one photograph with nothing else on it: no top bar, no
+   wallpaper, no veil - the viewing surface is the theme's --bg, as the player's
+   stage (33) is. Scoped to `.screen.photo-view`, so the sheet is safe to load
+   eagerly for every frame (src/families.css.js). */
+.screen.photo-view {
+  padding: 0;
+  background-image: none;
+  background-color: var(--bg);
+}
+
+/* The picture keeps its own aspect ratio - a photo view exists to show the
+   photograph, and 30 already draws each photo at its own ratio - so it is
+   contained, not cropped. The box leaves the 88 px side margins for the two
+   chevrons, the bottom 54 px for the caption strip, and room for the ring's
+   corner brackets, which sit 12 px outside the picture (speed.css `.bk-lg`). */
+.pv-stage { position: absolute; inset: 0 0 54px; }
+.pv-photo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.pv-photo > img { display: block; max-width: 1520px; max-height: 960px; }
+
+/* Next and previous: the design system's round control (`.ctl`, as the player's
+   back button on 33), one in each side margin. They are not focus stops - the
+   frame holds the focus - so they carry no brackets and no pill: they name the
+   keys, nothing more.
+   `.ctl` is media-playback.css, which a frame links after this sheet, and it
+   states `position: relative`; so the placement below is written with the
+   stage's class in front of it (two classes, same sheet order) to place the
+   circles rather than nudge them inside the flow. */
+.pv-stage .pv-nav { position: absolute; top: 50%; transform: translateY(-50%); }
+.pv-stage .pv-prev { left: 88px; }
+.pv-stage .pv-next { right: 88px; }
+
+/* The two EXIF lines in the photograph's corner, on the design system's glass
+   so they stay readable over a bright picture: the date is the meta line, the
+   place the title. */
+.pv-exif {
+  position: absolute;
+  left: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 22px 16px;
+}
+.pv-when {
+  font-family: var(--font-label);
+  font-size: 20px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+.pv-where {
+  font-family: var(--font-title);
+  font-weight: 500;
+  font-size: 28px;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}

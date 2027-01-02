@@ -1,0 +1,46 @@
+/* The games family's own sheet (frames 59 and 62).
+   The games wall (59) draws nothing of its own - it is the poster wall's shape
+   (media.css .wall) with the game card's states (mock.css .state / .inert /
+   .loading) - so this file holds what a game page (62) adds to the detail layout
+   21 already owns. The guide grid (63) is the epg family and has epg.css.
+
+   Every rule below is scoped to a games class (.game-*), so no other frame's
+   pixels move: the sheet loads eagerly for every frame (families.css.js) and must
+   never reach a frame the games family does not draw. Colours, type and radii stay
+   tokens - nothing here invents one. */
+
+/* ---------- 62 game detail: developer / publisher, its own line ---------- */
+/* The meta row under the hero title is the release date and the source; the
+   studio is a different kind of fact, so it gets its own line: two labelled
+   pairs, the keys in --ink-3 and the values in --ink-2, as the meta row reads.
+   No font-family here on purpose: the detail family's copy (media.css
+   .detail-meta / .detail-overview) is the body serif, and this line is copy. */
+.game-studio {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  margin-top: 10px;
+  font-size: 24px;
+  line-height: 1.3;
+  color: var(--ink-2);
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+}
+.game-studio .k { margin-right: 10px; color: var(--ink-3); }
+.game-studio .sep { padding: 0 14px; color: var(--ink-3); }
+
+/* the description: a store page runs to paragraphs, so the shared
+   .detail-overview paragraph keeps its type and this only spaces the blocks */
+.game-overview { margin-top: 16px; }
+.game-overview .detail-overview { margin-top: 0; }
+.game-overview .detail-overview + .detail-overview { margin-top: 18px; }
+
+/* genres are facts about the game, not a picker: the detail family's Chip in a
+   read-only row under the description, one step quieter than the seasons row */
+.game-genres {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 28px;
+}
+.game-genres .chip { font-size: 21px; padding: 12px 24px; }
