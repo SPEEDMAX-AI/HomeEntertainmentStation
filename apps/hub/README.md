@@ -457,7 +457,20 @@ read it and **no connector reads `hub.toml`**:
 `inputs:<deviceId>`), `ConnectorId::scoped` writes it, and `ConnectorRegistry::get` resolves it
 to the compiled `android-tv` connector - one connector serves every TV. That is also what makes
 `ItemRef.sourceId` name the device (`V0.2-WIRE` §5.1, QA G1) and what `DeviceRegistry::target_of`
-reads to find where a step goes (inputs read it off `input.deviceId` instead).
+reads to find where a step goes (inputs read it off `input.deviceId` instead). A device-scoped
+source is **named after `[[devices]].id`** in `GET /v1/sources` (`displayName`, e.g. `tv-avd`),
+so two TVs can be told apart and the failure copy can read the device's name.
+
+**A device that does not answer gets the 52 copy** (QA F-38): the connector's connection failure is
+an `offline:` error like a remote library's, and `source_error_copy` answers it with
+`hes_core::device_source_error_copy` - `FAILURE-COPY.md`'s "can't reach the device" row: title
+`Can’t reach <deviceId>`, body `The TV did not answer on this network. Check that it is switched on
+and on the same network as this box.`, `action: "Try again"` (`POST /v1/sources/<id>/refresh`
+fixes an app that simply was not up yet). A rejected bearer token (`unknown:`) keeps the remote
+library's `rejected the sign-in` sentence, a bad `hub.toml` device entry gets the config-error copy
+without a button, and a successful scan clears the error. This is **not** `device_failure_copy`,
+which is the dialog for a device step that failed after the user pressed OK (`INTENT_UNRESOLVED`,
+`BACKGROUND_BLOCKED`).
 
 **Plan solving**: an offer from a device connector becomes a **device step**, not local playback -
 `hes_actions` calls `Connector::device_step(locator, target_device)` and puts the result in a

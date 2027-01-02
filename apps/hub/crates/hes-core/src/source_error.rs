@@ -64,6 +64,32 @@ pub fn source_config_error_copy(
     }
 }
 
+/// 设备源（`android-tv:<deviceId>`）连不上时的文案（`FAILURE-COPY` 的「远端库 / 设备
+/// 连不上」一行，`72-android-tv-failed` 那张屏）。
+///
+/// 标题念设备名（`[[devices]].id`），正文一句说清「电视在这张网上没应答」+ 该查什么。不是
+/// 「确认后设备步骤失败」那张表（那是 `DeviceFailureCopy`，`INTENT_UNRESOLVED` 之类）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceSourceErrorCopy {
+    pub title: String,
+    pub body: String,
+}
+
+/// 设备源连不上的主按钮字：`POST /v1/sources/<id>/refresh` 能治（多试一次可能就回来了）。
+pub const DEVICE_SOURCE_ERROR_ACTION: &str = "Try again";
+
+pub fn device_source_error_copy(device_name: &str) -> DeviceSourceErrorCopy {
+    let name = if device_name.trim().is_empty() {
+        "the TV"
+    } else {
+        device_name.trim()
+    };
+    DeviceSourceErrorCopy {
+        title: format!("Can\u{2019}t reach {name}"),
+        body: "The TV did not answer on this network. Check that it is switched on and on the same network as this box.".to_owned(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,10 +130,25 @@ mod tests {
 
         // 没名字 / 没原因也不出半截话。
         let copy = source_config_error_copy("  ", 0, "");
-        assert_eq!(copy.title, "This source isn’t set up yet");
+        assert_eq!(copy.title, "This source isn\u{2019}t set up yet");
         assert_eq!(
             copy.body,
             "The hub is missing a setting it needs for this source. Nothing has been scanned from it yet."
         );
+    }
+
+    #[test]
+    fn a_device_that_did_not_answer_gets_the_reach_copy_from_the_table() {
+        // F-38：设备源连不上时要有 52 文案（FAILURE-COPY「远端库 / 设备连不上」一行）。
+        let copy = device_source_error_copy("tv-avd");
+        assert_eq!(copy.title, "Can\u{2019}t reach tv-avd");
+        assert_eq!(
+            copy.body,
+            "The TV did not answer on this network. Check that it is switched on and on the same network as this box."
+        );
+        assert_eq!(DEVICE_SOURCE_ERROR_ACTION, "Try again");
+
+        // 没名字就退成「那台电视」，不出半截话。
+        assert_eq!(device_source_error_copy("  ").title, "Can\u{2019}t reach the TV");
     }
 }

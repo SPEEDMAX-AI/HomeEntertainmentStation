@@ -423,11 +423,17 @@ impl Hub {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_else(|| record.location.clone()),
             "steam" => "Steam".to_owned(),
-            _ => self
-                .registry
-                .get(&record.connector_id)
-                .map(|connector| connector.manifest().display_name.clone())
-                .unwrap_or_else(|| record.connector_id.as_str().to_owned()),
+            _ => match record.connector_id.device() {
+                // 设备作用域的源（`android-tv:tv-avd` / `inputs:tv-avd`）：名字就是
+                // `[[devices]].id`。`72-android-tv-failed` 那句 `Can’t reach <设备名>` 念的
+                // 就是它，源管理页也才能把两台电视分开叫。
+                Some(device_id) => device_id.to_owned(),
+                None => self
+                    .registry
+                    .get(&record.connector_id)
+                    .map(|connector| connector.manifest().display_name.clone())
+                    .unwrap_or_else(|| record.connector_id.as_str().to_owned()),
+            },
         };
         // WIRE 只给三个值：active | disabled | error。
         let state = if !record.enabled {
@@ -1428,6 +1434,26 @@ fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_pr
                 action: copy.action.map(str::to_owned),
             })
         }
+        "android-tv" => {
+            // 设备源连不上（QA F-38）：`FAILURE-COPY` 的「远端库 / 设备连不上」一行。
+            // 401（设备不认那个 bearer 令牌）是凭证问题不是连不上，沏用远端那一句。
+            let kind = hes_core::remote_error_kind_from(stored);
+            if kind == hes_core::RemoteErrorKind::Unauthorized {
+                let copy = hes_core::remote_source_error_copy(display_name, kind, items, stored);
+                return Some(hes_proto::SourceError {
+                    title: copy.title,
+                    body: copy.body,
+                    action: copy.action.map(str::to_owned),
+                });
+            }
+            let copy = hes_core::device_source_error_copy(display_name);
+            Some(hes_proto::SourceError {
+                title: copy.title,
+                body: copy.body,
+                // `POST /v1/sources/<id>/refresh` 能治：多试一次可能就回来了。
+                action: Some(hes_core::DEVICE_SOURCE_ERROR_ACTION.to_owned()),
+            })
+        }
         _ => None,
     }
 }
@@ -1644,6 +1670,42 @@ mod source_entry_tests {
     }
 
     #[test]
+    fn a_device_that_did_not_answer_gets_the_reach_copy() {
+        // F-38：`android-tv:tv-avd` 断连时也要有 52 文案（FAILURE-COPY 的「设备连不上」一行）。
+        let device = record(
+            "android-tv:tv-avd",
+            Some("offline: http://127.0.0.1:8788 unreachable"),
+            6,
+        );
+        let copy = source_error_copy(&device, "tv-avd").expect("copy");
+        assert_eq!(copy.title, "Can\u{2019}t reach tv-avd");
+        assert_eq!(
+            copy.body,
+            "The TV did not answer on this network. Check that it is switched on and on the same network as this box."
+        );
+        assert_eq!(copy.action.as_deref(), Some("Try again"));
+
+        // 令牌被拒（`unknown:`）是凭证问题，不是连不上：复用远端库那句。
+        let refused = record("android-tv:tv-avd", Some("unknown: 401"), 6);
+        let copy = source_error_copy(&refused, "tv-avd").expect("copy");
+        assert_eq!(copy.title, "tv-avd rejected the sign-in");
+        assert_eq!(copy.action.as_deref(), Some("Try again"));
+
+        // 配置错（没配 deviceId / URL 不是 http）仍是配置那一句，没有主按钮。
+        let config = record(
+            "android-tv:tv-avd",
+            Some("config: an android-tv source needs options.deviceId"),
+            0,
+        );
+        let copy = source_error_copy(&config, "tv-avd").expect("copy");
+        assert!(copy.title.ends_with("isn\u{2019}t set up yet"), "{}", copy.title);
+        assert_eq!(copy.action, None);
+
+        // 恢复后没有 last_error，就没有 error。
+        assert!(source_error_copy(&record("android-tv:tv-avd", None, 6), "tv-avd").is_none());
+    }
+
+    #[test]
     fn a_source_that_was_never_set_up_does_not_read_as_the_server_not_answering() {
         // F-33：`emby-toml` 没配凭证，连接器报配置错；它不能被说成「Emby is not answering」。
         let config = record(
@@ -1699,6 +1761,92 @@ mod source_entry_tests {
         );
         assert!(pick_source(&records, "emby").is_none(), "a disabled source serves nothing");
         assert!(pick_source(&records, "nope").is_none());
+    }
+}
+
+#[cfg(test)]
+mod device_source_tests {
+    //! F-38：设备源（`android-tv:<deviceId>`）连不上时 `/v1/sources` 要带 52 文案，恢复后清掉。
+
+    use super::Hub;
+    use crate::config::HubConfig;
+    use hes_core::{ConnectorId, SourceId, SourceState};
+    use hes_http::HubApi;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_disconnected_device_source_reports_the_reach_copy_and_clears_it_when_back() {
+        let dir = std::env::temp_dir().join(format!(
+            "hes-hub-device-source-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry =
+            hes_connector_api::ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, Arc::new(crate::bus::Bus::new())).unwrap();
+
+        let id = SourceId::new("android-tv:tv-avd");
+        hub.writer()
+            .upsert_source(hes_store::SourceRecord {
+                id: id.clone(),
+                connector_id: ConnectorId::new("android-tv:tv-avd"),
+                kind: "android-tv".to_owned(),
+                location: "http://127.0.0.1:8788".to_owned(),
+                library_kind: None,
+                options: serde_json::json!({ "deviceId": "tv-avd" }),
+                enabled: true,
+                state: SourceState::Ready,
+                last_error: None,
+                last_attempt_at: None,
+                last_success_at: None,
+                item_count: 6,
+            })
+            .unwrap();
+        // 断连：supervisor 落的是 `Degraded` + `offline: …`（`describe_error`）。
+        hub.writer()
+            .set_source_state(
+                id.clone(),
+                SourceState::Degraded,
+                Some("offline: http://127.0.0.1:8788 unreachable".to_owned()),
+                false,
+            )
+            .unwrap();
+
+        let listed = HubApi::sources(hub.as_ref());
+        let entry = listed
+            .sources
+            .iter()
+            .find(|source| source.id == "android-tv:tv-avd")
+            .expect("the device source is listed");
+        assert_eq!(entry.display_name, "tv-avd", "named after [[devices]].id");
+        assert_eq!(entry.kind, "android-tv");
+        assert_eq!(entry.state, hes_proto::SourceState::Error);
+        let error = entry.error.as_ref().expect("a device source gets its 52 copy");
+        assert_eq!(error.title, "Can\u{2019}t reach tv-avd");
+        assert_eq!(
+            error.body,
+            "The TV did not answer on this network. Check that it is switched on and on the same network as this box."
+        );
+        assert_eq!(error.action.as_deref(), Some("Try again"));
+
+        // 恢复：一次成功的扫描清掉 `last_error`，文案跟着消失。
+        hub.writer()
+            .set_source_state(id, SourceState::Ready, None, true)
+            .unwrap();
+        let listed = HubApi::sources(hub.as_ref());
+        let entry = listed
+            .sources
+            .iter()
+            .find(|source| source.id == "android-tv:tv-avd")
+            .expect("the device source is listed");
+        assert_eq!(entry.state, hes_proto::SourceState::Active);
+        assert!(entry.error.is_none());
     }
 }
 
