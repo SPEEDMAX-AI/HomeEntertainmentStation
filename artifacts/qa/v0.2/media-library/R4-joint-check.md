@@ -6,6 +6,9 @@ clean sign-off for phase 2 needs `#43` plus the same walk again on that build.
 
 ## Interim status at the close of the `9d8b2df` session
 
+*(Superseded in part: `95e1daf` verifies #52 and the four posters + the Steam re-point are done —
+see §0 for the current numbers. The ten screens are still uncaptured on either build.)*
+
 Walked and **clean**: movie detail with overview / genres / year / poster
 (`06-05-movie-detail-library.png`), series detail with seasons and the complete episode list
 (`07-06-series-detail.png`), the `#44` close-condition read (61 = movie 54 + series 3 + game 4, no
@@ -43,6 +46,52 @@ Not in it: `#51` (device episode cards), `#43` (two-line card titles).
 
 Every shot is in `shots-joint-9d8b2df/` next to this file; the drive is the release line's, the
 read-back and the numbers are mine.
+
+## 0. The `95e1daf` state — after the Steam re-point, the four posters and the plugin removal
+
+`95e1daf` is the same line of work with **#51** (artless orphan episode) and **#52** (wall hold)
+in it, plus three VM steps that change the numbers. All reported by the release line / manager;
+the shot below I opened myself.
+
+| step | before | after |
+|---|---|---|
+| `steam` source pointed at `/mnt/hes-qa-media/library/Steam` + rescan | `steam` 4 (appid-less fixtures) | **`steam` 6** real games (the R4 #49 shelf) |
+| the four `videos/<Title>/poster.jpg` (2:3, `posterfrom:`) + Emby `POST /Library/Refresh` 204 + rescan | `emby` movies 54, **4** poster-less | `emby` movies 54, **0** poster-less |
+| the example plugin `library-tab` removed from `vm-qa` | `全部影片` tab = `library-tab`, `提醒` = `reminders` | `/v1/plugins` → `reminders` only (`reminders` to go, top-bar shot to re-take) |
+
+**Wall read on `95e1daf`: 63 = movie 54 + game 6 + series 3, 0 poster-less, 0 duplicate titles.**
+The **61** (`54 movie + 3 series + 4 game`) belongs to `9d8b2df` / `95e1daf` *before* these steps
+and stays the #44 close-condition read — the sign-off numbers are the 63.
+
+- **Steam detail landed**: `ANIMAL WELL` → genres `Action, Adventure, Indie`, a real overview,
+  `people` = developer `Billy Basso` / publisher `Bigmode`, CDN 2:3 poster + header backdrop
+  (R4 #39 / #49 on the screen).
+- **`completeness.py` on the reset DB**: `emby` movie 54 (poster 50 → **54**), episode 46/46/46,
+  series 3/3/3 · `steam` game 6/6/6/6 · podcasts 3 + 10 · music 6/6/71 · photos 4/40 posters ·
+  live 40 (poster-less by design). Rows missing a poster or an overview: **11, all fixture / live
+  / inputs rows — none from the QA library**.
+- **#52 verified on `95e1daf`**: `shots-joint-95e1daf/01-08-after-wall-hold.png` — a 0.9 s hold on
+  wall card 2 (`Avengers: Doomsday`) opens the detail over the dimmed wall with overview and
+  genres; a short Enter on the same focus still logs `shell:action_sent`. I opened the shot:
+  `Avengers: Doomsday`, `2026 · Movie · Science Fiction, Action, Adventure`, overview in the
+  serif, `Play` focused with the bracket ring, 2:3 poster left, top bar
+  `STATION · 全部影片 · Search · Settings · Online · 18:12` (the tab was still `全部影片` in that
+  shot, before the plugin removal).
+- **The `全部影片` top-bar tab was a VM fixture, not a shell defect**: it was the example plugin
+  `library-tab` registered on `vm-qa`. The release line removed it; `reminders` is being removed
+  too and the top-bar shot re-taken. The repo half (English rename of the example) is with the
+  hub line.
+- **Design verdicts received so far**: `01-04-detail.png` — the **artless** fixture-game detail —
+  **fail** (no veil, no poster column); a shell row was requested. `07-06-series-detail.png` —
+  season tabs **accepted**.
+
+### Per-screen status for `95e1daf` (walk in progress)
+
+| screen | shot on `95e1daf` | read |
+|---|---|---|
+| wall hold → detail | `shots-joint-95e1daf/01-08-after-wall-hold.png` | #52 verified (above) |
+| the ten remaining screens (podcast show, photos album + photo view, music, live + EPG, games, search, settings, lock, continue-watching, top bar) | pending | not looked at on this build |
+| the `9d8b2df` screens (`06-05`, `07-06`, `02-03`) | — | clean where walked on `9d8b2df`; re-shoot on `95e1daf` not done — the numbers have moved (63, 0 poster-less), so they cannot be carried over |
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
