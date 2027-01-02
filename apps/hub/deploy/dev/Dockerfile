@@ -1,0 +1,47 @@
+# Feature-development container for the hub and the GPUI shell.
+#
+# It runs the shell on a virtual X display with software rendering, so feature work
+# does not need the Arch VM. What it cannot verify (session start, PAM lock, suspend,
+# real gamepad, Steam, AVD) stays on the VM and belongs to acceptance.
+# Owner: environment line (apps/hub/deploy/**). See README.md next to this file.
+#
+# NOTE: this image has not been built yet on the machine that wrote it (no Docker
+# there). Expect to add a package or two on the first build; keep this list as the
+# single source of truth for what the container provides.
+FROM archlinux:latest
+
+ENV LANG=C.UTF-8
+
+# Toolchain, the system libraries gpui/wgpu, cpal and gilrs link against, and the
+# virtual display stack (Xvfb + x11vnc + noVNC). `libxkbcommon-x11` is what
+# gpui_platform's x11 backend links; `noto-fonts-cjk` keeps Chinese UI text from
+# rendering as tofu boxes (the first build reached the link step without either).
+RUN pacman -Sy --noconfirm archlinux-keyring \
+ && pacman -Syu --noconfirm --needed \
+      base-devel git curl rust pkgconf clang llvm python python-pip \
+      mesa vulkan-icd-loader vulkan-headers \
+      libxkbcommon libxkbcommon-x11 wayland wayland-protocols libxcb \
+      fontconfig freetype2 noto-fonts noto-fonts-cjk \
+      alsa-lib systemd-libs \
+      xorg-server-xvfb x11vnc \
+ && pacman -Scc --noconfirm
+
+# noVNC and websockify are AUR-only on Arch: take noVNC as a pinned tarball and
+# websockify from PyPI, so the browser view does not depend on building an AUR helper.
+RUN pip install --break-system-packages --no-cache-dir websockify==0.12.0 \
+ && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz \
+      | tar -xz -C /opt \
+ && mv /opt/noVNC-1.5.0 /opt/novnc
+
+# There is no sound card in a container; a null ALSA device keeps cpal's stream open.
+RUN printf 'pcm.!default { type null }\nctl.!default { type null }\n' > /etc/asound.conf
+
+COPY entry.sh services.sh /usr/local/bin/
+RUN chmod +x /usr/local/bin/entry.sh /usr/local/bin/services.sh \
+ && git config --system --add safe.directory /work
+
+ENV HES_DISPLAY=:99
+WORKDIR /work
+EXPOSE 6080
+
+CMD ["/usr/local/bin/entry.sh"]
