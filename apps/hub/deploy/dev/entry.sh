@@ -26,6 +26,21 @@ else
 fi
 export DISPLAY="$DISP"
 
+# The exports above live in this process only, so a `docker exec` shell (`run-dev.sh shell`,
+# or `docker exec ... mpv`) saw no VK_DRIVER_FILES and Vulkan failed with
+# VK_ERROR_INITIALIZATION_FAILED - mpv and vulkaninfo then silently ran on llvmpipe. Write the
+# same environment where login and interactive shells read it.
+mkdir -p /etc/profile.d
+{
+  echo "export DISPLAY=\"$DISP\""
+  echo "export VK_DRIVER_FILES=\"${VK_DRIVER_FILES:-}\""
+  echo "export VK_ICD_FILENAMES=\"${VK_ICD_FILENAMES:-}\""
+  if [ -n "${LD_LIBRARY_PATH:-}" ]; then echo "export LD_LIBRARY_PATH=\"$LD_LIBRARY_PATH\""; fi
+  if [ -n "${LIBGL_ALWAYS_SOFTWARE:-}" ]; then echo "export LIBGL_ALWAYS_SOFTWARE=1"; fi
+} > /etc/profile.d/hes-gpu.sh
+grep -q hes-gpu.sh /root/.bashrc 2>/dev/null || \
+  echo '[ -r /etc/profile.d/hes-gpu.sh ] && . /etc/profile.d/hes-gpu.sh' >> /root/.bashrc
+
 if ! pgrep -x Xvfb >/dev/null; then
   Xvfb "$DISP" -screen 0 "$SCREEN" -nolisten tcp -ac >/tmp/xvfb.log 2>&1 &
   sleep 1

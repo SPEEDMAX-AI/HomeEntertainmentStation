@@ -89,6 +89,11 @@ took effect (`gpu: vulkan via d3d12 (/dev/dxg)` or `gpu: none, software rasteris
 `VK_DRIVER_FILES` at `dzn_icd.json`. Check with `vulkaninfo --summary` inside the container:
 `deviceName = Microsoft Direct3D12 (NVIDIA GeForce RTX 5080)`.
 
+`entry.sh` also writes that environment to `/etc/profile.d/hes-gpu.sh` (sourced from
+`~/.bashrc`), so a `docker exec` shell (`run-dev.sh shell`) sees the same Vulkan driver as the
+hub and shell. Without it `VK_DRIVER_FILES` is empty in an exec shell, Vulkan fails with
+`VK_ERROR_INITIALIZATION_FAILED`, and mpv/vulkaninfo silently fall back to llvmpipe.
+
 The same GPU path is what makes the container usable for CUDA later: `nvidia-smi` from
 `/usr/lib/wsl/lib` lists the card (620.85.01, CUDA 13.5 on this machine) and `libcuda.so`
 resolves once `/usr/lib/wsl` is mounted. `--gpus all` alone adds no `/dev/nvidia*` on Docker
