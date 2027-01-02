@@ -20,7 +20,7 @@ if ! pgrep -x x11vnc >/dev/null; then
   x11vnc -display "$DISP" -forever -shared -nopw -rfbport 5900 -quiet >/tmp/x11vnc.log 2>&1 &
 fi
 if ! pgrep -f websockify >/dev/null; then
-  websockify --web /usr/share/novnc/ 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
+  websockify --web /opt/novnc 6080 127.0.0.1:5900 >/tmp/websockify.log 2>&1 &
 fi
 
 # A working hub.toml so the hub starts with defaults; edit it inside the container.

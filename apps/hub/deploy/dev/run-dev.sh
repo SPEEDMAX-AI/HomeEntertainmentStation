@@ -11,6 +11,11 @@
 # path, so several threads can each have a container without picking ports by hand.
 set -euo pipefail
 
+# Git Bash rewrites container paths such as /work into Windows paths before docker sees
+# them (-w /work became C:/Program Files/Git/work). Turn that off for docker only; git
+# still needs the conversion to understand the checkout path.
+dk() { MSYS_NO_PATHCONV=1 docker "$@"; }
+
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(git -C "$here" rev-parse --show-toplevel)
 image="${HES_DEV_IMAGE:-hes-dev:local}"
@@ -27,12 +32,12 @@ esac
 
 case "${1:-up}" in
   up)
-    docker image inspect "$image" >/dev/null 2>&1 ||
-      docker build -t "$image" -f "$here/Dockerfile" "$here"
-    if docker ps -a --format '{{.Names}}' | grep -qx "$name"; then
-      docker start "$name" >/dev/null
+    dk image inspect "$image" >/dev/null 2>&1 ||
+      dk build -t "$image" -f "$here/Dockerfile" "$here"
+    if dk ps -a --format '{{.Names}}' | grep -qx "$name"; then
+      dk start "$name" >/dev/null
     else
-      docker run -d --name "$name" \
+      dk run -d --name "$name" \
         -v "$workdir:/work" -w /work \
         -v hes-cargo-registry:/root/.cargo/registry \
         -p "127.0.0.1:$port:6080" \
@@ -42,12 +47,12 @@ case "${1:-up}" in
     echo "checkout:  $repo"
     echo "screen:    http://127.0.0.1:$port/vnc.html?autoconnect=true&resize=scale"
     ;;
-  shell) docker exec -it "$name" bash ;;
+  shell) dk exec -it "$name" bash ;;
   logs)
-    docker exec "$name" bash -lc 'tail -n 40 /tmp/hes-hub.log /tmp/hes-shell.log 2>/dev/null || true'
+    dk exec "$name" bash -lc 'tail -n 40 /tmp/hes-hub.log /tmp/hes-shell.log 2>/dev/null || true'
     ;;
-  status) docker ps -a --filter "name=^/$name\$" --format '{{.Names}}  {{.Status}}' ;;
-  down) docker rm -f "$name" >/dev/null ;;
+  status) dk ps -a --filter "name=^/$name\$" --format '{{.Names}}  {{.Status}}' ;;
+  down) dk rm -f "$name" >/dev/null ;;
   *)
     echo "usage: run-dev.sh [up|shell|logs|status|down]" >&2
     exit 2

@@ -13,16 +13,25 @@ FROM archlinux:latest
 ENV LANG=C.UTF-8
 
 # Toolchain, the system libraries gpui/wgpu, cpal and gilrs link against, and the
-# virtual display stack (Xvfb + x11vnc + noVNC).
+# virtual display stack (Xvfb + x11vnc + noVNC). `libxkbcommon-x11` is what
+# gpui_platform's x11 backend links; `noto-fonts-cjk` keeps Chinese UI text from
+# rendering as tofu boxes (the first build reached the link step without either).
 RUN pacman -Sy --noconfirm archlinux-keyring \
  && pacman -Syu --noconfirm --needed \
-      base-devel git rust pkgconf clang llvm python \
+      base-devel git curl rust pkgconf clang llvm python python-pip \
       mesa vulkan-icd-loader vulkan-headers \
-      libxkbcommon wayland wayland-protocols libxcb \
-      fontconfig freetype2 noto-fonts \
+      libxkbcommon libxkbcommon-x11 wayland wayland-protocols libxcb \
+      fontconfig freetype2 noto-fonts noto-fonts-cjk \
       alsa-lib systemd-libs \
-      xorg-server-xvfb x11vnc novnc websockify \
+      xorg-server-xvfb x11vnc \
  && pacman -Scc --noconfirm
+
+# noVNC and websockify are AUR-only on Arch: take noVNC as a pinned tarball and
+# websockify from PyPI, so the browser view does not depend on building an AUR helper.
+RUN pip install --break-system-packages --no-cache-dir websockify==0.12.0 \
+ && curl -fsSL https://github.com/novnc/noVNC/archive/refs/tags/v1.5.0.tar.gz \
+      | tar -xz -C /opt \
+ && mv /opt/noVNC-1.5.0 /opt/novnc
 
 # There is no sound card in a container; a null ALSA device keeps cpal's stream open.
 RUN printf 'pcm.!default { type null }\nctl.!default { type null }\n' > /etc/asound.conf

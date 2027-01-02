@@ -49,10 +49,21 @@ see `qa/`.
 
 ## Status
 
-First draft. The machine this was written on has no Docker and no WSL, so the image has never
-been built: expect to add packages to the `pacman` list on the first `run-dev.sh up`, and note
-what was missing here. `Dockerfile` is the single list of what the container provides - do not
-install one-off packages inside a running container and call it done.
+Verified on Windows with Docker Desktop 29.10.2 (Linux containers) on 2027-01-02: the image
+builds, `cargo build` succeeds for both `apps/hub` (45 s) and `apps/shell` (about 2.5 min after
+dependencies are fetched), and `hes-shell` renders its first frame on `Xvfb` with software
+rendering while `hes-hub` answers `GET /v1/health` on `127.0.0.1:8787` and noVNC serves
+`http://127.0.0.1:<port>/vnc.html`.
+
+Two packages were added after the first build and should stay in the `pacman` list:
+`libxkbcommon-x11` (gpui_platform's x11 backend links it; without it `hes-shell` fails at link
+time with `-lxkbcommon-x11`) and `noto-fonts-cjk` (Chinese UI text otherwise renders as empty
+boxes). Expect the same when a new dependency appears: add it here rather than installing it
+inside a running container.
+
+The MESA lines in `/tmp/hes-shell.log` (`DRI3 error: Could not get DRI3 device`) are expected:
+there is no GPU. Rendering is correct but slow, and the picture is not evidence for
+performance or hardware video decode.
 
 ## Ownership
 
