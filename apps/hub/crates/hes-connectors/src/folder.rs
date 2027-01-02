@@ -157,20 +157,25 @@ impl Connector for FolderConnector {
             let parsed = parse_file_name(&absolute);
 
             if let Some((series_name, season, episode)) = parsed.episode {
-                let series_dir = relative
-                    .parent()
-                    .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_default();
-                // A series container's identity is the **directory on disk**, not the path relative
-                // to the source root. Two sources can look at the same files - a `movie` library
-                // over `media/` plus a `series` library pointing at `media/Blender Shorts`, which
-                // is how QA verifies `series -> episode` (O-14) - and they must resolve to the
-                // **same** series: the episode items are one set (D1 shares them by fingerprint),
-                // so two containers meant one card always had no children (whichever scan ran
-                // last won the parent link).
+                // A series container's identity is the **show directory on disk**, not the path
+                // relative to the source root. Two sources can look at the same files - a `movie`
+                // library over `media/` plus a `series` library pointing at `media/Blender
+                // Shorts`, which is how QA verifies `series -> episode` (O-14) - and they must
+                // resolve to the **same** series: the episode items are one set (D1 shares them by
+                // fingerprint), so two containers meant one card always had no children (whichever
+                // scan ran last won the parent link).
+                //
+                // R4 #40: the show directory, not the directory the episode file sits in. Under
+                // `Show/Season 01/S01E01.mkv` the file's own directory is the *season*, so keying
+                // on it made every season its own series (QA saw 13 series for 6 shows). The
+                // season is an attribute of the episode (`season_number`), never an identity.
+                let show_dir = show_directory(absolute.parent().unwrap_or(&root));
+                let show_dir_relative = show_directory(
+                    &relative.parent().map(Path::to_path_buf).unwrap_or_default(),
+                );
                 let series_key = format!(
                     "series:{}",
-                    normalize_path_key(&absolute.parent().unwrap_or(&root).to_string_lossy())
+                    normalize_path_key(&show_dir.to_string_lossy())
                 );
                 let index = *series_seen.entry(series_key.clone()).or_insert_with(|| {
                     let mut series = ItemCandidate::new(
@@ -179,12 +184,11 @@ impl Connector for FolderConnector {
                         series_name.clone(),
                     );
                     series.offers.clear();
-                    // The series card takes the cover sitting in its own directory (the same cover
-                    // file rules albums and photo albums use), so the card is not the one blank
-                    // entry in a row of posters. `Show/Season 01/` puts the poster in `Show/`, so
-                    // one level up is tried too - never the source root, which is not this show's
-                    // cover.
-                    series.artwork = series_artwork(&root, Path::new(&series_dir));
+                    // The series card takes the cover sitting in the show directory (the same
+                    // cover file rules albums and photo albums use), so the card is not the one
+                    // blank entry in a row of posters. That directory is the show, not the season
+                    // (R4 #40), so a `Show/Season 01/` layout finds the poster in `Show/`.
+                    series.artwork = dir_artwork(&root.join(&show_dir_relative));
                     candidates.push(series);
                     candidates.len() - 1
                 });
@@ -361,17 +365,34 @@ fn album_poster(dir: &Path) -> Option<String> {
     None
 }
 
-/// Cover art for a series card: its episode directory, or a show directory one level up when it
-/// has none (the `Show/Season 01/` layout puts the poster next to the seasons).
-fn series_artwork(root: &Path, relative: &Path) -> Artwork {
-    let artwork = dir_artwork(&root.join(relative));
-    if artwork.poster.is_some() {
-        return artwork;
+/// The show directory an episode belongs to: `Show/Season 01` -> `Show`, `Show` -> `Show`.
+///
+/// A **season directory** is a directory named `Season` followed by a number (`Season 1`,
+/// `Season 01`, `season-2`, ...). It is never a series of its own (R4 #40). Stripping it keeps
+/// the full absolute, normalised show path, so the two-sources-one-series case above still
+/// resolves to a single container. This works on relative paths too (the cover lookup joins them
+/// to the source root); a season directory with nothing above it keeps itself rather than turning
+/// into the source root.
+fn show_directory(dir: &Path) -> PathBuf {
+    let Some(name) = dir.file_name().and_then(|name| name.to_str()) else {
+        return dir.to_path_buf();
+    };
+    if !is_season_directory(name) {
+        return dir.to_path_buf();
     }
-    match relative.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => dir_artwork(&root.join(parent)),
-        _ => artwork,
+    match dir.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.to_path_buf(),
+        _ => dir.to_path_buf(),
     }
+}
+
+fn is_season_directory(name: &str) -> bool {
+    let lower = name.trim().to_lowercase();
+    let Some(rest) = lower.strip_prefix("season") else {
+        return false;
+    };
+    let rest = rest.trim_start_matches(|ch: char| ch.is_whitespace() || matches!(ch, '-' | '_' | '.'));
+    !rest.is_empty() && rest.chars().all(|ch| ch.is_ascii_digit())
 }
 
 /// Cover art for a directory card (series container, album, photo album): the usual cover file
@@ -837,9 +858,10 @@ fn parse_file_name(path: &Path) -> ParsedName {
         }
         let title = clean_title(&cleaned);
         let series = if title.is_empty() {
+            // A bare `S01E01.mkv` takes the show's directory name, not the season's (R4 #40).
             clean_title(
-                path.parent()
-                    .and_then(|p| p.file_name())
+                show_directory(path.parent().unwrap_or(Path::new("")))
+                    .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_default()
                     .as_str(),
