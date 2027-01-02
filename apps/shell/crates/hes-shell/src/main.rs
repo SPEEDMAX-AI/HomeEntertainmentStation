@@ -4953,32 +4953,42 @@ impl Shell {
                     .child(line),
             );
         }
-        let mut grid = div().mt(u.px(40.0)).flex().flex_col().gap(u.px(10.0));
+        let mut grid = div()
+            .mt(u.px(40.0))
+            .flex()
+            .flex_col()
+            .gap(u.px(metrics::KEY_ROW_GAP));
         for (row_index, row) in search::keyboard(self.search_digits).into_iter().enumerate() {
-            let mut line = div().flex().gap(u.px(10.0));
+            // The mock staggers the QWERTY rows (`mock.css` `.kb-row.mid` / `.low`).
+            let mut line = div()
+                .flex()
+                .gap(u.px(metrics::KEY_GAP))
+                .pl(u.px(search::row_indent(row_index)));
             for (col, key) in row.into_iter().enumerate() {
                 let focused = !self.search_in_results && self.search_cell == (row_index, col);
-                // The bottom row's wide keys (123, space, ., -, Clear, Done) get more room.
-                let width = if row_index == 3 { 150.0 } else { 96.0 };
+                // The mock's 160 x 92 key; the bottom row and the backspace take its `.w*` widths.
                 let mut cell = div()
                     .flex()
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .w(u.px(width))
-                    .h(u.px(64.0))
+                    .w(u.px(search::key_width(row_index, col)))
+                    .h(u.px(metrics::KEY_H))
                     .rounded(u.px(tokens.surface_radius))
                     .bg(rgb(tokens.surface))
-                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
+                    .text_size(u.px(metrics::KEY_LABEL_SIZE))
                     .child(if key == search::Key::Digits && self.search_digits {
                         "ABC".to_string()
                     } else {
                         key.label()
                     });
-                // A keyboard key is a choice: the small bracket, and its label takes the ink
-                // colour only while it wears the ring.
+                // A keyboard key is a choice: the small bracket over the design's focused-key
+                // fill and ink (`mock.css` `.key.focus`), which only the ring-wearing key takes.
                 cell = cell
-                    .when(focused, |el| el.text_color(rgb(tokens.text_primary)))
+                    .when(focused, |el| {
+                        el.bg(rgb(tokens.pill_active))
+                            .text_color(rgb(tokens.pill_active_ink))
+                    })
                     .relative()
                     .child(focus_ring(
                         format!("ring:search-key:{row_index}:{col}"),
