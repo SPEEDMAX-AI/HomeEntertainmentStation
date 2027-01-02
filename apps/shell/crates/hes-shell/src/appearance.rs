@@ -66,6 +66,11 @@ pub struct Tokens {
     pub focus_ring: u32,
     /// Alpha of the weaker bracket a reachable-but-not-playable card still shows.
     pub focus_weak_alpha: f32,
+    /// Fill of the focused key on a keypad (`--pill-active`, mock `.key.focus`): the design
+    /// system's active-choice pill, which is a *fill* rather than only the brackets.
+    pub pill_active: u32,
+    /// The digits on that key (`--pill-active-ink`).
+    pub pill_active_ink: u32,
 
     // -- status and accent
     /// Accent (`--accent`): "this is it" - the active tab dot, the active search entry, playback
@@ -127,6 +132,8 @@ const DARK: Theme = Theme {
         track_bg_alpha: 0.09,
         focus_ring: 0xf2f1ec,
         focus_weak_alpha: 0.45,
+        pill_active: 0xeaeae5,
+        pill_active_ink: 0x111312,
         accent: 0xc7102c,
         success: 0x7ad49b,
         warning: 0xe0a33a,
@@ -169,6 +176,8 @@ const LIGHT: Theme = Theme {
         track_bg_alpha: 0.11,
         focus_ring: 0x141615,
         focus_weak_alpha: 0.45,
+        pill_active: 0x141615,
+        pill_active_ink: 0xf5f4f0,
         accent: 0xc7102c,
         success: 0x1f9d55,
         warning: 0xa86410,
@@ -470,6 +479,28 @@ mod tests {
         // Light mode is read off the same sheet, so the two must stay distinct.
         assert_ne!(theme("light").tokens.background, dark.background);
         assert_eq!(theme("light").tokens.focus_ring, 0x141615);
+    }
+
+    #[test]
+    fn the_pill_active_pair_is_the_design_systems_light_and_dark_values() {
+        // P1-15 (visual design review 2027-01-01): mock `100`-`103` `.key.focus` is the
+        // `--pill-active` fill with `--pill-active-ink` digits. Both themes read off `speed.css`.
+        let dark = theme("dark").tokens;
+        assert_eq!(dark.pill_active, 0xeaeae5);
+        assert_eq!(dark.pill_active_ink, 0x111312);
+        let light = theme("light").tokens;
+        assert_eq!(light.pill_active, 0x141615);
+        assert_eq!(light.pill_active_ink, 0xf5f4f0);
+        for sheet in BUILTIN {
+            let tokens = sheet.tokens;
+            // The pair has to differ from the key's resting pair, or the fill is what the review
+            // saw: a focused digit painted the same dark as the pad around it.
+            assert_ne!(tokens.pill_active, tokens.surface, "{} focused key fill", sheet.id);
+            assert_ne!(tokens.pill_active_ink, tokens.text_primary, "{} focused key ink", sheet.id);
+            // And the digits stay legible on the fill the shell paints (`TEXT_CONTRAST`).
+            let ratio = contrast(luminance(tokens.pill_active), luminance(tokens.pill_active_ink));
+            assert!(ratio >= TEXT_CONTRAST, "{} focused key ink contrast: {ratio}", sheet.id);
+        }
     }
 
     #[test]

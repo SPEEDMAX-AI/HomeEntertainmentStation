@@ -3648,6 +3648,19 @@ impl Shell {
                     LockKey::Backspace => "⌫".to_string(),
                     LockKey::Ok => "OK".to_string(),
                 };
+                // Designer `100`-`103`: the focused key carries the `--pill-active` fill with the
+                // `--pill-active-ink` digits (the brackets stay on top). `OK` keeps its accent
+                // fill even when focused - `lock.css`'s `.pin-pad .key.confirm` outranks
+                // `.key.focus` - and in the cooldown `103` the dimmed pad only shows the weak
+                // bracket, so no beige fill is painted there.
+                let pill = focused && !cooldown;
+                let (fill, ink) = if is_ok {
+                    (tokens.accent, tokens.background)
+                } else if pill {
+                    (tokens.pill_active, tokens.pill_active_ink)
+                } else {
+                    (tokens.surface, tokens.text_primary)
+                };
                 let mut cell = div()
                     .flex()
                     .items_center()
@@ -3656,8 +3669,8 @@ impl Shell {
                     .rounded(u.px(tokens.card_radius))
                     .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.4))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .bg(rgb(if is_ok { tokens.accent } else { tokens.surface }))
-                    .text_color(rgb(if is_ok { tokens.background } else { tokens.text_primary }))
+                    .bg(rgb(fill))
+                    .text_color(rgb(ink))
                     .child(label);
                 // A keypad key is a choice, and while the pad cools down the ring is the weak one.
                 cell = cell.relative().child(focus_ring(
