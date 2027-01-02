@@ -218,7 +218,12 @@ them out of `GET /v1/sources`.
   for a poster, `remote:backdrop:<itemId>` for a backdrop - and the play offer locator is opaque
   too (`item:<id>`). The hub builds `/v1/remote/<sourceId>/image/<key>` for images (adding the
   server's own auth header itself) and `<base>/Videos|Audio/<id>/stream?static=true&api_key=<token>`
-  at plan time, so the shell never sees a server address or a token. Playback is direct: no
+  at plan time, so the shell never sees a server address or a token. `<sourceId>` is the
+  **connector id** (`jellyfin` / `emby`, the same string as `ItemRef.sourceId`), while a source
+  instance is stored as `src_<8hex>` (what `POST /v1/sources` creates) - the hub therefore resolves
+  that path segment by **either** the instance id or the connector id (`pick_remote_source`, the
+  same rule as the stream proxy), and ignores disabled sources. Before that fix every remote cover
+  answered 404 unless `hub.toml` happened to name the source `jellyfin`. Playback is direct: no
   download, no transcode. When the hub needs a token for a username/password source it calls
   `jellyfin::resolve_token(base_url, options)` instead of re-implementing the sign-in; tokens are
   never stored on an item or sent on the wire.
@@ -354,7 +359,9 @@ reads to find where a step goes (inputs read it off `input.deviceId` instead).
 **Plan solving**: an offer from a device connector becomes a **device step**, not local playback -
 `hes_actions` calls `Connector::device_step(locator, target_device)` and puts the result in a
 `Step` whose `target` is the device id (never `self`, never the hub) with **no session** (a deeplink
-or an input switch must not interrupt what is playing). `PlanEffect::ExecuteOnDevice` is the
+or an input switch must not interrupt what is playing). Any action a device connector offered is
+solved this way (`open` for a deeplink, `actuate` for an input switch); only the offer's own action
+matches - an `actuate` on a box-local item is still refused. `PlanEffect::ExecuteOnDevice` is the
 effect; a `device_step` error (nothing to launch, a strategy the device cannot perform) means
 **no plan at all**, never a plan that can only fail. `system_picker` inputs carry `ui.hint`, as
 `04-device-protocol` §2.4.3(3) requires.
@@ -370,6 +377,54 @@ failure dialog is the copy from `FAILURE-COPY.md`, built by `device_failure_copy
 (target app gone) and `BACKGROUND_BLOCKED` (the TV blocked a background launch) are plain
 failures, never retried automatically. `target == self` steps are the shell's (CONTRACT §1.2):
 the hub returns that plan and posts nothing.
+
+## Detail page & poster wall (V0.2-WIRE §7)
+
+`hes_proto::ItemDetail` is the frozen `/v1/items/<id>` body and `hes-hub::detail` builds it. The
+parent/child relationship and its ordering live in **one** place, `hes_core::children` (album songs by
+`data.track`, album photos by `data.takenAt`, artist albums, folder entries folders-first, series by
+season/episode): `GET /v1/items/<id>/children`, the photo album's `orderedIds` slideshow plan and the
+album play `queue` all use it, so the grid, the slideshow and the queue can never disagree.
+`hes-hub::home::row_entries` maps a home row id back to the whole row.
+
+- **`GET /v1/items/<id>`** -> `{ item, seasons?, versions?, primary? }`. `item` is the ordinary
+  `ItemRef`; `seasons` is a series' episodes grouped by `seasonNumber` (seasons ascending, episodes
+  by `episodeNumber`), titled by the hub (`Season 1`); `versions` is present **only** when the item
+  has more than one version; `primary` is `{ action, itemId, offerId?, label }` - the episode to
+  continue for a series (`Continue S01E03`), `Play` for a film, `Open`/`Switch` for an app or an
+  input, and absent when the item has no offer at all (an album, a folder). An unknown id is 404.
+  Every `ItemRef` inside it goes through `proxy_one_artwork`, exactly like `/v1/home` and
+  `/v1/search` - one copy of the remote-artwork rewrite rule.
+- **Offer ids (`hes-core::offer`)**: `offers` has no id column and is replaced on every scan, so the
+  wire id is derived from what identifies an offer (connector + action + locator, hashed to
+  `of_<8 hex>`). It is stable across rescans and opaque, so no path or URL reaches the shell.
+  `POST /v1/action-plans { itemId, action, offerId? }` resolves it back; an `offerId` that is not
+  one of this item's offers is 400 (`UnknownOffer`), never a silent fallback to the default.
+- **Default version**: no `offerId` means the hub picks the highest resolution, then the highest
+  bitrate (`Offer.quality`), ties keeping connector order. `resolution` is the frame height as
+  `2160p` / `1080p` (a server that reported only a width gets 16:9 assumed).
+- **Multi-version badge**: `ItemRef.badges` gets one `{ text: "<highest resolution>", tone:
+  "neutral" }` when the item has several `play` offers, and none for a single-version item. It is
+  projected in `hes_core::wire::item_ref_at`, so home rows, search, children and the detail page
+  agree.
+- **The session remembers the version**: `play` plans carry `offerId`, the session keeps it (and
+  the takeover file does too, so a restarted hub keeps playing 1080p), and `/v1/media/<session>/stream`
+  resolves that offer's locator - which is how `item:<id>#<MediaSourceId>` reaches the stream URL.
+- **`GET /v1/items/<id>/children`** takes either a **row id** or an **item id**. Row ids: every
+  home row (`continue`, `recent-games`, `all` for the poster wall's `viewAll` grid, `retro:games`,
+  `photo:albums`, `music:artists`, `music:albums`, `files:root`) and every `live:*` group. Item ids:
+  an album's songs or photos, an artist's albums, a folder's entries, a series' episodes. Both
+  answer the whole row/parent (not the 12 cards of the home snapshot), one page, no cursor, in the
+  hub's order (`hes_core::children` for items, the home builder's own functions for rows), and every
+  card goes through `proxy_one_artwork`. Anything else is 404.
+- **Photo album slideshow**: `POST /v1/action-plans { itemId: <album>, action: "open" }` answers an
+  `open` plan whose `play` step carries `orderedIds` (the album's photos in slideshow order) plus
+  `openWith: { how: "slide", reason }`; it has no session and `PlanEffect::Nothing` - the shell draws
+  the images, the hub starts nothing. Anything without a slideshow (a music album) is refused.
+- **Album continuous play**: playing a song that belongs to an album puts the album's tracks in
+  `play.params.queue` (`[{ id, title, durationMs }]`), which the hub stores on the session:
+  `GET /v1/sessions` shows it as `queue` (also after a hub restart, via the takeover file). A single
+  song with no album has no queue.
 
 ## Tests
 
@@ -403,4 +458,9 @@ the `runnable_state` column (migration v5); and for devices: `[[devices]]` parsi
 `android-tv:<deviceId>` / `inputs:<deviceId>` sources, the scoped connector id resolving to its
 connector, a confirm becoming a `open_intent` step on the device with the token in the header,
 the device's failure code becoming the `FAILURE-COPY.md` sentence with the `onFailure` fallback
-run exactly once, and a 302 never being followed (S11).
+run exactly once, and a 302 never being followed (S11); and for the detail page: offer ids derived
+and round-tripped, the default pick being the highest resolution, single-version items getting no
+badge or version list, `offerId` choosing the version in a plan and an unknown one being refused,
+a series listing its seasons in order with `Continue S01E03` as the main button, `actuate` input
+sources solving to a `select_input` step on the device with a hint, and `children` answering `all`
+with the whole row.

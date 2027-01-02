@@ -47,6 +47,9 @@ mod unix {
         /// 播放队列（V0.2）：重启后认回来的会话也要带着它，不然曲目表就没了。
         #[serde(default)]
         queue: Vec<QueueEntry>,
+        /// 哪个版本在放（V0.2-WIRE §7.2）：重启后接管的会话也要接着放那一版。
+        #[serde(default)]
+        offer_id: Option<String>,
     }
 
     /// 起播放器时把接管档案写到 socket 旁边；播放器结束（观察线程收工）时删掉。
@@ -61,6 +64,7 @@ mod unix {
             started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
             return_to: session.return_to.clone(),
             queue: session.queue.clone(),
+            offer_id: session.offer_id.clone(),
         };
         match serde_json::to_string(&file) {
             Ok(text) => match std::fs::write(&path, text) {
@@ -195,6 +199,7 @@ mod unix {
                 started_at,
                 return_to: file.return_to.clone(),
                 queue: file.queue.clone(),
+                offer_id: file.offer_id.clone(),
             };
             hub.adopt_session(session);
             tracing::info!(
@@ -277,6 +282,26 @@ mod unix {
             let _ = std::fs::remove_file(path);
         }
         let _ = std::fs::remove_file(&socket);
+    }
+
+    /// 把一路已经在账本里结束的播放器停掉（`quit`）：被接管的那一路，或者被游戏打断的音乐
+    /// （PRD §13.2「开始播视频或游戏时音乐停下」、04 §2.5 的 takeover）。
+    ///
+    /// 播放器可能已经自己退了（连不上 socket）：那就不再有声，不算错，也不挡新的一路。
+    pub fn stop(hub: &Hub, session_id: &SessionId) {
+        let socket = hub.player_config().socket_path(session_id.as_str());
+        let Ok(mut conn) = MpvConnection::connect(&socket, Duration::from_millis(400)) else {
+            tracing::debug!(session = %session_id, "no player to stop for the replaced session");
+            return;
+        };
+        match conn.quit() {
+            Ok(()) => tracing::info!(session = %session_id, "replaced player stopped"),
+            Err(error) => tracing::warn!(
+                %error,
+                session = %session_id,
+                "could not stop the replaced player"
+            ),
+        }
     }
 
     /// `POST /v1/sessions/<id>/control` (V0.2-WIRE §2): the shell took the key, the hub tells the
@@ -402,6 +427,88 @@ mod unix {
         })
     }
 
+    /// 拉起复古游戏（D8：`retroarch -L <core> <rom>` 全屏跑，壳隐藏等退出）。
+    /// 和 Steam 一样，起完就完成，不追踪进程。
+    ///
+    /// 核心路径从 `retro` 源的配置里取（`options.coresDir`，缺省是 ROM 根目录旁边的
+    /// `cores/`，与 `hes-connectors::retro` 的预检同一条规则）；找不到就交给 retroarch
+    /// 自己按核心名找，不猜路径。
+    pub fn launch_retro(hub: &Hub, core: &str, rom: &str) {
+        let bin = std::env::var("HES_RETROARCH_BIN").unwrap_or_else(|_| "retroarch".to_owned());
+        let core_path = retro_core_path(hub, core, rom);
+        let mut command = std::process::Command::new(&bin);
+        command
+            .arg("-L")
+            .arg(&core_path)
+            .arg(rom)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        unsafe {
+            use std::os::unix::process::CommandExt;
+            command.pre_exec(|| {
+                libc::setsid();
+                Ok(())
+            });
+        }
+
+        match command.spawn() {
+            Ok(child) => {
+                let pid = child.id();
+                drop(child);
+                tracing::info!(core = %core, core_path = %core_path, pid, "retro launch requested");
+            }
+            Err(error) => {
+                tracing::warn!(%error, core = %core, "could not start the emulator");
+            }
+        }
+    }
+
+    /// 这个 ROM 应该用的 libretro 核心文件。最具体的那个 `retro` 源（`location` 是 ROM 的
+    /// 前缀）的 `coresDir` / `location/../cores` 里找一个存在的核心文件；一个都找不到就回
+    /// 核心名本身，让 retroarch 自己找。
+    fn retro_core_path(hub: &Hub, core: &str, rom: &str) -> String {
+        let source = hub
+            .reader()
+            .sources()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|record| record.connector_id.as_str() == "retro")
+            .filter(|record| {
+                !record.location.is_empty() && rom.starts_with(record.location.trim_end_matches('/'))
+            })
+            .max_by_key(|record| record.location.len());
+        let Some(source) = source else {
+            return core.to_owned();
+        };
+        let cores_dir = source
+            .options
+            .get("coresDir")
+            .or_else(|| source.options.get("cores_dir"))
+            .and_then(|value| value.as_str())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                PathBuf::from(&source.location)
+                    .parent()
+                    .map(|parent| parent.join("cores"))
+            });
+        let Some(cores_dir) = cores_dir else {
+            return core.to_owned();
+        };
+        for name in [
+            format!("{core}_libretro.so"),
+            format!("{core}.so"),
+        ] {
+            let candidate = cores_dir.join(&name);
+            if candidate.is_file() {
+                return candidate.to_string_lossy().into_owned();
+            }
+        }
+        cores_dir.join(format!("{core}_libretro.so")).to_string_lossy().into_owned()
+    }
+
     /// 拉起 Steam 游戏（`steam -applaunch <appid>`）。起完就完成，不追踪游戏进程。
     pub fn launch_steam(app_id: &str, uri: &str) {
         let bin = std::env::var("HES_STEAM_BIN").unwrap_or_else(|_| "steam".to_owned());
@@ -435,7 +542,9 @@ mod unix {
 }
 
 #[cfg(unix)]
-pub use unix::{control, launch_steam, player_tracks, reattach, start_playback};
+pub use unix::{
+    control, launch_retro, launch_steam, player_tracks, reattach, start_playback, stop,
+};
 
 /// 非 Unix 开发机构建用的桩：不真起播放器，但把会话正确结掉。
 #[cfg(not(unix))]
@@ -459,6 +568,16 @@ pub fn launch_steam(app_id: &str, uri: &str) {
 /// 非 Unix：没有 mpv socket 可接管（`--input-ipc-server` 是 Unix socket）。
 #[cfg(not(unix))]
 pub fn reattach(_hub: &Hub) {}
+
+/// 非 Unix：开发机上没有外部播放器，也就没有要停的进程。
+#[cfg(not(unix))]
+pub fn stop(_hub: &Hub, _session_id: &SessionId) {}
+
+/// 非 Unix：复古前端（retroarch）是 Linux 上的事，和 Steam 的桩一样只记一行。
+#[cfg(not(unix))]
+pub fn launch_retro(_hub: &Hub, core: &str, _rom: &str) {
+    tracing::warn!(core, "retro launch needs a unix host");
+}
 
 /// 非 Unix 的桩：会话里没有播放器，控制操作一律 404。
 #[cfg(not(unix))]
