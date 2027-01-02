@@ -408,7 +408,7 @@ these tiles are on it** — the sign-off line has to say so.
 
 | row | what | state |
 |---|---|---|
-| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half live on `5552456`** (§0c: `08-07` — `Open` sends the plan, screen stays put, no sound yet); **shell half `41120b7` gated on code at `01ae87c5`, awaited**. Was: hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`), shell half awaited. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
+| **#61** | photo album advertises the `open` offer its slide plan can already build | **hub half live on `5552456`** (§0c: `08-07` — `Open` sends the plan, screen stays put, no sound yet); **shell half `2f46b17` gated, in `待合` under a conditional gate** (`41120b7` superseded; §0c state block). Was: hub half merged (`d4c207c` → `95ae799`, on `3a07bf3`), shell half awaited. Expected on the next install: the photo album reads `actions: ["open"]` and `primary {action: "open", label: "Open"}` on the hub, a single photo `actions: []` with `runnable.unsupported-format` — and **the detail page still presses into nothing silently until the shell half lands**. That is the expected state, not a new defect |
 | **#63** | every plan failure the hub sends is English (`d7c6b1a`) | **merged** (`3a07bf3`), not installed — the `NOT_PLAYABLE` notice in Chinese (`11`) comes from here |
 | **#62** | the detail title has no clamp and the children rows have no width limit (`render_detail`, `render_children`) | **fix `dedd6c9` gated on code, in `待合`** (detail title wraps, children rows one line + ellipsis via `min_w(0)`/`truncate`). At 1920×1080 the long title fits (≈x1837 of 1920) but the track plates stretch to its right edge; **the children-row overflow from `10` is aspect-tied too** (fits and scrolls at 16:9) — the architect's `06c0d42b` records both |
 | **#70** | the remaining Chinese the hub puts on the wire — `hub.rs`, `executor.rs`, `hes-http/media.rs`, `lock_pin.rs`, `plugins.rs`, `supervisor.rs`, the `未分组` group label, connectors' `config_schema` descriptions | hub. **If `未分组` appears as a row name on a live build, or a Chinese wallpaper name in Settings, that is #70 — not a new finding** |
@@ -479,12 +479,12 @@ frames); **each frame below was opened and read back by QA** on the 1568×882 do
 | **#58** podcast cards dead | **closed** (both halves) | `04-03` hold → detail (focus line names the card); `05-04` short Enter → its 4-row children page |
 | **#60** series vocabulary on non-series screens | **closed** (copy as ruled) | photo album `Album · 10 photos` / `Photos` (`02-01`), music album `Album · 12 tracks` / `Tracks` (`03-02`), podcast `Podcast · 4 episodes · Technology` / `Episodes` (`04-03`), live `Channel` (`07-06`). The **series** screens keep `Seasons` / `N seasons` — not re-shot here (last clean read `afd8513/21-21-series-detail.png`) |
 | **#55** the Emby `Music` library | **closed** | `06-05` reads `Music · Albums 6` with no `Chopin` `C` placeholder; the six are the `qa-library-music` albums |
-| **#61** photo album `open` | **hub half live, shell half held** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5`; **the one row that stays held** — it needs the on-device dialog shot on the next install, not a ruling |
+| **#61** photo album `open` | **hub half live, shell half held** | `08-07` — the plan is sent and the screen does nothing; no `edge` chime on this build. Shell half `41120b7` gated on code by the architect at `01ae87c5` (since rebased to `2f46b17` onto `70e75c9`, in `待合` under a conditional gate); **the one row that stays held** — it needs the on-device dialog shot, not a ruling |
 | **#73** album children page unreachable from the home card | **open — manager ruled option (b)** | a card with an action opens the plan, not the children (`08-07`). Ruling at `6061fd1e`: the **hub withdraws the photo album's `open` offer until a slideshow view exists** (the lost album children page is a regression against `afd8513`); the slideshow view is new phase-2 work in `V0.3-SCOPE.md` with `57-photo-view` as its mock; #61's shell half stays the right fix either way |
 | **#57** scrolled-home row overlap | **closed — ruled (a): not a defect** | `06-05` at 1920×1080 — row heads clear of the cards above; shell withdrew the repro (it does not reproduce at 1920×1080 either, `088a06d` is not merged). Architect, 2027-01-03 |
-| **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9` gated, in `待合`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed |
+| **#62** detail title clamp / children-row width | **not in this build** (fix `dedd6c9`, merged into `70e75c9`) | the long title fits at 16:9 (`03-02`); the aspect-tied reading stands, the fix is not installed on `5552456` |
 | **#63** plan failures in English · **#70** remaining Chinese on the wire | installed, **not exercised** this round | no failing plan and no Chinese string in these frames |
-| **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is gated and in `待合` (architect recorded the pass under the fallback ruling); #69 `ee05321` is merged, not installed |
+| **#68** live detail EPG · **#69** `Sintel` blank white card · **#72** `Track choice…` on every detail | **open, not in this build** | `07-06` draws no EPG; `01-00` shows the blank white card with the red progress bar; `Track choice happens in the playback menu.` is in `02-01`, `04-03`, `07-06`, `08-07`. #72's fix `9eca3f1` is merged into `70e75c9`; #69 `ee05321` went into `8516bbe` and was then re-triaged as a fixture asset (§0d) |
 | **#66** display pinned to 1920×1080 | **holds** | `xrandr → current 1920 x 1080` after the install; this round's frames are 1920×1080 |
 
 **Observation → now row #74 (manager ruling, 2027-01-03; opened by the architect).** With #43's
@@ -499,29 +499,58 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### After the `5552456` read-back — `origin/dev` `1c98f25e` (architect, 2027-01-03)
+### Row state after the `5552456` round — `origin/dev` `78a1652b` (architect, 2027-01-03)
 
 | row | state |
 |---|---|
 | **#57** | **closed** — ruled (a): not a defect. Shell withdrew the repro (`088a06d` not merged); my reading at 1920×1080 agrees (does not reproduce, `06-05`) |
-| **#74** | **opened, gated, in `待合` awaiting merge** — `4bb714b` ends the clamped two-line card title with an ellipsis measured by `shape_text` (its code comment says #75; shell to push a comment fix). Gate = full-size shot of the ellipsis on the second line + design `pass`, and the pass is recorded by the architect under the manager-authorised fallback; **must not delay** #61's shell half / #68 / #69 / #72 |
-| **#73** `4fc63f3` → merge `2d67994` | **merged, not installed** — the photo album carries no `open` offer again until a slideshow view exists |
-| **#69** `ee05321` → merge `8516bbe` | **merged, not installed** — a refused poster keeps its placeholder tile |
-| **#62** `dedd6c9` · **#72** `9eca3f1` · **#68** `069c8fe` · **#74** `4bb714b` | **gated, in `待合` awaiting merge** (build after `8516bbe`) — design silent for ~5 h, so the manager authorised a fallback: the architect viewed each shot and recorded the pass for these four shell-only rows. Batch trial-merged off `935bc30`: zero conflicts, `apps/shell` 22 + 127 and `apps/hub` 41 green |
-| **#61** shell half `41120b7` | **the one that stays held** — not a ruling: it needs the **on-device dialog shot** taken on the next install (search `01 - Red Roof` → hold OK → photo detail → Enter) |
-| **#63**, **#70** | installed on `5552456`, **not exercised**. The cheap closure path on the next build: one failing plan (an item whose file is missing, so `plan` refuses) plus one screen carrying a known plan failure |
+| **#62** `dedd6c9` → `06299a1b` · **#72** `9eca3f1` → `6bb6ac64` · **#68** `069c8fe` → `5de2dcd3` · **#74** `4bb714b` → `70e75c9f` | **merged into `70e75c9`, being installed** — the four shell-only rows went through on the manager-authorised fallback (the architect viewed each shot and recorded the pass; design has since confirmed all four) |
+| **#74** | opened from the clamp observation in `06-05`: clamped two-line card titles cut mid-word with no ellipsis (fixed with a `shape_text`-measured ellipsis). **Design confirmed the pass.** Owed shot on `70e75c9`: the ellipsis on the second line at full size. Must not have delayed #61 / #68 / #69 / #72 |
+| **#73** `4fc63f3` → `2d67994` | **verified on device `8516bbe`** — see `## 0d`. The photo album carries no `open` offer again until a slideshow view exists |
+| **#69** `ee05321` → `8516bbe` | **re-triaged — fixture asset, not a defect** — see `## 0d`. The shell guard stays merged on its unit tests; **the `S`-tile shot is no longer owed** |
+| **#61** shell half `2f46b17` | **gated, in `待合` under a conditional gate** (rebased onto `70e75c9`; `41120b7` superseded) — rides the build after `70e75c9`; **its closure evidence is QA's dialog shot** on that build (search `01 - Red Roof` → hold OK → photo detail → Enter); **if the dialog is missing or wrong, the row reopens** |
+| **#71** `ab3f983` | design, **docs-only**, gated (in `待合`) |
+| **#75** (new, **hub**) | `missing-core` / `missing-bios` 409s carry no English `title` / `body` yet. Design delivered the copy in `FAILURE-COPY.md` note 14 — `<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.` The hub line has the row. **No design gate, no screenshot**: the check is a `curl` of the 409 body (`title` / `body` / `message`) |
+| **#63**, **#70** | installed on `5552456`, **not exercised**. The cheap closure path: one failing plan (an item whose file is missing, so `plan` refuses) plus one screen carrying a known plan failure |
 
-**Owed shots on the next install** (architect, 2027-01-03):
+**Owed shots for the `70e75c9` install** (architect, 2027-01-03):
 
-1. the **photo album card is a no-action card again** → Confirm must land on the **photo rows children
-   page** (`10-10-photo-album-children.png` state), and the album detail's `primary` is back to `null`
-   (no `Open` button) so `08-07-photo-open-no-view.png` must not recur — **that frame is #73's closure
-   evidence**;
-2. the **`Sintel` poster tile** — the `S` placeholder instead of the blank white card (**#69's closure
-   evidence**);
-3. a **live channel's detail** — guide line + progress bar + `Next …` (**#68**, if it lands);
-4. the **long-title ellipsis card** — a full-size shot of the second line ending in `…` (**#74**, once
-   shell pushes it).
+1. a **live channel's detail** — the guide line + progress bar + `Next …` (**#68**);
+2. the **long-clamped card title**, full size, second line ending in `…` (**#74**);
+3. on the build **after `70e75c9`** (carries #61's shell half): the **dialog shot** — search
+   `01 - Red Roof` → hold OK → photo detail → Enter (**#61**; the row reopens if the dialog is
+   missing or wrong);
+4. a cheap **#63 / #70** close: one failing plan plus one screen carrying a known plan failure;
+5. the **`curl` of a `missing-core` / `missing-bios` 409 body** once the hub line lands (**#75**).
+
+**Dropped from the list:** the `Sintel` `S` tile (that card is Emby's own near-white poster, `## 0d`)
+and the photo-album `no-action` / no-`Open` pair (verified on device at `8516bbe`, `## 0d`).
+
+## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
+
+```
+hub:start         t=0   commit=8516bbe
+shell:first_frame t=174 commit=8516bbe   (rollback ~/hes-backup/8516bbe-20270102-113851)
+```
+
+`hes-8516bbe.tgz` 24 487 557 B, sha256 `0d5f517e…0c55`; display 1920×1080; lock
+`{false,false,false}`; sessions `[]`, mpv 0. Frames in `round-8516bbe/` (release line); QA opened
+the two #73 frames. `GET /v1/home` → `photo:albums` items `actions: []` (#73 in force).
+
+| screen | frame | read |
+|---|---|---|
+| home top | `01-00-home.png` | `Sintel` card still a **blank near-white rectangle** — the fixture poster, not #69 (below) |
+| Confirm on the photo album card | `02-01-photo-album-children.png` | lands on the **children page** again: `2025 Summer Trip`, rows 01–07, row 01 focused, no veil, clean top bar — **#73 closed** |
+| photo album detail (hold) | `03-02-photo-album-detail.png` | the button is **`Play`** again (`primary` null, **no `Open`**), `Album · 10 photos`, `Photos` chip, 10 rows, veil drawn, clean bar; `Track choice…` still there (#72 not in this build) |
+
+**#69 re-triage (release line's measurement on `8516bbe`, which carries `ee05321`)**: the blank
+`Sintel` card is **Emby's own near-white poster**, not a poster the hub refused —
+`GET /v1/remote/emby/image/remote:primary:60` → 200 `image/jpeg`, 19 551 bytes, sha256
+`5ccecdb8…`, 720×1080, mean RGB 230.1 / 216.8 / 179.6; **Emby itself returns the same bytes**
+(`ImageTags.Primary` set); unchanged across a `POST /v1/sources/emby/refresh`. The hub serves what
+Emby holds, so #69's shell guard (`asset` errors on non-2xx, `poster::image_signature_ok`) is **not
+reached** — the shell draws the valid, near-white JPEG it is given. **Fixture asset, not a shell
+defect**; the guard stays merged on its unit tests, and the `S`-tile shot is no longer owed.
 
 
 ## 1. R4 #44 close condition — read first, before any steam change

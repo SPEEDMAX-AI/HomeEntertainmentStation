@@ -180,9 +180,11 @@ commits are live: #53 `A` tile in the artless poster column, #56 `va` chevron `A
 reads and the row-by-row verdicts are in `R4-joint-check.md` §0c.
 
 That round also raised one observation — home card titles clip mid-word with no ellipsis after #43's
-two-line clamp — which the manager ruled a row: **#74** (gate: full-size shot of the ellipsis on the
-second line + design `pass`). `R4-joint-check.md` §0c also records **#57 closed** (ruled (a), not a
-defect), **#73** and **#69** merged but not installed, the owed shots for the next install, and the
-`origin/dev` `1c98f25e` state: **#62 / #72 / #68 / #74 gated and in `待合`** (the architect recorded
-the pass for those four shell-only rows while design is silent), **#61's shell half the one still
-held** on an on-device dialog shot.
+two-line clamp — which the manager ruled a row: **#74** (merged into `70e75c9`, design confirmed).
+`R4-joint-check.md` §0c–§0d carries the rest: **#57 closed** (ruled (a), not a defect); **#62 / #72 /
+#68 / #74 merged into `70e75c9`**; **#73 verified on device at `8516bbe`**; **#69 re-triaged as a
+fixture asset** (the blank `Sintel` card is Emby's own near-white 19 551-byte poster, not a refused
+one) so the `S`-tile shot is no longer owed; **#61's shell half `2f46b17` in `待合` under a
+conditional gate** (its closure evidence is the on-device dialog shot); **#71 `ab3f983`** docs-only
+gated; **#75** opened for the hub (`missing-core` / `missing-bios` 409s need the English
+`title`/`body` from `FAILURE-COPY.md` note 14). Owed shots for the next install are listed there.
