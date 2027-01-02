@@ -191,5 +191,6 @@ on this build opens a single photo's detail (`search_target` / `list_target` ret
 non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, #61's dialog shot once a shell
 fix opens a photo's detail from search, and the 15-screen sign-off walk with its per-screen sha/mode
 and open-row list. The **search-caption contrast** observation from the `505f140` frames (captions
-over the bright mosaic with no plate) is opened as a shell row by the manager — priority after #61's
-route fix, and it does not hold the walk.
+over the bright mosaic with no plate) is opened as **R4 #76** by the manager — priority after #61's
+route fix, gate = full-size shot + design `pass`, and it does not hold the walk. `origin/dev`
+`becd9780`: `待合` holds **#65 `59b5b3c`** (design leftovers, gated, not merged).

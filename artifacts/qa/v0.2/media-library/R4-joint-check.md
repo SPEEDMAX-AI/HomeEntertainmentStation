@@ -499,7 +499,7 @@ slot (needs an empty hub); an `All 63` tile in frame (the `All 3` chevron on the
 same component); #61's gate shot via **search** (`01 - Red Roof` hold-OK → photo detail → Enter) —
 needs the #61 shell half installed.
 
-### Row state at `origin/dev` `e98f87d` (architect + release line, 2027-01-03)
+### Row state at `origin/dev` `becd9780` (architect + release line, 2027-01-03)
 
 | row | state |
 |---|---|
@@ -511,14 +511,17 @@ needs the #61 shell half installed.
 | **#71** `ab3f983` → merged `c26b838` | design, **docs-only** — in the `505f140` build |
 | **#75** `27f1930` → merged `e98f87d` | **hub, merged, not installed** — `missing-core` / `missing-bios` 409s now carry the English `title` / `body` from `FAILURE-COPY.md` note 14 (`<game name> can’t start` · `This platform needs an emulator core the hub doesn’t have yet.` / `This game needs a BIOS file the hub doesn’t have yet.`). **Still owed: a `curl` of the 409 body (`title` / `body` / `message`)** |
 | **#63**, **#70** | installed, **still not exercised** — the cheap close (one failing plan plus one screen carrying a known plan failure) was not done in this round |
+| **#65** `59b5b3c` | design leftovers, **gated and in `待合`** (`export.mjs` on the trial-merged tree: 67 of 67 frames identical; docs / product mocks only) — **not merged** as of `becd9780` |
+| **#76** | **opened 2027-01-03** — the search-caption contrast row (`## 0e`); gate = a full-size shot + design's `pass` |
 
 **Still owed on the next install:**
 
 1. **#75's `curl`** of a `missing-core` / `missing-bios` 409 body (`title` / `body` / `message`);
 2. a cheap **#63 / #70** close: one failing plan (an item whose file is missing, so `plan` refuses)
    plus one screen carrying a known plan failure;
-3. **#61** once a shell fix opens a photo's detail from search: the dialog shot — search `beach` →
-   hold OK → photo detail → Enter (note: `red roof` returns `No results.` on this VM's fixtures);
+3. **#61** once a shell fix opens a photo's detail from search: the dialog shot — route is search
+   `beach` → hold OK → photo detail → Enter (`01 - Red Roof` is not on this VM's fixtures: `red roof`
+   returns `No results.`);
 4. the **15-screen sign-off walk** at 1920×1080 on the sign-off build, per-screen sha and mode
    (see the requirement at the end of `## 0e`).
 
@@ -592,13 +595,13 @@ it says — no `Play` when there is no action, a slideshow plan chimes `edge` �
 the fix is for `search_target` / `list_target` to open the detail for a non-runnable item (shell),
 since the detail is exactly where the F-39 notice belongs.
 
-**Observation → opened as a shell row (manager ruling, 2027-01-03; number to be assigned by the
-architect):** search result captions are drawn straight over the bright mosaic with no plate
-(`04-03`) — `05 - Beach` / `Photo` over the striped tile is barely legible, `mangrove-beach` on the
-light grey tile thin. A **readability / contrast defect**, same family as the detail veil (#38); the
-fix is a **scrim or plate behind the captions** (or the mock's own result-card treatment — design says
-which). **Priority after #61's route fix**, and it **does not hold the 15-screen walk**: if it misses
-the walk, it is recorded as open on the sign-off build.
+**R4 #76 (opened 2027-01-03; manager ruling, number assigned by the architect).** Search result captions
+drawn straight over the bright mosaic with no plate (`04-03`) — `05 - Beach` / `Photo` over the striped
+tile is barely legible, `mangrove-beach` on the light grey tile thin. A **readability / contrast
+defect**, same family as the detail veil (#38); fix = a **scrim or plate behind the captions** (or the
+mock's own result-card treatment — design says which). **Priority after #61's route fix**; it **does
+not hold the 15-screen walk** — recorded as open on the sign-off build if it misses. **Gate: a
+full-size shot + design's `pass`.**
 
 **Observation, unchanged:** a 1.3 s hold on the music album landed on `Page::Children` once; a 1.6 s
 retake gave the detail — the same intermittency noted on `afd8513`. Not filed.
@@ -607,9 +610,10 @@ retake gave the detail — the same intermittency noted on `afd8513`. Not filed.
 **which sha**, at **1920×1080**, and for each screen **clean / open-row** — plus the rows that remain
 open on that build, at minimum:
 
-- the **search-caption contrast row** above;
+- **#76** (the search-caption contrast row above);
 - **photo view blocked on the phase-2 slideshow**;
-- **#65** if design has not finished it (`design/leftovers-65` `59b5b3c` exists, not gated).
+- anything else still unmerged at walk time — **#65 `59b5b3c` is gated and in `待合`** as of
+  `origin/dev` `becd9780`, so it drops off once merged; while it is unmerged it stays open.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
