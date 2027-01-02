@@ -4,16 +4,21 @@ Frames ported by this batch: **`08-appearance`**, **`12-settings`**,
 **`12a-settings-lock`**, **`70a-settings-devices`**. Four 1920×1080 frames,
 acceptance = 0 differing pixels against each shipped `.png`.
 
-Phase A (this commit) is fixtures + this list. No component code, nothing
-outside `docs/product/mocks/**`.
+Phase A was fixtures + this list. The branch is now rebased onto
+`origin/design/screens-2` @ `40d6fd9` (the stage-0 app) and this list is
+re-read against what stage 0 actually published: **R2 is mostly already
+there** as `ListItem.jsx`, R6 is untouched, R1 / R3 / R4 / R5 / R7 are open.
 
-## What batch e mounts from the frozen nine
+## What batch e mounts from the nine
 
 | Component | Batch e use |
 | --- | --- |
 | `FocusRing` | Twice. `size="sm"` on the focused choice tile (08 Theme › Dark). `size="lg"` on the focused settings row (12 / 12a / 70a row 1). |
 | `Card` | Once: the preview card inside 08's right column. Must carry the class `mini` on the card element itself — see R5. |
-| `TopBar`, `RowHead`, `Poster`, `ListItem`, `Dialog`, `Keypad`, `ProgressBar` | Not used. None of my four frames draws a top bar, a row head, a poster, a list item, a dialog, a keypad or a progress bar. |
+| `ListItem` | Every row of 12 / 12a / 70a — see R2, which just needs one more prop. |
+| `Screen` | All four: `variant: 'bare'`, `topBar: null`. Published and correct. |
+| `Caption`, `Frame` | All four, as published. |
+| `TopBar`, `RowHead`, `Poster`, `Dialog`, `Keypad`, `ProgressBar` | Not used. None of my four frames draws a top bar, a row head, a poster, a dialog, a keypad or a progress bar. |
 
 ## Requests
 
@@ -32,36 +37,36 @@ Not batch-e-only: `page-title` appears in 21 frames of the set, and
 the frame wrapper also needs a **no-top-bar screen variant** as a prop; the
 padding difference is `mock.css .screen.bare` and it is not cosmetic.
 
-### R2 — `SetRow`: the settings list row
+### R2 — the settings list row: `ListItem` already covers it but for `tag`
 
-Draws `.set-row` (mock.css), `.set-row .row-ico`, `.set-row .sub`,
-`.set-row .go`.
+`app/src/components/ListItem.jsx` is the settings row I asked for:
+`variant: 'set-row'`, `label`, `sub`, `icon`, `go` (the chevron text),
+`flag`, `focus`, `weak`, `idle`, `standalone` — and it nests `.sub` inside
+the label's `div`, which was the hard constraint. Nothing to add for my four
+frames except two things:
 
-Props batch e needs:
+- **`tag`** — the `.spec-tag` review pill the frames hang *above* the row
+  (`top: -30px; right: 0`). 70a Devices carries `v0.2 · opens 70`, 12a Lock
+  screen `v0.2 · opens 110`. `ListItem` has no prop for it. 07 / 13 / 14 / 70
+  / 72 / 110 use `.spec-tag` on a row head, a `.picker` and a `.tv-tab` as
+  well, so it is worth having once.
+- **`icon` is an element, not a name.** A fixture can only name the glyph
+  (`icon: 'folder'`), so the view has to resolve name → element. That needs
+  the row icons of R6 in `icons.jsx` plus a name→component map somewhere —
+  `icons.jsx` is the obvious place, or a frozen map in `views/`.
 
-| prop | value in batch e | what it draws |
-| --- | --- | --- |
-| `icon` | `folder` / `sliders` / `plug` / `grid` / `tv` / `padlock` | the 30×30 `<svg class="row-ico">` — icon art is R6 |
-| `label` | `Content sources`, `Appearance`, … | the row name |
-| `sub` | optional; `Movie folders on this box`, `Off`, … | second line, shell's own string |
-| `chevron` | `true` on every row of 12 / 12a / 70a | `<span class="go">›</span>`, `margin-left: auto` |
-| `focus` | row 1 only | `FocusRing size="lg"` |
-| `flag` | `Focus` (row 1 only) | the light pill, `.set-row .flag` puts it at the right, vertically centred |
-| `tag` | `v0.2 · opens 70` (70a Devices), `v0.2 · opens 110` (12a Lock screen) | the `.spec-tag` review pill above the row's top-right — an annotation, not UI |
+Row values batch e passes: `icon` `folder` / `sliders` / `plug` / `grid` /
+`tv` / `padlock`; `label`; `sub`; `go: '›'` on every row; `focus: true` and
+`flag: 'Focus'` on row 1; `tag` on the one row that carries it.
 
-**One hard constraint:** the frames nest `.sub` *inside* the label's `div` —
-`<div>Content sources<div class="sub">…</div></div>` — not as a sibling. Both
-lines are one flex item of `.set-row`; made siblings they add a third flex
-child and the row's icon gap and right-hand anchor move. Please keep the
-nesting.
-
-Cross-batch (not mine to decide, but `mock.css` already carries the classes, so
-one freeze should cover them): a row with no icon at all (14-apps),
+Cross-batch (not mine to decide, but `mock.css` already carries the classes,
+so one freeze should cover them): a row with no icon at all (14-apps),
 `.set-row.idle` (dim, 14), `.set-row.weak` (14), `.set-row.standalone` (40 px
 top margin, 07), a `.switch-wrap` trailing control with its own small `bk`
-brackets and flag (13, 110), a text trailing action `<span class="go">Connect</span>`
-(72), and `.dev-row` (70, 72 — v02.css shrinks `.go` to 22 px and moves the
-flag to `right: 210px`).
+brackets and flag (13, 110 — `ListItem`'s `children` slot covers it), a text
+trailing action `<span class="go">Connect</span>` (72 — `go` already takes
+any text), and `.dev-row` (70, 72 — v02.css shrinks `.go` to 22 px and moves
+the flag to `right: 210px`; `variant` would cover it).
 
 ### R3 — `ChoiceGroup` + `ChoiceTile`: the swatch picker (08 only)
 
@@ -162,6 +167,22 @@ Set A #3 and set B #3 carry their dots as inline-filled circles; set B's dots
 take their fill from `.ico.solid`, so the circles must not hard-code
 `fill="currentColor"` there or set B draws the same dots twice over.
 
+### R7 — two view names: `settings` and `appearance`
+
+`src/views/index.js` has `rows` only, and `src/registry.js` globs my four
+fixtures, which now name `view: 'settings'` (12, 12a, 70a) and
+`view: 'appearance'` (08). Until the freeze adds them the app prints its own
+"names view … which src/views/index.js does not have" line per frame — honest,
+not a crash, and no fixture has to be forked to fix it.
+
+- `settings` — one shape for three frames: `heading` + N `ListItem`s, no top
+  bar. A view, not a component: it is `PageHead` (R1) over `ListItem`s with
+  the `tag` prop (R2).
+- `appearance` — one frame only, and it is the one that needs R3, R4, R5 and
+  the six icon-set glyphs of R6. If you would rather not have a
+  one-frame view, say so and I will write 08's markup in the frame's own
+  component — but that needs your nod, since `views/**` is shared.
+
 ## Deviations from the frozen sheets
 
 **None.** Every rule my four frames need already exists in speed.css /
@@ -173,28 +194,44 @@ its `.row-ico` / `.sub` / `.go` / `.flag` children), `.spec-tag`, `.hint`,
 `.btn-secondary`, `.bk` / `.bk-lg`, `.flag`. No type, colour, spacing, size or
 focus-bracket value has to change to match a shipped PNG.
 
-## Fixtures written in Phase A
+## The fixtures
 
-`app/src/frames/<frame>.js` — one data-only module per frame, `export const
-frame = { … }`. Field names (provisional until the freeze publishes the real
-format):
+`app/src/fixtures/<frame>.js`, flat, one data-only module per frame, shape and
+field names exactly as `01-home.js` and the comments of the components:
+`export default { id, documentTitle, view, sheets?, caption, screen }`.
+`caption` is `{ tag, num, name, note }` — verbatim, and the registry's own
+`module.default.id` key. `screen` is `{ variant, topBar, … }`: `variant:
+'bare'` and `topBar: null` on all four.
 
-- `file`, `png`, `title`
-- `caption`: `{ pill, num, screenName, note }` — verbatim; captions and
-  numbering untouched
-- `topBar`: `false` on all four
-- `sheets`: the extra sheets the hand-written frame `<link>`s besides
-  `mock.css` — `[]` for 08 and 12, `['v02']` for 12a and 70a
+What each view then reads out of `screen`, beyond `rows` (Row props):
+
 - `heading`: `{ kicker, title }` — R1
-- `rows`: `[{ id, icon, label, sub, chevron, focus, flag, tag }]` — R2
-- `groups`: `[{ id, title, choices: [{ id, swatch, image, glyphs, label,
-  selected, detail, focus, flag }], hint }]` — R3
-- `action`: `{ id, label, variant }` — R4
+- `rows`: `ListItem`'s props by name (`label`, `sub`, `icon`, `go`, `focus`,
+  `flag`), plus `tag` — R2
+- `groups`: `[{ title, choices: [{ id, swatch, image, glyphs, label, selected,
+  detail, focus, flag }], hint }]` — R3
+- `action`: `{ label, variant }` — R4
 - `preview`: `{ kicker, card: { art, title } }` — R5
+
+`sheets` is `['v02']` on 12a and 70a (the frames link mock.css + v02.css) and
+omitted on 08 and 12, as on 01-home.
 
 Asset paths keep the tail the frame markup uses, as `src/assets.js` already
 expects: `assets/wallpapers/wallpaper-mosaic.png`,
 `assets/wallpapers/wallpaper-crop.jpg`, `artwork/the-last-of-us.jpg`.
 
-Every string in the four fixtures was checked against its `.html` frame with a
-script — all verbatim, including `›`, `·`, `—` and the two hint sentences.
+## Checks run on the fixtures
+
+- Every fixture default-exports an object with a unique `id` — the registry's
+  glob is safe, all five modules (including 01-home) load.
+- Every string in the four fixtures appears verbatim in its `.html` frame —
+  captions, numbering, labels, subs, hints, the two `spec-tag` pills, checked
+  by script, `›` / `·` / `—` included.
+- No colour, font size or radius literal anywhere in the fixture data, per the
+  v0.3-deferral rule: nothing like `#hex`, `rgba(`, `var(--`, `px` or a numeric
+  size key. `Screen`'s `variant`, the two `sheets` names and the `swatch`
+  discriminant are the only class-family words, and those are what
+  `Screen.jsx` / `sheets.js` already name in their own comments.
+- None of my four frames draws a row head, so the P0-5 stale-baseline check
+  has nothing to say about them; their `.html` and `.png` are byte-identical
+  between the old base and `40d6fd9`.
