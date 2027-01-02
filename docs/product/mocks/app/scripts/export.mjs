@@ -29,15 +29,13 @@ if (missing.length) fail(`no fixture src/fixtures/<frame>.js for: ${missing.join
 if (!frames.length) frames.push(...ported);
 
 // A fixture that names a view nothing in views/ registers renders an empty
-// frame - a whole-canvas diff that reads like a component regression. Say what it
-// is before spending a render on it (API §9: a view registers by file name, and
-// a <Name>View.jsx file also answers to <name>).
-const viewProblems = frames.map((frame) => [frame, viewOf(frame)]).filter(([, view]) => view && !viewNames().includes(view));
-if (viewProblems.length) {
-  fail(
-    viewProblems.map(([frame, view]) => `${frame} names view '${view}', which no file in src/views registers`).join('\n') +
-      `\nRegistered views: ${viewNames().join(', ')}`,
-  );
+// frame - a whole-canvas diff that reads like a component regression. Such a
+// frame fails without a render and says so in its own line (API §9: a view
+// registers by file name, and a <Name>View.jsx file also answers to <name>).
+const missingViews = new Map();
+for (const frame of frames) {
+  const view = viewOf(frame);
+  if (view && !viewNames().includes(view)) missingViews.set(frame, view);
 }
 
 function viewOf(frame) {
@@ -95,19 +93,38 @@ const results = [];
 for (const frame of frames) {
   const shot = join(outDir, `${frame}.png`);
 
-  // A frame that differs is rendered again, up to three times, before it is
-  // called a regression. The documented Chrome command occasionally shoots a
-  // poster art box a couple of units off (<= 4/255 on a hundred-odd pixels,
-  // about one run in five on one worker's machine, never twice in the same
-  // way); a design change is deterministic and differs on every attempt. So a
-  // clean re-render is reported as what it is and a real diff still fails - no
-  // threshold, no tolerance window.
+  // A frame that differs is rendered again before it is called a regression.
+  // The documented Chrome command occasionally shoots a poster art box a couple
+  // of units off (<= 4/255 on a hundred-odd pixels, roughly one render in five
+  // on one worker's machine; it moves between frames and boxes). A design
+  // change is deterministic and differs on every attempt, so:
+  //   - a diff whose largest channel delta is above FLAKE_DELTA is real and
+  //     fails at once - no retry, no wasted renders;
+  //   - a diff at or below it is retried, up to ATTEMPTS renders, and a clean
+  //     render is reported as what it is rather than swallowed.
+  // Nothing is ever accepted as identical: the gate passes only on a render that
+  // matches the reference PNG exactly, pixel for pixel.
+  const ATTEMPTS = 5;
+  const FLAKE_DELTA = 4;
+
+  // A frame whose fixture names a view nothing registers cannot be rendered into
+  // anything but an empty canvas: fail it here, with the reason in its own line.
+  if (missingViews.has(frame)) {
+    results.push({
+      frame,
+      differs: true,
+      attempts: 0,
+      line: `${frame}  names view '${missingViews.get(frame)}', which no file in src/views registers (views: ${viewNames().join(', ')})`,
+    });
+    continue;
+  }
+
   let result;
   let attempts = 0;
-  for (attempts = 1; attempts <= 3; attempts += 1) {
+  for (attempts = 1; attempts <= ATTEMPTS; attempts += 1) {
     render(chrome, frame, shot, page);
     result = compare(frame, shot);
-    if (!result.differs) break;
+    if (!result.differs || result.maxDelta > FLAKE_DELTA) break;
   }
   results.push({ ...result, attempts });
 }

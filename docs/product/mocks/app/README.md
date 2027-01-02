@@ -36,13 +36,15 @@ The export prints one line per frame:
 ```
 
 and exits 1 if any frame differs, with the difference box and the first few
-pixels. A frame that differs is rendered again, up to three times, before it is
-called a regression: the documented Chrome command occasionally shoots a poster
-art box a couple of units off (≤ 4/255 on a hundred-odd pixels, about one run in
-five on one worker's machine). A design change is deterministic and fails on every
-attempt; a clean re-render is printed as
+pixels. A frame that differs is rendered again, up to five times, before it is
+called a regression — but only when the diff is small enough to be the known
+rasteriser flake in the documented Chrome command (largest channel delta ≤ 4 on
+a hundred-odd pixels of one art box, about one render in five on one worker's
+machine). A larger delta is a real difference and fails at once. A design change
+is deterministic and fails on every attempt; a clean re-render is printed as
 `<frame>: clean on render 2 - render 1 differed` so it is visible and not
-swallowed. There is no tolerance window.
+swallowed. Nothing is ever accepted as identical — the gate passes only on a
+render that matches the reference PNG pixel for pixel.
 
 Renders land in `app/out/`; **the reference PNGs in `docs/product/mocks`
 are read-only** — the export never writes them, so a render cannot quietly
@@ -154,3 +156,5 @@ are lifted into `API.md`:
 | a sheet's own modifier | `variant`/`hint.variant` carries the sheet's class: `'sh-hint'`, `'in-hint'`, `'dev-hint'`, page `summary.variant: 'sh-src'` | inventing a neutral name |
 | a dimmed overlay layer | `dimmed: true` (boolean, `--layer-dim` in the CSS) | a number in the fixture |
 | a view | `views/<name>.jsx` or `views/<Name>View.jsx` | an entry in a shared list |
+| the view name | `item-detail` (21) and `videos` (22) are the API names, so their files are `views/item-detail.jsx` and `views/videos.jsx` | `DetailView.jsx`, `VideoListView.jsx` — neither derives the frozen name |
+| input / folder card art | `icon: 'hdmi-port'` / `'folder'` on a `Card` → `.art.in-art` `.ico` (1.7) | `.art.sh-art`, or the settings row's 1.8 `.row-ico` folder |
