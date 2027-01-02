@@ -51,7 +51,7 @@
 | K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
 | K7 | 休眠唤醒不重新上锁 | `deferred (hardware round)` | 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（VM 无唤醒源；v0.1 验收 13 同改记） | linux dev + gpui dev |
 | K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
-| W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** → 转 v0.3 | 卡片 ≈315×590 px（1568 宽下scale）≈ **1:1.87** 非 2:3（**F-35**）；墙内无 `shell:focus`（**F-36**）；**本版新现象：顶栏 tab 进墙后焦点进不了网格**（四向全 `edge`）；`viewAll` 卡 ENTER 不开墙。`window-3ffd4bc/w1-poster/` | hub 侧 + gpui dev |
+| W1 | 海报墙 6 列 2:3、焦点可见 | **pass**（R3 build `916a4c9`，容器，自 `viewAll` 卡进 `Page::PosterWall`）；`3ffd4bc` 的 `fail` 保留为早前读数 | 卡片 198×295 px = 237.6×354 units，**h/w 1.490**（2:3 = 1.500）；6 列×2 行、标题 `全部 20`；墙内每步一条 `shell:focus`（6 步 6 条）；8 行首页会滚（`08-down.png` 焦点环可见）；`Back` 回 `viewAll` 卡。证据 `artifacts/qa/v0.2/W1-poster-wall-r3-container/`（页识别靠截图：墙自身的 marker 与首页 `all` 行同形）。**保留**：容器合成夹具、debug build、Xvfb 1600×900 窗；**W3/W4 与 F-37 行滚半不在此读数**（归 IPTV fork） | hub 侧 + gpui dev |
 | W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
 | W3 | 多版本角标 / 单版本无 | **pass**（数据） / UI `unrun` | 多版本卡在屏外行（F-37） | gpui dev + ip tv dev |
 | W4 | 版本可选 + `offerId` | **pass**（数据） / UI `unrun` | `W3-W4-versions/` | gpui dev + ip tv dev |
@@ -67,7 +67,7 @@
 | `criteria-tbd` | 2 | **2** | S2（`/v1/apps` 空）、S5（`Sound::Tab` 从未触发 + 复古卡未上线） |
 | `unrun` | 0 | 0 | — |
 | `deferred (hardware round)` | 1 | 1 | **K7**（休眠唤醒不锁；VM 无唤醒源）—— **老板 2027-01-02 定：本轮跳过，v0.2 收口不等它**（v0.1 验收 13 同改记此值） |
-| **转 v0.3** | **5** | — | **W1–W5** |
+| **转 v0.3** | **5** | — | **W1–W5**（**W1 现已在 R3 build 容器读数上 `pass`**，W2/W5 观察到过；**W3/W4 的 UI 半 + F-37 仍开** → 是否把 W 组收回 v0.2 待管理者/架构线定） |
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
 - 第一轮：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）· G2（端到端拉起，`g-shell/`）·
@@ -106,6 +106,16 @@
 **下窗在 R3 build 上必须从 `viewAll` 卡进墙重测 W1/W3/W4**，并用截图或 `shell:focus` 的 `kind=` 确认在哪个页；
 **F-36 / F-37 以重测结果收口**（不当分支交付）；F-35 的可复现产物是 R3 #8 `r3/wall-geometry` `2090810`
 （`wall.rs` 钉住 1:1.5 = 2:3、6 列、3 个测试）。
+
+**重测结果（2027-01-02，发版线，dev 容器，build `916a4c9`）**：从 `viewAll` 卡进 `Page::PosterWall` →
+**W1 `pass`**、**F-35 `pass`**（198×295 px = 237.6×354 units，h/w **1.490** vs 1.500）、
+**F-36 `pass`**（墙内 6 步 6 条 `shell:focus`；8 行首页会滚，`08-down.png` 焦点环可见）。
+证据 `artifacts/qa/v0.2/W1-poster-wall-r3-container/`（commit `86b070c`；页识别靠截图 `10-poster-wall.png` /
+`11-wall-focus-3.png`，因墙自身 marker 与首页 `all` 行同形）。
+**保留**：容器 = 合成夹具（20 个 `testsrc` MP4、无封面 → 占位卡）、debug build、Xvfb 1920×1080 里
+1600×900 窗，真机/合成器未验。**W3/W4 与 F-37 行滚半归 IPTV fork**，发版线不认领。
+两条非产品跟进（环境线）：`xdotool` 不在 `apps/hub/deploy/dev/Dockerfile` 里（容器 UI 检查要手装）；
+`run-dev.sh check` 不盖 `HES_COMMIT`（`commit=unknown`）。
 
 ## R3 轮（bug-fix 模式，特性冻结）
 
