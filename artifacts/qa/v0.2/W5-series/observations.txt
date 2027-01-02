@@ -1,0 +1,8 @@
+== folder series items: [('d4670963-6ac3-4a57-b86a-7293c1a98183', 'Blender Shorts'), ('e7464e81-9c10-4ab3-bdc0-6948a6ecd7da', 'Blender Shorts')]
+series d4670963 children= 0 detail keys= ['item'] seasons= None
+series e7464e81 children= 4 detail keys= ['item', 'seasons', 'primary'] seasons= 1
+   ep 4c5235d9 episode Blender Shorts S01E01
+   ep bb557752 episode Blender Shorts S01E02
+   ep 51d944f1 episode Blender Shorts S01E03
+   ep 6237db2a episode Blender Shorts S01E04
+   season Season 1 episodes= [('Blender Shorts S01E01', '4c5235d9'), ('Blender Shorts S01E02', 'bb557752'), ('Blender Shorts S01E03', '51d944f1'), ('Blender Shorts S01E04', '6237db2a')]
