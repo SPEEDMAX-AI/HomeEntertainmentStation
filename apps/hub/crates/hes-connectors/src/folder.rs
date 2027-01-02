@@ -68,7 +68,7 @@ impl FolderConnector {
         Self {
             manifest: ConnectorManifest {
                 id: ConnectorId::new(CONNECTOR_ID),
-                display_name: "\u{7535}\u{5f71}\u{76ee}\u{5f55}".to_owned(),
+                display_name: "Folder library".to_owned(),
                 kind: ConnectorKind::OwnedAsset,
                 hosting: Hosting::InProcess,
                 item_types: vec![
@@ -94,11 +94,11 @@ impl FolderConnector {
                     "type": "object",
                     "required": ["location"],
                     "properties": {
-                        "location": { "type": "string", "title": "\u{76ee}\u{5f55}" },
+                        "location": { "type": "string", "title": "Directory" },
                         "libraryKind": {
                             "type": "string",
                             "enum": ["movie", "series", "video", "photo", "music", "files"],
-                            "title": "\u{7c7b}\u{578b}",
+                            "title": "Library kind",
                             "description": "Declared by the user, never guessed (domain 05 3.1)"
                         }
                     }

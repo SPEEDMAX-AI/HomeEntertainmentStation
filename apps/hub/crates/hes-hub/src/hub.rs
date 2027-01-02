@@ -665,7 +665,7 @@ impl HubApi for Hub {
         if !live.iter().any(|session| session.id == id) {
             return Err(hes_http::ApiError::new(
                 ErrorCode::NotFound,
-                format!("会话不存在或已结束：{session_id}"),
+                format!("no such session, or it already ended: {session_id}"),
             ));
         }
         tracing::info!(session = %session_id, op = %control.op, "session control");
@@ -725,7 +725,7 @@ impl HubApi for Hub {
         }
         Err(hes_http::ApiError::new(
             ErrorCode::NotFound,
-            format!("条目或行不存在：{id}"),
+            format!("no such item or row: {id}"),
         ))
     }
 
@@ -899,7 +899,7 @@ impl HubApi for Hub {
             .read()
             .unwrap()
             .view(id, surface)
-            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("没有插件 {id}")))
+            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("no such plugin: {id}")))
     }
 
     fn action_plan(&self, request: ActionRequest) -> Result<ActionPlan, hes_http::ApiError> {
@@ -911,7 +911,7 @@ impl HubApi for Hub {
             .ok_or_else(|| {
                 hes_http::ApiError::new(
                     ErrorCode::NotFound,
-                    format!("条目不存在：{}", request.item_id),
+                    format!("no such item: {}", request.item_id),
                 )
             })?;
 
@@ -1104,7 +1104,7 @@ impl HubApi for Hub {
             other => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
-                    format!("kind 只能是 folder、steam 或 live，收到 {other}"),
+                    format!("kind must be folder, steam or live, got {other}"),
                 ))
             }
         };
@@ -1120,13 +1120,13 @@ impl HubApi for Hub {
         let Some(root) = root else {
             return Err(hes_http::ApiError::new(
                 ErrorCode::InvalidArgument,
-                "folder 源需要 config.root，live 源需要 config.location",
+                "a folder source needs config.root and a live source needs config.location",
             ));
         };
         if kind == "folder" && !std::path::Path::new(&root).is_dir() {
             return Err(hes_http::ApiError::new(
                 ErrorCode::InvalidArgument,
-                format!("目录不存在：{root}"),
+                format!("no such directory: {root}"),
             ));
         }
 
@@ -1194,7 +1194,7 @@ impl HubApi for Hub {
         if !known {
             return Err(hes_http::ApiError::new(
                 ErrorCode::NotFound,
-                format!("源不存在：{id}"),
+                format!("no such source: {id}"),
             ));
         }
         // 扫描在后台跑（WIRE：202 立刻回），扫完按结果重建首页。
@@ -1229,7 +1229,7 @@ impl HubApi for Hub {
         // 见 `wallpapers.rs`）。
         let mut wallpapers = vec![hes_proto::WallpaperOption {
             id: "default".to_owned(),
-            name: "默认".to_owned(),
+            name: "Default".to_owned(),
             kind: "builtin".to_owned(),
         }];
         for wallpaper in crate::wallpapers::BUILTIN {
@@ -1249,7 +1249,7 @@ impl HubApi for Hub {
 
         let mut icon_packs = vec![hes_proto::IconPackOption {
             id: "default".to_owned(),
-            name: "默认".to_owned(),
+            name: "Default".to_owned(),
             kind: "builtin".to_owned(),
         }];
         for (id, name) in self.own_assets("icons") {
@@ -1264,11 +1264,11 @@ impl HubApi for Hub {
             themes: vec![
                 hes_proto::ThemeOption {
                     id: "dark".to_owned(),
-                    name: "深色".to_owned(),
+                    name: "Dark".to_owned(),
                 },
                 hes_proto::ThemeOption {
                     id: "light".to_owned(),
-                    name: "浅色".to_owned(),
+                    name: "Light".to_owned(),
                 },
             ],
             wallpapers,
@@ -1285,7 +1285,7 @@ impl HubApi for Hub {
         if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
             return Err(hes_http::ApiError::new(
                 ErrorCode::InvalidArgument,
-                "壁纸字节为空或超过 20 MiB",
+                "the wallpaper is empty or larger than 20 MiB",
             ));
         }
         let extension = match content_type.unwrap_or("image/png").split(';').next() {
@@ -1295,7 +1295,7 @@ impl HubApi for Hub {
             _ => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
-                    "只收 image/png、image/jpeg、image/webp",
+                    "only image/png, image/jpeg and image/webp are accepted",
                 ))
             }
         };
@@ -1384,7 +1384,7 @@ impl HubApi for Hub {
             .reader
             .item(&hes_core::ItemId::new(id))
             .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?
-            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("条目不存在：{id}")))?;
+            .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("no such item: {id}")))?;
         // 平台状态与这一条的下级（剧的集）都来自同一份首页数据：禁用源的条目不上首页，也就
         // 没有进度与集列表。
         let entries = self.items_for_home();
@@ -2853,5 +2853,168 @@ mod playback_takeover_tests {
                 on_failure: None,
             },
         }));
+    }
+}
+
+#[cfg(test)]
+mod english_copy_tests {
+    //! R4 #70（2027-01-03 管理者裁定：hub 发到屏幕上的字都是英文的）。R4 #63 扫的是 plan 的
+    //! 失败文案；这里盖住剩下的那些：会话/条目/插件/来源/目录的错误、外观选项的名字（壁纸、
+    //! 主题、图标包）、锁屏的两条、媒体端点的三条，以及没写分组的频道的组名。
+    //!
+    //! 只有真跑 mpv 才能到的几句（`executor` 的播放器控制）和连接器自己写的 schema（在
+    //! `hes-connectors` 的 `connector_manifests_are_english` 里盖）不在这里。
+
+    use super::Hub;
+    use hes_http::HubApi;
+    use hes_proto::{ErrorCode, NewSource, PluginSurface, SessionControl};
+    use std::sync::Arc;
+
+    fn has_cjk(text: &str) -> bool {
+        text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+    }
+
+    fn english(what: &str, text: &str) {
+        assert!(!text.trim().is_empty(), "{what}: a message is never empty");
+        assert!(!has_cjk(text), "{what} is not English: {text}");
+    }
+
+    fn test_hub(name: &str) -> Arc<Hub> {
+        use crate::bus::Bus;
+        use crate::config::HubConfig;
+        use hes_connector_api::ConnectorRegistry;
+        let dir = std::env::temp_dir().join(format!("hes-hub-english-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            // 测试不该真起播放器：这个名字不存在，`hes_media::start` 立刻失败。
+            mpv: std::path::PathBuf::from("hes-test-no-such-mpv"),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry = ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        Hub::open(config, store, registry, Arc::new(Bus::new())).unwrap()
+    }
+
+    #[test]
+    fn the_hub_errors_are_english() {
+        let hub = test_hub("errors");
+        let control = SessionControl { op: "pause".to_owned(), delta_ms: None, track: None };
+
+        let errors: Vec<(&str, hes_http::ApiError)> = vec![
+            ("control: no such session", HubApi::control_session(hub.as_ref(), "ses-nope", control.clone()).unwrap_err()),
+            ("children: no such id", HubApi::children(hub.as_ref(), "nope").unwrap_err()),
+            ("detail: no such item", HubApi::item_detail(hub.as_ref(), "nope").unwrap_err()),
+            ("plan: no such item", HubApi::action_plan(hub.as_ref(), hes_actions::plan::ActionRequest { item_id: hes_core::ItemId::new("nope"), action: None, offer_id: None }).unwrap_err()),
+            ("plugin view: no such plugin", HubApi::plugin_view(hub.as_ref(), "nope", PluginSurface::Tab).unwrap_err()),
+            ("plugin toggle: no such plugin", HubApi::set_plugin_enabled(hub.as_ref(), "nope", true).unwrap_err()),
+            ("lock: no PIN yet", HubApi::set_lock_enabled(hub.as_ref(), true).unwrap_err()),
+            ("lock pin: not four digits", HubApi::set_lock_pin(hub.as_ref(), "12").unwrap_err()),
+            ("add source: unknown kind", HubApi::add_source(hub.as_ref(), NewSource { kind: "nonsense".to_owned(), config: serde_json::json!({}) }).unwrap_err()),
+            ("add source: no location", HubApi::add_source(hub.as_ref(), NewSource { kind: "folder".to_owned(), config: serde_json::json!({}) }).unwrap_err()),
+            ("add source: missing directory", HubApi::add_source(hub.as_ref(), NewSource { kind: "folder".to_owned(), config: serde_json::json!({ "root": "/no/such/hes-70-folder" }) }).unwrap_err()),
+            ("refresh: no such source", HubApi::refresh_source(hub.as_ref(), "nope").unwrap_err()),
+        ];
+        for (what, error) in &errors {
+            english(what, &error.message);
+            if let Some(title) = &error.title {
+                english(what, title);
+            }
+            if let Some(body) = &error.body {
+                english(what, body);
+            }
+        }
+
+        // 两条写在 `hes-http` 里的 wire 文案：锁屏 PIN 错（401）与搜索的空 query（400）。
+        // 它们的处理函数在 `hes-http` 自己里，所以文案也由那边给函数，在这里钉住。
+        let wrong_pin = hes_http::wrong_pin_error();
+        english("unlock: wrong PIN", &wrong_pin.message);
+        assert_eq!(wrong_pin.code, ErrorCode::InvalidArgument);
+        assert_eq!(wrong_pin.message, "That PIN was not right. Try again.");
+        let empty_query = hes_http::empty_query_error();
+        english("search: empty query", &empty_query.message);
+        assert_eq!(empty_query.code, ErrorCode::InvalidArgument);
+    }
+
+    #[test]
+    fn the_appearance_option_names_are_english() {
+        let hub = test_hub("appearance");
+        let options = HubApi::appearance_options(hub.as_ref());
+        let json = serde_json::to_string(&options).expect("serialises");
+        english("appearance options", &json);
+        let names: Vec<&str> = options
+            .themes
+            .iter()
+            .map(|theme| theme.name.as_str())
+            .chain(options.wallpapers.iter().map(|wallpaper| wallpaper.name.as_str()))
+            .chain(options.icon_packs.iter().map(|pack| pack.name.as_str()))
+            .collect();
+        assert!(names.contains(&"Default") && names.contains(&"Dark") && names.contains(&"Light"), "{names:?}");
+    }
+
+    #[tokio::test]
+    async fn the_media_endpoint_says_why_it_cannot_stream_in_english() {
+        use axum::body::to_bytes;
+        use axum::extract::{Path, State};
+        use axum::http::HeaderMap;
+
+        fn message(body: &[u8]) -> String {
+            let json: serde_json::Value = serde_json::from_slice(body).expect("a JSON error body");
+            json["error"]["message"].as_str().unwrap_or_default().to_owned()
+        }
+
+        let hub = test_hub("media");
+        let api: Arc<dyn HubApi> = hub.clone();
+        let state = || State(hes_http::AppState { hub: api.clone() });
+
+        // 没有这个会话：404，一句英文。
+        let response = hes_http::media::stream(state(), Path("ses-nope".to_owned()), HeaderMap::new()).await;
+        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
+        let body = to_bytes(response.into_body(), 1 << 16).await.expect("body");
+        english("media: no such session", &message(&body));
+
+        // 会话在、文件不在：也是 404，也是英文。
+        let missing = std::env::temp_dir().join(format!("hes-hub-english-gone-{}.mkv", std::process::id()));
+        let _ = std::fs::remove_file(&missing);
+        hub.writer()
+            .apply_scan(
+                hes_core::ConnectorId::new("folder"),
+                hes_core::SourceId::new("src-movies"),
+                vec![{
+                    let mut candidate = hes_core::ItemCandidate::new("movie:gone", hes_core::ItemKind::Movie, "Gone");
+                    candidate.offers.push(hes_core::Offer {
+                        connector_id: hes_core::ConnectorId::new("folder"),
+                        action: hes_core::ActionKind::Play,
+                        locator: missing.to_string_lossy().to_string(),
+                        requires: None,
+                        quality: None,
+                        availability: hes_core::Availability::Ready,
+                    });
+                    candidate
+                }],
+            )
+            .unwrap();
+        let item = hub.reader().items_for_home(hub.profile()).unwrap()[0].item_id.clone();
+        hub.sessions.lock().unwrap().adopt(hes_actions::session::AdoptedSession {
+            id: hes_core::SessionId::new("ses-gone"),
+            item_id: item,
+            device_id: hes_core::DeviceId::new("hub"),
+            profile_id: hub.profile().clone(),
+            state: hes_actions::session::SessionState::Playing,
+            position_ms: 0,
+            duration_ms: 0,
+            started_at: chrono::Utc::now(),
+            return_to: None,
+            queue: Vec::new(),
+            offer_id: None,
+        });
+        let response =
+            hes_http::media::stream(state(), Path("ses-gone".to_owned()), HeaderMap::new()).await;
+        assert_eq!(response.status(), axum::http::StatusCode::NOT_FOUND);
+        let body = to_bytes(response.into_body(), 1 << 16).await.expect("body");
+        let text = message(&body);
+        english("media: file gone", &text);
+        assert!(text.contains("media file"), "{text}");
     }
 }

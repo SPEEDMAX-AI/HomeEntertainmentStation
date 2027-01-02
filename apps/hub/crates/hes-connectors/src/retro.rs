@@ -279,7 +279,7 @@ impl RetroConnector {
         Self {
             manifest: ConnectorManifest {
                 id: ConnectorId::new(CONNECTOR_ID),
-                display_name: "复古游戏".to_owned(),
+                display_name: "Retro games".to_owned(),
                 kind: ConnectorKind::ExternalSource,
                 hosting: Hosting::InProcess,
                 item_types: vec![ItemKind::Game],
@@ -296,18 +296,18 @@ impl RetroConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "ROM 根目录",
-                            "description": "一个平台一个子目录（nes/、snes/、gba/ ...）"
+                            "title": "ROM root",
+                            "description": "One directory per platform (nes/, snes/, gba/ ...)"
                         },
                         "coresDir": {
                             "type": "string",
-                            "title": "模拟器核心目录",
-                            "description": "libretro 核心目录；不填就按 Linux 约定找（~/.config/retroarch/cores、Flatpak RetroArch、/usr/lib/libretro），都没有才是 ROM 根目录旁边的 cores/"
+                            "title": "Emulator cores directory",
+                            "description": "The libretro cores directory; leave it empty to use the Linux defaults (~/.config/retroarch/cores, Flatpak RetroArch, /usr/lib/libretro), then cores/ next to the ROM root"
                         },
                         "biosDir": {
                             "type": "string",
-                            "title": "BIOS 目录",
-                            "description": "不填就按 Linux 约定找（~/Emulation/bios、~/BIOS、~/.config/retroarch/system），都没有才是 ROM 根目录旁边的 bios/"
+                            "title": "BIOS directory",
+                            "description": "Leave it empty to use the Linux defaults (~/Emulation/bios, ~/BIOS, ~/.config/retroarch/system), then bios/ next to the ROM root"
                         }
                     }
                 }),

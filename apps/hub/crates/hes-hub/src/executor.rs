@@ -330,7 +330,7 @@ mod unix {
         let mut conn = MpvConnection::connect(&socket, Duration::from_millis(400)).map_err(|error| {
             hes_http::ApiError::new(
                 ErrorCode::NotFound,
-                format!("播放器已经不在了：{session_id} ({error})"),
+                format!("the player is gone: {session_id} ({error})"),
             )
         })?;
 
@@ -348,7 +348,7 @@ mod unix {
                 let Some(track) = &control.track else {
                     return Err(hes_http::ApiError::new(
                         ErrorCode::InvalidArgument,
-                        "select_track 要带 track",
+                        "select_track needs a track",
                     ));
                 };
                 let property = match track.kind.as_str() {
@@ -357,7 +357,7 @@ mod unix {
                     other => {
                         return Err(hes_http::ApiError::new(
                             ErrorCode::InvalidArgument,
-                            format!("track.kind 只能是 subtitle 或 audio，收到 {other}"),
+                            format!("track.kind must be subtitle or audio, got {other}"),
                         ))
                     }
                 };
@@ -397,13 +397,13 @@ mod unix {
             other => {
                 return Err(hes_http::ApiError::new(
                     ErrorCode::InvalidArgument,
-                    format!("不认识的 op：{other}"),
+                    format!("unknown op: {other}"),
                 ))
             }
         };
 
         outcome.map_err(|error| {
-            hes_http::ApiError::new(ErrorCode::Internal, format!("播放器拒绝了 {control_op}：{error}", control_op = control.op))
+            hes_http::ApiError::new(ErrorCode::Internal, format!("the player refused {control_op}: {error}", control_op = control.op))
         })
     }
 
@@ -681,7 +681,7 @@ pub fn control(
 ) -> Result<(), hes_http::ApiError> {
     Err(hes_http::ApiError::new(
         hes_proto::ErrorCode::NotFound,
-        "播放器控制需要 unix 主机（mpv 的 IPC 是 unix socket）",
+        "player control needs a unix host (mpv's IPC is a unix socket)",
     ))
 }
 

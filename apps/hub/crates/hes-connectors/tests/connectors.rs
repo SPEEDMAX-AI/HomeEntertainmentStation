@@ -503,3 +503,39 @@ fn steam_only_offers_launch_for_fully_installed_games() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+/// R4 #70: a connector's manifest is wire data - `GET /v1/connectors` / the plugins page shows
+/// `displayName` and the settings form renders every `configSchema` title and description. The
+/// whole UI is English, so none of those strings may carry CJK, and every builtin connector has
+/// to say something in each language-free field.
+#[test]
+fn the_connector_manifests_are_english() {
+    fn has_cjk(text: &str) -> bool {
+        text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch))
+    }
+    fn check(what: &str, text: &str) {
+        assert!(!text.trim().is_empty(), "{what} is empty");
+        assert!(!has_cjk(text), "{what} is not English: {text}");
+    }
+    fn strings(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => out.push(text.clone()),
+            serde_json::Value::Array(items) => items.iter().for_each(|item| strings(item, out)),
+            serde_json::Value::Object(map) => map.values().for_each(|item| strings(item, out)),
+            _ => {}
+        }
+    }
+
+    let connectors = hes_connectors::builtin_connectors();
+    assert!(!connectors.is_empty());
+    for connector in &connectors {
+        let manifest = connector.manifest();
+        let id = manifest.id.as_str();
+        check(&format!("{id}: displayName"), &manifest.display_name);
+        let mut schema_strings = Vec::new();
+        strings(&manifest.config_schema, &mut schema_strings);
+        for text in &schema_strings {
+            check(&format!("{id}: configSchema"), text);
+        }
+    }
+}

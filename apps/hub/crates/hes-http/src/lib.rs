@@ -359,15 +359,26 @@ async fn put_lock_pin(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// `POST /v1/lock/unlock` 的 401：`FAILURE-COPY.md` 锁屏那一行的原句（壳在锁屏上画同一句，
+/// hub 的 `message` 也说同一句）。公开成函数是为了让 hub 侧的 wire 文案测试能直接看见它
+/// （R4 #70）。
+pub fn wrong_pin_error() -> ApiError {
+    ApiError::new(
+        ErrorCode::InvalidArgument,
+        "That PIN was not right. Try again.",
+    )
+}
+
+/// `GET /v1/search` 的空 query 400（同样公开给 hub 侧的文案测试）。
+pub fn empty_query_error() -> ApiError {
+    ApiError::new(ErrorCode::InvalidArgument, "q must not be empty")
+}
+
 /// `POST /v1/lock/unlock { pin }`: 204 unlocked, 401 wrong PIN, 429 `{ retryAfterMs }`.
 async fn unlock(State(state): State<AppState>, Json(body): Json<PinBody>) -> Response {
     match state.hub.unlock(&body.pin) {
         UnlockOutcome::Unlocked => StatusCode::NO_CONTENT.into_response(),
-        UnlockOutcome::WrongPin => ApiError::new(
-            ErrorCode::InvalidArgument,
-            "PIN 不对",
-        )
-        .into_response_with(StatusCode::UNAUTHORIZED),
+        UnlockOutcome::WrongPin => wrong_pin_error().into_response_with(StatusCode::UNAUTHORIZED),
         UnlockOutcome::TooManyTries { retry_after_ms } => (
             StatusCode::TOO_MANY_REQUESTS,
             Json(hes_proto::LockRetry { retry_after_ms }),
@@ -435,7 +446,7 @@ async fn search(
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<SearchResponse>, ApiError> {
     if query.q.is_empty() {
-        return Err(ApiError::new(ErrorCode::InvalidArgument, "q 不能为空"));
+        return Err(empty_query_error());
     }
     Ok(Json(state.hub.search(&query.q)))
 }

@@ -74,7 +74,7 @@ impl LockStore {
         if enabled && !self.state().pin_set {
             return Err(hes_http::ApiError::new(
                 hes_proto::ErrorCode::SessionConflict,
-                "还没设 PIN，不能打开锁屏",
+                "no PIN is set yet, so the lock screen can’t be turned on",
             ));
         }
         self.file.enabled = enabled;
@@ -89,7 +89,7 @@ impl LockStore {
         if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(hes_http::ApiError::new(
                 hes_proto::ErrorCode::InvalidArgument,
-                "PIN 必须是 4 位数字",
+                "the PIN must be 4 digits",
             ));
         }
         let salt = fresh_salt();

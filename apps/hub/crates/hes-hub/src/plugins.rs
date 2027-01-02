@@ -128,7 +128,7 @@ impl PluginHost {
             .iter_mut()
             .find(|plugin| plugin.manifest.id == id)
         else {
-            return Err(format!("没有插件 {id}"));
+            return Err(format!("no such plugin: {id}"));
         };
         plugin.enabled = enabled;
         let summary = PluginSummary {
@@ -182,7 +182,7 @@ impl PluginHost {
                     plugin_id: plugin.manifest.id.clone(),
                     title: plugin.manifest.title.clone(),
                     root: None,
-                    unavailable: Some(format!("视图不可用：{error}")),
+                    unavailable: Some(format!("this view is not available: {error}")),
                 });
             }
         };
@@ -200,7 +200,7 @@ impl PluginHost {
                 plugin_id: plugin.manifest.id.clone(),
                 title: plugin.manifest.title.clone(),
                 root: None,
-                unavailable: Some(format!("视图 JSON 不合法：{error}")),
+                unavailable: Some(format!("this view’s JSON is not valid: {error}")),
             }),
         }
     }

@@ -82,11 +82,11 @@ impl AndroidTvConnector {
                     "properties": {
                         "location": {
                             "type": "string",
-                            "title": "电视地址",
-                            "description": "Watching API 的基地址，例如 http://192.168.1.20:8788"
+                            "title": "TV address",
+                            "description": "The base address of the Watching API, e.g. http://192.168.1.20:8788"
                         },
-                        "deviceId": { "type": "string", "title": "设备 id" },
-                        "token": { "type": "string", "title": "设备令牌" }
+                        "deviceId": { "type": "string", "title": "Device id" },
+                        "token": { "type": "string", "title": "Device token" }
                     }
                 }),
                 secrets: vec!["token".to_owned()],
