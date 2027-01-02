@@ -2369,6 +2369,13 @@ impl Shell {
             .subtitle
             .clone()
             .unwrap_or_else(|| kind_label(&item.kind));
+        // R4 #53 (design FAIL on `01-04-detail.png`): an item whose library carries no artwork drew
+        // a bare `--surface` rectangle in the poster column - the detail page had no version of the
+        // blank-poster rule the cards already have (P1-8: a card without a picture **is** its own
+        // tile, surface + hairline + centred monogram). An artless item's detail page now draws
+        // that same tile, so the column is never an empty box.
+        let poster_image = artwork_image_for(&item.artwork, &self.art, u);
+        let poster_missing = poster_image.is_none();
         let mut left = div()
             .flex()
             .flex_none()
@@ -2381,7 +2388,14 @@ impl Shell {
                     .h(u.px(390.0))
                     .rounded(u.px(tokens.card_radius))
                     .bg(rgb(tokens.surface))
-                    .children(artwork_image_for(&item.artwork, &self.art, u)),
+                    .children(poster_image)
+                    .when(poster_missing, |el| {
+                        el.child(placeholder_tile(
+                            poster::initial_of(&item.title).as_deref(),
+                            u,
+                            tokens,
+                        ))
+                    }),
             );
         let mut column = div()
             .flex_1()
