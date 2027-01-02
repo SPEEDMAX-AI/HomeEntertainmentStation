@@ -83,7 +83,11 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 |---|---|---|
 | 个人视频 | `~/hes-fixtures/media/videos/` | 4 段 30–40 s 短夹，从上面四部 CC-BY 影片里另剪一段：
 `Backyard Friends`（BBB 20 s 起 30 s）、`Mountain Crossing`（Sintel 5 s 起 40 s）、
-`Rooftop Lab`（Tears of Steel 310 s 起 35 s）、`The Island`（Cosmos 210 s 起 40 s） |
+`Rooftop Lab`（Tears of Steel 310 s 起 35 s）、`The Island`（Cosmos 210 s 起 40 s）。
+**每段一个文件夹**：`videos/<片名>/<片名>.mp4` + `videos/<片名>/poster.jpg`（2:3 720×1080，
+从片子里取一帧）——和上面 `movies/` 同一个约定。平铺时 Emby 把它们当 `Movie` 索引但拿不到
+图（`<片名>-poster.jpg` 平铺 Emby 不认，只当 Photo），白墙上是 4 张字母占位卡（R4 joint check
+on `9d8b2df` 实测：4 张无海报卡就是这四段）。 |
 | 相册 | `~/hes-fixtures/media/photos/` | **12 张**来自 Wikimedia Commons 的 CC0 / CC-BY / 公有领域照片（1600–1920 px），
 逐张的来源/作者/许可证见 `media-sources.tsv` 的 `p01..p12` 行 |
 | 音乐 | `~/hes-fixtures/media/music/` | **2 张 CC0 专辑**（Musopen – The Complete Chopin Collection，`archive.org/details/musopen-chopin`）：
@@ -201,10 +205,13 @@ URL 模板：`https://archive.org/download/<项>/<文件名>`（确切 URL 见 `
 
 | 文件 | 字节 | sha256（前 16） | 时长 s | 分辨率 |
 |---|---|---|---|---|
-| `videos/Backyard Friends.mp4` | 6173930 | `d8aebe39786adcd0` | 30.0 | 1280x720 |
-| `videos/Mountain Crossing.mp4` | 8066090 | `fa5ddbf854d8714f` | 40.0 | 1692x720 |
-| `videos/Rooftop Lab.mp4` | 6363963 | `fd9647e2cbc028a2` | 35.0 | 1728x720 |
-| `videos/The Island.mp4` | 12250795 | `8d12db940e57262d` | 40.0 | 1720x720 |
+| `videos/Backyard Friends/Backyard Friends.mp4` | 6173930 | `d8aebe39786adcd0` | 30.0 | 1280x720 |
+| `videos/Mountain Crossing/Mountain Crossing.mp4` | 8066090 | `fa5ddbf854d8714f` | 40.0 | 1692x720 |
+| `videos/Rooftop Lab/Rooftop Lab.mp4` | 6363963 | `fd9647e2cbc028a2` | 35.0 | 1728x720 |
+| `videos/The Island/The Island.mp4` | 12250795 | `8d12db940e57262d` | 40.0 | 1720x720 |
+
+（每段的 `poster.jpg` 由 `posterfrom:` 同一帧裁出，720×1080；字节/sha 记在构建证据里，本表的
+尺寸只列 mp4。）
 
 **`music/`**
 

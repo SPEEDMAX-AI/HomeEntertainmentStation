@@ -31,7 +31,42 @@ read-back and the numbers are mine.
 | sources | `emby` 57 · `steam` 4 | — |
 
 Met, and consistent with the post-reset reading on `f5b603c` (`docs/qa/test-media-library.md`).
-The wall shot for this state comes with the sweep.
+
+The wall shot for this state is `shots-joint-9d8b2df/02-03-wall-61.png`: header `All 61`, 6 columns,
+focus ring on the first card `Aakasamlo Oka`.
+
+### Two observations on that wall, read back
+
+**1. `Blender Shorts S01E01`–`S01E04` on the wall are `movie` cards, not episodes — #44 is doing
+its job, no hub row.** The Emby testbed cannot type them as episodes
+(`apps/hub/deploy/testbeds/README.md`: *“`Blender Shorts` is 4 Movies, not a Series … Emby types
+each `Blender Shorts S01Exx.mp4` as a Movie: `Series 0 / Season 0 / Episode 0` on this server”*),
+and #44 (`4563b02`) drops only `kind == Episode && parent_ref.is_some()`. They are inside the 54
+movies, which is why the API read has **no `episode`** at all. A title that looks like an episode
+number is a fixture-naming quirk, not a wall defect.
+
+**2. The `B` letter placeholder card is `Backyard Friends`, an Emby old-fixture movie — not a
+QA-library item.** Measured on `9d8b2df` (`/v1/items/all/children`, read-only): **4 poster-less
+cards**, all `emby`: `Backyard Friends`, `Mountain Crossing`, `Rooftop Lab`, `The Island` — the
+four clips of `~/hes-fixtures/media/videos/`, flat files in a `collectionType=movies` Emby library,
+so Emby indexes them as Movies with no image (a flat `<name>-poster.jpg` is not picked up —
+`qa/v02/fixtures/MEDIA.md` §2 measured that: Emby files it as a Photo). My R4 #45 ledger had the
+same four; the Emby bench README says 10 of its 14 Movies carry `ImageTags.Primary`; the QA library
+itself is complete (movies 40/40, episodes 46/46, series 3/3).
+
+**Verdict (manager): a fixture defect.** The boss read the letter placeholder as garbage UI, so
+the interim walk records it as a **fixture defect** and the **final** walk (after #43 + #51)
+must show **zero placeholder cards** on the wall. Fix chosen — give the four clips 2:3 posters
+(keeps the items, no Emby library removed): `qa/v02/fixtures/media-outputs.tsv` now builds one
+folder per clip, `videos/<Title>/<Title>.mp4` + `videos/<Title>/poster.jpg` (`posterfrom:`, 2:3
+720×1080), the same convention `movies/` already uses and which both Emby/Jellyfin and the folder
+connector read. `MEDIA.md` §3 and the fingerprint table are updated to the folder layout.
+
+The VM step (release line, after the walk): move the four clips into their folders, make the four
+posters with the `posterfrom:` ffmpeg line, delete the stale flat files (a leftover flat `.mp4`
+would still scan as a Movie), then `POST /Library/Refresh` on Emby and a hub rescan. Counts stay
+`61` but with **0 poster-less cards** — the wall read is re-recorded on the final build, the
+`9d8b2df` `61` stays the #44 close-condition reading.
 
 ## 2. R4 #47 — hold-OK opens the detail page
 
@@ -46,6 +81,34 @@ Two notes for the record:
   line, not a request line;
 - that fixture game shows no overview, genres, year or credits because it carries **no appid** —
   exactly what the Steam shelf (#49) fills once the `steam` source is pointed at it.
+
+### 2b. On the walk: hold-OK on the **poster wall** does nothing — shell gap, #47 follow-up
+
+Measured by the release line on `9d8b2df`: a 0.9–1.0 s hold on a focused **wall** card logs
+**no `shell:` line at all** (three attempts, incl. after BACK out of a playback); a **short** Enter
+on the same card logs `shell:action_sent` and plays, BACK logs `op=stop`; the same 0.9 s hold on a
+**home** card logs `shell:sound name=ok` and opens the detail. So #47 fixed the home path and the
+wall path never got wired:
+
+- `on_key` captures a held Enter on `Page::Home | Page::PosterWall { .. }` (`self.ok.key_down`), and
+  `long_ok_fired` explicitly allows both pages;
+- **`fire_detail` (`apps/shell/crates/hes-shell/src/main.rs:2208`) resolves the card through the
+  *home* model** — `self.focus_pos` + `self.screen.focus_id(pos)` + `self.screen.confirm(pos)`. The
+  wall's focus lives in `Page::PosterWall { focus }` and `self.children[focus]`
+  (`apply_wall_control`, l.2504); neither `focus_pos` nor `screen` is updated while on the wall;
+- the wall is entered from the `viewAll` card, so `focus_pos` still holds that card, whose focus id
+  is `FocusId::ViewAll { row }` → the `FocusId::Item { .. }` arm does not match → **silent return**
+  (no `edge`, no `ok`, no detail) — exactly the "no `shell:` line at all" reading;
+- because `OkHold::long()` fired (R4 #47), the release then resolves as `Hold`, not `Tap`, so the
+  press is swallowed entirely: nothing plays, nothing opens, nothing is logged;
+- if the home focus happened to be an `Item`, the same code would open **that home card's** detail
+  instead of the wall card's — the wall hold has never read the wall's focus.
+
+Fix shape for the shell line: in `fire_detail`, for `Page::PosterWall { focus }` read
+`self.children.get(focus)` — its `FocusId::Item { item, .. }` and `actions.first()`, the same entry
+`apply_wall_control` confirms with (l.2528) — instead of `self.screen`/`self.focus_pos`; or keep
+`focus_pos`/`screen` in step on the wall. A movie-detail shot has to come from a home card or a
+series' children until that lands; `03-05-movie-detail.png` is the wall again, not a detail page.
 
 ## 3. Steam reachability from `vm-qa` — the one requirement the fixture cannot satisfy
 
@@ -63,13 +126,21 @@ can go ahead: `steam` 4 → 6, the `all` wall 61 → 63.
 
 | # | screen | shot | observed |
 |---|---|---|---|
-| 4 | movie/game detail | `01-04-detail.png` | opens via hold-OK (#47); fixture card has no metadata |
-| — | home top · home scrolled · poster wall · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
+| 4 | detail (game, from a **home** card) | `01-04-detail.png` | opens via hold-OK (#47); fixture card has no metadata |
+| 3 | poster wall (`all`, 61) | `02-03-wall-61.png` | `All 61`, 6 columns, ring on `Aakasamlo Oka`; 4 poster-less cards (emby fixture movies, fixture defect); `Blender Shorts S01Exx` cards are Emby **movies** (see above) |
+| 5 | movie detail from the wall | `03-05-movie-detail.png` | **not a detail page** — the wall again: hold-OK on a wall card does nothing (2b) |
+| — | home top · home scrolled · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
 
-## 5. Still to do on this build
+## 5. Still to do on this build / before the final walk
 
-1. the 15-shot sweep (running);
+1. the rest of the 15-shot sweep (movie detail **from a home card** until the wall hold is fixed,
+   series detail + episode list, podcast show, photos, music, live + EPG, games, search, settings,
+   lock, continue-watching, top bar);
 2. the `steam` source re-point → rescan (`steam` 4 → 6, wall 61 → 63), games row re-shot, one
    game's `/v1/items/<id>` with overview / genres / `releaseYear` / `people`;
 3. `completeness.py` on the reset DB (replaces the pre-cleanup per-kind table in
-   `docs/qa/test-media-library.md`).
+   `docs/qa/test-media-library.md`);
+4. the four personal-video posters (`media-outputs.tsv` folders + `posterfrom:`), then Emby refresh
+   + hub rescan — the final walk must read **0 poster-less cards** on the wall;
+5. after #43 + #51 install: the same walk again + the shell fix for the wall hold (2b); only then
+   can anything be written as clean, and even then the #43 caveat is stated.
