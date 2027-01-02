@@ -5223,10 +5223,14 @@ impl Shell {
                 for (index, item) in items.iter().take(6).enumerate() {
                     let focused = self.search_in_results && index == self.search_result_focus;
                     let mut card = div()
+                        .relative()
                         .flex()
                         .flex_col()
                         .w(u.px(metrics::CARD_W))
                         .gap(u.px(8.0))
+                        // R4 #76: the caption scrim (`mock.css .screen.search .card::before`) sits
+                        // behind the title and kind line, drawn first so the text stays on top.
+                        .child(search_caption_scrim(u, tokens))
                         .child(
                             div()
                                 .text_size(u.px(metrics::CARD_TITLE_SIZE))
@@ -5701,6 +5705,62 @@ impl TitleMeasure {
         cut.push('…');
         cut
     }
+}
+
+/// R4 #76: the scrim behind one search result's captions - the mock's
+/// `.screen.search .card::before` at one card's scale (`appearance::SEARCH_SCRIM_SECTIONS`).
+///
+/// It is absolutely positioned inside the card (which is `relative`), so it takes the caption
+/// block's own box: `top` 0 is where the art's bottom edge is in the mock, `bottom` 0 the end of
+/// the kind line. The `-24` side overhang is the mock's own - adjacent cards' bands overlap by 20
+/// units, so a row of results reads as one band, and the outer
+/// `SEARCH_SCRIM_FEATHER` of each end is drawn at `SEARCH_SCRIM_EDGE_ALPHA` for the mask's fade.
+/// `pointer-events: none` is free here: the band is a non-interactive child behind the text.
+fn search_caption_scrim(u: U, tokens: appearance::Tokens) -> Div {
+    use hes_shell::appearance::{
+        metrics, search_scrim_alpha, SEARCH_SCRIM_FEATHER, SEARCH_SCRIM_OVERHANG, SEARCH_SCRIM_SECTIONS,
+    };
+    let paint = |alpha: f32| rgba((tokens.background << 8) | ((alpha * 255.0) as u32));
+    // The mask's feather, outside in, on the left and mirrored on the right.
+    let mut strips: Vec<(f32, Option<f32>)> = Vec::new();
+    strips.push((0.0, None));
+    for (fraction, mask) in SEARCH_SCRIM_FEATHER {
+        strips.push((fraction, Some(mask)));
+    }
+    strips.push((0.0, Some(1.0)));
+    for (fraction, mask) in SEARCH_SCRIM_FEATHER.into_iter().rev() {
+        strips.push((fraction, Some(mask)));
+    }
+    let mut band = div()
+        .absolute()
+        .left(u.px(-SEARCH_SCRIM_OVERHANG))
+        .right(u.px(-SEARCH_SCRIM_OVERHANG))
+        .top(px(0.0))
+        .bottom(px(0.0))
+        .flex()
+        .flex_col();
+    for (from_fraction, from_alpha, to_fraction, to_alpha) in SEARCH_SCRIM_SECTIONS {
+        // One vertical section of the ramp: the feather strips at each side, the full band between.
+        let mut section = div()
+            .w_full()
+            .h(gpui::relative(to_fraction - from_fraction))
+            .flex();
+        for (fraction, mask) in &strips {
+            let mask = mask.unwrap_or(1.0);
+            let strip = div().h_full().bg(linear_gradient(
+                180.0,
+                linear_color_stop(paint(search_scrim_alpha(from_alpha, mask)), 0.0),
+                linear_color_stop(paint(search_scrim_alpha(to_alpha, mask)), 1.0),
+            ));
+            section = section.child(if *fraction > 0.0 {
+                strip.w(gpui::relative(*fraction))
+            } else {
+                strip.flex_1()
+            });
+        }
+        band = band.child(section);
+    }
+    band
 }
 
 /// The size of one card's artwork in design units. Home rows always use the 300-wide 16:9 card

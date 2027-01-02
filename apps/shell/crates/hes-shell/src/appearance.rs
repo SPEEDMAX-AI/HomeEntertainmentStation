@@ -411,6 +411,37 @@ pub const SCREEN_PAD_TOP: f32 = 148.0;
     pub const KEY_LABEL_SIZE: f32 = 30.0;
 }
 
+/// R4 #76: the search-result caption scrim (`mock.css .screen.search .card::before`).
+///
+/// The mock layers a vertical `--bg` ramp over the caption block (nothing at the art's bottom
+/// edge, 72 % behind the title, 88 % from the kind line down) under a horizontal mask that fades
+/// the band's outer 5 % to nothing. A local band per result card, not a screen veil: Mosaic is
+/// dark on average (49.9) with bright patches (128), and `.kind` (`--ink-3`) is what the adaptive
+/// scrim never covered - `--ink-3` on a 133/255 patch is about 1:1.
+///
+/// gpui's `linear_gradient` takes two stops, so the mock's four stops are drawn as three straight
+/// sections that meet at exactly the mock's values (`from_fraction`, `from_alpha`, `to_fraction`,
+/// `to_alpha`). The mask has no gpui equivalent either: it is laid out as a strip of
+/// `SEARCH_SCRIM_FEATHER` on each side at the ramp's mean - the same numbers, no new colour.
+pub const SEARCH_SCRIM_SECTIONS: [(f32, f32, f32, f32); 3] = [
+    (0.0, 0.0, 0.40, 0.72),
+    (0.40, 0.72, 0.71, 0.88),
+    (0.71, 0.88, 1.0, 0.88),
+];
+/// `mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%,
+/// transparent 100%)`: the 5 % of the band that fades to nothing on each side, laid out as
+/// `(fraction of the band, mask alpha)` strips - three steps where the mock has a continuous
+/// ramp, ascending from the outside in.
+pub const SEARCH_SCRIM_FEATHER: [(f32, f32); 3] = [(0.0167, 0.15), (0.0167, 0.45), (0.0167, 0.8)];
+/// The mock's side overhang: `left: -24px; right: -24px`.
+pub const SEARCH_SCRIM_OVERHANG: f32 = 24.0;
+
+/// The alpha one caption-scrim strip paints: the vertical stop's alpha times the horizontal
+/// mask's.
+pub fn search_scrim_alpha(stop_alpha: f32, mask_alpha: f32) -> f32 {
+    (stop_alpha * mask_alpha).clamp(0.0, 1.0)
+}
+
 /// P1-13 + #17: the ink a live card writes its programme line in. `live.css` puts `now.title` on
 /// `--ink-2` and the "no programme info" stand-in one step below it on `--ink-3`; the review
 /// called the build's muted pair faint, so both lines move up one step and keep the step between
@@ -530,6 +561,38 @@ pub fn wallpaper_or_default<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_search_caption_scrim_is_transparent_at_its_top_and_never_opaque() {
+        // R4 #76, the mock's own numbers (`mock.css .screen.search .card::before`): nothing at the
+        // caption block's top edge, 72 % behind the title, 88 % from the kind line down, and never
+        // opaque - the wallpaper stays behind the caption.
+        assert_eq!(SEARCH_SCRIM_SECTIONS[0], (0.0, 0.0, 0.40, 0.72));
+        assert_eq!(SEARCH_SCRIM_SECTIONS[1], (0.40, 0.72, 0.71, 0.88));
+        assert_eq!(SEARCH_SCRIM_SECTIONS[2], (0.71, 0.88, 1.0, 0.88));
+        // The sections meet: no seam between one section's end and the next one's start.
+        for pair in SEARCH_SCRIM_SECTIONS.windows(2) {
+            assert_eq!(pair[0].2, pair[1].0, "stops line up");
+            assert_eq!(pair[0].3, pair[1].1, "alphas line up");
+        }
+        for (_, from, _, to) in SEARCH_SCRIM_SECTIONS {
+            assert!(from < 1.0 && to <= 1.0);
+        }
+        // The horizontal feather only ever lowers a stop's alpha, down to nothing at the outer edge.
+        assert_eq!(search_scrim_alpha(0.88, 0.0), 0.0);
+        assert_eq!(search_scrim_alpha(0.88, 1.0), 0.88);
+        // The feather covers the mock's 5 % of the band on each side, ascending outward-in.
+        let covered: f32 = SEARCH_SCRIM_FEATHER.iter().map(|(fraction, _)| fraction).sum();
+        assert!((covered - 0.05).abs() < 0.002, "the mask's 5 % on each side");
+        for pair in SEARCH_SCRIM_FEATHER.windows(2) {
+            assert!(pair[0].1 < pair[1].1, "the strips lighten towards the edge");
+            assert!(pair[1].1 < 1.0, "even the innermost strip is below the full stop");
+        }
+        assert!(
+            search_scrim_alpha(0.88, SEARCH_SCRIM_FEATHER[2].1) < 0.88,
+            "an edge strip is lighter than the stop it carries"
+        );
+    }
 
     #[test]
     fn dark_is_the_default_and_an_unknown_id_falls_back_to_it() {
