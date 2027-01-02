@@ -25,18 +25,19 @@ export default {
       // TopBar's own defaults are what this frame draws; only the clock is pinned.
       topBar: { clock: '21:15' },
       // The channels and programmes from the last successful scan. A channel has
-      // no poster: the art box carries the stroked TV icon and live.number, the
-      // second line is now.title and the bar is progressMs. `meta` is the hub's
-      // count for the row, not the number of cards drawn.
+      // no poster: the art box carries the live channel's TV glyph (`live-tv`)
+      // and live.number, the second line is now.title and the bar is
+      // progressMs. `meta` is the hub's count for the row, not the number of
+      // cards drawn.
       rows: [
         {
           title: 'Favourites',
           meta: 5,
           cards: [
-            { variant: 'lv', icon: 'tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55 },
-            { variant: 'lv', icon: 'tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
-            { variant: 'lv', icon: 'tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
-            { variant: 'lv', icon: 'tv', number: 31, title: 'Nature HD', sub: 'Rivers of the north', progress: 72 },
+            { variant: 'lv', icon: 'live-tv', number: 1, title: 'News 24', sub: 'News at nine', progress: 55 },
+            { variant: 'lv', icon: 'live-tv', number: 12, title: 'Sport 1', sub: 'Harbour derby', progress: 30 },
+            { variant: 'lv', icon: 'live-tv', number: 20, title: 'Cinema One', sub: 'Late feature', progress: 8 },
+            { variant: 'lv', icon: 'live-tv', number: 31, title: 'Nature HD', sub: 'Rivers of the north', progress: 72 },
           ],
         },
       ],

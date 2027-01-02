@@ -30,14 +30,14 @@ export default {
           cards: [
             { variant: 'retro', art: 'artwork/hdmi-sports.jpg', title: 'Harbour Run ’94' },
             {
-              variant: 'retro',
+              variant: 'retro no-core',
               art: 'wallpapers/lake.jpg',
               title: 'Castle Maze',
               reason: 'missing-core',
               state: 'Missing core',
             },
             {
-              variant: 'retro',
+              variant: 'retro no-bios',
               art: 'wallpapers/city.jpg',
               title: 'Night Racer',
               reason: 'missing-bios',

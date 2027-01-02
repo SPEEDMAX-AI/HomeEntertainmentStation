@@ -34,13 +34,15 @@ export default {
         title: 'Retro',
         meta: 4,
         // The review pill that sits in the row heading (not UI text).
-        pill: 'Games, not emulators · reason said at cataloguing',
+        specTag: 'Games, not emulators · reason said at cataloguing',
         cards: [
           // A game the hub can start: ordinary card.
           { variant: 'retro', art: 'artwork/hdmi-sports.jpg', title: 'Harbour Run ’94' },
-          // reason is runnable.reasonCode; the badge word is the mock's short form.
+          // `reason` is the hub's runnable.reasonCode and stays the source word;
+          // the dim class it selects (.card.retro.no-core) travels on `variant`,
+          // the slot Card documents for a row's extra card classes.
           {
-            variant: 'retro',
+            variant: 'retro no-core',
             art: 'wallpapers/lake.jpg',
             title: 'Castle Maze',
             reason: 'missing-core',
@@ -49,7 +51,7 @@ export default {
           // Focused: reachable, cannot start. Small half-strength brackets (weak)
           // and OK says why - frame 61.
           {
-            variant: 'retro',
+            variant: 'retro no-bios',
             art: 'wallpapers/city.jpg',
             title: 'Night Racer',
             reason: 'missing-bios',

@@ -165,3 +165,30 @@ Also corrected here: `60-retro-row.js` moved its focused card to the §8 A1 obje
 (`focus: { id: 'retro/night-racer', flag: 'Focus · OK says why' }` + `weak: true`). The
 boolean form in my previous commit came from the earlier A1 text. `52` / `61` keep
 `action: { label, focus, flag }` — that is `Dialog`'s own action prop, not card focus.
+
+## 7. After the registration-by-file landing (46b9c7c → 3c865fa)
+
+Three fixtures had drifted from what the shared layer now spells. Measured on the
+registered app, `node scripts/export.mjs`:
+
+```
+11-search           differing pixels 0 of 2073600, max channel delta 0
+11-search-keyboard  differing pixels 0 of 2073600, max channel delta 0
+60-retro-row        differing pixels 0 of 2073600, max channel delta 0
+```
+
+- **`RowHead` takes `specTag`, not `pill`.** 60's row head came out with no pill at
+  all (100526 px off) until the fixture said `specTag`.
+- **`Card.variant` carries the retro reason class.** Card has no `reason` prop; its
+  own comment sanctions `variant: 'retro no-bios'`, so the two blocked cards now say
+  `'retro no-core'` / `'retro no-bios'` (91580 px off before that). The `reason`
+  strings stay beside them as the hub's `runnable.reasonCode`, the source word for
+  that class — a writer who later prefers Card to derive it from `reason` loses
+  nothing.
+- **live channel glyph name is `live-tv`.** Card maps `icon: 'live-tv'` to
+  `.art.lv-art` + `.lv-ico`; 52's four channel cards were asking for `'tv'`, which is
+  the `.row-ico` device glyph. `TvIcon` is landed, so that ask is closed.
+
+Measured and matching: 11-search, 11-search-keyboard, 60-retro-row. Waiting on the
+views that other batches own — `underDialog` (52, 61) and `livePlaying` (53) — the
+fixtures are conformed and their data re-checked against the frames.
