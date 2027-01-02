@@ -1,204 +1,161 @@
-# Batch k — player frames 33, 35, 36 (fixtures + pass-3 notes)
+# Batch k — `player` (33, 35, 36) + `album` (34)
 
-Branch `design/mocks-react/k`, rebased on `origin/design/screens-2` @ `1e6c146`
-(frozen `API.md` §1–§7). `origin/design/screens-2` has since moved one commit to
-`eda0614`, which adds §8 adjudications to `API.md` and nothing else; this branch
-sits on `1e6c146` as instructed, so re-basing onto `eda0614` is a fast-forward
-with no content change.
+Family owner per `API.md` §9. Branch `design/mocks-react/k`, based on
+`origin/design/screens-2` @ `d8f40cf`.
 
-Data-only fixtures + the exact values the pass-3 writer needs to reproduce
-33/35/36 pixel for pixel. No component code, no shared file touched, no design
-value changed.
+## Files this branch adds
 
-## Frames and fixtures
+New files only — no shared file touched (`views/index.js`, `registry.js`,
+`assets.js`, `sheets.js`, `main.jsx`, `mock.css`, `components/*.jsx` are all
+unchanged).
 
-| frame | view | fixture | caption |
-| --- | --- | --- | --- |
-| 33-player | `player` | `app/src/fixtures/33-player.js` | `v0.2 · 33` Player |
-| 35-player-subtitles | `player` | `app/src/fixtures/35-player-subtitles.js` | `v0.2 · 35` Player — subtitles |
-| 36-player-audio | `player` | `app/src/fixtures/36-player-audio.js` | `v0.2 · 36` Player — audio |
-| (shared) | — | `app/src/fixtures/shared/player-session.js` | — |
+| file | what |
+| --- | --- |
+| `src/views/PlayerView.jsx` | view `player` — 33, 35, 36 |
+| `src/views/AlbumView.jsx` | view `album` — 34 |
+| `src/components/player/PlayerBar.jsx` | head + seek row + transport (`pl-ui`) |
+| `src/components/player/ControlButton.jsx` | one `.ctl` button |
+| `src/components/player/TrackPill.jsx` | one `.chip.pl-chip` capsule |
+| `src/components/player/TrackListOverlay.jsx` | `.pl-list.t-panel` (35, 36) |
+| `src/components/player/AlbumTracks.jsx` | sleeve + head + track rows (34) |
+| `src/components/player/icons.jsx` | `chevron-left`, `seek-back`, `pause`, `seek-forward` |
+| `src/fixtures/33-player.js`, `34-album-tracks.js`, `35-player-subtitles.js`, `36-player-audio.js` | one fixture per frame |
+| `src/fixtures/shared/player-session.js` | the playback session 33/35/36 share |
 
-All three: `view: 'player'`, `sheets: ['media-playback']` (the HTML frames link
-mock.css then media-playback.css), `caption` and `documentTitle` verbatim from
-the HTML, asset tail `artwork/the-last-of-us.jpg`. No colour, font size, radius
-or geometry number in fixture data — the only numbers are content
-(`progress: 18` fill percent, four controls, `still`'s artwork).
+No new stylesheet: the four HTML frames link `mock.css` + `media-playback.css`,
+and `media-playback.css` is already in `sheets.js`, so `sheets:
+['media-playback']` brings every player and album rule with it. The views
+reproduce the frames' own class names, which is why no view carries a colour,
+font size, radius or geometry number.
 
-**`34-album-tracks`** was reassigned to batch j in the design mapping. Batch k
-had a complete, validated 34 fixture (51 lines: top bar, album head, tile-crop
-cover, 9 track rows, current + `Now playing`, focus on track 3). It is removed
-from this branch tip per the step-1 file list and is recoverable in one command
-from commit `f773bb6`:
+## Acceptance numbers
 
-    git show f773bb6:docs/product/mocks/app/src/fixtures/34-album-tracks.js
+`node scripts/export.mjs 33-player 34-album-tracks 35-player-subtitles 36-player-audio`
+at this branch with the two view registrations below applied locally (then
+reverted, not in the branch):
 
-Say the word if ownership should come back to k. The geometry batch k worked out
-for 34 (track row 68 px, ordinal 40 px, flag gap 18, `AlbumTracks` / `ThumbTile`)
-is in the reference section at the bottom.
+```
+33-player              differing pixels 0 of 2073600, max channel delta 0
+34-album-tracks        differing pixels 0 of 2073600, max channel delta 0
+35-player-subtitles    differing pixels 0 of 2073600, max channel delta 0
+36-player-audio        differing pixels 0 of 2073600, max channel delta 0
+01-home                differing pixels 0 of 2073600, max channel delta 0
+```
 
-## Shape of `screen` for the `player` view
+## The one shared-file change still needed: view registration
 
-`API.md` §3 names the `player` view and §4 the components, but not the fixture
-fields inside `screen`. This is what the three fixtures now hand the view — write
-it against this, or tell me the shape you want and I will change the fixtures:
+`src/views/index.js` at `d8f40cf` is still the hardcoded map — the §9
+`./*.jsx` glob has not landed. My two views default-export the component and are
+named for the §3 views (`PlayerView.jsx` → `player`, `AlbumView.jsx` → `album`).
+Until the writer lands the glob or these two entries, all four frames render
+`App`'s "names view …" message:
 
-    screen: {
-      still: 'artwork/the-last-of-us.jpg',   // full-bleed still, the 12.0 · 5 picture
-      title: 'The Last of Us',
-      episode: 'S1 · E3',
-      elapsed: '0:24:10',
-      remaining: '-1:52:04',
-      progress: 18,                           // ProgressBar kind: 'player'
-      controls: [                             // ControlButton props, left to right
-        { id: 'back', glyph: 'chevron-left', label: 'Back' },
-        { id: 'seek-back', glyph: 'seek-back', label: '10s' },
-        { id: 'play-pause', glyph: 'pause', size: 'lg' },          // 33 adds focus: true, flag: 'Focus'
-        { id: 'seek-forward', glyph: 'seek-forward', label: '30s' },
-      ],
-      pills: [                                // TrackPill props; label = `${heading} · ${selected option}`
-        { id: 'subtitles', trackId: 'subtitles' },
-        { id: 'audio', trackId: 'audio' },
-      ],
-      tracks: {
-        subtitles: {
-          heading: 'Subtitles',
-          options: [
-            { id: 'off', label: 'Off' },
-            { id: 'english', label: 'English', selected: true },   // 35 adds focus: true, flag: 'Focus'
-            { id: 'chinese', label: 'Chinese' },
-          ],
-        },
-        audio: {
-          heading: 'Audio',
-          options: [
-            { id: 'english-2-0', label: 'English 2.0' },
-            { id: 'english-5-1', label: 'English 5.1', selected: true },  // 36 adds focus: true, flag: 'Focus'
-            { id: 'japanese-5-1', label: 'Japanese 5.1' },
-          ],
-        },
-      },
-      openTrackList: null,      // 33; 35: 'subtitles'; 36: 'audio' — TrackListOverlay open
-    }
+```js
+import PlayerView from './PlayerView.jsx';
+import AlbumView from './AlbumView.jsx';
+// VIEWS: { rows: RowsView, player: PlayerView, album: AlbumView }
+```
 
-Pill captions are derived (`Subtitles · English`, `Audio · English 5.1`) so the
-text lives in `tracks[]` only. Focus follows adjudication A1: `focus: true` +
-sibling `flag: 'Focus'` on the element that draws it — the play/pause control in
-33, the selected option in 35/36. No frame-level focus pointer.
+The numbers above were measured with exactly that edit applied in the worktree.
 
-## Re-raised against API.md
+## Findings for the writer / design line
 
-### R1 — A4: `player-session.js` in `fixtures/` breaks the registry until the guard lands
+1. **TrackPill must be one text node.** Rendering the pill caption as
+`{heading} · {label}` in JSX (three text nodes) shifted the label's kerning:
+142 differing pixels in a 25×16 box at x 752..776, y 894..909 on all three
+player frames. Building the caption string first (`${`heading`} · ${`label`}`)
+removes it. Worth remembering for any label with a separator.
+2. **`ProgressBar kind: 'player'`** is not in `ProgressBar.jsx` at `d8f40cf` and
+is not mine to edit, so `PlayerBar` draws the seek row with the frames' own
+`.track` markup (an inline width from the fixture's `progress: 18`). Switching
+to `<ProgressBar kind="player">` later is a no-op visually if it emits
+`<span class="track"><i style="width: …%"/></span>` — the geometry lives in
+`media-playback.css .track`.
+3. **Tile crop (34)** is the frame's own `<img class="tilecrop" style="--tx:0">`
+inside `.tl-art`; `.tilecrop` and `.tl-art img` in `media-playback.css` do the
+scale(6) crop. If batch j's `ThumbTile` lands, `AlbumTracks` can switch to it
+with no visual change.
+4. **Focus shape.** My fixtures and views use §8 **A1**: `focus: true` plus
+sibling `flag: 'Focus'` on the element that draws it (play/pause in 33, the
+selected option in 35/36, track 3 in 34). Note `src/fixtures/01-home.js` at
+`d8f40cf` still carries the withdrawn `focus: { id, flag }` object (batch a's
+to switch back) — nothing of mine depends on it.
+5. **`player-session.js` stays in `fixtures/shared/`.** `registry.js` at
+`d8f40cf` still maps `module.default.id`, so a flat non-frame module in
+`fixtures/` blanks the index and every frame (reproduced at `1e6c146`). §8 A4
+sanctions `fixtures/shared/` and the glob does not cross a `/`. When the
+`module.default?.id` guard lands, flattening is one `git mv` plus three imports.
+6. **34 is in this family.** Restored from `f773bb6` and adapted to A1; the
+fixture and `AlbumTracks` are the ones measured above.
 
-You asked for `player-session.js` flat in `app/src/fixtures/`. `registry.js` at
-`1e6c146` still maps `module.default.id` over `import.meta.glob('./fixtures/*.js')`,
-and A4's `module.default?.id` guard is **not in the code yet** (neither at
-`1e6c146` nor at `eda0614`). Reproduced on this tree: moved the file flat,
-updated the three imports, `npm run build` succeeded, then headless Chrome on the
-built `dist/index.html` gave an **empty `#root` for the index and for
-`?frame=01-home`** — every frame blank, not just mine.
+## What the fixtures hand the views
 
-So the file stays at `src/fixtures/shared/player-session.js` (A4 sanctions
-`fixtures/shared/`, and the glob does not cross a `/`), and the branch works
-today. The moment the writer lands the guard, moving it flat is a two-line change
-(one `git mv`, three imports) — tell me and I will do it in the same commit as
-the pass-3 fixture adaptation.
+`player` (33/35/36) — `screen`:
 
-### R2 — A5: glyphs this batch needs (4 ids, exact paths)
+```js
+{
+  still: 'artwork/the-last-of-us.jpg',   // full-bleed still, the 12.0 · 5 picture
+  title: 'The Last of Us', episode: 'S1 · E3',
+  elapsed: '0:24:10', remaining: '-1:52:04', progress: 18,
+  controls: [
+    { id: 'back', glyph: 'chevron-left', label: 'Back' },
+    { id: 'seek-back', glyph: 'seek-back', label: '10s' },
+    { id: 'play-pause', glyph: 'pause', size: 'lg' },      // 33: focus: true, flag: 'Focus'
+    { id: 'seek-forward', glyph: 'seek-forward', label: '30s' },
+  ],
+  pills: [{ id: 'subtitles', trackId: 'subtitles' }, { id: 'audio', trackId: 'audio' }],
+  tracks: {
+    subtitles: { heading: 'Subtitles', options: [
+      { id: 'off', label: 'Off' },
+      { id: 'english', label: 'English', selected: true },       // 35: focus: true, flag: 'Focus'
+      { id: 'chinese', label: 'Chinese' } ] },
+    audio: { heading: 'Audio', options: [
+      { id: 'english-2-0', label: 'English 2.0' },
+      { id: 'english-5-1', label: 'English 5.1', selected: true },  // 36: focus: true, flag: 'Focus'
+      { id: 'japanese-5-1', label: 'Japanese 5.1' } ] },
+  },
+  openTrackList: null,   // 33; 35: 'subtitles'; 36: 'audio'
+}
+```
 
-The frames' own inline SVGs, `viewBox="0 0 24 24"`, **no `width`/`height`
-attributes** (CSS sizes them: `.ctl > .ico` 38×38, `.ctl.lg > .ico` 46×46):
+`album` (34) — `screen`:
 
-| id | path `d` | paint |
-| --- | --- | --- |
-| `chevron-left` | `M14 5l-7 7 7 7` | `fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round` |
-| `seek-back` | `M11 5v14L3 12zM21 5v14l-8-7z` | `fill: currentColor; stroke: none` |
-| `pause` | `M7 5h4v14H7zM13 5h4v14h-4z` | `fill: currentColor; stroke: none` |
-| `seek-forward` | `M13 5v14l8-7zM3 5v14l8-7z` | `fill: currentColor; stroke: none` |
+```js
+{
+  variant: 'music',
+  topBar: { wordmark: 'Station', search: {}, settings: {}, net: { online: true }, clock: '21:15' },
+  album: {
+    caps: 'Album', title: 'Low Horizon',
+    subtitle: 'Ilsa Vane · 2021 · 9 tracks · 37 min',
+    cover: { art: 'wallpapers/original-5.jpg', tile: 0 },
+    tracks: [
+      { id: 'low-horizon', number: 1, title: 'Low Horizon', duration: '4:12', current: true, tag: 'Now playing' },
+      // … 9 rows; row 3 carries focus: true, flag: 'Focus'
+    ],
+  },
+}
+```
 
-`chevron-left` is the one outline glyph in the frames (`.ico.line`); the other
-three are solid. The dual-triangle `seek-*` glyphs are the frames' own, not a
-unicode skip icon.
+Pill captions derive from `tracks[]` (`Subtitles · English`, `Audio · English
+5.1`), so the selection text has one source. No colour, font size, radius or
+geometry number in any fixture — the only numbers are content (`progress: 18`,
+`tile: 0`, track ordinals).
 
-### R3 — A1 with a shared session
+## Layer order (load-bearing)
 
-33/35/36 share one session, so "focus is data on the element" cannot live in
-`player-session.js`. Each fixture spreads the session and maps focus onto the one
-element (`session.controls.map(...)` in 33, `options.map(...)` in 35/36) — data
-shaping, no markup, no sizes. If the writer would rather have three fully
-self-contained fixtures, say so and I will inline the ~45 lines per file in the
-pass-3 commit.
+`stage` → `pl-shade` → `pl-list` (35/36) → `pl-ui`, with the caption strip
+(`z-index: 30`) above all. `PlayerView` renders them in that order so the DOM
+matches the frames; `Stage` is the full-bleed still, `pl-shade` is the 560 px
+bottom scrim (the documented higher-alpha use of `--scrim`'s colour), and the bar
+clears the caption strip at bottom 120 / 88 px sides.
 
-### R4 — §4 `ProgressBar kind: 'player'`
+## Verification
 
-Confirmed it covers the seek track; geometry it must keep: flex 1, **height 8**,
-pill radius, `--track-bg` with the accent fill pill-radius, and the two serif
-`tabular-nums` times **outside** the bar on either side (26 px, gap 24, elapsed
-`--ink`, remaining `--ink-2`, leading minus part of the string). Deferred defect
-B applies: the fill is a token that is `var(--accent)` today.
-
-### R5 — flag placements stay host props (§2), gaps the host CSS must reproduce
-
-- `ControlButton` (focused): flag below, `left: 50%; top: 100%; margin-top: 14px; translateX(-50%)`.
-- `TrackListOverlay` option (focused): flag right, `left: 100%; top: 50%; translateY(-50%); margin-left: 16px`.
-- (34, if it returns to k) `AlbumTracks` row: flag right with **margin-left 18** — 18 vs 16 is in the frames, not a typo.
-
-Brackets on all three are the small `.bk` (15 px arms at −8 px offsets); none of
-33/35/36 uses `.bk-lg`.
-
-## Geometry the writer needs for pass 3 (do not normalise)
-
-Everything below is copied from `mock.css` / `media-playback.css`; the four
-frames carry no new colour, size or radius.
-
-**Player chrome (33/35/36)**
-- DOM order is load-bearing: `stage` < `pl-shade` < `pl-list` (35/36) < `pl-ui`, caption strip (`z-index: 30`, height 54) above all.
-- `stage`: absolute inset 0; image 100 %×100 % `object-fit: cover`. No top bar.
-- `pl-shade`: absolute, left/right 0, bottom 0, height **560**; `linear-gradient(0deg, rgba(11,12,12,0.92) 0%, rgba(11,12,12,0.88) 62%, rgba(11,12,12,0) 100%)` — the documented higher-alpha use of `--scrim`'s colour.
-- `pl-ui`: absolute, left/right **88**, bottom **120** (clears the caption strip for the flag under the pause button).
-
-**Player bar**
-- `pl-head`: flex, baseline, gap 18. Name: Instrument Sans 500, 44 px, −0.02em, `--ink`, `text-shadow: 0 1px 12px rgba(0,0,0,.6)`. Episode: label font 24 px, weight **450**, `--ink-2`.
-- `pl-progress`: flex, centered, gap 24, margin-top 26 (see R4).
-- `pl-controls`: flex, centered, gap 24, margin-top 28.
-
-**ControlButton (`.ctl`)**
-- 96×96, large 116×116; pill radius; `--chip-bg`; 1 px `--border`; `--ink`; flex column, centered, gap 5.
-- glyph 38×38 (large 46×46); optional label (`.num`): label font 500, 20 px, line-height 1 — present on `Back` / `10s` / `30s`, absent on the large play/pause.
-- Focus wraps the **square** 116×116 box, not the circle; `.bk` 15 px at −8 px; flag per R5.
-
-**TrackPill (`.chip.pl-chip`)**
-- On `.chip` (label font **450**, pill radius, 1 px `--border`, `--chip-bg`): font-size **22 px**, padding **14 px 26 px**, colour `--ink` (base `.chip` is 14.5 px, 8×18, `--ink-2`).
-- Group `pl-tracks`: flex, centered, gap 18, **margin-left 34** from the transport.
-- No focus state is drawn on either pill in 33/35/36.
-
-**TrackListOverlay (`.pl-list.t-panel`)**
-- `.t-panel`: `--panel`, 20 px blur, 1 px `--panel-border`, radius 18. Absolute, left 88, **bottom 470**, width 460, padding 22 / 22 / 18.
-- heading (`.caps`): block, padding `0 8 px 12 px`; 20 px (mock.css `.caps` override), label font 450, `--ink-3`, sentence case.
-- option (`.pl-opt`): height **64**, padding `0 20 px`, radius 10, Instrument Sans 24 px 500, `--ink-2`; 4 px gap between rows.
-  - selected (`on`): `--ink` + 8 px accent dot before the label, margin-right 12.
-  - focused: background `--quiet-hover`, `--ink`, `.bk` brackets at −8 px, `z-index: 5`, flag per R5.
-- No border between rows (unlike 34's track rows) and no duration column.
-
-**Text shadows** — only `0 1px 12px rgba(0,0,0,.6)` on `.pl-name`; the list
-heading and options have none; TopBar text is 34's concern.
-
-## 34-album-tracks — geometry batch k worked out (for j or for a reassignment)
-
-- `screen.variant: 'music'` (`.screen.music`), standard `TopBar` (`wordmark`, `search`, `settings`, `net: { online: true }`, `clock: '21:15'`).
-- `tl`: margin-top 10, flex, gap 44, align flex-start; `tl-art` 300×300, radius 12; `tl-body` flex 1.
-- `caps` → `page-title` (margin 8 px 0 6 px, Instrument Sans 500, 52 px, −0.03em) → subtitle line (margin-top 4, 34 px, `--ink-2`, serif, `text-shadow: 0 1px 12px rgba(0,0,0,.6)` — `.np-artist` is not scoped to `.np`; the title and caps carry no shadow).
-- `tl-rows` has **no CSS rule** in mock.css / media-playback.css — rows stack under the subtitle.
-- track row: height **68**, padding `0 22 px`, gap 22, border-bottom 1 px `--border`, Instrument Sans 25 px 500, `--ink`; ordinal width **40**, label font 19 px **450**, `--ink-3` (accent when playing); duration pushed right, serif 22 px, `--ink-3`; current row = accent ordinal + static `Now playing` pill, margin-left 18; focused row `z-index: 5`, flag gap 18.
-- cover is a tile crop (`ThumbTile`) of `/wallpapers/original-5.jpg`: scale(6), origin `calc(--tx * 20%) 0`, `--tx: 0`, `--cy` 0 (`.tl-art` is not `.art`).
-
-## Verified / not verified
-
-Verified on this branch at `1e6c146`:
-- fixtures import as ES modules; `documentTitle` and `caption { tag, num, name, note }` equal the three HTML frames' `<title>` / `.caption` text verbatim (script).
-- focus is on exactly one element per frame (`play-pause` in 33; `english` in 35; `english-5-1` in 36), flag text `Focus`, bar unfocused whenever a list is open.
-- `npm ci` then `npm run build` succeeds; headless Chrome lists `33-player`, `35-player-subtitles`, `36-player-audio` in the index (plus `01-home`), `fixtures/shared/` is not registered, `?frame=01-home` unchanged, and `?frame=33-player` renders the expected "names view 'player', which src/views/index.js does not have" message.
-- flat `player-session.js` fails as described in R1 (reverted).
-
-Not run: `node scripts/export.mjs` / pixel diff for 33/35/36 — the `player` view
-does not exist yet. Waiting for pass 3's sha.
+- `node scripts/export.mjs` on the four frames: 0 differing pixels each (above),
+and `01-home` still 0.
+- `npm run build` clean; no colour / font-size / radius literal in any of my
+files (grep of `src/components/player`, `src/views/PlayerView.jsx`,
+`src/views/AlbumView.jsx` and the fixtures).
+- Fixture captions and `documentTitle` equal the HTML frames' verbatim.
+- `src/views/index.js` reverted to the base version after measuring — the branch
+adds new files only.
