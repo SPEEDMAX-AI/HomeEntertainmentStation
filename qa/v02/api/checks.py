@@ -103,6 +103,32 @@ def _by_source(items: list[dict], source_id: str) -> list[dict]:
     return [item for item in items if item.get("sourceId") == source_id]
 
 
+# Live row titles (R4 #9a/#9c). Until that commit the row title was the bare group name;
+# after it the title is `<area> · <group>` (one space, U+00B7, one space). The hub also folds
+# the legacy m3u default `未分组` — the value the connector still stores for channels without
+# `group=` — and a blank/missing group into the single `Ungrouped` bucket, while the item's
+# own `live.group` stays as stored. L1 is about "one row per group", not about the wording,
+# so it compares the group part of the title and holds on either side of that change.
+LIVE_AREA = "Live TV"
+LEGACY_UNGROUPED = "未分组"
+# Favourites / Recent are hub-computed pseudo groups: their cards keep the channel's own
+# live.group, so the row title is not a group name and cannot be compared against it.
+PSEUDO_LIVE_ROWS = frozenset({"live:favorites", "live:recent"})
+
+
+def _live_row_titles(live: dict) -> tuple[str, ...]:
+    """The row titles that may hold a card carrying this `live.group`.
+
+    Before R4 #9c the row title was the bare group name (a channel with no group was
+    grouped as `未分组`); after it, `<area> · <group>` with the legacy `未分组` folded into
+    `Ungrouped`. Both are exact values derived from the card's own group, so a card that
+    lands in the wrong row still fails.
+    """
+    raw = (live.get("group") or "").strip()
+    shown = raw if raw and raw != LEGACY_UNGROUPED else "Ungrouped"
+    return (raw or LEGACY_UNGROUPED, f"{LIVE_AREA} · {shown}")
+
+
 @check("L1", "L1 首页有 LIVE 行", "直播行形状：一组一行、去重、不可播无 play", "ip tv dev + linux dev")
 def check_l1(ctx: Ctx) -> None:
     home = ctx.home()
@@ -121,10 +147,15 @@ def check_l1(ctx: Ctx) -> None:
             )
             live = item.get("live") or {}
             ctx.expect(live.get("channelId"), f"{item.get('title')!r} carries no live.channelId")
-            ctx.expect(
-                live.get("group") == row.get("title"),
-                f"{item.get('title')!r} sits in row {row.get('title')!r} but its live.group is {live.get('group')!r}",
-            )
+            if row.get("id") not in PSEUDO_LIVE_ROWS:
+                allowed = _live_row_titles(live)
+                title_now = row.get("title") or ""
+                ctx.expect(
+                    title_now in allowed,
+                    f"{item.get('title')!r} sits in row {title_now!r} but its live.group is "
+                    f"{live.get('group')!r} (expected the row title {allowed[1]!r}, or the bare "
+                    f"group name {allowed[0]!r} on a build before R4 #9c)",
+                )
             titles.append(item["title"])
 
     # The playlist lists Channel One twice (same tvg-id): one card.
