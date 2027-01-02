@@ -38,6 +38,7 @@ use hes_core::{
     ItemKind, Offer, Quality, RemoteErrorKind, RemoteResume,
 };
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -599,8 +600,9 @@ fn candidate_for(item: &Value, connector_id: &str) -> Option<ItemCandidate> {
     // `AlbumPrimaryImageTag` on the song - measured: `e01863f6ΓÇª` for a song whose album's
     // `ImageTags.Primary` is the same tag, and `/Items/<albumId>/Images/Primary` answers 200.
     // **Emby 4.10 sends no such tag**, and on that bench the albums have no image at all
-    // (`/Items/<albumId>/Images/Primary` ΓåÆ 404), so no tag means no key - a key here would be a
-    // 404 the shell has to swallow.
+    // (`/Items/<albumId>/Images/Primary` → 404), so no tag means no key - a key here would be a
+    // 404 the shell has to swallow. The tag is only the per-item shortcut; the album item in the
+    // same scan is the main source of a song's cover (see `inherit_album_covers`).
     if kind == ItemKind::Track && !has_primary {
         let album_has_art = item
             .get("AlbumPrimaryImageTag")
@@ -784,7 +786,46 @@ impl Connector for RemoteConnector {
                 candidate.offers = offers;
             }
         }
+        inherit_album_covers(&mut candidates);
         candidates.sort_by(|a, b| a.native_key.cmp(&b.native_key));
         Ok(candidates)
+    }
+}
+
+/// O-10: a song shows its album's cover.
+///
+/// This is the same rule the local music library follows: the folder connector hands every song
+/// the cover file it found in the album's directory, whether or not the song itself knows about
+/// it. A remote song cannot always tell us that - it relies on the server putting
+/// `AlbumPrimaryImageTag` on the item, and **Emby 4.10 sends no such tag at all** (measured on
+/// the 4.10.3 testbed). So the cover is taken from the album item in the same scan whenever the
+/// album itself has one. An album with no image leaves its songs with no artwork (a key that
+/// answers 404 is worse than no key: the shell would have to swallow the failure).
+fn inherit_album_covers(candidates: &mut [ItemCandidate]) {
+    let covers: HashMap<String, String> = candidates
+        .iter()
+        .filter(|candidate| candidate.kind == ItemKind::Album)
+        .filter_map(|album| {
+            let poster = album.artwork.poster.clone()?;
+            Some((album.native_key.clone(), poster))
+        })
+        .collect();
+    if covers.is_empty() {
+        return;
+    }
+    for candidate in candidates.iter_mut() {
+        if candidate.kind != ItemKind::Track || candidate.artwork.poster.is_some() {
+            continue;
+        }
+        let Some(album_key) = candidate.parent_native_key.as_ref() else {
+            continue;
+        };
+        let Some(poster) = covers.get(album_key) else {
+            continue;
+        };
+        candidate.artwork.poster = Some(poster.clone());
+        if candidate.artwork.thumb.is_none() {
+            candidate.artwork.thumb = Some(poster.clone());
+        }
     }
 }
