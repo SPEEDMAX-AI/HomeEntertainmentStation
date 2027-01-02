@@ -188,11 +188,15 @@ refused one) so the `S`-tile shot is no longer owed; **#71 `ab3f983`** docs-only
 `27f1930`** merged into `e98f87d` (not installed — its 409 `curl` is owed); and **#61 reopens**: its
 shell half `2f46b17` is installed on `505f140`, but the closure shot cannot be taken because no route
 on this build opens a single photo's detail (`search_target` / `list_target` return `Edge` for a
-non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, #61's dialog shot once a shell
-fix opens a photo's detail from search, and the 15-screen sign-off walk with its per-screen sha/mode
-and open-row list. The **search-caption contrast** observation from the `505f140` frames (captions
+non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, #61's dialog shot on the
+sign-off build (the route fix `c580cc5` is merged), and the 15-screen sign-off walk with its
+per-screen sha/mode and open-row list. The **search-caption contrast** observation from the `505f140` frames (captions
 over the bright mosaic with no plate) is opened as **R4 #76** by the manager — priority after #61's
-route fix, gate = full-size shot + design `pass`, and it does not hold the walk. `origin/dev`
-`83c16660`: merged-not-installed **#75 `27f1930` → `e98f87d`** (hub) and **#65 `59b5b3c` → `9f00cbd`**
-(design leftovers, mocks only); **`待合` holds #61's route fix `83cf098`** (gated) — the next build
-installs all three.
+route fix, gate = full-size shot + design `pass`, and it does not hold the walk. **Design ruled the
+fix shape (2027-01-03): a local caption scrim** (`--bg` gradient band behind title and kind, in the
+`--detail-veil` / #38 family: ≈72 % at the title, ≈88 % under the kind line, transparent at the art's
+bottom edge, `--r-card` corners) — not a plate, not a stronger global veil; the caption zone behind
+`05 - Beach` measures 133 against frame 11's 15. Order: design lands the mock rule + 67/67 export →
+architect gates → shell implements. `origin/dev` `8db1ad30`: **#61's route fix `83cf098` → `c580cc5`
+merged**, `待合` empty, and the **sign-off build** is the dev tip carrying **#75 `e98f87d` + #65
+`9f00cbd` + the route fix**.
