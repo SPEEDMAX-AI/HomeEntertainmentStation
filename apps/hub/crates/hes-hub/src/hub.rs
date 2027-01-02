@@ -305,6 +305,14 @@ impl Hub {
             .cloned()
             .and_then(|value| serde_json::from_value::<Vec<hes_proto::QueueEntry>>(value).ok())
             .unwrap_or_default();
+        // 哪个版本在放（V0.2-WIRE §7.2）：求解器把它写在步骤上，会话留着，流端点才不会再回到
+        // 默认那个 offer。
+        let offer_id = plan
+            .steps
+            .first()
+            .and_then(|step| step.params.get("offerId"))
+            .and_then(|value| value.as_str())
+            .map(str::to_owned);
         Some(PlanOpen {
             plan_id: PlanId::new(plan.plan_id.clone()),
             expires_at,
@@ -319,6 +327,7 @@ impl Hub {
             return_to: session.return_to.clone(),
             duration_ms,
             queue,
+            offer_id,
         })
     }
 }
@@ -537,8 +546,23 @@ impl HubApi for Hub {
         let now = Utc::now();
         // 行 id 那一支：成员与顺序和首页那一行完全一致（`home::row_entries`），只是不截断到 12
         // 张（V0.2-WIRE §7.1：壳拿行的 `viewAll.route` 就是这个 id）。
+        let media_base = self.config.media_base();
+        // 每一张卡都过一道远端封面的代理投影（`detail.rs` 拿到的也走它，不另写一份）。
+        let as_ref = |entry: &&hes_core::ItemWithUserState| {
+            let mut item_ref = hes_core::item_ref_at(&entry.item, &entry.user_state, now);
+            proxy_one_artwork(&media_base, &mut item_ref);
+            item_ref
+        };
         if let Some(entries) = crate::home::row_entries(id, &items, now) {
-            return Ok(hes_proto::ItemsResponse { items: entries });
+            return Ok(hes_proto::ItemsResponse {
+                items: entries
+                    .into_iter()
+                    .map(|mut item_ref| {
+                        proxy_one_artwork(&media_base, &mut item_ref);
+                        item_ref
+                    })
+                    .collect(),
+            });
         }
         // A real item id: its children are the items whose `parent_ref` names it, in the hub's
         // order (`hes_core::children`). The same order is what a photo album's `orderedIds`
@@ -546,7 +570,7 @@ impl HubApi for Hub {
         if let Some(parent) = items.iter().find(|entry| entry.item_id.as_str() == id) {
             let children = hes_core::children::ordered_children(&parent.item, &items)
                 .into_iter()
-                .map(|entry| hes_core::item_ref_at(&entry.item, &entry.user_state, now))
+                .map(|entry| as_ref(&entry))
                 .collect();
             return Ok(hes_proto::ItemsResponse { items: children });
         }
@@ -639,12 +663,8 @@ impl HubApi for Hub {
 
     fn remote_image(&self, source_id: &str, key: &str) -> Option<hes_http::WallpaperImage> {
         let parsed = crate::remote::parse_image_key(key)?;
-        let record = self
-            .reader
-            .sources()
-            .ok()?
-            .into_iter()
-            .find(|record| record.id.as_str() == source_id && record.enabled)?;
+        let records = self.reader.sources().ok()?;
+        let record = pick_remote_source(&records, source_id)?;
         let token = self
             .remote_tokens
             .token(record.id.as_str(), &record.location, &record.options)
@@ -657,8 +677,8 @@ impl HubApi for Hub {
             }),
             Err(error) => {
                 // 凭据/图片路径可能都被拒：丢掉缓存的 token，下次重新登录再试一次。
-                self.remote_tokens.forget(source_id);
-                tracing::warn!(%error, source = source_id, "remote image not available");
+                self.remote_tokens.forget(record.id.as_str());
+                tracing::warn!(%error, source = %record.id, "remote image not available");
                 None
             }
         }
@@ -757,6 +777,7 @@ impl HubApi for Hub {
                 user_state: &user_state,
                 action: request.action,
                 device_target: device_target.as_ref(),
+                offer_id: request.offer_id.as_deref(),
                 library: &library,
             },
         )
@@ -1188,8 +1209,34 @@ impl HubApi for Hub {
             .item(&hes_core::ItemId::new(id))
             .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))?
             .ok_or_else(|| hes_http::ApiError::new(ErrorCode::NotFound, format!("条目不存在：{id}")))?;
-        serde_json::to_value(item)
-            .map_err(|error| hes_http::ApiError::new(ErrorCode::Internal, error.to_string()))
+        // 平台状态与这一条的下级（剧的集）都来自同一份首页数据：禁用源的条目不上首页，也就
+        // 没有进度与集列表。
+        let entries = self.items_for_home();
+        let user_state = entries
+            .iter()
+            .find(|entry| entry.item_id.as_str() == id)
+            .map(|entry| entry.user_state.clone())
+            .unwrap_or_else(|| hes_core::UserState::empty(self.profile.clone()));
+        let episodes: Vec<hes_core::ItemWithUserState> = entries
+            .iter()
+            .filter(|entry| {
+                entry
+                    .item
+                    .parent_ref
+                    .as_ref()
+                    .map(|parent| parent.item_id.as_str() == id)
+                    .unwrap_or(false)
+            })
+            .cloned()
+            .collect();
+        let media_base = self.config.media_base();
+        Ok(crate::detail::item_detail(
+            &item,
+            &user_state,
+            &episodes,
+            Utc::now(),
+            &|item_ref| proxy_one_artwork(&media_base, item_ref),
+        ))
     }
 
     fn subscribe(&self) -> tokio::sync::broadcast::Receiver<Topic> {
@@ -1205,11 +1252,16 @@ impl HubApi for Hub {
             return None;
         }
         let item = self.reader.item(&session.item_id).ok()??;
-        let locator = item
-            .offers
-            .iter()
-            .find(|offer| offer.action == hes_core::ActionKind::Play)
-            .map(|offer| offer.locator.clone())?;
+        // 会话记着当时放的是哪个版本（V0.2-WIRE §7.2）：多版本时不能又回到默认那个 offer。
+        // 老的会话（没有 `offerId`）就走默认。
+        let locator = match session.offer_id.as_deref() {
+            Some(offer_id) => hes_core::offer_by_id(&item, offer_id).map(|offer| offer.locator.clone())?,
+            None => item
+                .offers
+                .iter()
+                .find(|offer| offer.action == hes_core::ActionKind::Play)
+                .map(|offer| offer.locator.clone())?,
+        };
         if locator.starts_with("http://") || locator.starts_with("https://") {
             // 外部源直接读外部地址，不经 hub。
             return None;
@@ -1270,9 +1322,7 @@ impl Hub {
         locator: &crate::remote::RemoteLocator<'_>,
     ) -> Option<MediaSource> {
         let records = self.reader.sources().ok()?;
-        let record = records
-            .iter()
-            .find(|record| record.connector_id == item.source_id && record.enabled)?;
+        let record = pick_remote_source(&records, item.source_id.as_str())?;
         let token = self
             .remote_tokens
             .token(record.id.as_str(), &record.location, &record.options)
@@ -1328,7 +1378,10 @@ fn source_error_copy(record: &SourceRecord, display_name: &str) -> Option<hes_pr
 /// 壳不能带 token 取图、也不该自己拼 hub 的地址：投影时把它改写成
 /// `<hub 基地址>/v1/remote/<sourceId>/image/<key>`（WIRE §4 的「hub 给一个内部代理路径」）。
 /// 别的（本地 file:// 路径、http 地址、None）照原样透传。
-fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef) {
+///
+/// URL 里那一段是 `ItemRef.sourceId`，也就是**连接器 id**（`jellyfin`/`emby`），不是源实例
+/// 的 `record.id`（`src_<8hex>`）——所以取图时用 [`pick_remote_source`] 两种都认。
+pub(crate) fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef) {
     let Some(artwork) = item.artwork.as_mut() else {
         return;
     };
@@ -1343,6 +1396,26 @@ fn proxy_one_artwork(media_base: &str, item: &mut hes_proto::ItemRef) {
             }
         }
     }
+}
+
+/// 远端图片/流请求里的源段：`ItemRef.sourceId` 是**连接器 id**（`jellyfin`/`emby`），而
+/// 源实例在库里是 `record.id`（`src_<8hex>`，`POST /v1/sources` 加的那种）。两种都认：先
+/// 按实例 id 找（手写的 `hub.toml` 源用 `id = "jellyfin"`），再按连接器 id 找一个启用的
+/// 源（`remote_stream` 也用这一条）。
+fn pick_remote_source<'a>(
+    records: &'a [SourceRecord],
+    source_id: &str,
+) -> Option<&'a SourceRecord> {
+    records
+        .iter()
+        .find(|record| record.enabled && record.id.as_str() == source_id)
+        .or_else(|| {
+            records.iter().find(|record| {
+                record.enabled
+                    && (record.connector_id.as_str() == source_id
+                        || record.connector_id.connector() == source_id)
+            })
+        })
 }
 
 impl Hub {
@@ -1423,7 +1496,7 @@ mod hub_probe_tests {
 
 #[cfg(test)]
 mod source_entry_tests {
-    use super::{source_config, source_error_copy};
+    use super::{pick_remote_source, source_config, source_error_copy};
     use hes_core::{ConnectorId, SourceId, SourceState};
     use hes_store::SourceRecord;
     use serde_json::json;
@@ -1482,6 +1555,29 @@ mod source_entry_tests {
         // 没有错误、或者不是这两家连接器：不给文案。
         assert!(source_error_copy(&record("jellyfin", None, 0), "x").is_none());
         assert!(source_error_copy(&record("folder", Some("boom"), 0), "x").is_none());
+    }
+
+    #[test]
+    fn a_remote_image_source_matches_the_connector_id_or_the_instance_id() {
+        // W-5: `ItemRef.sourceId` is the connector id (`jellyfin`), while the source instance is
+        // `src_<8hex>` (what POST /v1/sources creates). Both must find the source, or every
+        // remote cover 404s unless hub.toml happened to name the source `jellyfin`.
+        let mut remote = record("jellyfin", None, 12);
+        remote.id = SourceId::new("src_1234abcd");
+        let mut disabled = record("emby", None, 0);
+        disabled.enabled = false;
+        let records = vec![remote, disabled];
+
+        assert_eq!(
+            pick_remote_source(&records, "jellyfin").expect("by connector id").id.as_str(),
+            "src_1234abcd"
+        );
+        assert_eq!(
+            pick_remote_source(&records, "src_1234abcd").expect("by instance id").id.as_str(),
+            "src_1234abcd"
+        );
+        assert!(pick_remote_source(&records, "emby").is_none(), "a disabled source serves nothing");
+        assert!(pick_remote_source(&records, "nope").is_none());
     }
 }
 

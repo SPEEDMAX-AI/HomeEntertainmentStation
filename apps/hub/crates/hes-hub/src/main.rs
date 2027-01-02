@@ -8,6 +8,7 @@
 
 mod bus;
 mod config;
+mod detail;
 mod devices;
 mod executor;
 mod home;

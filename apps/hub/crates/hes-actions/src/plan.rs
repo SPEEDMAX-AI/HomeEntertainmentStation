@@ -34,7 +34,7 @@ use serde_json::json;
 
 use crate::playability::MediaProbe;
 
-/// `POST /v1/action-plans` 的请求体（WIRE-V0.1 §1）。
+/// `POST /v1/action-plans` 的请求体（WIRE-V0.1 §1、V0.2-WIRE §2）。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActionRequest {
@@ -42,6 +42,10 @@ pub struct ActionRequest {
     /// 缺省是 `play`（契约 1.2 的三个动词里，v0.1 只解得出 `play`）。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<hes_core::ActionKind>,
+    /// 选版本（V0.2-WIRE §2/§7.2）：详情页列出 `versions[]`，选中后把它带回来。
+    /// 不传 = hub 按默认挑（最高分辨率的那个）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer_id: Option<String>,
 }
 
 /// 为什么这份 plan 生不出来。`code` 给壳选文案（`ErrorCode`），`reason_code` 给首页的
@@ -68,9 +72,12 @@ pub enum ActionError {
     /// 没有任何设备认领这个动作（v0.1：hub 自己总是认领，属于保留分支）。
     #[error("没有设备能执行这个动作")]
     NoCapableDevice,
-    /// 已有会话且不允许接管。
+    /// 已有会话，且不允许接管。
     #[error("已有会话，且不能接管")]
     SessionConflict,
+    /// `offerId` 不指向这个条目的任何一个 offer（别的条目的、上一次扫描的、编的）。
+    #[error("这个条目没有这个版本：{offer_id}")]
+    UnknownOffer { offer_id: String },
 }
 
 impl ActionError {
@@ -82,6 +89,7 @@ impl ActionError {
             ActionError::NotPlayable { .. } => ErrorCode::NotPlayable,
             ActionError::NoCapableDevice => ErrorCode::NoCapableDevice,
             ActionError::SessionConflict => ErrorCode::SessionConflict,
+            ActionError::UnknownOffer { .. } => ErrorCode::InvalidArgument,
         }
     }
 
@@ -122,6 +130,8 @@ pub struct SolveRequest<'a> {
     /// 这条目的 offer 要交给哪台设备执行（`hub.toml` 的 `[[devices]]`）。`None` = 这台盒子
     /// 自己执行（`play` / `launch_steam`）。有值 = 设备步骤（deeplink / 切输入），hub 负责发过去。
     pub device_target: Option<&'a DeviceId>,
+    /// 用户选的版本（V0.2-WIRE §7.2）。`None` = hub 挑默认的那个。
+    pub offer_id: Option<&'a str>,
     /// 整个库的条目（`items_for_home`）：相册的幻灯顺序和专辑的播放队列都要从父子关系里算，
     /// 求解器自己不查库。
     pub library: &'a [ItemWithUserState],
@@ -210,6 +220,7 @@ pub fn wire_step(device_id: &str, step: &DeviceStep) -> Step {
 ///
 /// 解不出来（没有这台设备的 offer、连接器说它没有这一步）就是**没有 plan**：
 /// 一份只能失败的 plan 比让用户按下去没反应更糟。
+/// 解一条设备步骤。
 fn solve_device(
     ctx: &SolveContext<'_>,
     req: &SolveRequest<'_>,
@@ -217,14 +228,7 @@ fn solve_device(
     target_device: &DeviceId,
 ) -> Result<SolvedPlan, ActionError> {
     let item = req.item;
-    let offer = item
-        .offers
-        .iter()
-        .find(|offer| offer.action == action)
-        .ok_or_else(|| ActionError::NotPlayable {
-            reason_code: "unknown",
-            reason: "这条目没有要发给设备的步骤".to_owned(),
-        })?;
+    let offer = chosen_offer(item, action, req.offer_id)?;
     let connector = ctx
         .connectors
         .get(&offer.connector_id)
@@ -281,14 +285,7 @@ fn hint_for(step: &DeviceStep) -> Option<String> {
 
 fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPlan, ActionError> {
     let item = req.item;
-    let offer = item
-        .offers
-        .iter()
-        .find(|offer| offer.action == hes_core::ActionKind::Play)
-        .ok_or_else(|| ActionError::NotPlayable {
-            reason_code: "unknown",
-            reason: "这个条目没有可播放的路径".to_owned(),
-        })?;
+    let offer = chosen_offer(item, hes_core::ActionKind::Play, req.offer_id)?;
 
     // 还没落到本地的字节（网盘、远端库）v0.1 播不了：先取回再说，别让用户点了干等。
     if offer.availability == Availability::NeedsFetch {
@@ -342,6 +339,8 @@ fn solve_play(ctx: &SolveContext<'_>, req: &SolveRequest<'_>) -> Result<SolvedPl
         "startPositionMs": start_at_ms,
         "sessionId": session_id.as_str(),
         "itemId": item.id.as_str(),
+        // 哪个版本在放：会话靠它找回那个 offer（多版本时不能又回到默认那个）。
+        "offerId": hes_core::offer_id(offer),
         "title": item.title,
         "durationMs": item.runtime_ms,
     });
@@ -484,66 +483,6 @@ fn album_queue(item: &Item, library: &[ItemWithUserState]) -> Vec<QueueEntry> {
         .collect()
 }
 
-fn solve_game(
-    ctx: &SolveContext<'_>,
-    req: &SolveRequest<'_>,
-    game: &hes_core::GameInfo,
-) -> Result<SolvedPlan, ActionError> {
-    // 不是 ready 就是没有 plan——未安装不能顺手开始下载，
-    // 下载中也不能让确认键重新触发。
-    match game.runnable {
-        RunnableState::Ready => {}
-        RunnableState::NotInstalled => return Err(ActionError::NotInstalled),
-        RunnableState::NotReady => return Err(ActionError::NotReady),
-        other => return Err(ActionError::NotRunnable(other)),
-    }
-
-    // 复古游戏（V0.2，领域 07）：hub 自己起 libretro 核心（D8），不是 Steam。核心与 BIOS
-    // 在编目时就验过（`runnable == Ready` 才走到这里），这里只把连接器给的平台/核心/ROM
-    // 拼成启动步骤。
-    if let Some(retro) = &req.item.retro {
-        return solve_retro(ctx, req, game, retro);
-    }
-
-    let app_id = steam_app_id(req.item).ok_or_else(|| ActionError::NotPlayable {
-        reason_code: "unknown",
-        reason: "游戏条目上没有 Steam appid".to_owned(),
-    })?;
-    let uri = format!("steam://rungameid/{app_id}");
-    let now = ctx.now;
-
-    let plan = ActionPlan {
-        plan_id: new_plan_id(),
-        action: WireActionKind::Play,
-        item_id: req.item.id.as_str().to_owned(),
-        item_kind: req.item.kind.as_key().to_owned(),
-        issued_at: iso(now),
-        expires_at: iso(now + Duration::seconds(ctx.plan_ttl_seconds)),
-        // 游戏交给 Steam 起来之后就不归 hub 管了（HUB-RUNTIME §3），没有会话。
-        session: None,
-        steps: vec![Step {
-            id: "s1".to_owned(),
-            target: ctx.hub_device.as_str().to_owned(),
-            op: "launch_steam".to_owned(),
-            when: StepWhen::Immediate,
-            timeout_ms: 10_000,
-            params: json!({
-                "appId": app_id,
-                "uri": uri,
-                "itemId": req.item.id.as_str(),
-            }),
-            on_failure: None,
-        }],
-        on_step_failure: StepFailure::Abort,
-        ui: PlanUi::default(),
-    };
-
-    Ok(SolvedPlan {
-        plan,
-        effect: PlanEffect::LaunchSteam { app_id, uri },
-    })
-}
-
 /// 复古游戏的启动步骤（V0.2，领域 07 §2.2；D8）：`play` 步，`openWith` 说明这是交给
 /// hub 自己的模拟器跑的（A4 的「打开方式 + 原因」）。步骤里带平台、核心与 ROM，
 /// `PlanEffect::LaunchRetro` 让 executor 起 `retroarch -L <core> <rom>`。
@@ -563,12 +502,14 @@ fn solve_retro(
             reason_code: "unknown",
             reason: "这个复古游戏没有 ROM 路径".to_owned(),
         })?;
-    let core = retro.core.clone().filter(|core| !core.trim().is_empty()).ok_or_else(|| {
-        ActionError::NotPlayable {
+    let core = retro
+        .core
+        .clone()
+        .filter(|core| !core.trim().is_empty())
+        .ok_or_else(|| ActionError::NotPlayable {
             reason_code: "missing-core",
             reason: "这个平台没有指定模拟器核心".to_owned(),
-        }
-    })?;
+        })?;
 
     let now = ctx.now;
     let plan = ActionPlan {
@@ -615,6 +556,65 @@ fn solve_retro(
     })
 }
 
+fn solve_game(
+    ctx: &SolveContext<'_>,
+    req: &SolveRequest<'_>,
+    game: &hes_core::GameInfo,
+) -> Result<SolvedPlan, ActionError> {
+    // 验收 4/5：不是 ready 就是没有 plan——未安装不能顺手开始下载，
+    // 下载中也不能让确认键重新触发。
+    match game.runnable {
+        RunnableState::Ready => {}
+        RunnableState::NotInstalled => return Err(ActionError::NotInstalled),
+        RunnableState::NotReady => return Err(ActionError::NotReady),
+        other => return Err(ActionError::NotRunnable(other)),
+    }
+
+    // 复古游戏（V0.2，领域 07）：hub 自己起 libretro 核心（D8），不是 Steam。核心与 BIOS
+    // 在编目时就验过（`runnable == Ready` 才走到这里），这里只把连接器给的平台/核心/ROM
+    // 拼成启动步骤。
+    if let Some(retro) = &req.item.retro {
+        return solve_retro(ctx, req, game, retro);
+    }
+
+    let app_id = steam_app_id(req.item).ok_or_else(|| ActionError::NotPlayable {
+        reason_code: "unknown",
+        reason: "游戏条目上没有 Steam appid".to_owned(),
+    })?;    let uri = format!("steam://rungameid/{app_id}");
+    let now = ctx.now;
+
+    let plan = ActionPlan {
+        plan_id: new_plan_id(),
+        action: WireActionKind::Play,
+        item_id: req.item.id.as_str().to_owned(),
+        item_kind: req.item.kind.as_key().to_owned(),
+        issued_at: iso(now),
+        expires_at: iso(now + Duration::seconds(ctx.plan_ttl_seconds)),
+        // 游戏交给 Steam 起来之后就不归 hub 管了（HUB-RUNTIME §3），没有会话。
+        session: None,
+        steps: vec![Step {
+            id: "s1".to_owned(),
+            target: ctx.hub_device.as_str().to_owned(),
+            op: "launch_steam".to_owned(),
+            when: StepWhen::Immediate,
+            timeout_ms: 10_000,
+            params: json!({
+                "appId": app_id,
+                "uri": uri,
+                "itemId": req.item.id.as_str(),
+            }),
+            on_failure: None,
+        }],
+        on_step_failure: StepFailure::Abort,
+        ui: PlanUi::default(),
+    };
+
+    Ok(SolvedPlan {
+        plan,
+        effect: PlanEffect::LaunchSteam { app_id, uri },
+    })
+}
+
 /// Steam appid 的来源：`external_ids` 里的 `steam`/`appid`，或 offer 的 `steam://rungameid/<id>`。
 fn steam_app_id(item: &Item) -> Option<String> {
     if let Some(id) = item.external_ids.get("steam").or_else(|| item.external_ids.get("appid")) {
@@ -634,6 +634,35 @@ fn steam_app_id(item: &Item) -> Option<String> {
 
 fn is_external(locator: &str) -> bool {
     locator.starts_with("http://") || locator.starts_with("https://")
+}
+
+/// 选哪个 offer：`offerId` 说了就用它（V0.2-WIRE §2），否则 hub 挑默认的那个
+/// （`hes_core::default_offer_for`：最高分辨率，同分辨率看码率）。
+///
+/// 拿不准就是**没有 plan**：一个指向别的条目的 `offerId` 不能被静静地换成默认版本。
+fn chosen_offer<'a>(
+    item: &'a Item,
+    action: hes_core::ActionKind,
+    offer_id: Option<&str>,
+) -> Result<&'a hes_core::Offer, ActionError> {
+    match offer_id {
+        Some(id) => {
+            let offer = hes_core::offer_by_id(item, id).ok_or_else(|| ActionError::UnknownOffer {
+                offer_id: id.to_owned(),
+            })?;
+            if offer.action != action {
+                return Err(ActionError::NotPlayable {
+                    reason_code: "unknown",
+                    reason: "这个版本做不了这个动作".to_owned(),
+                });
+            }
+            Ok(offer)
+        }
+        None => hes_core::default_offer_for(item, action).ok_or_else(|| ActionError::NotPlayable {
+            reason_code: "unknown",
+            reason: "这个条目没有可执行的路径".to_owned(),
+        }),
+    }
 }
 
 fn iso(time: DateTime<Utc>) -> String {
@@ -755,7 +784,7 @@ mod tests {
         let item = movie_item(&locator);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] })
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] })
             .expect("plan");
 
         let plan = &solved.plan;
@@ -803,7 +832,7 @@ mod tests {
         let ctx = context(&probe, None);
         let solved = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None, library: &[] },
+            &SolveRequest { item: &item, user_state: &state, action: Some(hes_core::ActionKind::Play), device_target: None, offer_id: None, library: &[] },
         )
         .unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 3_120_000);
@@ -821,11 +850,11 @@ mod tests {
         let ctx = context(&probe, None);
 
         let finished = user_state(8_000_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None, device_target: None, library: &[] }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &finished, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
 
         let untouched = user_state(5_000, 8_160_000);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None, device_target: None, library: &[] }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &untouched, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
         assert_eq!(solved.plan.steps[0].params["startPositionMs"], 0);
     }
 
@@ -837,7 +866,7 @@ mod tests {
         let state = user_state(0, 0);
         let active = SessionId::new("ses_old");
         let ctx = context(&probe, Some(&active));
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
         let session = solved.plan.session.unwrap();
         assert_eq!(session.mode, "takeover");
         assert_eq!(session.replaces, Some("ses_old".to_owned()));
@@ -849,7 +878,7 @@ mod tests {
         let item = movie_item("/media/movies/weird.mxf");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("unsupported-format"));
     }
@@ -860,7 +889,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotInstalled);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotInstalled);
         assert_eq!(err.reason_code(), Some("not-installed"));
     }
@@ -872,7 +901,7 @@ mod tests {
         let item = game_item("304430", RunnableState::NotReady);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
         assert_eq!(err.reason_code(), Some("not-ready"));
     }
@@ -883,7 +912,7 @@ mod tests {
         let item = game_item("304430", RunnableState::Ready);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
         assert!(solved.plan.session.is_none());
         let step = &solved.plan.steps[0];
         assert_eq!(step.op, "launch_steam");
@@ -901,7 +930,7 @@ mod tests {
         let item = movie_item("https://cdn.example.test/movie.mp4");
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap();
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
         let step = &solved.plan.steps[0];
         assert_eq!(step.params["media"]["source"], "external");
         assert_eq!(step.params["media"]["url"], "https://cdn.example.test/movie.mp4");
@@ -914,16 +943,18 @@ mod tests {
         item.offers.clear();
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
-        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, library: &[] }).unwrap_err();
+        let err = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
     }
 
     /// 一个只会把 `launch:` locator 解成 `open_intent` 的设备连接器（和 `android-tv` 同一个形状）。
-    struct LaunchConnector {
+    /// 一个设备连接器（和 `android-tv` / `inputs` 同一个形状）：`launch:` 解成 `open_intent`，
+    /// `select:` 解成 `select_input`。
+    struct DeviceConnector {
         manifest: hes_connector_api::ConnectorManifest,
     }
 
-    impl LaunchConnector {
+    impl DeviceConnector {
         fn new() -> Self {
             Self {
                 manifest: hes_connector_api::ConnectorManifest {
@@ -950,7 +981,7 @@ mod tests {
         }
     }
 
-    impl hes_connector_api::Connector for LaunchConnector {
+    impl hes_connector_api::Connector for DeviceConnector {
         fn manifest(&self) -> &hes_connector_api::ConnectorManifest {
             &self.manifest
         }
@@ -967,6 +998,20 @@ mod tests {
             locator: &str,
             _target_device: &str,
         ) -> Result<DeviceStep, hes_connector_api::ConnectorError> {
+            if let Some(payload) = locator.strip_prefix("select:") {
+                let select: serde_json::Value = serde_json::from_str(payload).map_err(|error| {
+                    hes_connector_api::ConnectorError::Config(format!("bad select locator: {error}"))
+                })?;
+                return Ok(DeviceStep {
+                    op: "select_input".to_owned(),
+                    params: serde_json::json!({
+                        "inputId": select["inputId"],
+                        "label": select["label"],
+                        "strategy": select["strategy"],
+                    }),
+                    on_failure: None,
+                });
+            }
             if !locator.starts_with("launch:") {
                 return Err(hes_connector_api::ConnectorError::Unsupported(
                     "nothing to launch".to_owned(),
@@ -990,7 +1035,7 @@ mod tests {
 
     fn device_items() -> &'static ConnectorRegistry {
         static REGISTRY: std::sync::OnceLock<ConnectorRegistry> = std::sync::OnceLock::new();
-        REGISTRY.get_or_init(|| ConnectorRegistry::new(vec![Box::new(LaunchConnector::new())]))
+        REGISTRY.get_or_init(|| ConnectorRegistry::new(vec![Box::new(DeviceConnector::new())]))
     }
 
     fn tv_item(locator: &str) -> Item {
@@ -1015,7 +1060,7 @@ mod tests {
         };
         let solved = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), library: &[] },
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), offer_id: None, library: &[] },
         )
         .expect("plan");
 
@@ -1056,7 +1101,7 @@ mod tests {
         };
         let err = solve(
             &ctx,
-            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), library: &[] },
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: Some(&tv), offer_id: None, library: &[] },
         )
         .unwrap_err();
         assert_eq!(err.code(), ErrorCode::NotPlayable);
@@ -1084,6 +1129,153 @@ mod tests {
         assert_eq!(hint_for(&picker).as_deref(), Some("Pick the input on the TV."));
     }
 
+    /// 两个版本的外部地址条目（同一条电影的两个 `play` offer）。
+    fn two_version_item() -> (Item, String, String) {
+        let mut item = movie_item("https://cdn.example.test/uhd.mp4");
+        item.offers[0].quality = Some(hes_core::Quality {
+            width: Some(3840),
+            height: Some(2160),
+            hdr: None,
+            bitrate_kbps: Some(24_000),
+        });
+        let uhd = hes_core::offer_id(&item.offers[0]);
+        let hd_offer = Offer {
+            connector_id: "folder".into(),
+            action: hes_core::ActionKind::Play,
+            locator: "https://cdn.example.test/hd.mp4".to_owned(),
+            requires: None,
+            quality: Some(hes_core::Quality {
+                width: Some(1920),
+                height: Some(1080),
+                hdr: None,
+                bitrate_kbps: Some(6_000),
+            }),
+            availability: Availability::Ready,
+        };
+        let hd = hes_core::offer_id(&hd_offer);
+        item.offers.push(hd_offer);
+        (item, uhd, hd)
+    }
+
+    #[test]
+    fn no_offer_id_plays_the_hub_default_and_the_plan_names_it() {
+        let probe = ExtensionProbe;
+        let (item, uhd, hd) = two_version_item();
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(&ctx, &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: None, library: &[] }).unwrap();
+        let step = &solved.plan.steps[0];
+        // 默认 = 最高分辨率那个（2160p）。
+        assert_eq!(step.params["media"]["url"], "https://cdn.example.test/uhd.mp4");
+        assert_eq!(step.params["offerId"], uhd.as_str());
+        assert_ne!(uhd, hd);
+    }
+
+    #[test]
+    fn a_chosen_offer_id_plays_that_version() {
+        // V0.2-WIRE §7.2：详情页选中的版本带 `offerId` 回来，plan 就解那一个。
+        let probe = ExtensionProbe;
+        let (item, _uhd, hd) = two_version_item();
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let solved = solve(
+            &ctx,
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: Some(&hd), library: &[] },
+        )
+        .unwrap();
+        let step = &solved.plan.steps[0];
+        assert_eq!(step.params["media"]["url"], "https://cdn.example.test/hd.mp4");
+        assert_eq!(step.params["offerId"], hd.as_str());
+    }
+
+    #[test]
+    fn an_offer_id_that_is_not_this_items_is_refused() {
+        // 不能静静地换成默认版本：一个指向别的条目的 offerId 是客户端的错。
+        let probe = ExtensionProbe;
+        let (item, _uhd, _hd) = two_version_item();
+        let state = user_state(0, 0);
+        let ctx = context(&probe, None);
+        let err = solve(
+            &ctx,
+            &SolveRequest { item: &item, user_state: &state, action: None, device_target: None, offer_id: Some("of_deadbeef"), library: &[] },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::InvalidArgument);
+    }
+
+    /// 一张输入源卡（F-08）：`actuate` 的 offer + `select:` locator（`inputs` 连接器的形状）。
+    fn input_source_item() -> Item {
+        let mut item = movie_item(
+            r#"select:{"inputId":"hdmi4","label":"HDMI 4","strategy":"system_picker"}"#,
+        );
+        item.kind = ItemKind::InputSource;
+        item.title = "HDMI 4".to_owned();
+        item.source_id = hes_core::ConnectorId::scoped("inputs", "tv-avd");
+        item.actions = std::collections::BTreeSet::from([hes_core::ActionKind::Actuate]);
+        item.offers[0].action = hes_core::ActionKind::Actuate;
+        item.offers[0].connector_id = hes_core::ConnectorId::new("android-tv");
+        item.input = Some(hes_core::InputInfo {
+            device_id: "tv-avd".to_owned(),
+            input_id: "hdmi4".to_owned(),
+            label: "HDMI 4".to_owned(),
+            strategy: hes_core::InputStrategy::SystemPicker,
+        });
+        item
+    }
+
+    #[test]
+    fn an_actuate_input_becomes_a_select_input_step_on_the_device() {
+        // QA I2：输入源卡的确认走 `actuate`，解出来的步骤是 `select_input` 且绑在设备上。
+        let probe = ExtensionProbe;
+        let item = input_source_item();
+        let state = user_state(0, 0);
+        let tv = DeviceId::new("tv-avd");
+        let ctx = SolveContext {
+            connectors: device_items(),
+            ..context(&probe, None)
+        };
+        let solved = solve(
+            &ctx,
+            &SolveRequest {
+                item: &item,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Actuate),
+                device_target: Some(&tv),
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .expect("plan");
+
+        assert_eq!(solved.plan.action, WireActionKind::Actuate);
+        assert!(solved.plan.session.is_none(), "switching inputs never opens a session");
+        let step = &solved.plan.steps[0];
+        assert_eq!(step.target, "tv-avd");
+        assert_eq!(step.op, "select_input");
+        assert_eq!(step.params["inputId"], "hdmi4");
+        assert_eq!(step.params["strategy"], "system_picker");
+        // `system_picker` 要拉起选择器：plan 必须给 `ui.hint`（04 §2.4.3(3)）。
+        assert!(solved.plan.ui.hint.is_some());
+        assert!(matches!(solved.effect, PlanEffect::ExecuteOnDevice { .. }));
+
+        // 同样的 `actuate` 在本机没有可执行路径的条目上仍然是 409。
+        let local = movie_item("/media/movies/x.mkv");
+        let ctx = context(&probe, None);
+        let err = solve(
+            &ctx,
+            &SolveRequest {
+                item: &local,
+                user_state: &state,
+                action: Some(hes_core::ActionKind::Actuate),
+                device_target: None,
+                offer_id: None,
+                library: &[],
+            },
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), ErrorCode::NotPlayable);
+    }
+
     /// 一个带父条目的条目（相册里的照片、专辑里的歌）。
     fn child_item(id: &str, kind: ItemKind, title: &str, parent: &Item, data: serde_json::Value) -> Item {
         let mut item = movie_item("");
@@ -1100,11 +1292,11 @@ mod tests {
         item
     }
 
-    fn library(entries: Vec<Item>) -> Vec<hes_core::ItemWithUserState> {
+    fn library(entries: Vec<Item>) -> Vec<ItemWithUserState> {
         let profile = hes_core::ProfileId::default_profile();
         entries
             .into_iter()
-            .map(|item| hes_core::ItemWithUserState {
+            .map(|item| ItemWithUserState {
                 item_id: item.id.clone(),
                 item,
                 user_state: UserState::empty(profile.clone()),
@@ -1112,17 +1304,21 @@ mod tests {
             .collect()
     }
 
+    fn album_item(id: &str, title: &str) -> Item {
+        let mut album = movie_item("");
+        album.id = ItemId::new(id);
+        album.kind = ItemKind::Album;
+        album.title = title.to_owned();
+        album.offers.clear();
+        album.actions.clear();
+        album
+    }
+
     #[test]
     fn opening_a_photo_album_carries_the_slideshow_order() {
         // 04 §2.4.3(1) 的 `orderedIds`：相册的 `open` plan 就是幻灯，顺序由 hub 给定。
         let probe = ExtensionProbe;
-        let mut album = movie_item("");
-        album.id = ItemId::new("album-1");
-        album.kind = ItemKind::Album;
-        album.title = "Summer 2024".into();
-        album.offers.clear();
-        album.actions.clear();
-
+        let album = album_item("album-1", "Summer 2024");
         let late = child_item(
             "p-late",
             ItemKind::Photo,
@@ -1147,6 +1343,7 @@ mod tests {
                 user_state: &state,
                 action: Some(hes_core::ActionKind::Open),
                 device_target: None,
+                offer_id: None,
                 library: &entries,
             },
         )
@@ -1170,14 +1367,7 @@ mod tests {
     #[test]
     fn opening_something_without_a_slideshow_yields_no_plan() {
         let probe = ExtensionProbe;
-        let album = {
-            let mut album = movie_item("");
-            album.kind = ItemKind::Album;
-            album.title = "Nocturnes".into();
-            album.offers.clear();
-            album.actions.clear();
-            album
-        };
+        let album = album_item("album-1", "Nocturnes");
         let entries = library(vec![album.clone()]);
         let state = user_state(0, 0);
         let ctx = context(&probe, None);
@@ -1188,6 +1378,7 @@ mod tests {
                 user_state: &state,
                 action: Some(hes_core::ActionKind::Open),
                 device_target: None,
+                offer_id: None,
                 library: &entries,
             },
         )
@@ -1199,13 +1390,7 @@ mod tests {
     fn a_song_played_from_an_album_carries_the_album_queue() {
         // PRD §13.2：从曲目列表整张连续放。队列在 plan 的 play params 里，由 hub 放进会话。
         let probe = ExtensionProbe;
-        let mut album = movie_item("");
-        album.id = ItemId::new("album-1");
-        album.kind = ItemKind::Album;
-        album.title = "Nocturnes".into();
-        album.offers.clear();
-        album.actions.clear();
-
+        let album = album_item("album-1", "Nocturnes");
         let song = |id: &str, title: &str, track: u64| {
             let mut item = child_item(
                 id,
@@ -1238,6 +1423,7 @@ mod tests {
                 user_state: &state,
                 action: Some(hes_core::ActionKind::Play),
                 device_target: None,
+                offer_id: None,
                 library: &entries,
             },
         )
@@ -1269,6 +1455,7 @@ mod tests {
                 user_state: &state,
                 action: Some(hes_core::ActionKind::Play),
                 device_target: None,
+                offer_id: None,
                 library: &entries,
             },
         )
@@ -1312,6 +1499,7 @@ mod tests {
                 user_state: &state,
                 action: None,
                 device_target: None,
+                offer_id: None,
                 library: &[],
             },
         )
@@ -1348,6 +1536,7 @@ mod tests {
                 user_state: &state,
                 action: None,
                 device_target: None,
+                offer_id: None,
                 library: &[],
             },
         )

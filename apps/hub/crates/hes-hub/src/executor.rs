@@ -47,6 +47,9 @@ mod unix {
         /// 播放队列（V0.2）：重启后认回来的会话也要带着它，不然曲目表就没了。
         #[serde(default)]
         queue: Vec<QueueEntry>,
+        /// 哪个版本在放（V0.2-WIRE §7.2）：重启后接管的会话也要接着放那一版。
+        #[serde(default)]
+        offer_id: Option<String>,
     }
 
     /// 起播放器时把接管档案写到 socket 旁边；播放器结束（观察线程收工）时删掉。
@@ -61,6 +64,7 @@ mod unix {
             started_at: session.started_at.to_rfc3339_opts(SecondsFormat::Secs, true),
             return_to: session.return_to.clone(),
             queue: session.queue.clone(),
+            offer_id: session.offer_id.clone(),
         };
         match serde_json::to_string(&file) {
             Ok(text) => match std::fs::write(&path, text) {
@@ -195,6 +199,7 @@ mod unix {
                 started_at,
                 return_to: file.return_to.clone(),
                 queue: file.queue.clone(),
+                offer_id: file.offer_id.clone(),
             };
             hub.adopt_session(session);
             tracing::info!(

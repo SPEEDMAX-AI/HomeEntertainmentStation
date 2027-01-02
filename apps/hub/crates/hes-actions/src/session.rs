@@ -33,6 +33,10 @@ pub struct Session {
     /// 播放队列（v0.2）：从专辑里播的歌带整张专辑的曲目（`GET /v1/sessions` 的 `queue`）；
     /// 单曲、影片、直播没有队列。
     pub queue: Vec<QueueEntry>,
+    /// 这次播的是哪个版本（`Offer` 的 wire id，V0.2-WIRE §7.2）。
+    ///
+    /// `media_stream` 靠它从条目的 offer 里找回那一条（多版本时不能又回到默认那个）。
+    pub offer_id: Option<String>,
     /// 上次落盘的位置：进度不必每帧写，也别丢掉。
     persisted_ms: u64,
 }
@@ -74,6 +78,8 @@ pub struct PlanOpen {
     pub duration_ms: u64,
     /// 播放队列（V0.2）：从 plan 的 `play.params.queue` 里解出来的（`solve_play`）。
     pub queue: Vec<QueueEntry>,
+    /// 用户选的版本（缺省 = hub 挑的那个）。
+    pub offer_id: Option<String>,
 }
 
 /// 接管一个还在播的会话时要什么（hub 重启后从接管档案 + 播放器的 `time-pos` 填）。
@@ -90,6 +96,7 @@ pub struct AdoptedSession {
     pub return_to: Option<String>,
     /// 播放队列（V0.2）：hub 重启后从接管档案里认回来（`executor`）。
     pub queue: Vec<QueueEntry>,
+    pub offer_id: Option<String>,
 }
 
 /// 进度多久落一次盘。播放器大约每秒报几次位置，5 秒一次写对 SQLite 足够友好。
@@ -163,6 +170,7 @@ impl SessionManager {
             updated_at: now,
             return_to: open.return_to.clone(),
             queue: open.queue.clone(),
+            offer_id: open.offer_id.clone(),
             persisted_ms: 0,
         };
         self.sessions.insert(open.session_id.clone(), session);
@@ -189,6 +197,7 @@ impl SessionManager {
             updated_at: now,
             return_to: adopted.return_to,
             queue: adopted.queue,
+            offer_id: adopted.offer_id,
             persisted_ms: adopted.position_ms,
         };
         if session.state != SessionState::Ended {
@@ -341,6 +350,7 @@ mod tests {
             return_to: Some("home".into()),
             duration_ms,
             queue: Vec::new(),
+            offer_id: None,
         }
     }
 
@@ -361,6 +371,7 @@ mod tests {
             started_at: now - Duration::seconds(30),
             return_to: Some("home".into()),
             queue: Vec::new(),
+            offer_id: None,
         };
         manager.adopt(adopted);
 
