@@ -328,6 +328,33 @@ html, body {
 .screen.search .card { width: 460px; }
 .screen.search .art { height: 258px; }
 .screen.search .title { font-size: 30px; }
+/* R4 #76: the result captions take a scrim of their own. The screen veil is
+   screen-wide, and Mosaic - the v0.2 default - is dark on average (mean 50/255)
+   with bright patches (128/255): a veil strong enough to flatten those would
+   flatten the whole picture, and the .kind line (--ink-3) on a bright patch is
+   about 1:1. So the caption band carries the detail page's --detail-veil
+   (media.css .screen.backdrop) at one card's scale: --bg, transparent at the
+   art's bottom edge, 72 % behind the title, 88 % under the kind line, feathered
+   24 px at the sides so it reads as a gradient and not a plate. */
+.screen.search .card::before {
+  content: '';
+  position: absolute;
+  left: -24px;
+  right: -24px;
+  top: 258px; /* .screen.search .art's bottom edge */
+  bottom: 0;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--bg) 0%, transparent) 0%,
+    color-mix(in srgb, var(--bg) 72%, transparent) 40%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 71%,
+    color-mix(in srgb, var(--bg) 88%, transparent) 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%, transparent 100%);
+  pointer-events: none;
+}
+/* the caption sits above its scrim; the brackets inside .tile stay above both */
+.screen.search .card > .title,
+.screen.search .card > .kind { position: relative; }
 
 /* ---------- empty state ---------- */
 .empty { height: 800px; display: flex; align-items: center; justify-content: center; }
