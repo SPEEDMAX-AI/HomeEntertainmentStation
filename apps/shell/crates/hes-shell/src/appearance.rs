@@ -423,11 +423,20 @@ pub const SCREEN_PAD_TOP: f32 = 148.0;
 /// sections that meet at exactly the mock's values (`from_fraction`, `from_alpha`, `to_fraction`,
 /// `to_alpha`). The mask has no gpui equivalent either: it is laid out as a strip of
 /// `SEARCH_SCRIM_FEATHER` on each side at the ramp's mean - the same numbers, no new colour.
-pub const SEARCH_SCRIM_SECTIONS: [(f32, f32, f32, f32); 3] = [
+///
+/// R4 #76 amendment (design `5bb9ae2`): the band runs `SEARCH_SCRIM_TAIL` past the caption block
+/// and fades to nothing across that tail. Sections 0..3 are fractions of the caption block; the
+/// fourth is the tail itself (its own box, 0.88 -> 0) - the band over the words is untouched, and
+/// its bottom edge is a fade instead of a rectangle.
+pub const SEARCH_SCRIM_SECTIONS: [(f32, f32, f32, f32); 4] = [
     (0.0, 0.0, 0.40, 0.72),
     (0.40, 0.72, 0.71, 0.88),
     (0.71, 0.88, 1.0, 0.88),
+    (0.0, 0.88, 1.0, 0.0),
 ];
+/// How far the band runs past the caption block, fading to nothing: the mock's 24 px tail
+/// (caption block 77, tail end 101).
+pub const SEARCH_SCRIM_TAIL: f32 = 24.0;
 /// `mask-image: linear-gradient(90deg, transparent 0, currentColor 5%, currentColor 95%,
 /// transparent 100%)`: the 5 % of the band that fades to nothing on each side, laid out as
 /// `(fraction of the band, mask alpha)` strips - three steps where the mock has a continuous
@@ -570,8 +579,14 @@ mod tests {
         assert_eq!(SEARCH_SCRIM_SECTIONS[0], (0.0, 0.0, 0.40, 0.72));
         assert_eq!(SEARCH_SCRIM_SECTIONS[1], (0.40, 0.72, 0.71, 0.88));
         assert_eq!(SEARCH_SCRIM_SECTIONS[2], (0.71, 0.88, 1.0, 0.88));
+        // The tail past the caption block fades the 0.88 it ends on down to nothing (design
+        // `5bb9ae2`): the band's last row is transparent, not a rectangle edge.
+        assert_eq!(SEARCH_SCRIM_SECTIONS[3], (0.0, 0.88, 1.0, 0.0));
+        assert_eq!(SEARCH_SCRIM_SECTIONS[3].1, SEARCH_SCRIM_SECTIONS[2].3, "the tail starts where the block ends");
+        assert_eq!(SEARCH_SCRIM_SECTIONS[3].3, 0.0, "and reaches nothing at its end");
+        assert!(SEARCH_SCRIM_TAIL > 0.0);
         // The sections meet: no seam between one section's end and the next one's start.
-        for pair in SEARCH_SCRIM_SECTIONS.windows(2) {
+        for pair in SEARCH_SCRIM_SECTIONS[..3].windows(2) {
             assert_eq!(pair[0].2, pair[1].0, "stops line up");
             assert_eq!(pair[0].3, pair[1].1, "alphas line up");
         }

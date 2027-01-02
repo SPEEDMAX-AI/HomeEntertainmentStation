@@ -5719,6 +5719,7 @@ impl TitleMeasure {
 fn search_caption_scrim(u: U, tokens: appearance::Tokens) -> Div {
     use hes_shell::appearance::{
         metrics, search_scrim_alpha, SEARCH_SCRIM_FEATHER, SEARCH_SCRIM_OVERHANG, SEARCH_SCRIM_SECTIONS,
+        SEARCH_SCRIM_TAIL,
     };
     let paint = |alpha: f32| rgba((tokens.background << 8) | ((alpha * 255.0) as u32));
     // The mask's feather, outside in, on the left and mirrored on the right.
@@ -5731,20 +5732,10 @@ fn search_caption_scrim(u: U, tokens: appearance::Tokens) -> Div {
     for (fraction, mask) in SEARCH_SCRIM_FEATHER.into_iter().rev() {
         strips.push((fraction, Some(mask)));
     }
-    let mut band = div()
-        .absolute()
-        .left(u.px(-SEARCH_SCRIM_OVERHANG))
-        .right(u.px(-SEARCH_SCRIM_OVERHANG))
-        .top(px(0.0))
-        .bottom(px(0.0))
-        .flex()
-        .flex_col();
-    for (from_fraction, from_alpha, to_fraction, to_alpha) in SEARCH_SCRIM_SECTIONS {
-        // One vertical section of the ramp: the feather strips at each side, the full band between.
-        let mut section = div()
-            .w_full()
-            .h(gpui::relative(to_fraction - from_fraction))
-            .flex();
+    // One horizontal row of the band: the feather strips at each side, the full width between,
+    // carrying `from_alpha -> to_alpha` of `--bg` down its height.
+    let row = |from_alpha: f32, to_alpha: f32| -> Div {
+        let mut line = div().w_full().flex();
         for (fraction, mask) in &strips {
             let mask = mask.unwrap_or(1.0);
             let strip = div().h_full().bg(linear_gradient(
@@ -5752,15 +5743,38 @@ fn search_caption_scrim(u: U, tokens: appearance::Tokens) -> Div {
                 linear_color_stop(paint(search_scrim_alpha(from_alpha, mask)), 0.0),
                 linear_color_stop(paint(search_scrim_alpha(to_alpha, mask)), 1.0),
             ));
-            section = section.child(if *fraction > 0.0 {
+            line = line.child(if *fraction > 0.0 {
                 strip.w(gpui::relative(*fraction))
             } else {
                 strip.flex_1()
             });
         }
-        band = band.child(section);
+        line
+    };
+    // The band hangs `bottom(-SEARCH_SCRIM_TAIL)` past the caption block: `flex_1` is the block
+    // itself (the three ramp sections, as fractions of it) and the tail is the fixed 24 units
+    // under it that fade what is left to nothing.
+    let mut block = div().w_full().flex_1().flex().flex_col();
+    for (from_fraction, from_alpha, to_fraction, to_alpha) in &SEARCH_SCRIM_SECTIONS[..3] {
+        block = block.child(
+            row(*from_alpha, *to_alpha).h(gpui::relative(to_fraction - from_fraction)),
+        );
     }
-    band
+    let (_, tail_from, _, tail_to) = SEARCH_SCRIM_SECTIONS[3];
+    div()
+        .absolute()
+        .left(u.px(-SEARCH_SCRIM_OVERHANG))
+        .right(u.px(-SEARCH_SCRIM_OVERHANG))
+        .top(px(0.0))
+        .bottom(u.px(-SEARCH_SCRIM_TAIL))
+        .flex()
+        .flex_col()
+        .child(block)
+        .child(
+            div()
+                .flex_none()
+                .child(row(tail_from, tail_to).h(u.px(SEARCH_SCRIM_TAIL))),
+        )
 }
 
 /// The size of one card's artwork in design units. Home rows always use the 300-wide 16:9 card
