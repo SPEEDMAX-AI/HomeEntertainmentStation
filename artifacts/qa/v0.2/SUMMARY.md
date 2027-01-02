@@ -5,7 +5,8 @@
 
 ## 这一版的机器信息
 
-- 已安装：**`hub:start t=0 commit=3ffd4bc` / `shell:first_frame t=595 commit=3ffd4bc`**（R1 `197cea3` + F-42 `--vo=gpu`）
+- 已安装（**v0.2 收口时**）：**`hub:start t=0 commit=3ffd4bc` / `shell:first_frame t=595 commit=3ffd4bc`**（R1 `197cea3` + F-42 `--vo=gpu`）
+- 已安装（**现在**，R4 shell-only 窗口装的）：**`hub:start t=0 commit=66bed7a` / `shell:first_frame t=1810 commit=66bed7a`**；回滚点 `~/hes-backup/66bed7a-20270102-063813`（v0.2 的 39 行结论仍以 `3ffd4bc` 为准，见下「R4 shell 窗口」）
 - `origin/dev`：`fb070c7`（R2 #5 补合 `95478a6`，无产品 Rust 改动）→ 之后 `28fcc47`
 - VM：`vm-qa`（Arch，`127.0.0.1:2222`，user `arch`）
 - 回滚点：`~/hes-backup/3ffd4bc-20270102-041907/`（上一版 `197cea3-20270102-041029/` 也在）
@@ -148,6 +149,35 @@ R4 #9a/#9b/#9c 给每个首页行加了区域标签（`Live TV · <group>`、`Co
   （sha256 `8b1bf64a…3752`，1461 行，commit `7ea8b87`）；日志第 1396 行 `hub:start t=0 commit=caa2113` →
   **R4 #1 的 `HES_COMMIT` 打戳端到端生效**（不再 `commit=unknown`）。**API 级 verdict only**（`mpv = /bin/true`、假设备）。
 - 39 行的 v0.2 结论**不变**（仍是 33 `pass` + 3 数据/API 半 + 2 `criteria-tbd` + 1 `deferred` = 39）；这一轮是 R4 跟进记录。
+
+## R4 shell 窗口（`vm-qa`，`3ffd4bc` → `66bed7a`，2027-01-02）
+
+管理者点名的**窄窗口**：装 R4 集，只验三件壳项；行标签 / headless 重跑 / AVD / testbeds **跳过（deferred，不是 waived）**。
+证据 `artifacts/qa/v0.2/round-66bed7a/`（README + `settings/` 8 张 + `f46/` 8 张，commit `6f3306c`）。
+
+| 事 | 值 |
+|---|---|
+| 装机 | `hub:start t=0 commit=66bed7a` / `shell:first_frame t=1810 commit=66bed7a`（`vm-release.sh 66bed7a --vm-port 2222` → `vm-install.sh --bins`，46 s，exit 0，verify 全 PASS） |
+| 上一版 / 回滚点 | `3ffd4bc` → `~/hes-backup/66bed7a-20270102-063813` |
+| 版本里的产品笔 | R4 #6 Settings 入口 · #8 F-46 浮层 · #9c hub 行标签 · #3 F-44 · #4 F-45 · #1/#2 env 脚本 |
+
+| 判据 | 结论 | 依据 |
+|---|---|---|
+| Settings 顶栏入口 | **pass** | 顶栏 `全部影片 · Search · Settings · ● Online · 14:40`；Up → `shell:focus kind=tab item=library-tab`，Right×2 → **`kind=settings`** 且 Settings 画**小括号**（`settings/05-05-settings-focused.png`）；OK 开设置页 |
+| 与快捷菜单同一页 | **pass** | 菜单开的（`08`）与顶栏开的（`06`）**像素一致**，平均绝对差 0.0 |
+| 时钟不被裁（顶栏四项） | **pass** | `14:38` / `14:39` / `14:40` 全在右侧内缩之内，右缘无裁切 |
+| F-46 控制条会出来 | **pass** | 真播 Sintel（会话 `ses_bc1a2c373f49`、mpv 在）：**按 Up** 抬起（不是 OK），`00:42 / 02:00 Playing · OK pause · ← -10s · → +30s · Back close`（`f46/05-04-bar-up.png`） |
+| …5 s 后自己收 | **pass** | 最后一次按键后 **+6.5 s** 条已不在（`f46/07-06-bar-after-5s.png`）；条隐时 `Back` 停播、`/v1/sessions` `[]`、mpv 0 |
+
+**没量到（明写）**：**180 ms / 120 ms 的淡入上移动画本身** —— 截图走查分辨不出亚秒动作（两张之间 1–2 s）。在场、按键抬起、
+5 s 隐藏有截图为证；曲线只有代码（`motion::timed_overlay_motion(left_ms, CONTROL_BAR_VISIBLE_MS)`）和 shell 单测。
+
+**这个窗口没碰的（下轮补，不是通过）**：`#9c` 行标签虽然在屏上看得见（`Continue watching 5` / `Recently played 1` /
+`Live TV · Recent 3` / `Live TV · QA 2`），本轮**没验**；**F-44 / F-45 的修复（#3 / #4）已在这个装机版本里，本轮没量**；
+对准装机的 headless 重跑、AVD、testbeds 都跳过。
+
+**VM 交回状态**：`/v1/lock {"enabled":false,"pinSet":false,"locked":false}`、无 `lock.json`、`/v1/sessions` `[]`、无 mpv、
+8 源 active、`/home` 剩 6.8 G。**v0.2 的 39 行结论不变**（33 `pass` + 3 数据/API 半 + 2 `criteria-tbd` + 1 `deferred`）。
 
 ## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
