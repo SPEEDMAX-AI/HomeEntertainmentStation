@@ -57,7 +57,7 @@ export default {
       cover: 'wallpapers/city.jpg',
       title: 'Night Racer can’t start',
       body: 'This console needs a BIOS file and the hub has none. It checked when the game was added, so the card already says Missing BIOS, and the game will start once the file is in place.',
-      action: { label: 'Back', focus: true, flag: 'Focus' },
+      action: { label: 'Back', focus: { id: 'dialog:back', flag: 'Focus' } },
     },
   },
 };

@@ -5,9 +5,10 @@
 // as 12.0·6 stands over the Devices page it was opened from - icon and text, one
 // action, Back closes it. Its row disappears from Home; the rest is untouched.
 //
-// The behind is a settings page, not a row of cards (API.md A3). Until a view
-// resolver is shared, components/underDialog/Behind.jsx draws it from this layer
-// data: `page { caps, title }` and the rows beneath it.
+// The behind is a settings page, not a row of cards (API.md A3): the same
+// PageHead and device SetRow 70-android-tv-found draws, dimmed. The payload is
+// the settings family's own prop names (page.kicker, row.variant 'dev-row',
+// row.go) because components/underDialog/Behind.jsx renders their components.
 //
 // 72 is `plain` - no cover (A3 corrects §3 on this frame).
 export default {
@@ -25,9 +26,9 @@ export default {
     behind: {
       view: 'settings',
       dimmed: true,
-      page: { caps: 'Settings › Devices', title: 'Android TV' },
+      page: { kicker: 'Settings › Devices', title: 'Android TV' },
       rows: [
-        { kind: 'device', icon: 'tv', label: 'Living room TV', sub: 'Already known to this box · not connected', action: 'Connect' },
+        { variant: 'dev-row', icon: 'tv', label: 'Living room TV', sub: 'Already known to this box · not connected', go: 'Connect' },
       ],
     },
     dialog: {

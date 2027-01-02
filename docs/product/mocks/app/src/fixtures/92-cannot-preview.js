@@ -34,7 +34,7 @@ export default {
       icon: 'error',
       title: 'Can’t preview this file',
       body: 'Backup.7z is an archive. This box has no viewer for it, so there is nothing to open here.',
-      action: { label: 'Back', focus: { id: 'dialog/back', flag: 'Focus' } },
+      action: { label: 'Back', focus: { id: 'dialog:back', flag: 'Focus' } },
     },
   },
 };

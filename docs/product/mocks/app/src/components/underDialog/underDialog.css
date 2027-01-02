@@ -1,0 +1,11 @@
+/* Batch b's underDialog family: the one offset a page behind needs.
+
+   72's Devices page sits behind the dialog inside `.behind`, which pads 148 px
+   where `.screen.bare` pads 88 px. The frame offsets its caps by that
+   difference so the page behind the dialog lands where it lands on its own
+   page. Same rule the files family keeps for 92
+   (components/files/files.css), scoped to this family's wrapper so the two
+   cannot double up. */
+.behind .behind-settings .caps {
+  padding-top: 60px;
+}

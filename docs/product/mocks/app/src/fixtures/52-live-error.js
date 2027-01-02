@@ -49,7 +49,7 @@ export default {
       icon: 'error',
       title: 'Live source is not answering',
       body: 'Home IPTV did not answer. The 1,026 channels and their programmes from the last scan are still here, and they still play.',
-      action: { label: 'Try again', focus: true, flag: 'Focus' },
+      action: { label: 'Try again', focus: { id: 'dialog:try-again', flag: 'Focus' } },
     },
   },
 };
