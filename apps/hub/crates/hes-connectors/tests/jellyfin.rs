@@ -704,6 +704,90 @@ fn multi_version_detail_body() -> String {
     .to_string()
 }
 
+/// Measured on Jellyfin 12.4.0: unlike Emby, **its list already carries both `MediaSources`**, ids are
+/// 32-hex GUIDs instead of Emby's integers, and the primary source's `MediaSourceId` is the item id
+/// itself. `Caminandes: Llama Drama` (Jellyfin's own title) came back with `1080p` + `720p`.
+#[test]
+fn jellyfin_12_4_lists_every_version_and_ids_its_primary_source_after_the_item() {
+    const ITEM: &str = "e8301c4098a159b2ba4ddd2035b66a95";
+    const ALT: &str = "44b0da9529fbd991366d59045e74c2f9";
+    let list = serde_json::json!({
+        "Items": [{
+            "Id": ITEM,
+            "Name": "Caminandes: Llama Drama",
+            "Type": "Movie",
+            "ProductionYear": 2013,
+            "ImageTags": { "Primary": "abc" },
+            "UserData": {
+                "PlaybackPositionTicks": 0,
+                "PlayCount": 0,
+                "IsFavorite": false,
+                "Played": false,
+                "Key": ITEM,
+                "ItemId": ITEM
+            },
+            "MediaSources": [
+                {
+                    "Id": ITEM,
+                    "Name": "1080p",
+                    "Bitrate": 1_961_501,
+                    "Container": "mkv",
+                    "MediaStreams": [
+                        { "Type": "Video", "Codec": "h264", "Width": 1920, "Height": 1080, "VideoRange": "SDR" }
+                    ]
+                },
+                {
+                    "Id": ALT,
+                    "Name": "720p",
+                    "Bitrate": 926_711,
+                    "Container": "mp4",
+                    "MediaStreams": [
+                        { "Type": "Video", "Codec": "h264", "Width": 1280, "Height": 720, "VideoRange": "SDR" }
+                    ]
+                }
+            ]
+        }]
+    })
+    .to_string();
+
+    let transport = FakeTransport::new()
+        .get(&items_url(BASE, "user-1"), &list)
+        .get(
+            &format!("{BASE}/Users/user-1/Items/{ITEM}?Fields=MediaSources"),
+            &list_items_only(&list),
+        );
+    let connector = RemoteConnector::new(Flavour::Jellyfin, transport);
+    let candidates = scan(
+        &connector,
+        serde_json::json!({ "token": "good-token", "userId": "user-1" }),
+    )
+    .unwrap();
+
+    let movie = candidates.first().expect("the movie is catalogued");
+    assert_eq!(
+        movie.offers.len(),
+        2,
+        "Jellyfin listed both versions itself"
+    );
+    assert_eq!(movie.offers[0].locator, format!("item:{ITEM}#{ITEM}"));
+    assert_eq!(movie.offers[1].locator, format!("item:{ITEM}#{ALT}"));
+    let hd = movie.offers[0].quality.as_ref().expect("quality");
+    assert_eq!((hd.width, hd.height), (Some(1920), Some(1080)));
+    let sd = movie.offers[1].quality.as_ref().expect("quality");
+    assert_eq!((sd.width, sd.height), (Some(1280), Some(720)));
+    // Jellyfin's UserData carries two extra keys (`Key`, `ItemId`); the rest is Emby's shape.
+    assert!(
+        movie.resume.is_none(),
+        "an untouched item stores no progress"
+    );
+}
+
+/// The same item as Jellyfin's detail call answers it (the fields it adds do not change the sources).
+fn list_items_only(list: &str) -> String {
+    let list: Value = serde_json::from_str(list).unwrap();
+    list["Items"][0].to_string()
+}
+
 #[test]
 fn versions_of_a_title_come_from_the_item_itself_not_from_the_list() {
     let detail_url = format!("{BASE}/Users/user-1/Items/78?Fields=MediaSources");

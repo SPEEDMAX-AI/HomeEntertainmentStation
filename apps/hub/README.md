@@ -233,9 +233,24 @@ them out of `GET /v1/sources`.
   `PlayedPercentage` until something is watched); `ImageTags` is `{}` for items without art;
   `MediaSources` is null unless asked for. **`/Users/Me` answers HTTP 500 on that build**, so a
   token-only source falls back to the first account `/Users` lists (or `options.userId`).
-  Jellyfin 12.4.0 answers `{ Items, TotalRecordCount }` the same way and its `/Users/Me` and
-  `/Users` work with the modern header - but its library was still empty on the testbed, so the
-  item fields are expected, not yet compared.
+- **Checked against a live Jellyfin 12.4.0** (same fixture library, 14 movies / 15 songs / 12
+  photos / 2 albums, same counts as Emby) - the client parses both servers unchanged:
+  `{ Items, TotalRecordCount }` and every field the connector reads are the same shape. Where the
+  two servers actually differ:
+  - **the list endpoint does not trim `MediaSources`** (the multi-version movie comes back with
+    both versions from `/Items`, where Emby sends only the primary) - so the extra detail read
+    below is redundant here but harmless, and it is kept so one code path serves both;
+  - **ids are 32-hex GUIDs** instead of Emby's integers, and a version's `MediaSourceId` is the
+    item's own id for the primary source (`item:<id>#<id>`) and a fresh GUID for the others
+    (`item:<id>#44b0da95…`), where Emby answers `mediasource_78` / `mediasource_79`;
+  - **`/Users/Me` works on 12.4** (200, Emby 500), so `userId` resolves on the first try;
+  - `UserData` carries two extra keys (`Key`, `ItemId`) that are ignored, and 12.4 hands out
+    `ImageTags.Primary` for movies and albums where Emby sent `{}` - more posters, same code;
+  - `Series`/`Episode` were still untested on both servers (no TV-shows library on the testbed).
+- **Media endpoints are lenient on both**: `/Items/{id}/Images/Primary`, `/Videos/{id}/stream`
+  (including `MediaSourceId=<other version>`), `/Audio/{id}/stream` all answer 200/206 with
+  `?api_key=<token>`, with `X-Emby-Token`, *and* with `Authorization: MediaBrowser … Token="…"`
+  on Jellyfin 12.4.0 - the strict 401 is only on the JSON API (`/Users/...`).
 - **Kinds**: `Movie`, `Series`, `Episode` (with `parent_native_key` to its series plus
   season/episode numbers), `Video`, `Photo`, `MusicAlbum`→`album`, `Audio`→`song`. Seasons,
   persons, folders and other server item types are not cards.
@@ -259,7 +274,7 @@ them out of `GET /v1/sources`.
   offers from that answer; if the call fails the single offer from the list stands. That is one
   extra request per playable item per scan - the price of multi-version here, and it is what makes
   `item:<id>#<mediaSourceId>` reachable from real data. (Whether Jellyfin trims `MediaSources` the
-  same way is not verified yet: its 12.4 library was still empty.)
+  same way is measured now: it does not - its list already carries every version.)
 - **Album membership is the server's**: a `song` (or `photo`) whose payload carries `AlbumId` points
   at that album; when it does not, the card stays unparented - the connector never groups by a rule
   of its own. Measured on the Emby 4.10 testbed: before the mp3s carried album tags its 15 `Audio`
