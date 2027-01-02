@@ -15,7 +15,7 @@
 | **shell 线 · Shell owner** | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAAq_nJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/shell/**`（除 `scripts/windows/**`，归环境线）；`crates/hes-proto/**` 与 hub 线共同 |
 | **Android TV 线 · Android TV owner** | `ksQQpbtqbJ8QRjSM-IyXACgSTpLOAAq_eZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/android-tv/**`；宿主 Windows 上的 AVD 启停 |
 | **环境线 · Environment** | `ksQQs87krNFRSjS6ycP4RNyXWJLOAFyI2ZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `apps/hub/deploy/**`、`apps/desktop/vm/**`、`apps/shell/scripts/windows/**`；**只保留 VM 池生命周期（golden/overlay、起停、回滚）、容量与宿主内存、dev 容器镜像**（已退出 `vm-qa` 里的装机 / AVD-in-VM / testbed 维护） |
-| **Linux VM 线 · Linux runtime**（环境线子域） | `ksQQZy2ii1VLQhSn0YA_Kpy1tZLOAAqh4ZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | Linux 侧：`hes-media` / mpv、KWin 规则、systemd / kiosk、休眠电源、retro core/BIOS 探测 |
+| **Linux VM 线 · Linux runtime**（环境线子域） | `ksQQZy2ii1VLQhSn0YA_Kpy1tZLOAAqh4ZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | Linux 运行时侧：**mpv 参数的复现与证据**（例：`--vo=gpu` 对照矩阵）、KWin 规则、systemd / kiosk、休眠电源、retro core/BIOS 探测。**注意目录所有权：`apps/hub/crates/hes-media/**` 归 hub 线改**（含 `mpv_args` 固定参数），本线只出证据/结论并提请 hub 线出笔；`apps/hub/crates/hes-connectors/src/retro.rs` 归连接器线 |
 | **QA 线 · Acceptance** | `ksQQfSape2ObSHuD9evqhOZRWZLOADkOSpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `qa/**`、`docs/qa/**`、`artifacts/qa/**`；**`vm-qa` 只有 QA 能用**（别人要用来找 QA 排窗口）；仍只报缺陷不改产品代码 |
 | **QA 发版线 · Release & install**（QA 线子线程） | `ksQQfSape2ObSHuD9evqhOZRWZLOAHoYWJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 合并 / 构建 / 装机 / 验收：**只合架构线批准过的 sha**（合进 `dev` 或架构线指定的发版分支）、**只操作 `vm-qa`**（不碰其它 VM）、报「合了什么 + 两个 workspace 结果 + 装的 `commit=`」 |
 | **设计线 · Design** | `ksQQ9QA-1frrTDKKVDOq68NMVJLOACHmhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/mocks/**`（含 `FAILURE-COPY.md` 的文案定稿） |
