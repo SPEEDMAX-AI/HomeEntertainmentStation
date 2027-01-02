@@ -2,17 +2,13 @@
 // no radius.
 //
 // 112-pin-set (v0.2 · 112): the first of the two PIN entries. Frozen API: the
-// `pinPage` view (API.md §8 A3) - `PageHead`, `PinDots`, `LockMessage`,
-// `Keypad`, on the `bare pin-page` column.
+// `pinPage` view (API.md §9, owned by batch h) - `PageHead`, `PinDots`,
+// `LockMessage`, `PinKeypad`, `Hint`, on the `bare pin-page` column.
 //
-// The PIN block speaks the same keys as the sibling 113-pin-confirm fixture
-// (batch i): `pin { length, filled }`, `message { text, tone }`, `keypad
-// { container, keys }` with `id` / `label` / `kind`, and focus data on the key
-// that draws it (API.md §8 A1).
-//
-// Field names where API.md is silent (re-raised in DEMAND-batch-h.md):
-//   page     PageHead props { crumbs, title } - top-level, as in API.md §1
-//   hint     { text, variant } - `variant: 'lock-hint'` is the .lock-hint rule
+// Field names frozen by the design line: `page { kicker, title }`,
+// `pin { length, filled }`, `message { text, tone }`, `keypad { container,
+// keys }` with keys `{ id, label, kind }` and focus as `focus: true` + `flag`
+// on the key (API.md §8 A1), `hint { text, variant }`.
 export default {
   id: '112-pin-set',
   documentTitle: 'v0.2 · 112 Set a PIN',
@@ -25,7 +21,7 @@ export default {
     note: 'Same keypad as the lock screen. Four digits, then the same four again (113). The hub stores a salted hash, never the digits.',
   },
   page: {
-    crumbs: 'Menu › Settings › Lock screen',
+    kicker: 'Menu › Settings › Lock screen',
     title: 'Set a PIN',
   },
   screen: {

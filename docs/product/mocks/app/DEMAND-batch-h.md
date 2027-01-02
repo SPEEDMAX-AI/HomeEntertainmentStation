@@ -1,120 +1,122 @@
-# Component demand list — batch h
+# Batch h — pinPage family owner, and the three other fixtures
 
-Frames: `11-search`, `11-search-keyboard`, `110-lock-settings`, `112-pin-set`.
-Base: `origin/design/screens-2` @ `eda0614` (API.md frozen at `1e6c146` + §8 adjudications).
-Fixtures: `app/src/fixtures/<frame>.js` — flat `.js`, `01-home.js` template, registry-globbed.
-Pass 2 — **fixtures are aligned to the frozen API; the port has not started** (waiting for pass 2's sha).
+Base: `origin/design/screens-2` @ `d8f40cf` (API.md §9, the parallel-build ruling).
+Branch: `design/mocks-react/h`.
 
-## 1. Settled by API.md — nothing further asked
+| Frame | Fixture (mine) | View owner |
+| --- | --- | --- |
+| `112-pin-set` | `src/fixtures/112-pin-set.js` | **`pinPage` — mine** |
+| `113-pin-confirm` | `src/fixtures/113-pin-confirm.js` | **`pinPage` — mine** |
+| `11-search`, `11-search-keyboard` | `src/fixtures/11-search*.js` | `search` — batch m |
+| `110-lock-settings` | `src/fixtures/110-lock-settings.js` | `settings` — batch c |
 
-| Ask from my Phase-A list | Where API.md settles it |
-| --- | --- |
-| QWERTY keyboard | §4 `KeyGrid` (QWERTY, `11-search-keyboard`), §8 A3 `search` view |
-| Query box | §4 `QueryBox` |
-| Search results | §8 A3 `search` — top bar, QueryBox, results, optional KeyGrid |
-| Settings page header | §4 `PageHead`; §8 A3 `settings` view for 110 |
-| Hint line | §4 `Hint`; §8 A4 `hint: { text, variant }` |
-| Switch + its focus | §4 `Switch` (66×36, `on`, holds its own focus); §2 switch flag left −18 |
-| PIN dots + message | §4 `PinDots`, `LockMessage` (`tone`); §8 A3 `pinPage` for 112 |
-| Accent `OK` key | §4 `Keypad` — `keys (id, label, kind)`, delete glyph U+232B |
-| Icons by name | §8 A4 `icon: '<name>'` resolved by the view through `icons.jsx`; §4/A5 glyphs land through the single writer |
-| Focus shape | §8 A1 `focus: true` + sibling `flag` (not the `{ id, flag }` object) |
-| Clock | §1 literal `'21:15'` string prop |
+## 1. The `pinPage` family — what I added
 
-So the four fixtures have **no open component ask**. What is left is field naming where API.md is
-silent, and the sibling batches currently disagree with each other — worth adjudicating once
-before pass 2 writes the views.
+New files only; no existing shared file edited (`views/index.js`, `registry.js`,
+`main.jsx`, `sheets.js`, `assets.js`, `mock.css`, `speed.css`, `Keypad.jsx`,
+`icons.jsx` untouched).
 
-## 2. Re-raises against API.md
+```
+src/views/PinPageView.jsx              the view: Frame > Screen > PageHead + .lock-wrap
+src/components/pinPage/PageHead.jsx     kicker (.caps) + title (.page-title h1)
+src/components/pinPage/PinDots.jsx      .lock-dots / .pin-dot[.on]
+src/components/pinPage/LockMessage.jsx  .lock-msg[.err]  (tone: 'info' | 'error')
+src/components/pinPage/PinKeypad.jsx    .pin-pad > .key[.confirm][.focus] + brackets + flag
+src/components/pinPage/Hint.jsx         .lock-hint (variant prop)
+src/fixtures/113-pin-confirm.js         new fixture (batch i hands 113 over)
+```
 
-### R1 — `PageHead`'s field: three workers, three names
-§1 sanctions a top-level `page`; the doc does not say which one the views read.
+**No family stylesheet.** Every rule these two frames draw already lives in
+`mock.css` (`PageHead`, `.key`, `.flag`), `lock.css` (`.lock-dots`,
+`.pin-dot`, `.lock-msg`, `.pin-pad`, `.lock-hint`, `.pin-page` column
+alignment) and `speed.css` (`.bk` brackets), so an empty `pinPage.css` would be
+noise. If the writer prefers a `src/css/pinPage.css` for consistency, it can be
+created empty.
 
-- **mine (110, 112):** top-level `page: { crumbs: 'Menu › Settings › Lock screen', title }` — one
-  string, because that is what `.caps` draws; splitting it is presentation.
-- batch d (`13-plugins`, `07-add-folder-empty`): `screen.caps` + `screen.pageTitle`.
-- batch i (`113-pin-confirm`): `screen.breadcrumb: ['Menu', 'Settings', 'Lock screen']` +
-  `screen.pageTitle`.
+**No glyphs.** Neither frame draws an icon: the delete key is the character
+U+232B (⌫) in the key's label, per API.md §4. (The `lock` / `lock-keyhole`
+glyphs in my earlier list belong to 110 — the `settings` view, batch c.)
 
-One decision fixes 110, 112, **113**, 07, 12, 12a, 13, 14, 70a. 112 and 113 are the same page
-and should share the field. I will adapt to whatever wins.
+### Registration lines for the stage-0 writer
 
-### R2 — `settings` row list: `items` (mine) vs `rows` (batch d)
-§8 A3 says `items` (a group is `{ kind: 'group', title, items, hint }` inside `items`); d's
-`13-plugins.js` uses `rows`. Mine follows §8: `items`, entries `{ kind: 'row', … }`.
+Until `views/index.js` globs `./*.jsx` (API.md §9 step 1), it needs:
 
-### R3 — a switch row's control shape
-§4 gives `Switch` a component and §2 says the switch holds the focus, but not the fixture
-field. Mine: `control: { kind: 'switch', on: true, focus: true, flag: 'Focus' }` — d's
-`control: { kind: 'switch', on }` with the withdrawn `focus: { id, flag }` object replaced by
-the §8 A1 shape. And `SetRow`'s chevron: mine `go: '›'` (the name `ListItem.jsx` already uses);
-§4 calls it “chevron”.
+```js
+import { PinPageView } from './PinPageView.jsx';
+// inside VIEWS:
+  pinPage: PinPageView,
+```
 
-### R4 — one PIN block for 112 / 113 / 100–103
-§8 A3 splits `pinPage` from `lock` over the same three components, and the three fixtures
-today speak different shapes:
+That is the only shared-file line my family needs. `main.jsx` needs none (no family
+css); `icons.jsx` needs none (no glyphs); `sheets.js` already has `v02` and `lock`.
 
-- **mine (112):** `pin: { length: 4, filled: 2 }`, `message: { text }`, `keypad: { container: 'pin-pad', keys }`, `hint: { text, variant: 'lock-hint' }`
-- batch g (100–103): `pin: { length, filled }`, `message: { text, tone }`, `keypad: { keys, focus: '1', focusEmphasis: 'full', disabled }`, and it calls the extra line a variant (`variant: 'bare lock-bg'`) with `brand`/`clock` on `screen`
-- batch i (113): `pin: { length, filled, message, keypad, hint }`, `message` a bare **string**, `keypad { container, keys }`, and the keys carry `{ label, focus, flag, confirm }` with no `id`/`kind`
+### Frozen field names, as the fixtures now speak them
 
-Mine merges what g and i agree on (`pin { length, filled }`, `keypad { container, keys }`, keys
-with `id`/`label`/`kind` per §4, `focus: true` + `flag` on the key per §8 A1, `message` as the
-`{ text, tone }` object g uses so `LockMessage`'s `tone` has a home) and adds §8 A4's
-`hint: { text, variant }`. **Ask: one PIN shape for 112, 113 and 100–103** — if pass 2 picks
-mine, g and i flip; if it picks one of theirs, I flip 112.
+- `page { kicker, title }` — `kicker: 'Menu › Settings › Lock screen'`, `title: 'Set a PIN' / 'Type it again'`
+- `pin { length: 4, filled }` — 112 has `filled: 2`, 113 has `filled: 1`
+- `message { text, tone }` — `Pick 4 digits` / `Same 4 digits again`, tone omitted (default `'info'`; `'error'` draws `.lock-msg.err`)
+- `keypad { container: 'pin-pad', keys }` — 12 keys in visual row-major order, `{ id, label, kind }`, `kind` omitted for digits, `'delete'` for `⌫`, `'confirm'` for `OK`
+- key focus: `focus: true` + `flag: 'Focus'` on the key itself (API.md §8 A1; no pad-level id) — 112 focuses `3`, 113 focuses `5`
+- `hint { text, variant: 'lock-hint' }`
+- both fixtures: `view: 'pinPage'`, `sheets: ['v02', 'lock']`, `screen.variant: 'bare pin-page'`, `topBar: null`
 
-### R5 — `search` view field names (silent; batch h only)
-Mine: `screen.query { value, caret }` → QueryBox; `screen.row { title, meta, cards }` → Row;
-`screen.keyGrid { rows }` → KeyGrid, rows with optional `offset: 'mid' | 'low'` and keys
-`{ label, width: 'w2'..'w5', focus, flag }`. KeyGrid keys carry no `id` (letters, `space`,
-Clear/Done have no action id to speak of); the PIN keys do, per §4.
+No colour, font size, radius or geometry number in the fixtures or the components:
+every value is `mock.css` / `lock.css` / `speed.css`.
 
-### R6 — a key's focus: §8 A1 vs §4
-§8 A1 says focus is `focus: true` + `flag` on the element that draws it — my fixtures put it
-on the key (`{ id: '3', label: '3', focus: true, flag: 'Focus' }`). §4 lists `Keypad` props
-`focus`, `weak`, `disabled`, `size`, which reads like the pad carrying the focused key's id;
-batch g's fixture does exactly that (`keypad.focus: '1'`). If pass 2 implements the pad-level
-form, say so and I flip 112 (g and i would need to as well). `weak` for the cooldown (103) is
-§4's word, and g's `focusEmphasis: 'full'` predates it.
+## 2. Verification — 112 and 113, 0 differing pixels each
 
-## 3. Glyphs to add to `icons.jsx` (the one additive file)
+```
+$ node scripts/export.mjs 112-pin-set 113-pin-confirm
+112-pin-set      differing pixels 0 of 2073600, max channel delta 0
+113-pin-confirm  differing pixels 0 of 2073600, max channel delta 0
+2 of 2 frames identical to their reference PNG
+```
 
-`icons.jsx` today has `SearchIcon`, `SettingsIcon`, `ErrorIcon`. My frames need two more — the
-top-bar search/gear and the query-box magnifier are already there (the query box draws the
-same
-path at 32 px via `.query-box .ico`). Both are drawn 30×30 by `.set-row .row-ico`, with
-`viewBox="0 0 24 24"`, `fill="none"`, `stroke="currentColor"`, `stroke-width="1.8"`,
-`stroke-linecap="round"` `stroke-linejoin="round"`.
+The run needed `pinPage: PinPageView` in `src/views/index.js`; I applied that
+line in the working tree to run the export and then **reverted it**, because
+`views/index.js` is a shared file. The committed tree therefore carries the
+family files only — the export above is what the writer's registration commit
+will produce. (`app/out/` and `app/dist/` are gitignored and not committed.)
 
-- `lock` (110 row 1): `<rect x="4.5" y="10.5" width="15" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`
-- `lock-keyhole` (110 row 2): `<path d="M12 4.5a3.5 3.5 0 0 0-3.5 3.5v1H7.5v11h9v-11h-1V8A3.5 3.5 0 0 0 12 4.5Z"/><circle cx="12" cy="14" r="1.4"/>`
+## 3. The other three fixtures
 
-## 4. Fixture conformance
+- `11-search`, `11-search-keyboard` — data follows the shape `search` will read:
+  `variant: 'search'`, `topBar` (wordmark, `search.active`, `settings: {}`,
+  `net`, `clock: '21:15'`), `query { value, caret }`, `row { title, meta: 2, cards }`
+  with `kind: 'Movie' / 'Game'`, and `keyGrid { rows }` (`offset: 'mid' | 'low'`,
+  `width: 'w2'..'w5'`, focus on the key). Batch m owns the view and can tell me
+  if the field names differ.
+- `110-lock-settings` — data follows API.md §8 A3: `page { kicker, title }`,
+  `items` with `{ kind: 'row' }` entries, `control { kind: 'switch', on: true,
+  focus: true, flag: 'Focus' }` on the first row, `go: '›'` on the second,
+  `hint { text }`, `sheets: ['v02', 'lock']`. Batch c owns the `settings` view.
+  It still needs the `lock` and `lock-keyhole` glyphs (exact paths below) and
+  the `Switch` component — both in batch c's and my original lists.
 
-- **No colour, font size or radius in fixture data.** What the four files hold: words, frame
-  state (`meta: 2`, `meta` count, `pin.filled: 2`, `on: true`, `caret`), API names (`'w2'..'w5'`,
-  `'mid'`/`'low'`, `'bare'`, `'bare pin-page'`, `'search'`, `kind` words) and `assets.js` tails.
-- **Focus** is `focus: true` + `flag` on the element that draws it (card, key, switch) — §8 A1.
-- **Clock** literal `'21:15'` in both 11 fixtures (§1).
-- **Sheets**: `[]` on the 11s, `['v02', 'lock']` on 110/112 (the HTML frames' own `<link>` order).
-- **Deferred v0.3 defects (§5)**: no progress bar or framed list row (B/C) appears in these four
-  frames, and no `.screen.dense` (D). The one token they touch is `.switch.on` (E): `on: true`
-  is state, the colour stays `speed.css`.
-- **Stale-baseline check** (to run in pass 2): `11-search` is the only frame of mine with a row
-  head. `mock.css` on this tree carries the P0-5 rule (`.row h2` Instrument Sans 500, sentence
-  case, 28 px; `.meta` 20 px `--ink-2`); `RowHead.jsx` keeps `className="dot-txt"`, which the
-  more specific `.row h2` overrides. The export has to show `Results` in sentence case.
+Glyphs 110 asks for (`icons.jsx`, 30×30 `.set-row .row-ico`, `stroke-width 1.8`,
+round caps/joins, `viewBox="0 0 24 24"`):
+
+- `lock`: `<rect x="4.5" y="10.5" width="15" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`
+- `lock-keyhole`: `<path d="M12 4.5a3.5 3.5 0 0 0-3.5 3.5v1H7.5v11h9v-11h-1V8A3.5 3.5 0 0 0 12 4.5Z"/><circle cx="12" cy="14" r="1.4"/>`
+
+## 4. Notes for the sibling PIN work (batch g, `lock` 100–103)
+
+`LockMessage` and `PinDots` and `PinKeypad` are in `src/components/pinPage/` and
+take the frozen field shapes (`tone`, `{ length, filled }`, `{ container, keys }`
+with `focus` on the key). Batch g's `lock` view can import them or write its own;
+if it imports, the two props not drawn by 112/113 are `LockMessage`'s 102 `!`
+(API.md §5 E — an `icon` prop, absent now) and `PinKeypad`'s `weak` / `disabled`
+for the 103 cooldown. Neither is needed here, so neither is added.
 
 ## 5. Status
 
-Changed: the four `app/src/fixtures/<frame>.js` files adapted to API.md (view names `search` /
-`settings` / `pinPage`, `page`, `items`, `hint { text, variant }`, `pin { length, filled }`,
-`keypad { container, keys }` with `id`/`label`/`kind`, `keyGrid`), and this list. Branch rebased
-onto `1e6c146` (fast-forwarded to `eda0614`, which is `1e6c146` + the §8 adjudications).
-Verified: fixtures parse as JS data; every caption / label / sub / hint / note / documentTitle
-string checked against its frame HTML (110 strings checked, 108 present; the 2 misses are the
-clock's `21:15` in the two 11 fixtures, which the HTML draws as `21` + `dcolon` + `15`).
-`'lock-hint'` is a CSS class word, not on-screen text, so it is not in that count.
-Not verified: the export and the pixel diff — pass 2 has not run. Row-head type, the three
-focus-pill positions and the keyboard geometry are all still unmeasured.
+Changed: `src/views/PinPageView.jsx`, `src/components/pinPage/{PageHead,PinDots,LockMessage,PinKeypad,Hint}.jsx`,
+`src/fixtures/{112-pin-set,113-pin-confirm,110-lock-settings}.js` (fixtures only;
+`11-search*.js` unchanged this round). No shared file.
+Verified: `node scripts/export.mjs 112-pin-set 113-pin-confirm` → **0 differing
+pixels of 2073600, max channel delta 0** for both (registration line applied in
+the working tree for the run, then reverted). Fixture strings checked against
+the frame HTML (112 + 113: every caption/label/message/hint/kicker string
+present; `⌫` is U+232B in the 113 frame).
+Not verified: 11-search / 11-search-keyboard / 110-lock-settings pixel diffs —
+their views belong to batch m and batch c and are not on this branch.
