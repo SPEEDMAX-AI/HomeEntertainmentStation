@@ -5068,11 +5068,19 @@ impl Shell {
                 } else {
                     metrics::ROW_HEAD_H
                 };
-                let has_subtitle = row.entries.iter().any(|entry| entry.subtitle.is_some());
+                // P1-13: a live card's programme line is taller than an ordinary card's sub, so
+                // the row block takes the tallest second line its cards draw (0 when no card has
+                // one at all).
+                let sub_h = row
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.subtitle.is_some())
+                    .map(|entry| appearance::card_sub_h(entry.live.is_some()))
+                    .fold(0.0_f32, f32::max);
                 let card = metrics::CARD_ART_H
                     + metrics::CARD_TEXT_GAP
                     + metrics::CARD_TITLE_H
-                    + if has_subtitle { metrics::CARD_SUB_H } else { 0.0 };
+                    + sub_h;
                 head + metrics::SCROLLER_PAD_TOP * 0.6 + card + metrics::SCROLLER_PAD_BOTTOM * 0.6
             })
             .collect()
@@ -5107,44 +5115,14 @@ impl Shell {
                 .rounded(u.px(tokens.card_radius))
                 .bg(rgb(tokens.surface))
                 .overflow_hidden()
-                // V0.2-WIRE §1: a live channel card has no poster - an outlined TV, the
-                // channel number when the hub sent one, then `now.title` and the bar below.
+                // V0.2-WIRE §1 + P1-13: a live channel card has no poster - the design's stroked TV
+                // glyph and the channel number the hub sent in the top-left corner, then `now.title`
+                // and the bar below.
                 .when(entry.live.is_none(), |el| el.children(artwork))
                 .when(matches!(tile_art, poster::TileArt::Placeholder { .. }), |el| {
                     el.child(placeholder_tile(tile_art.initial(), u, tokens))
                 })
-                .when_some(entry.live.clone(), |el, live| {
-                    el.child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .justify_center()
-                            .gap(u.px(6.0))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .w(u.px(76.0))
-                                    .h(u.px(52.0))
-                                    .rounded(u.px(8.0))
-                                    .border_1()
-                                    .border_color(rgb(tokens.text_muted))
-                                    .text_size(u.px(metrics::CARD_TITLE_SIZE))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(rgb(tokens.text_primary))
-                                    .child(live.number.clone().unwrap_or_default()),
-                            )
-                            .child(
-                                div()
-                                    .w(u.px(28.0))
-                                    .h(u.px(3.0))
-                                    .rounded(u.px(2.0))
-                                    .bg(rgb(tokens.text_muted)),
-                            ),
-                    )
-                })
+                .when_some(entry.live.as_ref(), |el, live| el.child(live_art(live, u, tokens)))
                 .when_some(entry.progress, |el, progress| {
                     el.child(
                         div()
@@ -5190,11 +5168,23 @@ impl Shell {
                 .child(entry.label.clone()),
         );
         if let Some(subtitle) = &entry.subtitle {
+            // P1-13: a live card's second line is the programme on now, or "No programme info" -
+            // the review's tiny and faint line. It gets the design's 21 px (`live.css
+            // .card.lv .sub`) and the readable ink pair, never the muted one; every other card
+            // keeps its 19 px muted sub.
+            let live = entry.live.as_ref();
+            let (size, ink) = match live {
+                Some(card) => (
+                    metrics::LIVE_SUB_SIZE,
+                    appearance::live_line_ink(&tokens, card.now_title.is_some()),
+                ),
+                None => (metrics::CARD_SUB_SIZE, tokens.text_muted),
+            };
             card = card.child(
                 div()
-                    .h(u.px(metrics::CARD_SUB_H))
-                    .text_size(u.px(metrics::CARD_SUB_SIZE))
-                    .text_color(rgb(tokens.text_muted))
+                    .h(u.px(appearance::card_sub_h(live.is_some())))
+                    .text_size(u.px(size))
+                    .text_color(rgb(ink))
                     .child(subtitle.clone()),
             );
         }
@@ -5279,6 +5269,87 @@ fn artwork_image(entry: &Entry, art: &std::collections::HashMap<String, PathBuf>
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
     )
+}
+
+/// P1-13: a live channel card's artwork tile (mock `50-live-rows`; `live.css .lv-art`, `.lv-ico`,
+/// `.lv-num`): the stroked TV glyph centred in the box, and the channel number the hub sent in the
+/// box's top-left corner. A card with no number keeps the bare glyph. The whole tile is one layer
+/// over the art box, so the card's size and the progress bar below are untouched.
+fn live_art(live: &hes_shell::home::LiveCard, u: U, tokens: appearance::Tokens) -> Div {
+    let mut art = div()
+        .absolute()
+        .inset(u.px(0.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(live_tv_icon(u, tokens));
+    if let Some(number) = live.number.as_deref().filter(|number| !number.is_empty()) {
+        art = art.child(
+            div()
+                .absolute()
+                .left(u.px(metrics::LIVE_NUMBER_INSET_X))
+                .top(u.px(metrics::LIVE_NUMBER_INSET_Y))
+                .text_size(u.px(metrics::LIVE_NUMBER_SIZE))
+                .font_weight(FontWeight::MEDIUM)
+                // `live.css .lv-num` is `--ink-2`, the mock's own step down from the glyph's `--ink`.
+                .text_color(rgb(tokens.text_secondary))
+                .child(number.to_string()),
+        );
+    }
+    art
+}
+
+/// The stroked TV icon of a live card: the mock's `lv-ico` (mock `50-live-rows`,
+/// `docs/product/mocks/app/src/components/icons.jsx`), a 24-unit square drawn at 62 px - the screen
+/// body is `rect x=3 y=5 w=18 h=12 rx=2`, the stand `M12 17 v3` (neck) and `M8.5 20 h7` (base), all
+/// stroked at 1.6 units with round ends in the primary ink. The shell draws no SVG, so each stroke
+/// is a border (the body) or a filled line with the width of the stroke (the stand), and the
+/// viewBox unit keeps every coordinate the mock's.
+fn live_tv_icon(u: U, tokens: appearance::Tokens) -> Div {
+    let unit = metrics::LIVE_ICON / metrics::LIVE_ICON_VIEWBOX;
+    let at = |value: f32| u.px(value * unit);
+    // A stroke is a filled line half a stroke wider than the path it follows, so the round ends
+    // of the mock's `stroke-linecap` come out of the box instead of off the path.
+    let half = metrics::LIVE_ICON_STROKE / 2.0;
+    let ink = rgb(tokens.text_primary);
+    div()
+        .relative()
+        .flex_none()
+        .size(at(metrics::LIVE_ICON_VIEWBOX))
+        // screen body: rect 3,5 18x12, radius 2
+        .child(
+            div()
+                .absolute()
+                .left(at(3.0))
+                .top(at(5.0))
+                .w(at(18.0))
+                .h(at(12.0))
+                .rounded(at(2.0))
+                .border(at(metrics::LIVE_ICON_STROKE))
+                .border_color(ink),
+        )
+        // stand neck: M12 17 v3
+        .child(
+            div()
+                .absolute()
+                .left(at(12.0 - half))
+                .top(at(17.0 - half))
+                .w(at(2.0 * half))
+                .h(at(3.0 + 2.0 * half))
+                .rounded_full()
+                .bg(ink),
+        )
+        // stand base: M8.5 20 h7
+        .child(
+            div()
+                .absolute()
+                .left(at(8.5 - half))
+                .top(at(20.0 - half))
+                .w(at(7.0 + 2.0 * half))
+                .h(at(2.0 * half))
+                .rounded_full()
+                .bg(ink),
+        )
 }
 
 /// R3 "blank poster": what a card tile with no picture draws - a muted monogram plate (the

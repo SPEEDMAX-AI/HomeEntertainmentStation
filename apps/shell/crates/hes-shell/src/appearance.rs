@@ -272,6 +272,26 @@ pub const TOP_BAR_ENTRY_GAP: f32 = 26.0;
     pub const CARD_TEXT_GAP: f32 = 8.0;
     pub const CARD_TITLE_H: f32 = 30.0;
     pub const CARD_SUB_H: f32 = 26.0;
+
+    /// P1-13 (visual design review 2027-01-01) + mock `50-live-rows` / `51-live-channels`
+    /// (`live.css`): a live channel card has no poster, so its art box carries the stroked TV
+    /// icon and the channel number the hub sent, and its second line is a readable programme line
+    /// instead of a muted footnote.
+    ///
+    /// The icon is the mock's 24-unit `lv-ico` viewBox at 62 px: a screen body (`rect 3,5 18x12`,
+    /// radius 2) and a stand (`M12 17 v3` neck, `M8.5 20 h7` base), stroked at 1.6 units.
+    pub const LIVE_ICON: f32 = 62.0;
+    pub const LIVE_ICON_VIEWBOX: f32 = 24.0;
+    pub const LIVE_ICON_STROKE: f32 = 1.6;
+    /// `live.css .lv-num`: top-left inside the art box at 16 / 12, 22 px.
+    pub const LIVE_NUMBER_SIZE: f32 = 22.0;
+    pub const LIVE_NUMBER_INSET_X: f32 = 16.0;
+    pub const LIVE_NUMBER_INSET_Y: f32 = 12.0;
+    /// `live.css .card.lv .sub`: the programme line is 21 px where an ordinary card's sub is 19,
+    /// and the review's floor for it is 20 px. Its line box is the 2 px taller for it, so the row
+    /// block (`card_sub_h`) and the card still end at the same height.
+    pub const LIVE_SUB_SIZE: f32 = 21.0;
+    pub const LIVE_SUB_H: f32 = 28.0;
     /// How far the list is inset from the top of its viewport, so the focus brackets (12 design
     /// units outside a card) of the first row are not clipped.
     pub const LIST_INSET_TOP: f32 = 16.0;
@@ -320,6 +340,29 @@ pub const SCREEN_PAD_TOP: f32 = 148.0;
     /// How far **outside** the element the corner box starts (`tl { left:-8px; top:-8px }`).
     pub const BRACKET_INSET_LG: f32 = 12.0;
     pub const BRACKET_INSET: f32 = 8.0;
+}
+
+/// P1-13 + #17: the ink a live card writes its programme line in. `live.css` puts `now.title` on
+/// `--ink-2` and the "no programme info" stand-in one step below it on `--ink-3`; the review
+/// called the build's muted pair faint, so both lines move up one step and keep the step between
+/// them: `now.title` is `--ink` (`text_primary`), the stand-in `--ink-2` (`text_secondary`).
+/// `text_muted` (`--ink-3`) is never a live card's line.
+pub fn live_line_ink(tokens: &Tokens, has_programme: bool) -> u32 {
+    if has_programme {
+        tokens.text_primary
+    } else {
+        tokens.text_secondary
+    }
+}
+
+/// P1-13: the height a card's second line takes, so a home row's block height and its cards agree
+/// (`metrics::LIVE_SUB_H` for a live card's 21 px programme line, `metrics::CARD_SUB_H` otherwise).
+pub fn card_sub_h(live: bool) -> f32 {
+    if live {
+        metrics::LIVE_SUB_H
+    } else {
+        metrics::CARD_SUB_H
+    }
 }
 
 /// One corner of the design system's focus mark (`speed.css` `.bk` / `.bk-lg`): an L of dots on a
@@ -508,6 +551,41 @@ mod tests {
         let dark = theme("dark").tokens;
         let bright = luminance(blend(0xffffff, dark.background, TOP_BAR_VEIL_ALPHA));
         assert!(contrast(luminance(dark.text_muted), bright) < TEXT_CONTRAST);
+    }
+
+    #[test]
+    fn a_live_cards_programme_line_and_no_programme_line_are_readable_ink() {
+        // P1-13 + #17: the review saw "No programme info" tiny and faint. Neither live line may be
+        // the muted ink, the programme line is the brighter of the two, and both reach the text
+        // contrast target on the theme's own card surface.
+        for sheet in BUILTIN {
+            let tokens = &sheet.tokens;
+            let now = live_line_ink(tokens, true);
+            let none = live_line_ink(tokens, false);
+            assert_eq!(now, tokens.text_primary, "{} programme line", sheet.id);
+            assert_eq!(none, tokens.text_secondary, "{} no-programme line", sheet.id);
+            for ink in [now, none] {
+                assert_ne!(ink, tokens.text_muted, "{} live line is muted", sheet.id);
+                let ratio = contrast(luminance(ink), luminance(tokens.surface));
+                assert!(ratio >= TEXT_CONTRAST, "{} {ink:06x} on the card surface: {ratio}", sheet.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_live_card_line_is_at_least_twenty_px_and_has_its_own_line_box() {
+        // The review's floor: the programme line and the no-programme line are >= 20 px.
+        assert!(metrics::LIVE_SUB_SIZE >= 20.0, "programme line got {}", metrics::LIVE_SUB_SIZE);
+        assert!(metrics::LIVE_NUMBER_SIZE >= 20.0, "channel number got {}", metrics::LIVE_NUMBER_SIZE);
+        // The taller line takes a taller box, and `card_sub_h` is what says so - the row block
+        // height and the card must not disagree (F-37).
+        assert_eq!(card_sub_h(true), metrics::LIVE_SUB_H);
+        assert_eq!(card_sub_h(false), metrics::CARD_SUB_H);
+        assert!(metrics::LIVE_SUB_H > metrics::CARD_SUB_H);
+        // The icon is the mock's 62 px `lv-ico` square, a 24-unit viewBox at 1.6 units of stroke.
+        assert_eq!(metrics::LIVE_ICON, 62.0);
+        assert_eq!(metrics::LIVE_ICON_VIEWBOX, 24.0);
+        assert_eq!(metrics::LIVE_ICON_STROKE, 1.6);
     }
 
     #[test]
