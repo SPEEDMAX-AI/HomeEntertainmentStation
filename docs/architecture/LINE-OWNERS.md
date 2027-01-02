@@ -20,6 +20,8 @@
 | **QA 发版线 · Release & install**（QA 线子线程） | `ksQQfSape2ObSHuD9evqhOZRWZLOAHoYWJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 合并 / 构建 / 装机 / 验收：**只合架构线批准过的 sha**（合进 `dev` 或架构线指定的发版分支）、**只操作 `vm-qa`**（不碰其它 VM）、报「合了什么 + 两个 workspace 结果 + 装的 `commit=`」 |
 | **设计线 · Design** | `ksQQ9QA-1frrTDKKVDOq68NMVJLOACHmhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/mocks/**`（含 `FAILURE-COPY.md` 的文案定稿） |
 | **产品线 · Product** | `ksQQ0JdI47ftT-Cx1whc5RBoPZLOAA3XqJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/**`（PRD / CONTRACT / domain 研究） |
+| **SRE 线 · Pool ops** | **待建（管理者开线程；ID 建好后填这里）** | **`ops/**`**：测试池的盘点/采样、hog|idle|leftover 分类、按白名单的容器清理、容量读数。**不连 `vm-qa`（规则 10）**；VM 池生命周期仍归环境线；目录见 `OPS-AND-PERF-LINES.md` §1 |
+| **性能线 · Performance** | **待建（管理者开线程；ID 建好后填这里）** | **`perf/**`**：壳 + hub 的 harness、基线数字、报告；**不写产品代码**（`apps/**`/`crates/**`）也不碰 `qa/**`；VM 数字靠 QA 窗口代跑；目录见 `OPS-AND-PERF-LINES.md` §2 |
 | **统筹 · Manager** | `ksQQeCNNrsTASkSKJLQaQsL7xpLOAApM8JIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 派活、路标、`AGENTS.md` 本身；**线程改名也由它**（架构线登记） |
 | **IPTV 线 · IPTV dev**（fork，**无目录**） | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAITBIZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `shell 线 · Shell owner`（`ksQQxWjE…nJ`，旧名 `IPTV gpui dev`） fork 出来的工作线程**（自带 worktree / 对话副本）。**2027-01-02 起：被激活做一项临时窄任务——只做验证，不写代码、不拿目录所有权：在它自己的 dev 容器里做 F-37 与 W3/W4 的 `viewAll` 重测，证据（页面标识 + build sha，否则记 `unproven`）交给 QA 发版线。** `apps/shell/**` 仍归 shell 线。 |
 | **连接器线 · Connector dev**（fork，**无目录**） | `ksQQdoRxF2c0Qrepz7QejCuM35LOAIThhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `连接器线 · Connectors`（`ksQQdoRx…jJ`） fork 出来的工作线程**。同上：**现在不持有目录，等 owner 发话**。 |
@@ -58,4 +60,6 @@
    - **K7（休眠唤醒不得重新上锁）与 v0.1 验收 13 = `deferred (hardware round)`**，不挡 v0.2 收口。
    - **W1/W3/W4 与 F-36/F-37 靠 dev 容器里的 `viewAll` 重测收口**（不是 VM 窗口）：记录必须带**页面标识（截图或 `shell:focus kind=`，不能是 `plugin`）+ 所跑 build 的 sha**，缺一项记 `unproven`；`3ffd4bc` 的 W1 `fail` 保留，容器读数是第二份、不覆盖也不被引用为覆盖。
    - **新开两条缺陷归下一轮**：**F-44**（`ROW_SCROLL`/`OVERLAY_IN/OUT` 音效从未使用）、**F-45**（焦点放大「pop」硬编码成大括号）。
+14. **SRE 线（`ops/**`，2027-01-03 老板要求新增）**：测测测试池——盘点、周期采样（CPU/RAM/盘）、hog/idle/leftover 判定、**按白名单清理池里容器**、容量回答、报告给管理者。**三分法见 `OPS-AND-PERF-LINES.md` §1.3**：无请示可停（声明过的遗留、空闲≥ 60 分且无人认领的 `hes-dev-*`、exited ≥ 24h）/ 要先问（在构建或验收路径上的、挂着活的、删缓存的）/ **绡不碰**（`hes-qa-smb`、**`vm-qa` 不连**、任何 VM 进程与 `run-vm.ps1`、`.wslconfig`、`apps/hub/deploy/**` 的文件、`qa/.media/**`）。**VM 池生命周期仍归环境线，`vm-qa` 窗口仍归 QA**；窗口（含联合检查）开着时 SRE 只读。每次清理在 runbook 留痕。
+15. **性能线（`perf/**`，2027-01-03 老板要求新增）**：量壳 + hub 的性能（首帧、逐屏帧时间/丢帧、输入→视觉延迟、动画平滑度、图片解码代价、hub API p50/p95、启动重扫影响）。**量而不修**：不改 `apps/**`/`crates/**`、不碰 `qa/**`；数字必须带 **build sha + 环境标签（`env=container` 或 `env=vm-qa`）+ 命令**，缺一项记 `unproven`（同 W1 口径）。**日常在 dev 容器跑**；`vm-qa` 上的数字靠 QA 窗口由 QA/发版线代跑（规则 10 不变）。与 QA 分工：**QA 验“对不对”，性能线量“多快”**——不当新判据、不挡验收。两条新线都**不触产品 UI**，不受 #43–#46 的 UI 冻结与截图门限制。
    - **环境线的容器/部署提速**（build-once-ship-binaries、共享 Rust cache、VM 增量 target）是**它自己的独立工作流**，不再当作「B 的尾巴」。

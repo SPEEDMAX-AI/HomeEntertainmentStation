@@ -15,6 +15,8 @@
 | `apps/android-tv/**` | Android TV 线 | launcher、Watching API server |
 | `apps/hub/deploy/**`、`apps/desktop/vm/**`、`apps/shell/scripts/windows/**` | 环境线 | 部署单元、testbed、容器 / VM 脚本、宿主 Windows 上的壳开发工具（`drive.ps1`、`hes-winui.ps1` 等，路径假设相对 `hes-shell.exe`，所以留在 shell 源码树里） |
 | `qa/**` | QA 线 | 验收脚本、夹具、证据 |
+| `ops/**` | SRE 线 | 测试池的采样脚本、runbook、清理记录、容量读数（只读宿主与容器；VM 生命周期仍归环境线） |
+| `perf/**` | 性能线 | 性能 harness、基线数字、报告（**量而不修**，不改产品代码） |
 | `docs/product/**` | 产品线 | PRD、CONTRACT、domain 研究 |
 | `docs/architecture/**` | 架构线 | 架构决策 |
 | `apps/desktop/**`、`apps/web-launcher-mock/**` | 桌面 / 原型线 | 旧 PoC 与界面原型 |
