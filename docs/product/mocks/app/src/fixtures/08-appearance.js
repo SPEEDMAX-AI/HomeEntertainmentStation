@@ -11,8 +11,8 @@
 //   glyphs         one icon set, named in `glyphs`
 //   own            the add-your-own-image tile
 // `selected` is the datum behind the accent dot; `detail` is the small line
-// under the tile's name. `focus` is focus data on the element that draws it
-// (API.md §2): { id, flag }.
+// under the tile's name. One tile takes focus: `focus: true` with a sibling
+// `flag` (API.md §8.A1).
 //
 // Note the two `preview` keys at different depths: a choice's `preview` is the
 // swatch kind, `screen.preview` is the right-hand preview panel.
@@ -33,18 +33,20 @@ export default {
       kicker: 'Settings',
       title: 'Appearance',
     },
-    groups: [
+    items: [
       {
+        kind: 'group',
         id: 'theme',
         title: 'Theme',
-        choices: [
+        items: [
           {
             id: 'dark',
             preview: 'dark',
             label: 'Dark',
             selected: true,
             detail: 'Default',
-            focus: { id: 'dark', flag: 'Focus' },
+            focus: true,
+            flag: 'Focus',
           },
           {
             id: 'light',
@@ -54,9 +56,10 @@ export default {
         ],
       },
       {
+        kind: 'group',
         id: 'wallpaper',
         title: 'Wallpaper',
-        choices: [
+        items: [
           {
             id: 'mosaic',
             preview: 'image',
@@ -89,12 +92,13 @@ export default {
             label: 'Your own image',
           },
         ],
-        hint: 'Titles and focus brackets are always drawn above the wallpaper.',
+        hint: { text: 'Titles and focus brackets are always drawn above the wallpaper.' },
       },
       {
+        kind: 'group',
         id: 'icons',
         title: 'Icons',
-        choices: [
+        items: [
           {
             id: 'set-a',
             preview: 'glyphs',
@@ -115,11 +119,11 @@ export default {
             label: 'Your own image',
           },
         ],
-        hint: 'Source · Content row · Settings entry — the same three icons in every set. Never app icons.',
+        hint: { text: 'Source · Content row · Settings entry — the same three icons in every set. Never app icons.' },
       },
     ],
     // One secondary button under the last group. Nothing is focused there.
-    action: { label: 'Restore defaults', variant: 'secondary' },
+    action: { label: 'Restore defaults' },
     // The right column shows one home-row card at the preview's own size. Its
     // backdrop is the frame wallpaper, not the selected one.
     preview: {
