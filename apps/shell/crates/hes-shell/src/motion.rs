@@ -57,6 +57,26 @@ pub fn page_fade(progress: Option<f32>) -> (f32, f32) {
     (eased, PAGE_FADE_OFFSET * (1.0 - eased))
 }
 
+/// `ROW_SCROLL = SpringConfig::new(260, 30, 1.0)`: the spring a home row slides on when its cards
+/// shift sideways (F-44) - `(stiffness, damping, mass)`, the numbers the old shell scrolled with.
+pub fn row_scroll_spring() -> (f32, f32, f32) {
+    (ROW_SCROLL_STIFFNESS, ROW_SCROLL_DAMPING, ROW_SCROLL_MASS)
+}
+
+/// How far into `OVERLAY_IN` an overlay is, `0..=1`, or `None` once the 180 ms are up. The drawing
+/// code attaches the animation element only while this says `Some`: one left on screen freezes at
+/// whatever the last frame left it, which is the trap `PAGE_FADE` fell into.
+pub fn overlay_in_progress(elapsed_ms: u64) -> Option<f32> {
+    (elapsed_ms < OVERLAY_IN_MS).then(|| elapsed_ms as f32 / OVERLAY_IN_MS as f32)
+}
+
+/// The same for `OVERLAY_OUT` (120 ms): the overlay is still on screen while this says `Some`, on
+/// its way out. `overlay(Some(1.0 - t))` gives the frame - full opacity and no offset at `t = 0`,
+/// gone at the end.
+pub fn overlay_out_progress(elapsed_ms: u64) -> Option<f32> {
+    (elapsed_ms < OVERLAY_OUT_MS).then(|| elapsed_ms as f32 / OVERLAY_OUT_MS as f32)
+}
+
 /// `ease_out_quint` as in gpui, kept here so the fallback and the drawing agree.
 pub fn ease_out_quint(t: f32) -> f32 {
     1.0 - (1.0 - t).powi(5)
@@ -107,6 +127,28 @@ mod tests {
         assert!((half - 11.0).abs() < 0.001, "halfway between 14 and 8, got {half}");
         // A call site that passes the large bracket for a small node would land 4 px out.
         assert_ne!(focus_pop(Some(0.5), false).1, focus_pop(Some(0.5), true).1);
+    }
+
+    #[test]
+    fn the_row_scroll_spring_is_the_token_and_the_overlay_durations_open_and_close_a_window() {
+        // F-44: `ROW_SCROLL` 260 / 30 / 1.0 and `OVERLAY_IN` 180 ms / `OVERLAY_OUT` 120 ms are
+        // wired, not just declared.
+        assert_eq!(row_scroll_spring(), (260.0, 30.0, 1.0));
+        // `OVERLAY_IN`: running from the first frame, over when the token's duration is up.
+        assert_eq!(overlay_in_progress(0), Some(0.0));
+        assert_eq!(overlay_in_progress(90), Some(0.5));
+        assert_eq!(overlay_in_progress(179), Some(179.0 / 180.0));
+        assert_eq!(overlay_in_progress(180), None);
+        assert_eq!(overlay_in_progress(400), None);
+        // `OVERLAY_OUT`: the shorter window, and the frame is the in frame run backwards.
+        assert_eq!(overlay_out_progress(0), Some(0.0));
+        assert_eq!(overlay_out_progress(60), Some(0.5));
+        assert_eq!(overlay_out_progress(120), None);
+        let (opacity, rise) = overlay(Some(1.0 - 0.0));
+        assert_eq!((opacity, rise), (1.0, 0.0), "up and in place at the start of the out window");
+        let (opacity, rise) = overlay(Some(1.0 - overlay_out_progress(119).unwrap()));
+        assert!(opacity < 0.05 && rise > 23.0, "and nearly gone by the end: {opacity} {rise}");
+        assert!(OVERLAY_OUT_MS < OVERLAY_IN_MS, "an overlay leaves faster than it arrives");
     }
 
     #[test]
