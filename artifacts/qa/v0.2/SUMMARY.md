@@ -1,6 +1,6 @@
 # v0.2 acceptance — write-off sheet
 
-> 状态：**v0.2 验收窗口已关闭（2027-01-02）；之后进入 bug-fix 模式（特性冻结）**。v0.2 的 write-off 基于装机 `3ffd4bc`；R3 轮的后续读数在下面单开一节（build 不同，不混算）。这份表就是 v0.2 验收的 write-off：
+> 状态：**v0.2 收口定稿（2027-01-02）。39 行全部结清 —— 33 `pass` + 3 行数据/API 半（I2 K3 K8） + 2 `criteria-tbd`（S2 S5）+ 1 `deferred (hardware round)`（K7）；`fail` / `blocked` / `unrun` 各 0。** 主线 34 行读在装机 `3ffd4bc`；**W 组（W1–W5）一度转到 v0.3，R3 后由管理者收回 v0.2 —— 历史不改写**（`3ffd4bc` 上的 W1 `fail` 保留为第一条读数）。每行「读在哪个 build」列写明该行读数取自哪个 commit。之后进入 bug-fix 模式（特性冻结）。这份表就是 v0.2 验收的 write-off：
 > 已证 / 未过 / 未跑 / 被阻 四类分清楚，不把未跑写成 pass。判据全文在 `docs/qa/v0.2-acceptance.md`。
 
 ## 这一版的机器信息
@@ -14,60 +14,64 @@
 
 ## 39 条总表
 
-| # | 判据（简） | 结论 | 证据 / 备注 | owner |
-|---|---|---|---|---|
-| L1 | 首页有 `LIVE` 行、一组一行、去重 | **pass** | headless `L1`（`3ffd4bc`）+ `L1-live-row/` | ip tv dev + linux dev |
-| L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | linux dev + ip tv dev |
-| L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | linux dev + gpui dev |
-| L4 | 直播源失效有可读提示、旧频道还在还能播 | **pass** | `window-3ffd4bc/writeoff-run-3.md`：`relay.m3u` 移走 → refresh 202 → `state: error` + `itemCount 2` 保留 + 文案对；两条 LIVE 行仍存、`QA File Path` 仍能播（plan 200 / stop 204） | linux dev + gpui dev |
-| L5 | 一千频道不卡 | **pass** | 窗口 3b on `3ffd4bc`：1000 频道 20×50、扫盘 1177 ms、`/v1/home` 中位 1 ms、28 LIVE 行 / 270 卡 / 1030 条在后、RSS 31 MB；人判无可见卡顿（`live:bulk_11` 11 次 focus 中位 172 ms）；扫尾回到基线。`artifacts/qa/v0.2/L5-live-1000/`（README + 2 张截图）。`criteria_gaps`：直播屏内 journal 间隔量不到 | linux dev + gpui dev |
-| L6 | 无节目单不造假 | **pass** | headless `L6` | ip tv dev + linux dev |
-| I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | linux dev + ip tv dev |
-| I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | linux dev + ip tv dev |
-| I3 | 不出现应用图标 | **pass** | headless `I3`（`/v1/apps` 空） | linux dev |
-| I4 | `shell:focus kind=input` | **pass** | `window-3ffd4bc/i4-input/`：`shell:focus kind=input row=inputs` | gpui dev |
-| R1 | 远端库加源、有封面、就绪、无凭证 | **pass** | `R1-emby-source/`（旧 build）；本窗复验中 | ip tv dev + linux dev |
-| R2 | 远端库开播、不落盘不转码 | **pass** | `R2-emby-play/`（旧 build）；本窗复验中 | linux dev |
-| R3 | 远端库掉线：error 文案 + Try again | **pass** | headless `R3`（数据）+ `R3-emby-offline/` | linux dev + ip tv dev |
-| R4 | 远端库进度只读 | **pass** | `R4-emby-progress/` | linux dev |
-| R5 | Jellyfin 同源一遍 | **pass** | `R5-jellyfin-*/` | linux dev + ip tv dev |
-| S1 | 按键音硬项 | **pass** | `S-sound/`、`S-retest/` | gpui dev |
-| R5 | Jellyfin 同源跑一遍 | **pass** | `writeoff-run-4.md`（安静 VM 上补完 play/progress 半：plan 200 / hub stream / playing / stop 204 / Jellyfin ticks 未变）+ 源与海报半 pass | linux dev + ip tv dev |
-| S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | gpui dev |
-| S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | gpui dev |
-| S4 | 动画对 token | **pass**（已实现 token） / 两条未实现 → **F-44 / F-45** | 设计线对文档 + 代码收口（无 VM）：`FOCUS_POP` 520/26/1.0（clamp 0..1.1）、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms + D-pad 320/200 均合 `MOTION-SOUND.md`。**F-44**：`ROW_SCROLL`（260/30/1.0）与 `OVERLAY_IN/OUT`（180/120 ms, 24 px）只当常量存在、**从未被用**；**F-45**： focus-pop 调用点写死大括号、小组不弹。仍待一段短 VM 录像：真 tick / 帧节奏 / 6 英尺观感 | gpui dev + designer |
-| S5 | 软项：`tab` / 复古卡 `ok` | `criteria-tbd` | `Sound::Tab` 存在但从未被触发（只打 `shell:focus kind=tab` + `sound move`）；复古卡的 `ok` 等复古切片上线才能验 | gpui dev |
-| S6 | 动画 tick | **pass**（tick） | `S6-motion/` | gpui dev |
-| G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | ip tv dev + linux dev |
-| G2 | deeplink 真拉起 | **pass**（`3ffd4bc`，端到端） | `window-3ffd4bc/g-shell/`：AVD 起在 launcher → ENTER → `topResumedActivity` 翻成 `com.haystack.android/.tv.ui.activities.MainActivity` | Android TV dev + linux dev |
-| G3 | package 不存在 → 409 + 12.0·6 文案 | **pass** | headless `G3`（409 + title/body）+ 壳半 `bdf8de7`；剩 F-41 | linux dev + gpui dev |
-| G4 | 关掉 AVD：error + 52 + Try again | **pass** | `fff0bdc`（F-38 复测）+ headless `G4` | linux dev + ip tv dev |
-| G5 | 掉线时条目还在 | **pass** | headless `G5` | linux dev |
-| K1 | 默认无 PIN 提示 | **pass** | headless `K1` + `--reset-lock` 基准 | linux dev |
-| K2 | 开锁 + 设 PIN → 重启壳停在锁屏 | **pass** | `window-3ffd4bc/k-lock/`：`shell:lock state=locked t=1036` + 画出 PIN 屏；测完已删 `lock.json` 回 K1 基线 | linux dev + gpui dev |
-| K3 | 错 PIN 401 / 第 5 次 429 | **pass**（数据） / 壳侧 `unrun` | headless `K3` | linux dev + gpui dev |
-| K4 | 锁屏期间无 `action_sent` / `focus` | **pass** | 锁开着的那段：`action_sent` 0 行、`focus` 0 行、`shell:lock` 1 行 | gpui dev |
-| K5 | 对 PIN → `locked=false` | **pass** | 壳侧：键盘输 PIN → `POST /v1/lock/unlock` 204 → `shell:lock state=unlocked` → 回首页；headless `K5` 也 pass | linux dev + gpui dev |
-| K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | linux dev |
-| K7 | 休眠唤醒不重新上锁 | `deferred (hardware round)` | 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（VM 无唤醒源；v0.1 验收 13 同改记） | linux dev + gpui dev |
-| K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | linux dev + gpui dev |
-| W1 | 海报墙 6 列 2:3、焦点可见 | **`fail`** → 转 v0.3 | 卡片 ≈315×590 px（1568 宽下scale）≈ **1:1.87** 非 2:3（**F-35**）；墙内无 `shell:focus`（**F-36**）；**本版新现象：顶栏 tab 进墙后焦点进不了网格**（四向全 `edge`）；`viewAll` 卡 ENTER 不开墙。`window-3ffd4bc/w1-poster/` | hub 侧 + gpui dev |
-| W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | gpui dev + linux dev |
-| W3 | 多版本角标 / 单版本无 | **pass**（数据） / UI `unrun` | 多版本卡在屏外行（F-37） | gpui dev + ip tv dev |
-| W4 | 版本可选 + `offerId` | **pass**（数据） / UI `unrun` | `W3-W4-versions/` | gpui dev + ip tv dev |
-| W5 | `series → children 4 集` | **pass** | headless `O-14` + `W5-series/` | linux dev + ip tv dev |
+| # | 判据（简） | 结论 | 证据 / 备注 | 读在哪个 build | owner |
+|---|---|---|---|---|---|
+| L1 | 首页有 `LIVE` 行、一组一行、去重 | **pass** | headless `L1`（`3ffd4bc`）+ `L1-live-row/` | `3ffd4bc` | ip tv dev + linux dev |
+| L2 | `live.now/next` + hub 算的 `progressMs` | **pass** | headless `L2` | `3ffd4bc` | linux dev + ip tv dev |
+| L3 | 确认直播：`action_sent` + 会话 + mpv | **pass** | `window-3ffd4bc/l3-live/`（mpv `--vo=gpu`，stop 204/3.9 ms） | `3ffd4bc` | linux dev + gpui dev |
+| L4 | 直播源失效有可读提示、旧频道还在还能播 | **pass** | `window-3ffd4bc/writeoff-run-3.md`：`relay.m3u` 移走 → refresh 202 → `state: error` + `itemCount 2` 保留 + 文案对；两条 LIVE 行仍存、`QA File Path` 仍能播（plan 200 / stop 204） | `3ffd4bc` | linux dev + gpui dev |
+| L5 | 一千频道不卡 | **pass** | 窗口 3b on `3ffd4bc`：1000 频道 20×50、扫盘 1177 ms、`/v1/home` 中位 1 ms、28 LIVE 行 / 270 卡 / 1030 条在后、RSS 31 MB；人判无可见卡顿（`live:bulk_11` 11 次 focus 中位 172 ms）；扫尾回到基线。`artifacts/qa/v0.2/L5-live-1000/`（README + 2 张截图）。`criteria_gaps`：直播屏内 journal 间隔量不到 | `3ffd4bc` | linux dev + gpui dev |
+| L6 | 无节目单不造假 | **pass** | headless `L6` | `3ffd4bc` | ip tv dev + linux dev |
+| I1 | 首页有 `INPUT` 行 | **pass** | headless `I1`（`/v1/home` + `children`） | `3ffd4bc` | linux dev + ip tv dev |
+| I2 | 确认走 `select_input` | **pass**（数据/API） / 壳侧 `unrun` | headless `I2`；壳侧未走 | `3ffd4bc` | linux dev + ip tv dev |
+| I3 | 不出现应用图标 | **pass** | headless `I3`（`/v1/apps` 空） | `3ffd4bc` | linux dev |
+| I4 | `shell:focus kind=input` | **pass** | `window-3ffd4bc/i4-input/`：`shell:focus kind=input row=inputs` | `3ffd4bc` | gpui dev |
+| R1 | 远端库加源、有封面、就绪、无凭证 | **pass** | `window-3ffd4bc/writeoff-run-2.md`（本版在真 Emby/Jellyfin 上重验：各 `active` 43 条、`/v1/sources` 无凭证键、代理海报 200 `image/jpeg`）；早前 `R1-emby-source/` | `3ffd4bc` | ip tv dev + linux dev |
+| R2 | 远端库开播、不落盘不转码 | **pass** | `window-3ffd4bc/writeoff-run-2.md`（本版重验：Emby `Sintel` plan 200、`media.url` hub stream、会话 `playing` 42 167→47 167 ms、`op=stop` 204、`/v1/sessions` `[]`）；早前 `R2-emby-play/` | `3ffd4bc` | linux dev |
+| R3 | 远端库掉线：error 文案 + Try again | **pass** | headless `R3`（数据）+ `R3-emby-offline/` | `3ffd4bc` | linux dev + ip tv dev |
+| R4 | 远端库进度只读 | **pass** | `R4-emby-progress/` | `3ffd4bc` | linux dev |
+| R5 | Jellyfin 同源跑一遍 | **pass** | `writeoff-run-4.md`（安静 VM 上补完 play/progress 半：plan 200 / hub stream / playing / stop 204 / Jellyfin ticks 未变）+ 源与海报半 pass | `3ffd4bc` | linux dev + ip tv dev |
+| S1 | 按键音硬项 | **pass** | `S-sound/`、`S-retest/` | `3ffd4bc` | gpui dev |
+| S2 | 不该响 `ok` 的两类 | `criteria-tbd` | Apps 页为空（`/v1/apps` → `[]`），造不出 app 行 | `3ffd4bc` | gpui dev |
+| S3 | `HES_SOUND=0` 无 `shell:sound` | **pass** | `S-sound/`（0 行） | `e43902e` | gpui dev |
+| S4 | 动画对 token | **pass**（已实现 token） / 两条未实现 → **F-44 / F-45** | 设计线对文档 + 代码收口（无 VM）：`FOCUS_POP` 520/26/1.0（clamp 0..1.1）、`PAGE_FADE` 340 ms ease_out_quint 16→0、`OK_LONG_PRESS` 600 ms + D-pad 320/200 均合 `MOTION-SOUND.md`。**F-44**：`ROW_SCROLL`（260/30/1.0）与 `OVERLAY_IN/OUT`（180/120 ms, 24 px）只当常量存在、**从未被用**；**F-45**： focus-pop 调用点写死大括号、小组不弹。仍待一段短 VM 录像：真 tick / 帧节奏 / 6 英尺观感 | 文档+代码（无 build） | gpui dev + designer |
+| S5 | 软项：`tab` / 复古卡 `ok` | `criteria-tbd` | `Sound::Tab` 存在但从未被触发（只打 `shell:focus kind=tab` + `sound move`）；复古卡的 `ok` 等复古切片上线才能验 | —（criteria-tbd） | gpui dev |
+| S6 | 动画 tick | **pass**（tick） | `S6-motion/` | `e43902e` | gpui dev |
+| G1 | GTV 连上、无 token 明文 | **pass** | `window-3ffd4bc/`（真 AVD，20 条，`/v1/sources` 0 凭证键） | `3ffd4bc` | ip tv dev + linux dev |
+| G2 | deeplink 真拉起 | **pass**（`3ffd4bc`，端到端） | `window-3ffd4bc/g-shell/`：AVD 起在 launcher → ENTER → `topResumedActivity` 翻成 `com.haystack.android/.tv.ui.activities.MainActivity` | `3ffd4bc` | Android TV dev + linux dev |
+| G3 | package 不存在 → 409 + 12.0·6 文案 | **pass** | headless `G3`（409 + title/body）+ 壳半 `bdf8de7`；**F-41 已修并在 `3ffd4bc` 上验 `pass`**（52 里 `Back` 回原页原卡，`writeoff-run-2.md`） | `bdf8de7` + `3ffd4bc` | linux dev + gpui dev |
+| G4 | 关掉 AVD：error + 52 + Try again | **pass** | `fff0bdc`（F-38 复测）+ headless `G4` | `3ffd4bc` | linux dev + ip tv dev |
+| G5 | 掉线时条目还在 | **pass** | headless `G5` | `3ffd4bc` | linux dev |
+| K1 | 默认无 PIN 提示 | **pass** | headless `K1` + `--reset-lock` 基准 | `3ffd4bc` | linux dev |
+| K2 | 开锁 + 设 PIN → 重启壳停在锁屏 | **pass** | `window-3ffd4bc/k-lock/`：`shell:lock state=locked t=1036` + 画出 PIN 屏；测完已删 `lock.json` 回 K1 基线 | `3ffd4bc` | linux dev + gpui dev |
+| K3 | 错 PIN 401 / 第 5 次 429 | **pass**（数据） / 壳侧 `unrun` | headless `K3` | `3ffd4bc` | linux dev + gpui dev |
+| K4 | 锁屏期间无 `action_sent` / `focus` | **pass** | 锁开着的那段：`action_sent` 0 行、`focus` 0 行、`shell:lock` 1 行 | `3ffd4bc` | gpui dev |
+| K5 | 对 PIN → `locked=false` | **pass** | 壳侧：键盘输 PIN → `POST /v1/lock/unlock` 204 → `shell:lock state=unlocked` → 回首页；headless `K5` 也 pass | `3ffd4bc` | linux dev + gpui dev |
+| K6 | 不明文存 PIN | **pass** | headless `K6`（data_dir + `hub.db` 全表） | `3ffd4bc` | linux dev |
+| K7 | 休眠唤醒不重新上锁 | `deferred (hardware round)` | 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（VM 无唤醒源；v0.1 验收 13 同改记） | —（deferred） | linux dev + gpui dev |
+| K8 | Restore defaults 不关锁屏 | **pass**（数据） / 壳侧 `unrun` | headless `K8` | `3ffd4bc` | linux dev + gpui dev |
+| W1 | 海报墙 6 列 2:3、焦点可见 | **pass**（R3 build `916a4c9`，容器，自 `viewAll` 卡进 `Page::PosterWall`）；`3ffd4bc` 的 `fail` 保留为早前读数 | 卡片 198×295 px = 237.6×354 units，**h/w 1.490**（2:3 = 1.500）；6 列×2 行、标题 `全部 20`；墙内每步一条 `shell:focus`（6 步 6 条）；8 行首页会滚（`08-down.png` 焦点环可见）；`Back` 回 `viewAll` 卡。证据 `artifacts/qa/v0.2/W1-poster-wall-r3-container/`（页识别靠截图：墙自身的 marker 与首页 `all` 行同形）。**保留**：容器合成夹具、debug build、Xvfb 1600×900 窗；**W3/W4 与 F-37 行滚半不在这个读数**（由 IPTV fork 在 `5d83a77` 读：F-37 / W3 / W4 均 `pass`，见 W3 / W4 行） | `916a4c9`（容器） | hub 侧 + gpui dev |
+| W2 | 详情页长按进 | **pass** | `W2-detail-72f1cb7/` | `72f1cb7` | gpui dev + linux dev |
+| W3 | 多版本角标 / 单版本无 | **pass**（数据半 `3e54e4d`；**UI 半 `5d83a77`** 容器 fork） | 多版本卡右上角 `2160p` 角标、单版本没有（假 Emby stub 两个 `MediaSources`；folder 连接器只出单版本） | `5d83a77`（容器，fork） | gpui dev + ip tv dev |
+| W4 | 版本可选 + `offerId` | **pass**（数据半 `W3-W4-versions/`；**UI 半 `5d83a77`** 容器 fork） | 详情页 Version 1 `2160p` / Version 2 `1080p`、焦点在 Version 2、Enter → plan 带 `MediaSourceId=101-hd` | `5d83a77`（容器，fork） | gpui dev + ip tv dev |
+| W5 | `series → children 4 集` | **pass** | headless `O-14` + `W5-series/` | `3e54e4d` + `3ffd4bc` | linux dev + ip tv dev |
 
-## 计数（截至本表写入时）
+## 计数（定稿，2027-01-02）
 
-| 结论 | 全部 39 行 | 不含 W 组（34 行） | 哪几条 |
-|---|---|---|---|
-| `pass`（整条） | 30 | **28** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S4 S6 · G1–G5 · K1 K2 K4 K5 K6（W2 W5 不算） |
-| `pass` 数据/API 半，壳侧未跑 | 5 | **3** | I2 K3 K8（W3 W4 不算） |
-| `fail` | 1 | 0 | **W1**（F-35 / F-36；见下“W1 认定”） |
-| `criteria-tbd` | 2 | **2** | S2（`/v1/apps` 空）、S5（`Sound::Tab` 从未触发 + 复古卡未上线） |
-| `unrun` | 0 | 0 | — |
-| `deferred (hardware round)` | 1 | 1 | **K7**（休眠唤醒不锁；VM 无唤醒源）—— **老板 2027-01-02 定：本轮跳过，v0.2 收口不等它**（v0.1 验收 13 同改记此值） |
-| **转 v0.3** | **5** | — | **W1–W5** |
+| 结论 | 行数 | 哪几条 |
+|---|---|---|
+| `pass`（整条） | **33** | L1 L2 L3 L4 L5 L6 · I1 I3 I4 · R1–R5 · S1 S3 S4 S6 · G1–G5 · K1 K2 K4 K5 K6 · **W1 W2 W3 W4 W5** |
+| `pass` 数据/API 半，壳侧未跑 | **3** | I2 K3 K8 |
+| `fail` | 0 | —（W1 的 `3ffd4bc` `fail` 保留为早前读数，现结论 `pass`） |
+| `criteria-tbd` | **2** | S2（`/v1/apps` 空）、S5（`Sound::Tab` 从未触发 + 复古卡未上线） |
+| `unrun` | 0 | — |
+| `blocked` | 0 | — |
+| `deferred (hardware round)` | **1** | **K7**（休眠唤醒不锁；VM 无唤醒源）—— 老板 2027-01-02 定：本轮跳过，v0.2 收口不等它（v0.1 验收 13 同改记此值） |
+| **W 组转 v0.3** | **0（收回）** | W1–W5 在 R3 后由管理者收回 v0.2 —— **历史不改写**，`3ffd4bc` 上的 W1 `fail` 仍是第一条读数 |
+
+**合计 33 + 3 + 2 + 1 = 39 行**（此前的 26+3+3 unrun / 27+3+2+1 / 28+3+2+1 / 30+5+1fail+2+1 各版都留在 git 历史里，逐次可对账）。
+
+**读数取自哪个 build（按组）**：主线 34 行基本在装机 `3ffd4bc`（S3 / S6 读在 `e43902e`；G3 读在 `bdf8de7` 的壳半 + `3ffd4bc` 的 F-41 半；S4 是文档+代码收口、无 build；S5 / K7 无 build）· **W1 / F-35 / F-36 读在 `916a4c9`**（dev 容器，自 `viewAll` 卡进 `Page::PosterWall`）· **F-37 / W3 / W4 读在 `5d83a77`**（IPTV fork 容器 `hes-dev-522456299`）· W2 读在 `72f1cb7` · W5 读在 `3e54e4d` + `3ffd4bc`。
 
 **今窗在 `3ffd4bc` 上新翻绿/重验的**：
 - 第一轮：K2 K4 K5（锁屏壳侧，`window-3ffd4bc/k-lock/`）· I4（`i4-input/`）· G2（端到端拉起，`g-shell/`）·
@@ -107,6 +111,16 @@
 **F-36 / F-37 以重测结果收口**（不当分支交付）；F-35 的可复现产物是 R3 #8 `r3/wall-geometry` `2090810`
 （`wall.rs` 钉住 1:1.5 = 2:3、6 列、3 个测试）。
 
+**重测结果（2027-01-02，发版线，dev 容器，build `916a4c9`）**：从 `viewAll` 卡进 `Page::PosterWall` →
+**W1 `pass`**、**F-35 `pass`**（198×295 px = 237.6×354 units，h/w **1.490** vs 1.500）、
+**F-36 `pass`**（墙内 6 步 6 条 `shell:focus`；8 行首页会滚，`08-down.png` 焦点环可见）。
+证据 `artifacts/qa/v0.2/W1-poster-wall-r3-container/`（commit `86b070c`；页识别靠截图 `10-poster-wall.png` /
+`11-wall-focus-3.png`，因墙自身 marker 与首页 `all` 行同形）。
+**保留**：容器 = 合成夹具（20 个 `testsrc` MP4、无封面 → 占位卡）、debug build、Xvfb 1920×1080 里
+1600×900 窗，真机/合成器未验。**W3/W4 与 F-37 行滚半归 IPTV fork**，发版线不认领。
+两条非产品跟进（环境线）：`xdotool` 不在 `apps/hub/deploy/dev/Dockerfile` 里（容器 UI 检查要手装）；
+`run-dev.sh check` 不盖 `HES_COMMIT`（`commit=unknown`）。
+
 ## R3 轮（bug-fix 模式，特性冻结）
 
 | 事 | 结果 | 证据 |
@@ -141,40 +155,79 @@ clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安�
 `bad rendering 24` 0 行、`op=stop` 204/13 ms；显式 `--vo=gpu-next` 对照在 ~35.7 s 冻结（23 行）。
 **真机 / 真 GPU 待验**。详见 `artifacts/qa/v0.2/window-3ffd4bc/README.md`。
 
-## v0.2 收口口径（管理者 2027-01-02 拍板）
+## v0.2 收口口径（管理者 2027-01-02 拍板，两次）
 
-> **不带病收口。L / R / G / I / K / S 主线过；W 组（W1–W5，含 F-35/F-36/F-37）未过，转 v0.3。**
+**最终口径（第二次拍板）**：**W 组收回 v0.2 —— 39 行全部结清**，33 `pass` + 3 行数据/API 半（I2 K3 K8）
++ 2 `criteria-tbd`（S2 S5）+ 1 `deferred (hardware round)`（K7）。
 
-- **W1 = `fail`**，欠账点名：**F-35**（海报墙卡片 300×234 u，1.28:1，不是 2:3）、**F-36**（墙内只有 `sound move`、
-  无 `shell:focus`；首页不滚，焦点环看不见）；**W3/W4 的 UI 半被 F-37 挡**。**不得写成「已接受」或「已知通过」**。
-- **F-35 / F-36 / F-37** 记进窗口后的 **R3 候选**（归 shell 线）。
-- 所以下表里 W 组 5 行**不计入** v0.2 的 `pass` 计数；「不含 W 组 34 行」那列才是 v0.2 的体量。
+**第一次拍板（同日早些时候，留档不改写）**：不带病收口 —— L / R / G / I / K / S 主线过；
+W 组（W1–W5，含 F-35/F-36/F-37）未过，转 v0.3。当时 W1 = `fail`，欠账点名 **F-35**（卡片 1.28:1 不是 2:3）、
+**F-36**（墙内无 `shell:focus` + 首页不滚）、**W3/W4 的 UI 半被 F-37 挡**。
 
-### 窗口后 R3 候选（归 shell 线，第一批）
+### W 组为什么能收回（2027-01-02，R3 之后）
 
-1. **F-35**：海报墙卡片 300×234 u（≈ 1.28:1）不是 2:3。
-2. **F-36**：墙内只有 `sound move`、无 `shell:focus`；首页不滚，焦点环看不见。
-3. **F-37**：`all` 行超出屏幕时首页不滚（连带 W3/W4 的 UI 半看不到，多版本角标看不见）。
-3b. **W1 本版新现象（归 shell 线，随 R3 一起派）**：从顶栏 `全部影片` tab 进墙后，**焦点环留在 tab 上、四向全 `edge`，
-   D-pad 进不了海报网格**；`viewAll` 卡那条路 ENTER 不开墙、焦点回 `all` 行（`window-3ffd4bc/w1-poster/`）。
-4. 顶栏时钟 `text_muted` 压在亮海报上几乎看不见，且 `vm-qa` 截图里右缘被裁。
-5. folder 源没有 `poster.jpg` 时 `artwork: null`，壳画成纯黑空卡（解法二选一：连接器抽封面 / 壳留无封面占位；
-   架构线倾向**壳留无封面占位**）。
+转 v0.3 的理由消失了：**R3 修好了 F-35 / F-36 / 3b / F-37**，两处容器读数都是绿的：
+
+| 读的是 | build / 环境 | 结果 |
+|---|---|---|
+| **W1 / F-35 / F-36** | `916a4c9`，dev 容器（`artifacts/qa/v0.2/W1-poster-wall-r3-container/`，commit `86b070c`） | 自 `viewAll` 卡进 `Page::PosterWall` → 6 列×2 行、标题 `全部 20`、卡片 198×295 px（h/w **1.490** ≈ 2:3）、墙内 6 步 6 条 `shell:focus kind=item row=all`、8 行首页会滚、`Back` 回 `viewAll` 卡 |
+| **F-37 / W3 / W4** | **`5d83a77`**，IPTV fork 容器 `hes-dev-522456299`（读数由架构线转来，见下「证据在哪」） | F-37：首页 `Right`×8 → `shell:focus kind=item row=all item=c33011c7…`、行真的滚了（`Film09` 整张在屏内 + 四角焦点环），行尾 → `kind=viewall` 再 `edge`；W3：多版本卡右上角 `2160p` 角标、单版本没有；W4：详情页 Version 1 `2160p` / Version 2 `1080p`、焦点在 Version 2、Enter → plan 带 `MediaSourceId=101-hd`；墙从 `viewAll` 卡进（标题 `全部 14`、6 列 2:3、`shell:focus kind=item row=all`） |
+
+**历史不改写**：`3ffd4bc` 上的 W1 `fail`（315×590 px ≈ 1:1.87、墙内只有 `sound move`）**留作第一条读数**，
+并保留「当时量到的那块屏其实是插件 tab 视图（3b 屏）」这条认定（见上「W1 认定」）。W2 / W5 原本就是观察到的
+`pass`，只是当时不转正，现在一并收回。
+
+**必须照抄的保留语（fork 与发版线各自提的，五条）**：
+1. 海报墙**页面身份靠截图，不靠日志 token** —— 墙内打的是和首页 `all` 行同一个 `shell:focus kind=item row=all`。
+2. **folder 连接器只出单版本** → W3 / W4 用一个**假 Emby stub 带两个 `MediaSources`** 才造得出多版本卡。
+3. 容器里 1 s `testsrc` 片尾那条 `PLAYBACK_FAILED` 是**容器 mpv 只做功能验证**，不是缺陷。
+4. 两次都是**容器读数**：Xvfb + 合成夹具 + debug build，**真机 / 合成器 / 真 GPU 仍未验**。
+5. W1/F-35/F-36 那次是 20 个合成 `testsrc` + 无封面占位卡（folder 无 `poster.jpg` → 占位，不是纯黑空卡）。
+
+**证据在哪（要归档的话还差一步）**：`916a4c9` 那批截图 / README 在本分支
+（`artifacts/qa/v0.2/W1-poster-wall-r3-container/`）；**`5d83a77` 那批（F-37 / W3 / W4 / 海报墙）不在本仓库的
+`artifacts/qa/v0.2/` 里** —— 它在 IPTV fork 的分支上，架构线已把它记进 `MERGE-APPROVALS.md`。上表数字引自架构线转来的
+fork 读数；要让 v0.2 的归档自带这批证据，请发版线把 fork 的证据目录拷进本分支（**没到位之前，W3 / W4 / F-37 三条的
+结论按「fork 读数 + 架构线记录」引用，别写成本仓库里有截图**）。
+
+### 当初派的 R3 候选（归 shell 线）—— 现在各是什么状态
+
+1. **F-35** 海报墙卡片 2:3 —— **已修**，容器读数 `916a4c9`（h/w 1.490）。
+2. **F-37** 首页不滚（连带 W3/W4 的 UI 半）—— **已修**，fork 容器读数 `5d83a77`（W3 / W4 的 UI 半一并解锁）。
+3. **F-36** 墙内 `shell:focus` + 首页滚 —— **已修**，容器读数 `916a4c9`。
+3b. **从顶栏 `全部影片` tab 进不到网格** —— **已修**（plugin-view focus 合进 `dev`；`viewAll` 卡那条路两处读数里都通）。
+4. **顶栏时钟 `text_muted` 对比度 / 右缘被裁** —— `r3/clock-contrast` 已合进 `dev`，**还没有单独读数**（不在 39 行判据里，留作观察项）。
+5. **folder 无 `poster.jpg` → 纯黑空卡** —— blank-poster 占位已合进 `dev`（架构线倾向的「壳留占位」），**还没有单独读数**（同上）。
+
 
 ## write-off 能写什么、不能写什么
 
-**可以写进 write-off 的**：
-- 纯 API / 状态机 / 错误体 / 进度写入 那 25 条在已安装的 `3ffd4bc` 上 25/25，且一条命令可重跑（`qa/v02/api/run.py`，无 VM）。
-- L / R / G / I / K / S 主线的 34 行（见上表）：21 全条 `pass` + 4 行数据/API 半 `pass`（壳侧未跑）。
+**可以写进 write-off 的**（每条都带「读在哪个 build」列）：
+- **39 行全部结清**：33 `pass` + 3 行数据/API 半（I2 K3 K8，壳侧未跑）+ 2 `criteria-tbd`（S2 S5）
+  + 1 `deferred (hardware round)`（K7）；`fail` / `blocked` / `unrun` 各 0。
+- 主线 34 行读在装机 **`3ffd4bc`**（headless 判据集 25/25 同 build，一条命令可重跑：`qa/v02/api/run.py`，无 VM）。
+- **W 组 5 行（W1–W5）收回 v0.2**：W1 / F-35 / F-36 读在容器 `916a4c9`；W3 / W4 / F-37 读在 fork 容器 `5d83a77`；
+  W2 读在 `72f1cb7`；W5 读在 `3e54e4d` + `3ffd4bc`。
 - 播放链路：F-40 回归、F-42 规避、L3、stop 控制条全部 `pass`。
-- 直播行 / EPG / 输入源 / GTV / 锁屏数据半 / 远端库文案 / 进度规则 / Steam 本机库 / 剧集去重 / photo 不能 play 均有机器可读证据。
+- 直播行 / EPG / 输入源 / GTV / 锁屏数据半 / 远端库文案 / 进度规则 / 剧集去重 / photo 不能 play 均有机器可读证据。
 
-**write-off 时必须明写“未证/未过”的**：
-- **W 组（W1–W5）未过、转 v0.3**：W1 `fail`（F-35 / F-36），W3/W4 的 UI 半被 F-37 挡；W2/W5 观察到的好结果**不转成 v0.2 通过**。
-- 本窗未跑完的整机项：**无**（L5 已在窗口 3b 补跑；S4 / S5 已由设计线收口；K7 = `deferred (hardware round)`）；S2 `criteria-tbd`（`/v1/apps` 为空造不出 app 行）。
-- **F-41 与 O-17 未验**（已合但未验的缺陷修复）；**R1/R2/R4/R5 本版未重验真服务器**；**G3/G4/G5 壳侧 52** 本窗没重跑（数据/API 半在 headless 里）。
-- K7 / v0.1 验收 13：VM 无唤醒源，**记 `deferred (hardware round)`**（原 `blocked`，老板 2027-01-02 定；v0.2 收口不等它）。
-- **真机 / 真 GPU**：VM 的 Mesa virgl 不代表真实硬件（F-42 的规避只在 VM 上测量过）。
+**write-off 时必须明写“未证/边界”的**：
+- **W 组是容器读数，不是真机**：W1 / F-35 / F-36（`916a4c9`，20 个合成 `testsrc`、无封面占位卡、Xvfb 里 1600×900 窗、
+  debug build）与 W3 / W4 / F-37（`5d83a77`，**假 Emby stub 两个 `MediaSources`** + 1 s `testsrc` 片尾 `PLAYBACK_FAILED`
+  属容器 mpv 只做功能验证）。**真机 / 合成器 / 真 GPU 仍未验**。
+- **海报墙页面身份靠截图**（墙内 `shell:focus kind=item row=all` 与首页 `all` 行同形）。
+- **`5d83a77` 那批 fork 证据还不在本仓库**（在 IPTV fork 分支 + 架构线 `MERGE-APPROVALS.md`）—— 引用时别写成本仓库里有截图。
+- **历史不改写**：`3ffd4bc` 上的 W1 `fail`（F-35 卡片 1.28:1 / F-36 无 `shell:focus` + 首页不滚）与「量到的是插件 tab 视图」
+  的认定都留档；「转 v0.3 / 不带病收口」是当天第一次拍板，也留在原处。
+- **`criteria-tbd` 两条**：S2（`/v1/apps` 为空，造不出 app 行）、S5（`Sound::Tab` 从未触发 + 复古卡等切片 ⑤）。
+- **K7 / v0.1 验收 13**：VM 无唤醒源，记 `deferred (hardware round)`（原 `blocked`，老板 2027-01-02 定；v0.2 收口不等它）。
+- **R5 的 `pass` 带一句注**：Jellyfin 的 play/progress 半在安静 VM 上补量（`writeoff-run-4.md`）；早期那次被人工干预打断的量作废，不作证据。
+- **O-10** 只有假传输测试（未对真 Jellyfin / Emby 重测）；**F-42 的规避**只在 VM 的 Mesa virgl 上量过，不代表真实硬件。
+- **两条 R3 观察项没有单独读数**：顶栏时钟对比度（`r3/clock-contrast`）、无封面占位（blank-poster）都已合进 `dev`，
+  不在 39 行判据里，仍未在容器 / 真机上看过。
+- headless 25/25 的两次读数分清楚：**`3ffd4bc` 上那次（VM）**与 **`48d29d9` / R3 build 上那次（dev 容器，API 级 verdict only）**；
+  R3 build 之后又进了几笔产品改动，`48d29d9` 的 25/25 不覆盖更新的 tip。
+
 
 ## 怎么重跑
 
