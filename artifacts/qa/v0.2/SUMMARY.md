@@ -133,6 +133,22 @@
 **窗口 3b 不算 R3 覆盖**；本轮已 gated 的壳/bin 笔（O-8、O-10、F-43、blank-poster、plugin-view focus、
 clock-contrast、`r3/wall-geometry` + 仅测试的 R2 #6）是**下一轮的安装集**，**F-35 / F-36 / F-37 仍需重测**。
 
+## R4 轮（行标题区域标签 + L1 跟上）
+
+R4 #9a/#9b/#9c 给每个首页行加了区域标签（`Live TV · <group>`、`Continue watching`、`All` …，表在
+`docs/product/mocks/design-system/ROW-TITLES.md`），`未分组` 与空/缺失组名折成 `Ungrouped`。这一轮 QA 只做两件事：
+
+- **R4 #11 `5c94e86`**（merge `caa2113`）：`qa/v02/api/checks.py` 的 `L1` 不再写 `live.group == row.title`，改成从卡片自己的
+  `live.group` 推出两个可接受的行标题（`新闻` → `新闻` 或 `Live TV · 新闻`；`未分组`/空 → `未分组` 或 `Live TV · Ungrouped`），
+  并把 `live:favorites` / `live:recent` 两个伪组跳过（它们的卡保留频道自己的 `live.group`，行标题本来就不是组名）——
+  **顺带修掉一个潜伏判据 bug**；`docs/qa` §L1 两句、`qa/v02/api/README.md`「Row titles」一节同步。别的 24 条判据按行 `id` 取行，不碰行标题。
+- **容器 headless 读数 `caa2113`**（带 #9c + #11，dev 容器 `hes-dev-1473392586`，镜像 `hes-dev:local-d03787341459`）：
+  **`25/25 passed`** + `cargo test apps/hub` PASS + `cargo test apps/shell` PASS + `run.py` PASS，exit 0，**L1 pass** ——
+  一次跑覆盖 #9c 两侧。证据 `artifacts/qa/v0.2/r3-container-headless/check-caa2113.log.txt`
+  （sha256 `8b1bf64a…3752`，1461 行，commit `7ea8b87`）；日志第 1396 行 `hub:start t=0 commit=caa2113` →
+  **R4 #1 的 `HES_COMMIT` 打戳端到端生效**（不再 `commit=unknown`）。**API 级 verdict only**（`mpv = /bin/true`、假设备）。
+- 39 行的 v0.2 结论**不变**（仍是 33 `pass` + 3 数据/API 半 + 2 `criteria-tbd` + 1 `deferred` = 39）；这一轮是 R4 跟进记录。
+
 ## 窗口记录 —— 窗口内人工干预（老板本人，04:58–05:01Z）
 
 窗口期间（`3ffd4bc`，2027-01-02）**老板本人在 `vm-qa` 界面上点了几下**，进入了测量：
@@ -232,7 +248,7 @@ W 组（W1–W5，含 F-35/F-36/F-37）未过，转 v0.3。当时 W1 = `fail`，
 - **O-10** 只有假传输测试（未对真 Jellyfin / Emby 重测）；**F-42 的规避**只在 VM 的 Mesa virgl 上量过，不代表真实硬件。
 - **两条 R3 观察项没有单独读数**：顶栏时钟对比度（`r3/clock-contrast`）、无封面占位（blank-poster）都已合进 `dev`，
   不在 39 行判据里，仍未在容器 / 真机上看过。
-- headless 25/25 的**三次**读数分清楚：**`3ffd4bc`（VM）** · **`48d29d9`（dev 容器，R3 build）** · **`6096f39`（dev 容器，出货 tip）**——容器那两次都是 **API 级 verdict only**（`mpv = /bin/true`、假设备）。`6096f39` 相对 `916a4c9` 只多 #8 `c8b403b`（`wall.rs` 重构）与 #9 `9f15961`（测试），无行为改动；`6096f39` 那次第一次在容器里 OOM（编译 `utf8_iter`，`Cannot allocate memory`），同一 checkout 重跑通过，失败日志没留。
+- headless 25/25 的**四次**读数分清楚：**`3ffd4bc`（VM）** · **`48d29d9`（dev 容器，R3 build）** · **`6096f39`（dev 容器，出货 tip）** · **`caa2113`（dev 容器，R4 tip = #9c + #11）**——容器那三次都是 **API 级 verdict only**（`mpv = /bin/true`、假设备）。`6096f39` 相对 `916a4c9` 只多 #8 `c8b403b`（`wall.rs` 重构）与 #9 `9f15961`（测试），无行为改动；`6096f39` 那次第一次在容器里 OOM（编译 `utf8_iter`，`Cannot allocate memory`），同一 checkout 重跑通过，失败日志没留。
 
 
 ## 怎么重跑
