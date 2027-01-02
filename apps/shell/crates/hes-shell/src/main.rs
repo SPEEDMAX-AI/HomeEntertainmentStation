@@ -2511,6 +2511,15 @@ impl Shell {
         // the mock's `.actions { margin-top: 24px }`, which is also what lifts the button's 12 px
         // focus bracket clear of the line above.
         column = column.child(div().flex().mt(u.px(metrics::DETAIL_PLAY_MT)).child(button));
+        // R4 #68 (design line, `afd8513` walk): a live channel's detail drew nothing about what is
+        // on, though `/v1/items/<id>` already carries `live.now` / `live.next` and the card and the
+        // playing overlay both show them. The same two lines here: the programme on now (with the
+        // progress bar the card draws from the hub's `progressMs`) and what is next; a channel
+        // with no guide keeps the card's own `No programme info`. The hub computes the guide - the
+        // shell parses no EPG and compares no clock.
+        if let Some(card) = hes_shell::home::live_card(item) {
+            column = column.child(live_guide(item, &card, u, tokens));
+        }
         // Designer `21`: the seasons come first - the hub's own titles, never built from an index -
         // and the episode list under them. The list is read-only: nobody can focus into it, and the
         // episode being watched carries its progress bar. A film has no seasons at all, so the
@@ -5870,6 +5879,65 @@ fn row_head(title: String, meta: String, u: U, tokens: appearance::Tokens) -> Di
         );
     }
     head
+}
+
+/// R4 #68: the guide on a live channel's detail page - what the live card and the playing overlay
+/// already say, in the same words: the programme on now (or the card's `No programme info` when
+/// the hub sent no guide), the thin progress bar the card draws from `progressMs`, and
+/// `Next <title>` when there is one after it.
+///
+/// The bar's width matches the mock's `.ep-bar` (420 design units); its colours and height are the
+/// live card's (`live_line_ink`, `PROGRESS_H`).
+fn live_guide(
+    item: &hes_client::ItemRef,
+    card: &hes_shell::home::LiveCard,
+    u: U,
+    tokens: appearance::Tokens,
+) -> Div {
+    let mut guide = div().flex().flex_col().gap(u.px(10.0)).child(
+        div()
+            .text_size(u.px(metrics::CARD_TITLE_SIZE))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(appearance::live_line_ink(
+                &tokens,
+                card.now_title.is_some(),
+            )))
+            .child(
+                card.now_title
+                    .clone()
+                    .unwrap_or_else(|| hes_shell::home::LIVE_NO_EPG.to_owned()),
+            ),
+    );
+    if let Some(progress) = item
+        .live
+        .as_ref()
+        .and_then(|live| live.now.as_ref())
+        .and_then(hes_shell::home::live_progress)
+    {
+        guide = guide.child(
+            div()
+                .w(u.px(420.0))
+                .h(u.px(metrics::PROGRESS_H))
+                .rounded(u.px(metrics::PROGRESS_H))
+                .bg(rgba(0xffffff47))
+                .child(
+                    div()
+                        .h(u.px(metrics::PROGRESS_H))
+                        .w(gpui::relative(progress.fraction()))
+                        .rounded(u.px(metrics::PROGRESS_H))
+                        .bg(rgb(tokens.accent)),
+                ),
+        );
+    }
+    if let Some(next) = card.next_title.as_ref() {
+        guide = guide.child(
+            div()
+                .text_size(u.px(metrics::CARD_SUB_SIZE))
+                .text_color(rgb(tokens.text_secondary))
+                .child(format!("Next {next}")),
+        );
+    }
+    guide
 }
 
 /// The focus ring itself: the four corner dots, popped in on `FOCUS_POP` (MOTION-SOUND.md §2).

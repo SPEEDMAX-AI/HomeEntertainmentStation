@@ -827,6 +827,50 @@ mod tests {
     }
 
     #[test]
+    fn a_live_channels_detail_item_carries_the_guide_the_page_draws() {
+        // R4 #68: a live channel's detail page draws what is on now and what is next from the item
+        // the hub serves for `/v1/items/<id>` - `live_card(item)` and `live_progress(live.now)`, the
+        // same two the live card is built from. So the page and the card cannot disagree about
+        // what is on, and a channel with no guide says `No programme info` on both.
+        let mut channel = item("ch-3", "BBC Two");
+        channel.kind = "live".into();
+        channel.live = Some(hes_client::LiveRef {
+            channel_id: "ch-3".into(),
+            number: Some(102),
+            group: None,
+            now: Some(hes_client::Program {
+                title: "Later".into(),
+                starts_at: "2026-01-01T20:00:00Z".into(),
+                ends_at: "2026-01-01T21:00:00Z".into(),
+                progress_ms: Some(30 * 60_000),
+            }),
+            next: Some(hes_client::Program {
+                title: "Newsnight".into(),
+                starts_at: "2026-01-01T21:00:00Z".into(),
+                ends_at: "2026-01-01T21:45:00Z".into(),
+                progress_ms: None,
+            }),
+            stream: Some("hub".into()),
+        });
+        let card = live_card(&channel).expect("a live item is a channel");
+        assert_eq!(card.now_title.as_deref(), Some("Later"));
+        assert_eq!(card.next_title.as_deref(), Some("Newsnight"));
+        let progress = channel
+            .live
+            .as_ref()
+            .and_then(|live| live.now.as_ref())
+            .and_then(live_progress)
+            .expect("a bar from progressMs");
+        assert!((progress.fraction() - 0.5).abs() < 0.001, "half an hour into an hour");
+        // A guide with a `now` but no `next` still gives the page its line for `now`.
+        let mut alone = channel.clone();
+        alone.live.as_mut().unwrap().next = None;
+        let card = live_card(&alone).expect("still a channel");
+        assert_eq!(card.now_title.as_deref(), Some("Later"));
+        assert_eq!(card.next_title, None);
+    }
+
+    #[test]
     fn every_v0_2_row_reports_its_own_focus_kind() {
         let mut game = item("g-1", "Sonic");
         game.kind = "game".into();
