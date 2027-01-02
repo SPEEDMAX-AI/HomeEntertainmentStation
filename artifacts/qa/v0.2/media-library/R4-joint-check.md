@@ -364,9 +364,13 @@ zero-content hub only, not in any frame yet): `Connect a source` ·
 `No content in the connected sources yet` · `Add a movie folder in Settings, or connect this machine's
 Steam library`.
 
-**`dev` state at this writing**: `3b03ff4b` — #55 `7aa7af1` (`3f3f7df0`), #56 hub `f5af16b`
-(`fee16f88`), #56 shell `3f1ec59` (`deb3426a`), #53 `715a1e7` (`3b03ff4b`) are **merged and not
-installed**; `vm-qa` stays on `afd8513` and the table above is the slate for that build.
+**`dev` state at this writing**: `45b38572` (docs tip). **Merged and not installed — eight commits**
+on `3353ca6`: #55 `7aa7af1` → `3f3f7df`, #56 hub `f5af16b` → `fee16f88`, #56 shell `3f1ec59` →
+`deb3426a`, #53 `715a1e7` → `3b03ff4b`, #60b `621fc42` → `80b1d64`, #59 `1b58b8d` → `c54c5e4`,
+#58 `76c4808` → `3353ca6`, #64 design mocks `d6f50e9` (mock tree only). `vm-qa` stays on `afd8513`
+and the table above is the slate for that build. The manager's plan is **one rebuild after #57/#62
+(shell) and #61/#63/#60s (hub) land**, so the next install is the one that carries #57 (row
+placement), #58 (podcast cards), #60 (#60s), #62 (detail width), #56, #53 and the rest.
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
