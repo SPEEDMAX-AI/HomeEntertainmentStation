@@ -148,6 +148,8 @@
 - **linux 侧的 `cfg(unix)` 验证与 mpv 参数实验默认在 dev 容器**（有 Arch + GPU d3d12/dzn + Xvfb/noVNC）；**VM 只留整机项与必须有 systemd/PAM/KWin 的实验**（systemd 单元/会话、PAM 锁屏、KWin/kiosk、休眠唤醒、Steam、AVD-in-VM 在容器里做不了；容器走 d3d12、不复现 virgl 那类冻结，真机/真 GPU 仍待真硬件）。计划给 dev 镜像加 `mpv`/`ffmpeg`（环境线评估）。
 - **testbed 不是 dev 容器**：Jellyfin / Emby 两个测试台跑在验收 VM 上、用**发行版包**（VM 上没有容器运行时，见 `apps/hub/deploy/testbeds/README.md`）。`V0.2-WIRE §4`「测试环境」那句「本地容器」按此更正——**dev 容器给开发用，testbed 给远端库验收用**。
 - **`apps/hub/deploy/**`、`apps/desktop/vm/**` 与 `apps/shell/scripts/windows/**` 归环境线**（镜像、guest 脚本、testbed 脚本、宿主截图/启动脚本、VM 启动参数，以及宿主 Windows 上的壳开发工具：`drive.ps1`、`hes-winui.ps1`）。需要改它们就提需求给环境线，别在自己线里改。**区域 → 线程名册见 `docs/architecture/LINE-OWNERS.md`**（`AGENTS.md` 只写区域不写线程名）。
+- **合并权与发版（改）**：**QA 的发版子线程**按架构线批准的清单把分支合进 `dev`（或架构线指定的发版分支）并做装机/发版/测试；**架构线仍做评审与守门**（决定哪些能合、顺序、两个 workspace 是否绿），**不再由环境线装机**。谁要用 `vm-qa` 找 **QA** 排窗口。
+- **环境线退出 `vm-qa` 内容**：只保留 **VM 池生命周期**（golden/overlay、起停、回滚）、容量与宿主内存、**dev 容器镜像**；`vm-qa` 里的装机、AVD-in-VM、testbed 维护**不再是它的活**。
 - **产物/证据不进仓库**（构建产物、截图之外的临时文件、个人数据；`apps/hub/deploy/README.md §4` 那条 `git archive` 时间戳坑也归环境线记着）。
 
 ## C. 待验证（不要拍脑袋写进契约）
