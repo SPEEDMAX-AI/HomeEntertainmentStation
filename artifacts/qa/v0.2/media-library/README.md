@@ -188,5 +188,8 @@ refused one) so the `S`-tile shot is no longer owed; **#71 `ab3f983`** docs-only
 `27f1930`** merged into `e98f87d` (not installed — its 409 `curl` is owed); and **#61 reopens**: its
 shell half `2f46b17` is installed on `505f140`, but the closure shot cannot be taken because no route
 on this build opens a single photo's detail (`search_target` / `list_target` return `Edge` for a
-non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, and #61's dialog shot once a
-shell fix opens a photo's detail from search.
+non-runnable item). Still owed: #75's `curl`, the cheap #63/#70 close, #61's dialog shot once a shell
+fix opens a photo's detail from search, and the 15-screen sign-off walk with its per-screen sha/mode
+and open-row list. The **search-caption contrast** observation from the `505f140` frames (captions
+over the bright mosaic with no plate) is opened as a shell row by the manager — priority after #61's
+route fix, and it does not hold the walk.

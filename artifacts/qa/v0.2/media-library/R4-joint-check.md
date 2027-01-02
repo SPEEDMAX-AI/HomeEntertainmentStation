@@ -518,7 +518,9 @@ needs the #61 shell half installed.
 2. a cheap **#63 / #70** close: one failing plan (an item whose file is missing, so `plan` refuses)
    plus one screen carrying a known plan failure;
 3. **#61** once a shell fix opens a photo's detail from search: the dialog shot — search `beach` →
-   hold OK → photo detail → Enter (note: `red roof` returns `No results.` on this VM's fixtures).
+   hold OK → photo detail → Enter (note: `red roof` returns `No results.` on this VM's fixtures);
+4. the **15-screen sign-off walk** at 1920×1080 on the sign-off build, per-screen sha and mode
+   (see the requirement at the end of `## 0e`).
 
 ## 0d. `8516bbe` on device — #73 verified, #69 re-triaged (1920×1080)
 
@@ -590,12 +592,24 @@ it says — no `Play` when there is no action, a slideshow plan chimes `edge` �
 the fix is for `search_target` / `list_target` to open the detail for a non-runnable item (shell),
 since the detail is exactly where the F-39 notice belongs.
 
-**Observation, not a row:** search result captions are drawn straight over the bright mosaic with no
-plate (`04-03`) — `05 - Beach` / `Photo` over the striped tile is barely legible, `mangrove-beach` on
-the light grey tile thin. Readability note for the shell line; not filed.
+**Observation → opened as a shell row (manager ruling, 2027-01-03; number to be assigned by the
+architect):** search result captions are drawn straight over the bright mosaic with no plate
+(`04-03`) — `05 - Beach` / `Photo` over the striped tile is barely legible, `mangrove-beach` on the
+light grey tile thin. A **readability / contrast defect**, same family as the detail veil (#38); the
+fix is a **scrim or plate behind the captions** (or the mock's own result-card treatment — design says
+which). **Priority after #61's route fix**, and it **does not hold the 15-screen walk**: if it misses
+the walk, it is recorded as open on the sign-off build.
 
 **Observation, unchanged:** a 1.3 s hold on the music album landed on `Page::Children` once; a 1.6 s
 retake gave the detail — the same intermittency noted on `afd8513`. Not filed.
+
+**Sign-off walk — what the sign-off line must say per screen** (manager, 2027-01-03): walked on
+**which sha**, at **1920×1080**, and for each screen **clean / open-row** — plus the rows that remain
+open on that build, at minimum:
+
+- the **search-caption contrast row** above;
+- **photo view blocked on the phase-2 slideshow**;
+- **#65** if design has not finished it (`design/leftovers-65` `59b5b3c` exists, not gated).
 
 ## 1. R4 #44 close condition — read first, before any steam change
 
