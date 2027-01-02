@@ -31,7 +31,29 @@ read-back and the numbers are mine.
 | sources | `emby` 57 · `steam` 4 | — |
 
 Met, and consistent with the post-reset reading on `f5b603c` (`docs/qa/test-media-library.md`).
-The wall shot for this state comes with the sweep.
+
+The wall shot for this state is `shots-joint-9d8b2df/02-03-wall-61.png`: header `All 61`, 6 columns,
+focus ring on the first card `Aakasamlo Oka`.
+
+### Two observations on that wall, read back
+
+**1. `Blender Shorts S01E01`–`S01E04` on the wall are `movie` cards, not episodes — #44 is doing
+its job, no hub row.** The Emby testbed cannot type them as episodes
+(`apps/hub/deploy/testbeds/README.md`: *“`Blender Shorts` is 4 Movies, not a Series … Emby types
+each `Blender Shorts S01Exx.mp4` as a Movie: `Series 0 / Season 0 / Episode 0` on this server”*),
+and #44 (`4563b02`) drops only `kind == Episode && parent_ref.is_some()`. They are inside the 54
+movies, which is why the API read has **no `episode`** at all. A title that looks like an episode
+number is a fixture-naming quirk, not a wall defect.
+
+**2. The `B` letter placeholder card is `Backyard`, an Emby old-fixture movie — not a QA-library
+item.** My R4 #45 ledger already listed them: `emby | movie | 4 | Backyard Friends, Mountain
+Crossing, Rooftop Lab, The Island — old fixture library | 0/4 poster`; the Emby bench README says
+the same from its side ("10 of the 14 Movies carry `ImageTags.Primary`"). The QA library itself is
+complete (movies 40/40, episodes 46/46, series 3/3), so the placeholder is drawn because the
+**fixture source** has no image for that film, not because art is missing from the library — the
+same answer as R4 #45. Pending one API read (release line): the `kind` of the four Blender rows,
+how many poster-less cards the wall holds (expected 4, `Backyard` being the first alphabetically),
+and `Backyard`'s `sourceId`.
 
 ## 2. R4 #47 — hold-OK opens the detail page
 
@@ -64,7 +86,8 @@ can go ahead: `steam` 4 → 6, the `all` wall 61 → 63.
 | # | screen | shot | observed |
 |---|---|---|---|
 | 4 | movie/game detail | `01-04-detail.png` | opens via hold-OK (#47); fixture card has no metadata |
-| — | home top · home scrolled · poster wall · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
+| 3 | poster wall (`all`, 61) | `02-03-wall-61.png` | `All 61`, 6 columns, ring on `Aakasamlo Oka`; one `B` placeholder card (`Backyard`, emby fixture movie); `Blender Shorts S01Exx` cards are Emby **movies** (see above) |
+| — | home top · home scrolled · series detail + episodes · podcast show · photos · music · live + EPG · games · search · settings · lock · continue-watching · top bar | pending | sweep not finished at this writing |
 
 ## 5. Still to do on this build
 
