@@ -216,6 +216,19 @@ pub mod metrics {
     pub const ROW_TITLE_SIZE_DENSE: f32 = 23.0;
     pub const CARD_W: f32 = 300.0;
     pub const CARD_ART_H: f32 = 156.0;
+
+    /// Design 12.0·12 / `media.css` `.wall`: six equal columns of `1fr` 64 apart, rows 26 apart, the
+    /// grid 22 below the heading. A wall card sizes itself from its column (`width: auto`) and its
+    /// art is a 2:3 poster of that width - so the wall cards are **not** `CARD_W` wide, while a home
+    /// row keeps the 300-wide 16:9 card of `01-home.html` whatever shape the row is.
+    pub const WALL_COLUMNS: usize = 6;
+    pub const WALL_GAP_X: f32 = 64.0;
+    pub const WALL_GAP_Y: f32 = 26.0;
+    pub const WALL_TOP: f32 = 22.0;
+    /// The title line under a wall poster: 23 px like a card title plus its 12 px top margin.
+    pub const WALL_TITLE_H: f32 = 36.0;
+    /// `aspect-ratio: 2 / 3` (`media.css .wall .art.poster`).
+    pub const POSTER_ASPECT: f32 = 1.5;
     pub const CARD_GAP: f32 = 40.0;
     pub const SCROLLER_PAD_TOP: f32 = 30.0;
     pub const SCROLLER_PAD_BOTTOM: f32 = 18.0;
@@ -223,6 +236,17 @@ pub mod metrics {
     pub const CARD_TITLE_SIZE: f32 = 23.0;
     pub const CARD_TITLE_SIZE_DENSE: f32 = 21.0;
     pub const CARD_SUB_SIZE: f32 = 19.0;
+
+    /// F-37: a home row is laid out at a height written down here rather than measured, so the
+    /// scroll offset (arithmetic on these numbers) and the drawing cannot disagree. The two text
+    /// lines get these boxes; both leave room for a line of that size.
+    pub const ROW_HEAD_H: f32 = 40.0;
+    pub const CARD_TEXT_GAP: f32 = 8.0;
+    pub const CARD_TITLE_H: f32 = 30.0;
+    pub const CARD_SUB_H: f32 = 26.0;
+    /// How far the list is inset from the top of its viewport, so the focus brackets (12 design
+    /// units outside a card) of the first row are not clipped.
+    pub const LIST_INSET_TOP: f32 = 16.0;
     pub const PROGRESS_H: f32 = 6.0;
     pub const PROGRESS_INSET: f32 = 14.0;
     pub const BADGE_SIZE: f32 = 18.0;
@@ -246,7 +270,11 @@ pub mod metrics {
     pub const KIND_SIZE: f32 = 18.0;
 
     // 屏幕边距
-    pub const SCREEN_PAD_TOP: f32 = 148.0;
+    /// The viewport height every metric is written against: `ui_scale` is the live height over this,
+/// so the shell always has `DESIGN_H` design units of height to lay out in whatever the window is.
+pub const DESIGN_H: f32 = 1080.0;
+
+pub const SCREEN_PAD_TOP: f32 = 148.0;
     /// 没有顶栏的设置页从这里开始。
     pub const SCREEN_PAD_TOP_NO_BAR: f32 = 88.0;
     pub const SCREEN_PAD_X: f32 = 88.0;

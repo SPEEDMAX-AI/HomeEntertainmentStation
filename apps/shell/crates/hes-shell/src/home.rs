@@ -620,9 +620,62 @@ impl Screen {
     }
 }
 
+/// F-37: the home list is taller than the screen - eleven rows against the three that fit - so it
+/// scrolls to keep the focused row on screen. `heights` are the row blocks top to bottom in
+/// design units, `offset` is where the list was last frame and `viewport` is what the list may
+/// use.
+///
+/// The answer moves as little as it can: a row that is already fully visible leaves the offset
+/// alone, otherwise the list moves just far enough to bring it in, and the offset never leaves
+/// `0..=(total - viewport)` - no empty band at either end. Each row is one unit here, so a row's
+/// `view all` card is inside its row and comes along with it.
+pub fn scroll_to(offset: f32, heights: &[f32], viewport: f32, focus_row: usize) -> f32 {
+    let total: f32 = heights.iter().sum();
+    let max = (total - viewport).max(0.0);
+    let mut offset = offset.clamp(0.0, max);
+    let top: f32 = heights.iter().take(focus_row).sum();
+    let Some(height) = heights.get(focus_row).copied() else {
+        return offset;
+    };
+    let bottom = top + height;
+    if top < offset {
+        offset = top;
+    }
+    if bottom > offset + viewport {
+        offset = bottom - viewport;
+    }
+    offset.clamp(0.0, max)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_home_list_scrolls_just_far_enough_to_show_the_focused_row() {
+        // Eleven rows of 300 in a 1000-tall viewport: rows 0-2 fit, 3 onwards do not.
+        let heights = vec![300.0; 11];
+        let viewport = 1000.0;
+        // First row: nothing to scroll.
+        assert_eq!(scroll_to(0.0, &heights, viewport, 0), 0.0);
+        // Rows 1 and 2 are already fully visible: the list does not budge.
+        assert_eq!(scroll_to(0.0, &heights, viewport, 1), 0.0);
+        assert_eq!(scroll_to(0.0, &heights, viewport, 2), 0.0);
+        // Row 3 (900..1200) is under the edge: the list moves by exactly 200.
+        assert_eq!(scroll_to(0.0, &heights, viewport, 3), 200.0);
+        // Mid-list (row 7: 2100..2400) it puts the row on screen and no further.
+        assert_eq!(scroll_to(0.0, &heights, viewport, 7), 1400.0);
+        // The last row (row 10: 3000..3300) bottoms the list out instead of scrolling past it.
+        assert_eq!(scroll_to(0.0, &heights, viewport, 10), 2300.0);
+        // Going back up moves only when the row is hidden above the top.
+        assert_eq!(scroll_to(1400.0, &heights, viewport, 3), 900.0);
+        assert_eq!(scroll_to(900.0, &heights, viewport, 4), 900.0);
+        // A list that fits the screen never scrolls, however deep the focus goes.
+        assert_eq!(scroll_to(0.0, &[200.0, 200.0], viewport, 1), 0.0);
+        assert_eq!(scroll_to(0.0, &[], viewport, 0), 0.0);
+        // A focus past the end leaves the list where it is rather than jumping to the bottom.
+        assert_eq!(scroll_to(500.0, &heights, viewport, 99), 500.0);
+    }
     use hes_client::{HomeRow, HomeTab, HomeWidget, ItemRef, Role, RowKind, Runnable, SourceSlot, ViewTarget};
 
     fn item(id: &str, title: &str) -> ItemRef {

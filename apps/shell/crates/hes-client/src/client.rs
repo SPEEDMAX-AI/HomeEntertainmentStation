@@ -434,7 +434,7 @@ fn encode(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, Write};
+    use std::io::{BufRead, Read, Write};
     use std::net::TcpListener;
     use std::time::Duration;
 
@@ -456,40 +456,92 @@ mod tests {
     }"#;
 
     /// A hub on localhost that answers each request from `routes`, matched by path prefix.
+    ///
+    /// It has to behave like a real HTTP peer or the suite flakes: every request - headers *and*
+    /// body - is read in full (a socket closed while the client is still writing its POST body is
+    /// what produced `os error 10054` at high `--test-threads`), reads carry a timeout so a stuck
+    /// request cannot hang the run, and a request it cannot parse is answered with a `500` that
+    /// says what went wrong instead of a silent `{}` that only shows up as a decode error.
+    /// Each call binds its own port on `127.0.0.1:0`, so tests never share one.
     fn fake_hub(routes: Vec<(&'static str, &'static str)>) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         std::thread::spawn(move || {
-            for stream in listener.incoming().take(12).flatten() {
-                let mut stream = stream;
-                let mut reader = std::io::BufReader::new(stream.try_clone().unwrap());
-                let mut request = String::new();
-                let _ = reader.read_line(&mut request);
-                let path = request.split_whitespace().nth(1).unwrap_or("").to_string();
-                let mut line = String::new();
-                loop {
-                    line.clear();
-                    if reader.read_line(&mut line).map(|size| size == 0).unwrap_or(true) {
-                        break;
+            for stream in listener.incoming().take(64) {
+                let Ok(mut stream) = stream else { continue };
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+                let (status, body) = match read_request(&mut stream) {
+                    Ok((path, _body)) => {
+                        let body = routes
+                            .iter()
+                            .find(|(prefix, _)| path.starts_with(prefix))
+                            .map(|(_, body)| *body)
+                            .unwrap_or("{}");
+                        (200, body.to_string())
                     }
-                    if line == "\r\n" || line == "\n" {
-                        break;
-                    }
-                }
-                let body = routes
-                    .iter()
-                    .find(|(prefix, _)| path.starts_with(prefix))
-                    .map(|(_, body)| *body)
-                    .unwrap_or("{}");
+                    Err(error) => (
+                        500,
+                        format!("\"fake hub could not read the request: {error}\""),
+                    ),
+                };
                 let header = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    "HTTP/1.1 {status} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    if status == 200 { "OK" } else { "Internal Server Error" },
                     body.len()
                 );
                 let _ = stream.write_all(header.as_bytes());
                 let _ = stream.write_all(body.as_bytes());
+                let _ = stream.flush();
             }
         });
         format!("http://127.0.0.1:{port}")
+    }
+
+    /// Reads one request completely: the request line, the headers, then exactly the number of body
+    /// bytes `Content-Length` announced. Any read error is returned rather than swallowed, so the
+    /// caller can answer `500` with the reason.
+    fn read_request(stream: &mut std::net::TcpStream) -> std::io::Result<(String, Vec<u8>)> {
+        let mut reader = std::io::BufReader::new(stream.try_clone()?);
+        let mut line = String::new();
+        if reader.read_line(&mut line)? == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "the connection closed before the request line",
+            ));
+        }
+        let path = line
+            .split_whitespace()
+            .nth(1)
+            .ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("no path in the request line: {line:?}"),
+                )
+            })?
+            .to_string();
+        let mut content_length = 0usize;
+        loop {
+            line.clear();
+            if reader.read_line(&mut line)? == 0 {
+                break;
+            }
+            let trimmed = line.trim_end();
+            if trimmed.is_empty() {
+                break;
+            }
+            if let Some((name, value)) = trimmed.split_once(':') {
+                if name.eq_ignore_ascii_case("content-length") {
+                    content_length = value.trim().parse().unwrap_or(0);
+                }
+            }
+        }
+        let length = content_length.min(4 * 1024 * 1024);
+        let mut body = vec![0u8; length];
+        if length > 0 {
+            reader.read_exact(&mut body)?;
+        }
+        Ok((path, body))
     }
 
     fn temp_cache() -> PathBuf {

@@ -149,6 +149,21 @@ pub fn source_error(sources: &[SourceEntry]) -> Option<(String, SourceError)> {
         .and_then(|source| source.error.clone().map(|error| (source.id.clone(), error)))
 }
 
+/// The primary button of screen 52: the hub's `error.action`, or **no button at all** when the
+/// notice carries none. A configuration error (`<name> isn't set up yet`) has no action - a retry
+/// cannot set a missing token - so the shell draws the title and body and leaves `Back` as the
+/// only way out. An empty label must never reach the screen as a blank button.
+pub fn error_button(error: &SourceError) -> Option<&str> {
+    error.action.as_deref().filter(|label| !label.trim().is_empty())
+}
+
+/// What `OK` does while screen 52 is up: `Some(source id)` = `Try again`, which sends
+/// `POST /v1/sources/<id>/refresh`; `None` = there is no button to press, so `OK` does nothing
+/// and must not close the dialog (only `Back` does that).
+pub fn confirm_retries_source(id: &str, error: &SourceError) -> Option<String> {
+    error_button(error).map(|_| id.to_string())
+}
+
 /// Whether the "Add folder" row is a real entry right now.
 ///
 /// It is an entry as soon as the hub serves the candidate list (WIRE §11); until then (404) it
@@ -383,6 +398,38 @@ mod tests {
         assert!(source_error(&[active]).is_none());
         assert!(source_error(&[healthy]).is_none());
         assert!(source_error(&[]).is_none());
+    }
+
+    #[test]
+    fn a_notice_without_an_action_has_no_button_and_ok_does_nothing() {
+        // F-33: a configuration error carries no `action`, because retrying cannot set a missing
+        // token. Its two sibling copy sets (unreachable, sign-in rejected) carry `Try again`.
+        let setup = SourceError {
+            title: "Emby isn't set up yet".to_string(),
+            body: "Add the server details to hub.toml, then restart the hub.".to_string(),
+            action: None,
+        };
+        let offline = SourceError {
+            action: Some("Try again".to_string()),
+            ..setup.clone()
+        };
+
+        assert_eq!(error_button(&setup), None, "no label, no button");
+        assert_eq!(confirm_retries_source("emby", &setup), None, "OK does nothing");
+        // A blank label is as bad as a missing one: it must not become an empty button either.
+        let blank = SourceError {
+            action: Some("   ".to_string()),
+            ..setup.clone()
+        };
+        assert_eq!(error_button(&blank), None);
+        assert_eq!(confirm_retries_source("emby", &blank), None);
+
+        assert_eq!(error_button(&offline), Some("Try again"));
+        assert_eq!(
+            confirm_retries_source("emby", &offline),
+            Some("emby".to_string()),
+            "the id is what `Try again` sends back"
+        );
     }
 
     #[test]
