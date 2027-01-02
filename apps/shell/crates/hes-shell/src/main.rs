@@ -135,6 +135,9 @@ enum Msg {
     PinSaved { ok: bool, then_enable: bool },
     /// V0.2-WIRE §7.2: `GET /v1/items/<id>` answered.
     Detail(Box<hes_client::ItemDetail>),
+    /// Designer `OK_LONG_PRESS`: the gamepad's A was held past 600 ms. The pad thread times it
+    /// itself (so the direction repeat can never leak into it) and the shell opens the detail.
+    LongOk,
     /// `Some(path)` = the wallpaper bytes are on disk; `None` = the hub has none (404), so the
     /// screen stays on the flat theme background.
     Wallpaper(Option<PathBuf>),
@@ -268,7 +271,8 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                             repeat.press(key, now_ms(origin));
                             push(&inbox, Msg::Input(Control::Nav(step)));
                         } else if key == PadKey::Confirm {
-                            push(&inbox, Msg::Input(Control::Confirm));
+                            // Designer `OK_LONG_PRESS = 600 ms`: like the keyboard's OK, the pad's A
+                            // decides on release - held past the threshold it is the detail page.
                         } else if key == PadKey::Back {
                             push(&inbox, Msg::Input(Control::Back));
                         }
@@ -278,7 +282,12 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                     repeat.release(key);
                     let hold_ms = since.elapsed().as_millis() as u32;
                     if !fired {
-                        if let Some(PadCommand::Global(command)) = keymap::pad_command(key, hold_ms) {
+                        if key == PadKey::Confirm {
+                            // Let go before the threshold: the ordinary confirm, exactly as before.
+                            push(&inbox, Msg::Input(Control::Confirm));
+                        } else if let Some(PadCommand::Global(command)) =
+                            keymap::pad_command(key, hold_ms)
+                        {
                             push(&inbox, Msg::Input(control_for(command)));
                         }
                     }
@@ -292,6 +301,15 @@ fn spawn_pad(inbox: Arc<Mutex<Vec<Msg>>>) {
                 {
                     *fired = true;
                     push(&inbox, Msg::Input(Control::Home));
+                }
+                // Designer `OK_LONG_PRESS`: A held past 600 ms opens the detail page once -
+                // the direction repeat is its own clock and never counts into this.
+                if !*fired
+                    && *key == PadKey::Confirm
+                    && since.elapsed().as_millis() >= OK_LONG_PRESS_MS
+                {
+                    *fired = true;
+                    push(&inbox, Msg::LongOk);
                 }
             }
             // V0.2-MERGE: a held direction repeats from 320 ms on, every 200 ms, until released.
@@ -878,6 +896,7 @@ impl Shell {
                     }
                 }
             }
+            Msg::LongOk => self.fire_detail(),
             Msg::Detail(detail) => {
                 self.detail_from = Some(Box::new(self.page.clone()));
                 self.detail = Some(*detail);
@@ -1852,6 +1871,13 @@ impl Shell {
     /// sounds `edge` on a card that cannot be opened - and never twice for one press.
     fn long_ok_fired(&mut self) {
         self.ok_latched = true;
+        self.fire_detail();
+    }
+
+    /// Designer `OK_LONG_PRESS`: opens the detail of the focused card, or sounds `edge` on a card
+    /// that cannot be opened. A held direction is dropped first. The keyboard reaches this
+    /// through its own OK timer, the gamepad through the pad thread's `Msg::LongOk`.
+    fn fire_detail(&mut self) {
         self.key_repeat.cancel();
         if !matches!(self.page, Page::Home | Page::PosterWall { .. }) {
             return;
