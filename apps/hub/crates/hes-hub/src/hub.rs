@@ -596,25 +596,61 @@ pub(crate) fn arc_of(hub: &Hub) -> Option<Arc<Hub>> {
     hub.self_ref.upgrade()
 }
 
-/// 解 plan 失败 → `ApiError`。**有规范文案的失败**把 `title` / `body` 分开带上（QA F-39），
-/// `message` 与设备步骤失败那条一样 = `"{title} {body}"`（拼好的整句，日志与老壳读它）。
-/// 现在只有「这个格式放不了」那一条走这里（`FAILURE-COPY`：`Can’t play this file` ·
-/// `<条目名> uses a format this box can’t play.`，照片也走这一句）；其余（未知 `offerId`、会话
-/// 冲突、设备不可达等）只给 `code` + `message`。
+/// 解 plan 失败 → `ApiError`。**有规范文案的失败**把 `title` / `body` 分开带上
+/// （QA F-39），`message` 与设备步骤失败那条一样 = `"{title} {body}"`（拼好的整句，日志与老壳
+/// 读它）。
+///
+/// 走 `FAILURE-COPY.md` 固定句子的三条（R4 #75 把后两条接上）：
+/// - `unsupported-format`：`Can’t play this file` · `<item> uses a format this box can’t play.`
+///   （第 16 行，照片也走这一句）；
+/// - `missing-core`：`<game> can’t start` · `This platform needs an emulator core the hub doesn’t
+///   have yet.`（第 17 行 / note 14）；
+/// - `missing-bios`：`<game> can’t start` · `This game needs a BIOS file the hub doesn’t have
+///   yet.`（第 18 行 / note 14）。
+///
+/// 其余（未知 `offerId`、会话冲突、设备不可达等）只给 `code` + `message`。
 fn api_error(error: ActionError, item_title: &str) -> hes_http::ApiError {
-    if let ActionError::NotPlayable {
-        reason_code: "unsupported-format",
-        ..
-    } = &error
-    {
-        let item = item_title.trim();
-        let item = if item.is_empty() { "This item" } else { item };
-        let title = "Can\u{2019}t play this file".to_owned();
-        let body = format!("{item} uses a format this box can\u{2019}t play.");
+    // 稳定的 reason 词（`unsupported-format` / `missing-core` / `missing-bios`）决定有没有固定
+    // 文案；`NotRunnable` 的那两个状态走自己的 `reason_code()`。
+    let reason_code = match &error {
+        ActionError::NotPlayable { reason_code, .. } => Some(*reason_code),
+        ActionError::NotRunnable(state) => state.reason_code(),
+        _ => None,
+    };
+    let copy = match reason_code {
+        Some("unsupported-format") => {
+            let item = item_title.trim();
+            let item = if item.is_empty() { "This item" } else { item };
+            Some((
+                "Can\u{2019}t play this file".to_owned(),
+                format!("{item} uses a format this box can\u{2019}t play."),
+            ))
+        }
+        Some("missing-core") => Some((
+            format!("{} can\u{2019}t start", game_name(item_title)),
+            "This platform needs an emulator core the hub doesn\u{2019}t have yet.".to_owned(),
+        )),
+        Some("missing-bios") => Some((
+            format!("{} can\u{2019}t start", game_name(item_title)),
+            "This game needs a BIOS file the hub doesn\u{2019}t have yet.".to_owned(),
+        )),
+        _ => None,
+    };
+    if let Some((title, body)) = copy {
         return hes_http::ApiError::new(error.code().to_wire(), format!("{title} {body}"))
             .with_copy(title, body);
     }
     hes_http::ApiError::new(error.code().to_wire(), error.to_string())
+}
+
+/// `<game name> can’t start` 里的名字：条目没名字时退成 `This game`，不出半截话。
+fn game_name(item_title: &str) -> &str {
+    let title = item_title.trim();
+    if title.is_empty() {
+        "This game"
+    } else {
+        title
+    }
 }
 
 impl HubApi for Hub {
@@ -2345,14 +2381,67 @@ mod error_copy_tests {
         let conflict = api_error(ActionError::SessionConflict, "Sintel");
         assert_eq!(conflict.code, ErrorCode::SessionConflict);
         assert!(conflict.title.is_none() && conflict.body.is_none());
+
+        // R4 #75（`FAILURE-COPY.md` 第 17/18 行与 note 14）：缺核心 / 缺 BIOS 两句共用标题
+        // `<游戏名> can’t start`，正文各一句；两者在编目阶段就在卡上标了角标，对话框只解释
+        // 为什么起不来，不写装什么。
         let missing_core = api_error(
             ActionError::NotPlayable {
                 reason_code: "missing-core",
-                reason: "缺核心".to_owned(),
+                reason: "no emulator core is set for this platform".to_owned(),
             },
             "Sonic",
         );
-        assert!(missing_core.title.is_none() && missing_core.body.is_none());
+        assert_eq!(missing_core.code, ErrorCode::NotPlayable);
+        assert_eq!(missing_core.title.as_deref(), Some("Sonic can\u{2019}t start"));
+        assert_eq!(
+            missing_core.body.as_deref(),
+            Some("This platform needs an emulator core the hub doesn\u{2019}t have yet.")
+        );
+        assert_eq!(
+            missing_core.message,
+            "Sonic can\u{2019}t start This platform needs an emulator core the hub doesn\u{2019}t have yet."
+        );
+        let missing_bios =
+            api_error(ActionError::NotRunnable(hes_core::RunnableState::MissingBios), "Chrono");
+        assert_eq!(missing_bios.code, ErrorCode::NotPlayable);
+        assert_eq!(missing_bios.title.as_deref(), Some("Chrono can\u{2019}t start"));
+        assert_eq!(
+            missing_bios.body.as_deref(),
+            Some("This game needs a BIOS file the hub doesn\u{2019}t have yet.")
+        );
+        assert_eq!(
+            missing_bios.message,
+            format!(
+                "{} {}",
+                missing_bios.title.as_deref().unwrap(),
+                missing_bios.body.as_deref().unwrap()
+            ),
+            "the message is the joined pair, exactly like unsupported-format"
+        );
+        // `NotRunnable` 的缺核心也走同一句（`solve_game` 先看 runnable）。
+        let runnable_core =
+            api_error(ActionError::NotRunnable(hes_core::RunnableState::MissingCore), "Sonic");
+        assert_eq!(runnable_core.title.as_deref(), Some("Sonic can\u{2019}t start"));
+        assert_eq!(
+            runnable_core.body.as_deref(),
+            Some("This platform needs an emulator core the hub doesn\u{2019}t have yet.")
+        );
+        // 没名字的游戏不出半截话。
+        let unnamed =
+            api_error(ActionError::NotRunnable(hes_core::RunnableState::MissingCore), "  ");
+        assert_eq!(unnamed.title.as_deref(), Some("This game can\u{2019}t start"));
+        // 同一个 `NotRunnable` 的其余状态（离线）：仍然只给 code + message。
+        let offline = api_error(ActionError::NotRunnable(hes_core::RunnableState::Offline), "Sonic");
+        assert!(offline.title.is_none() && offline.body.is_none());
+
+        // 三对固定文案都是英文的（管理者 2027-01-03 的裁定，R4 #63/#70/#75）。
+        for error in [&missing_core, &missing_bios, &runnable_core, &unnamed] {
+            let cjk = |text: &str| text.chars().any(|ch| ('\u{4e00}'..='\u{9fff}').contains(&ch));
+            assert!(!cjk(&error.message), "English only: {}", error.message);
+            assert!(!cjk(error.title.as_deref().unwrap_or_default()));
+            assert!(!cjk(error.body.as_deref().unwrap_or_default()));
+        }
     }
 
     #[test]
@@ -2415,6 +2504,98 @@ mod error_copy_tests {
         .expect_err("an unknown version is refused");
         assert_eq!(err.code, ErrorCode::InvalidArgument);
         assert!(err.title.is_none() && err.body.is_none());
+    }
+
+    /// R4 #75：一个缺核心 / 缺 BIOS 的复古游戏，409 体里带的就是 `FAILURE-COPY.md` 的那对
+    /// 句子（标题 + 正文），`message` 是拼好的整句；两个状态在编目阶段就查过（卡上已经有角标），
+    /// 所以这里只有“为什么起不来”，不写装什么。
+    #[test]
+    fn a_game_without_its_core_or_bios_answers_with_title_and_body() {
+        use crate::config::HubConfig;
+
+        let dir = std::env::temp_dir().join(format!("hes-hub-missing-core-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let config = HubConfig {
+            data_dir: dir,
+            mpv: std::path::PathBuf::from("hes-test-no-such-mpv"),
+            ..HubConfig::default()
+        };
+        let store = hes_store::Store::open(config.db_path()).unwrap();
+        let registry =
+            hes_connector_api::ConnectorRegistry::new(hes_connectors::builtin_connectors());
+        let hub = Hub::open(config, store, registry, Arc::new(crate::bus::Bus::new())).unwrap();
+
+        let retro_game = |key: &str, title: &str, runnable: hes_core::RunnableState| {
+            let mut candidate = ItemCandidate::new(key, ItemKind::Game, title);
+            candidate.game = Some(hes_core::GameInfo {
+                platform: "nes".to_owned(),
+                runnable,
+                related_ids: Vec::new(),
+                last_played_at: None,
+            });
+            candidate
+        };
+        hub.writer()
+            .apply_scan(
+                ConnectorId::new("retro"),
+                SourceId::new("roms"),
+                vec![
+                    retro_game("retro:nes:sonic", "Sonic", hes_core::RunnableState::MissingCore),
+                    retro_game(
+                        "retro:nes:chrono",
+                        "Chrono Trigger",
+                        hes_core::RunnableState::MissingBios,
+                    ),
+                ],
+            )
+            .unwrap();
+        let library = hub.reader().items_for_home(hub.profile()).unwrap();
+        let id_of = |title: &str| {
+            library
+                .iter()
+                .find(|entry| entry.item.title == title)
+                .expect("the game")
+                .item_id
+                .clone()
+        };
+
+        let core = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id: id_of("Sonic"), action: None, offer_id: None },
+        )
+        .expect_err("no emulator core -> no plan");
+        assert_eq!(core.code, ErrorCode::NotPlayable);
+        assert_eq!(core.title.as_deref(), Some("Sonic can\u{2019}t start"));
+        assert_eq!(
+            core.body.as_deref(),
+            Some("This platform needs an emulator core the hub doesn\u{2019}t have yet.")
+        );
+        assert_eq!(
+            core.message,
+            "Sonic can\u{2019}t start This platform needs an emulator core the hub doesn\u{2019}t have yet."
+        );
+
+        let bios = HubApi::action_plan(
+            hub.as_ref(),
+            ActionRequest { item_id: id_of("Chrono Trigger"), action: None, offer_id: None },
+        )
+        .expect_err("no BIOS file -> no plan");
+        assert_eq!(bios.code, ErrorCode::NotPlayable);
+        assert_eq!(bios.title.as_deref(), Some("Chrono Trigger can\u{2019}t start"));
+        assert_eq!(
+            bios.body.as_deref(),
+            Some("This game needs a BIOS file the hub doesn\u{2019}t have yet.")
+        );
+        assert_eq!(
+            bios.message,
+            format!(
+                "{} {}",
+                bios.title.as_deref().unwrap(),
+                bios.body.as_deref().unwrap()
+            ),
+            "the message is the joined pair, exactly like a failed device step"
+        );
     }
 }
 
