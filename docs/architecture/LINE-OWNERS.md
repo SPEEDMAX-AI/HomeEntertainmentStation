@@ -21,7 +21,7 @@
 | **设计线 · Design** | `ksQQ9QA-1frrTDKKVDOq68NMVJLOACHmhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/mocks/**`（含 `FAILURE-COPY.md` 的文案定稿） |
 | **产品线 · Product** | `ksQQ0JdI47ftT-Cx1whc5RBoPZLOAA3XqJIBxBAc6Q7F8UVKa4Erl9gUrc9N` | `docs/product/**`（PRD / CONTRACT / domain 研究） |
 | **统筹 · Manager** | `ksQQeCNNrsTASkSKJLQaQsL7xpLOAApM8JIBxBAc6Q7F8UVKa4Erl9gUrc9N` | 派活、路标、`AGENTS.md` 本身；**线程改名也由它**（架构线登记） |
-| **IPTV 线 · IPTV dev**（fork，**无目录**） | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAITBIZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `shell 线 · Shell owner`（`ksQQxWjE…nJ`，旧名 `IPTV gpui dev`） fork 出来的工作线程**（自带 worktree / 对话副本）。**现在不持有任何目录，不自行开工——等 owner 发话**；所有权若变，由 owner 另行指派。 |
+| **IPTV 线 · IPTV dev**（fork，**无目录**） | `ksQQxWjE1LgtTbyfkme77-6G6ZLOAITBIZIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `shell 线 · Shell owner`（`ksQQxWjE…nJ`，旧名 `IPTV gpui dev`） fork 出来的工作线程**（自带 worktree / 对话副本）。**2027-01-02 起：被激活做一项临时窄任务——只做验证，不写代码、不拿目录所有权：在它自己的 dev 容器里做 F-37 与 W3/W4 的 `viewAll` 重测，证据（页面标识 + build sha，否则记 `unproven`）交给 QA 发版线。** `apps/shell/**` 仍归 shell 线。 |
 | **连接器线 · Connector dev**（fork，**无目录**） | `ksQQdoRxF2c0Qrepz7QejCuM35LOAIThhpIBxBAc6Q7F8UVKa4Erl9gUrc9N` | **从 `连接器线 · Connectors`（`ksQQdoRx…jJ`） fork 出来的工作线程**。同上：**现在不持有目录，等 owner 发话**。 |
 
 - 桌面/原型线（`apps/desktop/**` 非 `vm/` 部分、`apps/web-launcher-mock/**`）**目前未登记 owner 线程**；要派活先问统筹。
