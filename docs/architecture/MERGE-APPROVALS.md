@@ -164,6 +164,8 @@
 
 **stage 0 的基础（管理者 2027-01-02）**：照 `apps/web-launcher-mock` 那套来——现有 React 19 + Vite 7 应用（`vite.config.js`、`src/components/{Dock,Toolbar,LauncherCards,Overlays}.jsx`、`src/data/launcher.js` 作 fixture 模型、`src/hooks/useClock.js` 的时钟、以及 `mock.css` 已经 `@import` 的 `design-system/speed.css`）；**只借技术栈与组件拆法的模式，不借观感**（那是旧的 Speed TV launcher 概念，帧还是自己的 Station 样子）。**`apps/web-launcher-mock/**` 只读**——它归桌面/原型线，worker 需要改那边就报管理者转派，不要自己动。**我守门时把「`apps/web-launcher-mock` 无 diff」与「`apps/shell` / `apps/hub` 无 diff」同等看待**。stage 0 验收不变：`01-home` 导出逐像素一致。
 
+**扇出提前（管理者 2027-01-02）**：不等 stage 0、现在就开 14 个 worker，但**两阶段**——**Phase A（无依赖）**：每个 worker 读自己那 4–6 帧 + CSS，只写**数据 fixture** 并报一份**组件需求清单**（组件、props、变体、九个命名组件盖不住的东西），**不写组件代码**；设计线汇总 14 份清单、把并集折进 stage-0 的组件 API 再冻结——**API 由单一作者定，不是 14 个 worker 改共享文件**。**Phase B**：等设计线公开冻结的 API + fixture 格式 + 导出/对比命令 + stage-0 sha 之后，worker 才照它移植，每帧像素差 0，一批一个 commit 在 `design/mocks-react/<batch>`。冻结后**每个共享文件一个作者**；要能力就报设计线，改一次、推上去，受影响的 worker rebase。**守门不变**：stage 0 先给我，之后设计线每批集成后一笔一个 sha；判据照旧（只 `docs/product/mocks/**`、`apps/web-launcher-mock` 无 diff、无 `node_modules`、PNG 像素复现）。**会先看到 14 个子线程，才看到 stage-0 的 sha**——正常。
+
 **留意**：这次重构**不会自动解锁 B/C/D/E**——B（进度条不用红）、C（开放列表行）、D（字号下限与删掉 `.screen.dense`）、E（token 与锁屏 102 的红色 `!`）要等组件集在之后落上去，**在那之前它们的 v0.3 归属不变**（见 R4 #19/#20）。
 
 
