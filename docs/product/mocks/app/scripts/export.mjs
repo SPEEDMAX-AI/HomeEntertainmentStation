@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readPng, comparePng } from './png.mjs';
@@ -27,6 +27,30 @@ const frames = framesFromArgs(process.argv.slice(2));
 const missing = frames.filter((id) => !ported.includes(id));
 if (missing.length) fail(`no fixture src/fixtures/<frame>.js for: ${missing.join(', ')}\nPorted frames: ${ported.join(', ')}`);
 if (!frames.length) frames.push(...ported);
+
+// A fixture that names a view nothing in views/ registers renders an empty
+// frame - a whole-canvas diff that reads like a component regression. Say what it
+// is before spending a render on it (API §9: a view registers by file name, and
+// a <Name>View.jsx file also answers to <name>).
+const viewProblems = frames.map((frame) => [frame, viewOf(frame)]).filter(([, view]) => view && !viewNames().includes(view));
+if (viewProblems.length) {
+  fail(
+    viewProblems.map(([frame, view]) => `${frame} names view '${view}', which no file in src/views registers`).join('\n') +
+      `\nRegistered views: ${viewNames().join(', ')}`,
+  );
+}
+
+function viewOf(frame) {
+  const source = readFileSync(join(fixtureDir, `${frame}.js`), 'utf8');
+  return (source.match(/^\s*view:\s*['"]([^'"]+)['"]/m) ?? [])[1];
+}
+
+function viewNames() {
+  const files = readdirSync(join(app, 'src', 'views')).filter((name) => name.endsWith('.jsx'));
+  return files
+    .map((name) => name.slice(0, -4))
+    .flatMap((file) => (file.endsWith('View') && file.length > 4 ? [file, file.slice(0, -4).charAt(0).toLowerCase() + file.slice(1, -4)] : [file]));
+}
 
 // `--frame a b c`, `--frame a --frame b` and a bare list name the same frames:
 // every argument that is not an option is a frame id.
