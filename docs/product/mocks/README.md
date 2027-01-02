@@ -2,6 +2,8 @@
 
 1920×1080 frames for a 10-foot remote UI. Open `index.html` in a browser for the gallery, or any screen file on its own. Screenshots of each frame sit next to it as `.png`.
 
+A frame file is a fixed 1920×1080 canvas (`html, body` are 1920px wide with `overflow: hidden`), so a browser window smaller than the TV shows only the top-left slice and cuts the bottom strip — the screen name — off. The gallery's `实时 HTML` links therefore open `viewer.html?f=<frame>.html`, which loads the frame in an iframe and scales it to fit the window; the frame files themselves are untouched, which is what keeps the 1920×1080 PNG renders identical. Opening a frame file directly is still fine at 1920×1080 or with the browser zoomed out to ≤ 67 %.
+
 The strip along the bottom edge of each frame is a review annotation, not UI, and the light pill tags (`Focus`, `Plugin tab`, …) are spec marks; both are drawn from design-system tokens, not from a colour of their own.
 
 ## Visual layer: the Speed Design System
