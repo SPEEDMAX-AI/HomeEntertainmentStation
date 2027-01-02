@@ -2439,9 +2439,21 @@ impl Shell {
         if let Some(year) = item.meta.as_ref().and_then(|meta| meta.year) {
             parts.push(year.to_string());
         }
-        parts.push(kind_label(&item.kind));
-        if !detail.seasons.is_empty() {
-            parts.push(format!("{} seasons", detail.seasons.len()));
+        parts.push(hes_shell::detail::kind_label(&item.kind));
+        // R4 #60 (manager's ruling): the count is the noun of the item's own kind and the number
+        // of things under it - `10 photos`, not `1 seasons`. `detail.seasons.len()` is the number
+        // of groups (always 1 for a photo album or a podcast show), so the children are counted
+        // across them; only a series counts its groups, because its groups are its seasons.
+        let children: Vec<String> = detail
+            .seasons
+            .iter()
+            .flat_map(|season| season.episodes.iter())
+            .map(|episode| episode.kind.clone())
+            .collect();
+        if let Some(count) =
+            hes_shell::detail::children_count(&item.kind, detail.seasons.len(), &children)
+        {
+            parts.push(count);
         }
         // R4 #37: the genres the library carries, joined the way the mock joins them
         // (`Drama, Horror`) and appended after the season count. A blank tag adds nothing, so a
@@ -5988,16 +6000,10 @@ fn clock(ms: u64) -> String {
 
 /// The `Movie` / `Series` / `Game` label under a title - the search result, and the detail
 /// page's meta line (mocks README, confirmed by product #9; the review asked for the mock's
-/// capitalised `Series` on the detail page).
+/// capitalised `Series` on the detail page). R4 #60: the words moved to `hes_shell::detail` and
+/// now cover every kind the shell can be handed, title case.
 fn kind_label(kind: &str) -> String {
-    match kind {
-        "movie" => "Movie".to_string(),
-        "series" => "Series".to_string(),
-        "episode" => "Episode".to_string(),
-        "video" => "Video".to_string(),
-        "game" => "Game".to_string(),
-        other => other.to_string(),
-    }
+    hes_shell::detail::kind_label(kind)
 }
 
 /// The design system's one logo sample, embedded (`include_bytes!`) so no second copy of the

@@ -6,6 +6,7 @@
 //! scans a folder or decides playability (HUB-RUNTIME §5).
 
 pub mod appearance;
+pub mod detail;
 pub mod failure;
 pub mod focus;
 pub mod hold;
