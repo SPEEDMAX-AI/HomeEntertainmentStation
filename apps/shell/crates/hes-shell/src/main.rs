@@ -2405,6 +2405,11 @@ impl Shell {
             );
         let mut column = div()
             .flex_1()
+            // R4 #62: a `flex_1` child of a row has `min-width: auto` - a long title (the
+            // `Dune Part Three (Original Motion Picture Soundtrack)` detail) made the column wider
+            // than the screen and dragged the rows below it off the right edge with it. The
+            // column may shrink to what the screen has, and its text is bounded by it.
+            .min_w(px(0.0))
             .flex()
             .flex_col()
             .gap(u.px(metrics::DETAIL_COLUMN_GAP))
@@ -2475,13 +2480,18 @@ impl Shell {
         }
         let line = if parts.len() > 1 { parts.join(" · ") } else { line };
         column = column.child(
+            // R4 #62: the title wraps inside the column (`media.css .detail-title` carries no
+            // clamp and no max-width - the mock's grid column bounds it), so `w_full` makes the
+            // box the column's width instead of a single line running past the screen edge.
             div()
+                .w_full()
                 .text_size(u.px(metrics::PAGE_TITLE_SIZE))
                 .font_weight(FontWeight::BOLD)
                 .child(item.title.clone()),
         );
         column = column.child(
             div()
+                .w_full()
                 .text_size(u.px(metrics::CARD_SUB_SIZE))
                 // P0-2 (visual design review): this line has to stay readable - the review
                 // asked for the full hint at `#9A9E9B` or lighter. `text_muted` is `#7E827F`
@@ -4234,6 +4244,12 @@ impl Shell {
         };
         let mut column = div()
             .flex_1()
+            // R4 #62: same `min-width: auto` trap as the detail column - a child label wider than
+            // the plate pushed the whole page past the frame instead of staying on its row. And
+            // `w_full`: the page column sits in a `flex_col`, where `flex_1` only grows the height
+            // and the plates came out as wide as their widest label.
+            .w_full()
+            .min_w(px(0.0))
             .flex()
             .flex_col()
             .min_h(px(0.0))
@@ -4241,6 +4257,7 @@ impl Shell {
             .px(u.px(metrics::SCREEN_PAD_X))
             .child(
                 div()
+                    .w_full()
                     .text_size(u.px(metrics::CARD_TITLE_SIZE * 1.6))
                     .font_weight(FontWeight::BOLD)
                     .child(title),
@@ -4256,6 +4273,7 @@ impl Shell {
             let focused = index == focus;
             let mut row = div()
                 .flex()
+                .w_full()
                 .items_center()
                 .justify_between()
                 .px(u.px(18.0))
@@ -4264,13 +4282,22 @@ impl Shell {
                 .bg(rgb(tokens.surface))
                 .when(entry.dimmed, |el| el.opacity(0.45))
                 .child(
+                    // R4 #62: a child row is one line - the label gets the width the row has left
+                    // after its meta and ends in an ellipsis (`03 - Bathing Boxes. Brighton
+                    // Vic.Aust` used to run off the plate and onto the wallpaper), the meta keeps
+                    // its own width on the right.
                     div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
                         .text_size(u.px(metrics::CARD_TITLE_SIZE))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(entry.label.clone()),
                 )
                 .children(entry.subtitle.clone().map(|subtitle| {
                     div()
+                        .flex_none()
+                        .ml(u.px(16.0))
                         .text_size(u.px(metrics::CARD_SUB_SIZE))
                         .text_color(rgb(tokens.text_muted))
                         .child(subtitle)
