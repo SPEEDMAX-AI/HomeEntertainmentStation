@@ -1,0 +1,3 @@
+2027-01-02T01:52:22+00:00 archlinux hes-hub[21781]: 2027-01-02T01:52:22.710708Z  WARN %message source=android-tv:tv-avd connector=android-tv:tv-avd
+2027-01-02T01:58:13+00:00 archlinux hes-hub[21781]: 2027-01-02T01:58:13.541597Z  INFO playback started session=ses_737d58dbc892 item=68c26965-7e8b-4fb5-9e6f-f4a103c207bf pid=22446 socket=/run/user/1000/hes/mpv-ses_737d58dbc892.sock
+2027-01-02T01:58:42+00:00 archlinux hes-hub[21781]: 2027-01-02T01:58:42.574128Z  INFO source refreshed source=android-tv:tv-avd inserted=0 updated=11 rebound=0 removed=0 kept_existing=0

@@ -1,0 +1,188 @@
+[New LWP 22449 (id 2)]
+[New LWP 22448 (id 3)]
+[New LWP 22447 (id 4)]
+[New LWP 21792 (id 5)]
+[New LWP 21791 (id 6)]
+[New LWP 21790 (id 7)]
+[New LWP 21789 (id 8)]
+[New LWP 21788 (id 9)]
+[New LWP 21787 (id 10)]
+[New LWP 21786 (id 11)]
+[New LWP 21785 (id 12)]
+[New LWP 21784 (id 13)]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/libthread_db.so.1".
+[Switching to thread 1 (Thread 0x7f46eb25cd80 (LWP 21781))]
+0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+
+Thread 13 (Thread 0x7f46eafff6c0 (LWP 21784) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0dff89 in <tokio::runtime::scheduler::multi_thread::park::Inner>::park_condvar ()
+#3  0x000055ff7a0d6a69 in <tokio::runtime::scheduler::multi_thread::worker::Context>::park_internal ()
+#4  0x000055ff7a0d2faa in <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()> ()
+#5  0x000055ff7a0c80ab in tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()> ()
+#6  0x000055ff7a0d72bd in tokio::runtime::scheduler::multi_thread::worker::run ()
+#7  0x000055ff7a0e440b in <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll ()
+#8  0x000055ff7a0d91c5 in <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#9  0x000055ff7a0bdef1 in <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#10 0x000055ff7a0e3971 in <tokio::runtime::blocking::pool::Inner>::run ()
+#11 0x000055ff7a0e70c1 in std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()> ()
+
+Thread 12 (Thread 0x7f46eadfe6c0 (LWP 21785) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0dff89 in <tokio::runtime::scheduler::multi_thread::park::Inner>::park_condvar ()
+#3  0x000055ff7a0d6a69 in <tokio::runtime::scheduler::multi_thread::worker::Context>::park_internal ()
+#4  0x000055ff7a0d2faa in <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()> ()
+#5  0x000055ff7a0c80ab in tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()> ()
+#6  0x000055ff7a0d72bd in tokio::runtime::scheduler::multi_thread::worker::run ()
+#7  0x000055ff7a0e440b in <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll ()
+#8  0x000055ff7a0d91c5 in <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#9  0x000055ff7a0bdef1 in <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#10 0x000055ff7a0e3971 in <tokio::runtime::blocking::pool::Inner>::run ()
+#11 0x000055ff7a0e70c1 in std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()> ()
+
+Thread 11 (Thread 0x7f46eabfd6c0 (LWP 21786) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0dff89 in <tokio::runtime::scheduler::multi_thread::park::Inner>::park_condvar ()
+#3  0x000055ff7a0d6a69 in <tokio::runtime::scheduler::multi_thread::worker::Context>::park_internal ()
+#4  0x000055ff7a0d2faa in <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()> ()
+#5  0x000055ff7a0c80ab in tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()> ()
+#6  0x000055ff7a0d72bd in tokio::runtime::scheduler::multi_thread::worker::run ()
+#7  0x000055ff7a0e440b in <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll ()
+#8  0x000055ff7a0d91c5 in <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#9  0x000055ff7a0bdef1 in <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#10 0x000055ff7a0e3971 in <tokio::runtime::blocking::pool::Inner>::run ()
+#11 0x000055ff7a0e70c1 in std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()> ()
+
+Thread 10 (Thread 0x7f46ea9fc6c0 (LWP 21787) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0dff89 in <tokio::runtime::scheduler::multi_thread::park::Inner>::park_condvar ()
+#3  0x000055ff7a0d6a69 in <tokio::runtime::scheduler::multi_thread::worker::Context>::park_internal ()
+#4  0x000055ff7a0d2faa in <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()> ()
+#5  0x000055ff7a0c80ab in tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()> ()
+#6  0x000055ff7a0d72bd in tokio::runtime::scheduler::multi_thread::worker::run ()
+#7  0x000055ff7a0e440b in <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll ()
+#8  0x000055ff7a0d91c5 in <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#9  0x000055ff7a0bdef1 in <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#10 0x000055ff7a0e3971 in <tokio::runtime::blocking::pool::Inner>::run ()
+#11 0x000055ff7a0e70c1 in std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()> ()
+
+Thread 9 (Thread 0x7f46ea7fb6c0 (LWP 21788) "hes-hub"):
+#0  0x00007f46eb0a0ad2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007f46eb122e97 in connect () from /usr/lib/libc.so.6
+#2  0x000055ff79e84097 in <std::os::unix::net::stream::UnixStream>::connect::<&std::path::Path> ()
+#3  0x000055ff79e7fd61 in <hes_media::mpv::MpvConnection>::connect ()
+#4  0x000055ff79a928ec in hes_hub::executor::unix::player_tracks ()
+#5  0x000055ff79b5ebfd in <hes_hub::hub::Hub>::session_summary ()
+#6  0x000055ff79a81e0e in <alloc::vec::Vec<hes_proto::SessionSummary> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<hes_proto::SessionSummary, core::iter::adapters::map::Map<core::slice::iter::Iter<hes_actions::session::Session>, <hes_hub::hub::Hub as hes_http::HubApi>::sessions::{closure#0}>>>::from_iter ()
+#7  0x000055ff79b6fed3 in <hes_hub::hub::Hub as hes_http::HubApi>::sessions ()
+#8  0x000055ff79ca2d71 in <hes_http::sessions as axum::handler::Handler<(axum_core::extract::private::ViaParts, axum::extract::state::State<hes_http::AppState>), hes_http::AppState>>::call::{closure#0} ()
+#9  0x000055ff79d0be61 in <futures_util::future::future::map::Map<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>, fn(http::response::Response<axum_core::body::Body>) -> core::result::Result<http::response::Response<axum_core::body::Body>, !>> as core::future::future::Future>::poll ()
+#10 0x000055ff79cd1b60 in <axum::util::MapIntoResponseFuture<axum::handler::future::IntoServiceFuture<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>>> as core::future::future::Future>::poll ()
+#11 0x000055ff79b58b79 in <hyper_util::service::oneshot::Oneshot<tower::util::map_request::MapRequest<axum::routing::Router, axum::serve::handle_connection<tokio::net::tcp::listener::TcpListener, axum::routing::Router, axum::routing::Router>::{closure#0}::{closure#2}>, http::request::Request<hyper::body::incoming::Incoming>> as core::future::future::Future>::poll ()
+
+Thread 8 (Thread 0x7f46ea5fa6c0 (LWP 21789) "hes-hub"):
+#0  0x00007f46eb0a0ad2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007f46eb122e97 in connect () from /usr/lib/libc.so.6
+#2  0x000055ff79e84097 in <std::os::unix::net::stream::UnixStream>::connect::<&std::path::Path> ()
+#3  0x000055ff79e7fd61 in <hes_media::mpv::MpvConnection>::connect ()
+#4  0x000055ff79a928ec in hes_hub::executor::unix::player_tracks ()
+#5  0x000055ff79b5ebfd in <hes_hub::hub::Hub>::session_summary ()
+#6  0x000055ff79a81e0e in <alloc::vec::Vec<hes_proto::SessionSummary> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<hes_proto::SessionSummary, core::iter::adapters::map::Map<core::slice::iter::Iter<hes_actions::session::Session>, <hes_hub::hub::Hub as hes_http::HubApi>::sessions::{closure#0}>>>::from_iter ()
+#7  0x000055ff79b6fed3 in <hes_hub::hub::Hub as hes_http::HubApi>::sessions ()
+#8  0x000055ff79ca2d71 in <hes_http::sessions as axum::handler::Handler<(axum_core::extract::private::ViaParts, axum::extract::state::State<hes_http::AppState>), hes_http::AppState>>::call::{closure#0} ()
+#9  0x000055ff79d0be61 in <futures_util::future::future::map::Map<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>, fn(http::response::Response<axum_core::body::Body>) -> core::result::Result<http::response::Response<axum_core::body::Body>, !>> as core::future::future::Future>::poll ()
+#10 0x000055ff79cd1b60 in <axum::util::MapIntoResponseFuture<axum::handler::future::IntoServiceFuture<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>>> as core::future::future::Future>::poll ()
+#11 0x000055ff79b58b79 in <hyper_util::service::oneshot::Oneshot<tower::util::map_request::MapRequest<axum::routing::Router, axum::serve::handle_connection<tokio::net::tcp::listener::TcpListener, axum::routing::Router, axum::routing::Router>::{closure#0}::{closure#2}>, http::request::Request<hyper::body::incoming::Incoming>> as core::future::future::Future>::poll ()
+
+Thread 7 (Thread 0x7f46ea3f96c0 (LWP 21790) "hes-hub"):
+#0  0x00007f46eb0a0ad2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007f46eb122e97 in connect () from /usr/lib/libc.so.6
+#2  0x000055ff79e84097 in <std::os::unix::net::stream::UnixStream>::connect::<&std::path::Path> ()
+#3  0x000055ff79e7fd61 in <hes_media::mpv::MpvConnection>::connect ()
+#4  0x000055ff79a928ec in hes_hub::executor::unix::player_tracks ()
+#5  0x000055ff79b5ebfd in <hes_hub::hub::Hub>::session_summary ()
+#6  0x000055ff79a81e0e in <alloc::vec::Vec<hes_proto::SessionSummary> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<hes_proto::SessionSummary, core::iter::adapters::map::Map<core::slice::iter::Iter<hes_actions::session::Session>, <hes_hub::hub::Hub as hes_http::HubApi>::sessions::{closure#0}>>>::from_iter ()
+#7  0x000055ff79b6fed3 in <hes_hub::hub::Hub as hes_http::HubApi>::sessions ()
+#8  0x000055ff79ca2d71 in <hes_http::sessions as axum::handler::Handler<(axum_core::extract::private::ViaParts, axum::extract::state::State<hes_http::AppState>), hes_http::AppState>>::call::{closure#0} ()
+#9  0x000055ff79d0be61 in <futures_util::future::future::map::Map<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>, fn(http::response::Response<axum_core::body::Body>) -> core::result::Result<http::response::Response<axum_core::body::Body>, !>> as core::future::future::Future>::poll ()
+#10 0x000055ff79cd1b60 in <axum::util::MapIntoResponseFuture<axum::handler::future::IntoServiceFuture<core::pin::Pin<alloc::boxed::Box<dyn core::future::future::Future<Output = http::response::Response<axum_core::body::Body>> + core::marker::Send>>>> as core::future::future::Future>::poll ()
+#11 0x000055ff79b58b79 in <hyper_util::service::oneshot::Oneshot<tower::util::map_request::MapRequest<axum::routing::Router, axum::serve::handle_connection<tokio::net::tcp::listener::TcpListener, axum::routing::Router, axum::routing::Router>::{closure#0}::{closure#2}>, http::request::Request<hyper::body::incoming::Incoming>> as core::future::future::Future>::poll ()
+
+Thread 6 (Thread 0x7f46ea1f86c0 (LWP 21791) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0dff89 in <tokio::runtime::scheduler::multi_thread::park::Inner>::park_condvar ()
+#3  0x000055ff7a0d6a69 in <tokio::runtime::scheduler::multi_thread::worker::Context>::park_internal ()
+#4  0x000055ff7a0d2faa in <tokio::runtime::context::scoped::Scoped<tokio::runtime::scheduler::Context>>::set::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}::{closure#0}, ()> ()
+#5  0x000055ff7a0c80ab in tokio::runtime::context::runtime::enter_runtime::<tokio::runtime::scheduler::multi_thread::worker::run::{closure#0}, ()> ()
+#6  0x000055ff7a0d72bd in tokio::runtime::scheduler::multi_thread::worker::run ()
+#7  0x000055ff7a0e440b in <tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}> as core::future::future::Future>::poll ()
+#8  0x000055ff7a0d91c5 in <tokio::runtime::task::core::Core<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#9  0x000055ff7a0bdef1 in <tokio::runtime::task::harness::Harness<tokio::runtime::blocking::task::BlockingTask<<tokio::runtime::scheduler::multi_thread::worker::Launch>::launch::{closure#0}>, tokio::runtime::blocking::schedule::BlockingSchedule>>::poll ()
+#10 0x000055ff7a0e3971 in <tokio::runtime::blocking::pool::Inner>::run ()
+#11 0x000055ff7a0e70c1 in std::sys::backtrace::__rust_begin_short_backtrace::<<tokio::runtime::blocking::pool::Spawner>::spawn_thread::{closure#0}, ()> ()
+
+Thread 5 (Thread 0x7f46e9ff76c0 (LWP 21792) "hes-store-write"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a1227e6 in <std::thread::thread::Thread>::park ()
+#2  0x000055ff79b80b25 in <std::sync::mpmc::list::Channel<hes_store::WriteCommand>>::recv::{closure#1} ()
+#3  0x000055ff79b8236b in <std::sync::mpmc::list::Channel<hes_store::WriteCommand>>::recv ()
+#4  0x000055ff79a8c0fe in std::sys::backtrace::__rust_begin_short_backtrace::<<hes_store::Store>::open<std::path::PathBuf>::{closure#0}, ()> ()
+#5  0x000055ff79a8e20b in <std::thread::lifecycle::spawn_unchecked<<hes_store::Store>::open<std::path::PathBuf>::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} ()
+#6  0x000055ff7a13773f in <std::sys::thread::unix::Thread>::new::thread_start ()
+#7  0x00007f46eb0981e9 in ?? () from /usr/lib/libc.so.6
+#8  0x00007f46eb120e6c in ?? () from /usr/lib/libc.so.6
+
+Thread 4 (Thread 0x7f46e9df66c0 (LWP 22447) "mpv-reap-ses_73"):
+#0  0x00007f46eb0a0ad2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007f46eb10578b in wait4 () from /usr/lib/libc.so.6
+#2  0x000055ff7a1277ef in <std::sys::process::unix::unix::Process>::wait ()
+#3  0x000055ff7a122002 in <std::process::Child>::wait ()
+#4  0x000055ff79e84268 in std::sys::backtrace::__rust_begin_short_backtrace::<hes_media::mpv::start::{closure#2}, ()> ()
+#5  0x000055ff79e87c5d in <std::thread::lifecycle::spawn_unchecked<hes_media::mpv::start::{closure#2}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} ()
+#6  0x000055ff7a13773f in <std::sys::thread::unix::Thread>::new::thread_start ()
+#7  0x00007f46eb0981e9 in ?? () from /usr/lib/libc.so.6
+#8  0x00007f46eb120e6c in ?? () from /usr/lib/libc.so.6
+
+Thread 3 (Thread 0x7f46e99f46c0 (LWP 22448) "mpv-ses_737d58d"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a1227e6 in <std::thread::thread::Thread>::park ()
+#2  0x000055ff79b80b25 in <std::sync::mpmc::list::Channel<hes_store::WriteCommand>>::recv::{closure#1} ()
+#3  0x000055ff79b82d4b in <std::sync::mpmc::list::Channel<hes_media::mpv::MediaEvent>>::recv ()
+#4  0x000055ff79a95480 in hes_hub::executor::unix::watch_playback ()
+#5  0x000055ff79a8c22f in std::sys::backtrace::__rust_begin_short_backtrace::<hes_hub::executor::unix::start_playback::{closure#0}, ()> ()
+#6  0x000055ff79a8e491 in <std::thread::lifecycle::spawn_unchecked<hes_hub::executor::unix::start_playback::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} ()
+#7  0x000055ff7a13773f in <std::sys::thread::unix::Thread>::new::thread_start ()
+#8  0x00007f46eb0981e9 in ?? () from /usr/lib/libc.so.6
+#9  0x00007f46eb120e6c in ?? () from /usr/lib/libc.so.6
+
+Thread 2 (Thread 0x7f46e97f36c0 (LWP 22449) "mpv-ses_737d58d"):
+#0  0x00007f46eb0a0ad2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007f46eb123138 in recv () from /usr/lib/libc.so.6
+#2  0x000055ff7a139171 in <std::os::unix::net::stream::UnixStream as alloc::io::read::Read>::read_buf ()
+#3  0x000055ff79e843b5 in alloc::io::read::append_to_string::<<alloc::io::buffered::bufreader::BufReader<std::os::unix::net::stream::UnixStream> as alloc::io::buf_read::BufRead>::read_line::{closure#0}> ()
+#4  0x000055ff79e7f408 in <hes_media::mpv::MpvConnection>::read_incoming ()
+#5  0x000055ff79e80e88 in hes_media::mpv::watch ()
+#6  0x000055ff79a8c27e in std::sys::backtrace::__rust_begin_short_backtrace::<hes_hub::executor::unix::watch_playback::{closure#0}, ()> ()
+#7  0x000055ff79a8e6b1 in <std::thread::lifecycle::spawn_unchecked<hes_hub::executor::unix::watch_playback::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} ()
+#8  0x000055ff7a13773f in <std::sys::thread::unix::Thread>::new::thread_start ()
+#9  0x00007f46eb0981e9 in ?? () from /usr/lib/libc.so.6
+#10 0x00007f46eb120e6c in ?? () from /usr/lib/libc.so.6
+
+Thread 1 (Thread 0x7f46eb25cd80 (LWP 21781) "hes-hub"):
+#0  0x00007f46eb11ebad in syscall () from /usr/lib/libc.so.6
+#1  0x000055ff7a117155 in <std::sys::sync::condvar::futex::Condvar>::wait ()
+#2  0x000055ff7a0e0629 in <tokio::runtime::park::Inner>::park ()
+#3  0x000055ff79acd330 in <tokio::runtime::park::CachedParkThread>::block_on::<hes_hub::run::{closure#0}> ()
+#4  0x000055ff79b2ac1b in <tokio::runtime::runtime::Runtime>::block_on::<hes_hub::run::{closure#0}> ()
+#5  0x000055ff79b0a36a in hes_hub::main ()
+#6  0x000055ff79a8c0a3 in std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()> ()
+#7  0x000055ff79b51219 in std::rt::lang_start::<()>::{closure#0} ()
+#8  0x000055ff7a12ee88 in std::rt::lang_start_internal ()
+#9  0x000055ff79b0e4a5 in main ()
+[Inferior 1 (process 21781) detached]

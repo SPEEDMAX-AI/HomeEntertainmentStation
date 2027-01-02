@@ -1,0 +1,16 @@
+{
+  "id": "android-tv:tv-avd",
+  "kind": "android-tv",
+  "displayName": "tv-avd",
+  "config": {
+    "root": "http://127.0.0.1:8788"
+  },
+  "state": "error",
+  "lastScanAt": "2027-01-02T01:51:13Z",
+  "itemCount": 11,
+  "error": {
+    "title": "Can’t reach tv-avd",
+    "body": "The TV did not answer on this network. Check that it is switched on and on the same network as this box.",
+    "action": "Try again"
+  }
+}
